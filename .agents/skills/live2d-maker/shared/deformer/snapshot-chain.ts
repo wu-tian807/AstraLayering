@@ -2,12 +2,12 @@ import { lstat } from 'node:fs/promises';
 import { join, posix } from 'node:path';
 import { writeAtomic } from '../write-atomic.ts';
 import { readStep } from '../step-chain.ts';
-import { assertStepPolicy, equalJson, equalMotions, validateSnapshot } from './mutate.js';
-import { inheritStepSnapshot, loadStepSnapshot, readStepAnimation, readStepForm, readStepTable, saveStepSnapshot, stepAnimationSource, stepMotionFiles, stepFormSource, STEP_FILES } from './snapshot.js';
+import { assertStepPolicy, equalExpressions, equalJson, equalMotions, validateSnapshot } from './mutate.js';
+import { inheritStepSnapshot, loadStepSnapshot, readStepAnimation, readStepExpression, readStepForm, readStepTable, saveStepSnapshot, stepAnimationSource, stepExpressionFiles, stepExpressionSource, stepMotionFiles, stepFormSource, STEP_FILES } from './snapshot.js';
 import type { ParameterDocument, StepSnapshot } from './types.js';
-import { validateMotionDocument, validateMotion3Document, validateParameters } from './validate.js';
+import { validateExpression3Document, validateExpressionDocument, validateMotionDocument, validateMotion3Document, validateParameters } from './validate.js';
 
-export const optionalTables = ['physics', 'vtube', 'motions'] as const;
+export const optionalTables = ['physics', 'vtube', 'motions', 'expressions'] as const;
 type OptionalTable = typeof optionalTables[number];
 type Declaration = {
   id: string;
@@ -126,6 +126,23 @@ export async function recoverMotionTable(root: string, stage: SnapshotStage) {
   await writeAtomic(join(root, stage.path, STEP_FILES.motions), JSON.stringify(table, null, 2) + '\n', { createParent: false });
 }
 
+export async function recoverExpressionTable(root: string, stage: SnapshotStage) {
+  const parent = stage.previous;
+  if (!parent || stage.writes.includes('expressions') ||
+      !await present(join(root, parent.path, STEP_FILES.expressions)) ||
+      !await present(join(root, stage.path, STEP_FILES.deformers)) ||
+      !await present(join(root, stage.path, STEP_FILES.parameters)) ||
+      (await readStep(join(root, parent.path))).status !== 'completed' ||
+      await readStepTable(root, stage.path, 'expressions') !== undefined) return;
+  const parameters = validateParameters(await readStepTable(root, stage.path, 'parameters'));
+  const table = validateExpressionDocument(await readStepTable(root, parent.path, 'expressions'));
+  for (const ref of table.expressions) {
+    ref.source = stepExpressionSource(parent.path, ref.source);
+    validateExpression3Document(await readStepExpression(root, stage.path, ref.source), parameters);
+  }
+  await writeAtomic(join(root, stage.path, STEP_FILES.expressions), JSON.stringify(table, null, 2) + '\n', { createParent: false });
+}
+
 // List requirements even for an interrupted publication. Inherited tables
 // present in older runs also travel forward, irrespective of their first writer.
 export async function snapshotFiles(root: string, stage: SnapshotStage, strict = false) {
@@ -151,6 +168,9 @@ export async function snapshotFiles(root: string, stage: SnapshotStage, strict =
   if (await present(join(dir, STEP_FILES.motions))) {
     for (const file of await stepMotionFiles(root, stage.path)) files.add(join(root, file));
   }
+  if (await present(join(dir, STEP_FILES.expressions))) {
+    for (const file of await stepExpressionFiles(root, stage.path)) files.add(join(root, file));
+  }
   if (strict) {
     for (const file of files) if (!await present(file)) throw Error('模型缺少交付文件，请先续跑对应步骤：' + file);
     checkSources(stage, validateParameters(await readStepTable(root, stage.path, 'parameters')));
@@ -174,11 +194,13 @@ export async function openSnapshotStage(root: string, stage: SnapshotStage, cata
   const base = generate ? generate(inherited) : inherited;
   const check = (next: StepSnapshot) => assertInheritance(stage, base, next);
   const writeMotions = stage.required.includes('motions') || await present(join(root, parent.path, STEP_FILES.motions));
+  const writeExpressions = stage.required.includes('expressions') || await present(join(root, parent.path, STEP_FILES.expressions));
   const publish = async (next: StepSnapshot, writableForms: readonly string[], tablesOnly = false) => {
     check(next);
     if (stage.artwork && !await present(join(root, stage.artwork))) throw Error('缺少模型画稿：' + stage.artwork);
-    await saveStepSnapshot(root, stage.path, next, { writableForms, writeMotions,
-      writableAnimations: !tablesOnly && stage.writes.includes('motions') ? undefined : [] });
+    await saveStepSnapshot(root, stage.path, next, { writableForms, writeMotions, writeExpressions,
+      writableAnimations: !tablesOnly && stage.writes.includes('motions') ? undefined : [],
+      writableExpressions: !tablesOnly && stage.writes.includes('expressions') ? undefined : [] });
     const saved = await loadStepSnapshot(root, stage.path, next.layers, { canvas: next.canvas });
     check(saved);
     return saved;
@@ -200,6 +222,14 @@ export async function openSnapshotStage(root: string, stage: SnapshotStage, cata
           const existing = await readStepAnimation(root, stage.path, source);
           if (existing !== undefined && !equalJson(validateMotion3Document(existing), doc)) {
             throw Error(stage.path + ' 已有不同的动画：' + source);
+          }
+        }
+      }
+      if (stage.writes.includes('expressions')) {
+        for (const [source, doc] of next.expressionDocs ?? []) {
+          const existing = await readStepExpression(root, stage.path, source);
+          if (existing !== undefined && !equalJson(validateExpression3Document(existing), doc)) {
+            throw Error(stage.path + ' 已有不同的表情：' + source);
           }
         }
       }
@@ -225,7 +255,9 @@ function assertInheritance(stage: SnapshotStage, base: StepSnapshot, next: StepS
   }
   for (const key of optionalTables) {
     if (stage.writes.includes(key)) continue;
-    const unchanged = key === 'motions' ? equalMotions(base, next) : equalJson(base[key], next[key]);
+    const unchanged = key === 'motions' ? equalMotions(base, next)
+      : key === 'expressions' ? equalExpressions(base, next)
+      : equalJson(base[key], next[key]);
     if (!unchanged) throw Error(stage.path + ' 不得改变 ' + STEP_FILES[key]);
   }
   // Only a physics writer can retire an upstream additive binding or move

@@ -6,7 +6,7 @@ import { test, type TestContext } from 'node:test';
 import { strToU8, zipSync } from 'fflate';
 import { chromium } from 'playwright';
 import sharp from 'sharp';
-import { createEditParameterTool, createEditMotionTool, createEditVTubeTool, createEditDeformerTool, createEditFormTool, createFitFormTool, createInspectParametersTool, createInspectRigTool, createViewRigTool,
+import { createEditParameterTool, createEditMotionTool, createEditExpressionTool, createEditVTubeTool, createEditDeformerTool, createEditFormTool, createFitFormTool, createInspectParametersTool, createInspectRigTool, createViewRigTool,
   type RigToolContext } from '../tools/rig.ts';
 import { prepareRigPoses } from '../../cubism-export/rig-poses.ts';
 import { seedBodyDrives } from '../../body-nine-axis/body-drives.ts';
@@ -758,7 +758,7 @@ test('stale and concurrent writes, protected targets, parameters and forms, writ
   }), /read-only form/);
   assert.equal((await call(inspect, {})).revision, revision);
   const shared = new ToolCatalog();
-  for (const name of ['inspect_rig', 'edit_deformer', 'edit_motion', 'edit_vtube', 'edit_form', 'fit_form', 'inspect_paramaters', 'view_rig']) assert.ok(shared.names().includes(name));
+  for (const name of ['inspect_rig', 'edit_deformer', 'edit_motion', 'edit_expression', 'edit_vtube', 'edit_form', 'fit_form', 'inspect_paramaters', 'view_rig']) assert.ok(shared.names().includes(name));
 });
 
 test('ArtMesh fits invert non-affine ancestors, anneal conflicts, and reject folds', async t => {
@@ -820,7 +820,7 @@ test('shared rig implementations sit beside registered tool schemas', async () =
   const catalog = new ToolCatalog();
   const entries = await readdir(toolsDirectory, { withFileTypes: true });
   assert.deepEqual(catalog.names(), entries.filter(entry => entry.isDirectory()).map(entry => entry.name).sort());
-  for (const name of ['inspect_rig', 'edit_deformer', 'edit_motion', 'edit_vtube', 'edit_form', 'fit_form', 'inspect_paramaters', 'view_rig']) {
+  for (const name of ['inspect_rig', 'edit_deformer', 'edit_motion', 'edit_expression', 'edit_vtube', 'edit_form', 'fit_form', 'inspect_paramaters', 'view_rig']) {
     assert.ok((await readdir(join(toolsDirectory, name))).includes('index.ts'));
     assert.equal(catalog.get(name).inputSchema.type, 'object');
   }
@@ -1182,7 +1182,7 @@ test('edit_vtube lists, upserts, removes mappings with scope/physics checks and 
     groups: [{
       id: 'EyeChain',
       normalization: { position: { minimum: -10, maximum: 10, default: 0 }, angle: { minimum: -10, maximum: 10, default: 0 } },
-      inputs: [{ param: 'ParamEyeLOpen', type: 'y', weight: 100, reflect: false }],
+      inputs: [{ param: 'ParamEyeLOpen', type: 'x', weight: 100, reflect: false }],
       vertices: [
         { position: [0, 0], radius: 0, delay: 1, mobility: 1, acceleration: 1 },
         { position: [0, 8], radius: 8, delay: 0.9, mobility: 0.9, acceleration: 1.2 },
@@ -1266,6 +1266,127 @@ test('edit_vtube lists, upserts, removes mappings with scope/physics checks and 
   const removed = await call(tool, { action: 'remove_mappings', revision: updated.revision, targets: ['ParamMouthOpenY'] });
   assert.equal(removed.mappings.length, 2);
   assert.equal(removed.mappings.some((m: { OutputLive2D: string }) => m.OutputLive2D === 'ParamMouthOpenY'), false);
+});
+
+test('edit_expression manages exp3 presets with merge/scope checks and view_rig evaluates expressions jointly with physics', async t => {
+  const { context, step } = await fixture(t);
+  const base = await readSnapshot(context);
+  base.parameters.parameters = [
+    { id: 'ParamAngleX', min: -30, max: 30, default: 0 },
+    { id: 'ParamEyeLOpen', min: 0, max: 1.25, default: 1 },
+    { id: 'ParamMouthForm', min: -1, max: 1, default: 0 },
+    { id: 'ParamSwingOut', min: -1, max: 1, default: 0 },
+  ];
+  base.physics = {
+    version: 2,
+    kind: 'physics3',
+    fps: 60,
+    gravity: [0, 1],
+    wind: [0, 0],
+    groups: [{
+      id: 'EyeChain',
+      normalization: { position: { minimum: -10, maximum: 10, default: 0 }, angle: { minimum: -10, maximum: 10, default: 0 } },
+      inputs: [{ param: 'ParamEyeLOpen', type: 'x', weight: 100, reflect: false }],
+      vertices: [
+        { position: [0, 0], radius: 0, delay: 1, mobility: 1, acceleration: 1 },
+        { position: [0, 8], radius: 8, delay: 0.9, mobility: 0.9, acceleration: 1.2 },
+      ],
+      outputs: [{ param: 'ParamSwingOut', type: 'angle', vertexIndex: 1, scale: 10, weight: 100, reflect: false }],
+    }],
+  };
+  await saveStepSnapshot(context.taskRoot, step, base);
+
+  const allowedParameters = new Set(['ParamEyeLOpen', 'ParamMouthForm']);
+  const tool = createEditExpressionTool(context, { allowedParameters });
+  const failed = async (args: object, pattern: RegExp) => {
+    const response = await tool.execute(args, signal);
+    assert.equal(response.success, false);
+    const item = response.contentItems[0];
+    assert.equal(item.type, 'inputText');
+    const body = JSON.parse(item.text);
+    assert.equal(body.success, false);
+    assert.match(body.error, pattern);
+  };
+
+  const listed = await call(tool, { action: 'list_expressions' });
+  assert.deepEqual(listed.expressions, []);
+  assert.equal(listed.controllableInputs.some((p: { id: string }) => p.id === 'ParamSwingOut'), false);
+  assert.equal(listed.controllableInputs.find((p: { id: string }) => p.id === 'ParamAngleX').writable, false);
+
+  await failed({
+    action: 'set_expression',
+    revision: listed.revision,
+    ref: { id: 'bad_phys' },
+    parameters: [{ Id: 'ParamSwingOut', Value: 1 }],
+  }, /物理输出参数/);
+  await failed({
+    action: 'set_expression',
+    revision: listed.revision,
+    ref: { id: 'bad_scope' },
+    parameters: [{ Id: 'ParamAngleX', Value: 10 }],
+  }, /不允许编辑|范围/);
+
+  const created = await call(tool, {
+    action: 'set_expression',
+    revision: listed.revision,
+    ref: { id: 'angry', name: '生气' },
+    fadeInTime: 0.1,
+    fadeOutTime: 0.1,
+    parameters: [{ Id: 'ParamMouthForm', Value: -0.8, Blend: 'Add' }],
+  });
+  assert.equal(created.expressions.length, 1);
+
+  // Incremental merge adds ParamEyeLOpen Multiply while preserving ParamMouthForm.
+  const merged = await call(tool, {
+    action: 'set_expression',
+    revision: created.revision,
+    ref: { id: 'angry' },
+    merge: true,
+    parameters: [{ Id: 'ParamEyeLOpen', Value: 0.6, Blend: 'Multiply' }],
+  });
+  const docOnDisk = JSON.parse(await readFile(join(step, 'expressions/angry.exp3.json'), 'utf8'));
+  assert.equal(docOnDisk.Parameters.length, 2);
+  assert.equal(docOnDisk.FadeInTime, 0.1);
+
+  // Full doc with merge: true also merges by parameter ID and preserves existing fade times when omitted.
+  const docMerged = await call(tool, {
+    action: 'set_expression',
+    revision: merged.revision,
+    ref: { id: 'angry' },
+    merge: true,
+    doc: {
+      Type: 'Live2D Expression',
+      Parameters: [{ Id: 'ParamMouthForm', Value: -0.8, Blend: 'Add' }],
+    },
+  });
+  const docAfterDocMerge = JSON.parse(await readFile(join(step, 'expressions/angry.exp3.json'), 'utf8'));
+  assert.equal(docAfterDocMerge.Parameters.length, 2);
+  assert.equal(docAfterDocMerge.FadeInTime, 0.1);
+  assert.equal(docAfterDocMerge.FadeOutTime, 0.1);
+
+  // Verify view_rig static multi-expression preview and timed fade + physics joint evaluation.
+  const snapAfter = await readSnapshot(context);
+  const staticPreview = planPreview(snapAfter, [
+    { label: 'rest', params: {} },
+    { label: 'angry', params: {}, expressions: ['angry'] },
+  ]);
+  assert.equal(staticPreview.frames[0].params.ParamMouthForm, undefined);
+  assert.ok(Math.abs(staticPreview.frames[1].params.ParamMouthForm - (-0.8)) < 1e-9);
+  assert.ok(Math.abs(staticPreview.frames[1].params.ParamEyeLOpen - 0.6) < 1e-9);
+
+  const timedPreview = planPreview(snapAfter, [
+    { time: 0, params: {}, expressions: [] },
+    { time: 0.1, params: {}, expressions: ['angry'] },
+    { time: 0.4, params: {}, expressions: [] },
+  ]);
+  assert.ok(timedPreview.frames.length > 24);
+  // At peak of angry fade-in, ParamEyeLOpen reaches 0.6 and drives the physics pendulum.
+  const minOpen = Math.min(...timedPreview.frames.map(f => f.params.ParamEyeLOpen ?? 1));
+  assert.ok(Math.abs(minOpen - 0.6) < 1e-3);
+  assert.ok((timedPreview.physics?.channels.ParamSwingOut.peak ?? 0) > 0);
+
+  const removed = await call(tool, { action: 'remove_expression', revision: docMerged.revision, id: 'angry' });
+  assert.deepEqual(removed.expressions, []);
 });
 
 test('view_rig measures small channels between thumbnails, plateaus and delayed reversals about a held pose', () => {

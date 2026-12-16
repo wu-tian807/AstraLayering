@@ -1,7 +1,7 @@
 import { join, posix } from 'node:path';
 import { FACE_PARAM_IDS, physicsOutputIds } from '../shared/deformer/parameter-catalog.js';
 import { loadRigMaterials, resolveStepKraPath } from '../shared/deformer/materials.ts';
-import { equalJson, equalMotions } from '../shared/deformer/mutate.js';
+import { equalExpressions, equalJson, equalMotions } from '../shared/deformer/mutate.js';
 import { inheritStepSnapshot, loadStepSnapshot, readStepTable, saveStepSnapshot } from '../shared/deformer/snapshot.js';
 import type { StepSnapshot } from '../shared/deformer/types.js';
 import { hasFile } from '../shared/step-section.ts';
@@ -54,6 +54,7 @@ export async function prepareFacialVtube(
     if (!equalJson(next.parameters, base.parameters)) throw Error('五官面捕映射步骤不能修改参数定义与绑定');
     if (!equalJson(next.physics, base.physics)) throw Error('五官面捕映射步骤不能修改物理配置');
     if (!equalMotions(base, next)) throw Error('五官面捕映射步骤不能修改动画配置');
+    if (!equalExpressions(base, next)) throw Error('五官面捕映射步骤不能修改表情配置');
 
     const settings = next.vtube?.ParameterSettings ?? [];
     const nonFacial = settings.filter(setting => !allowedOutputs.has(setting.OutputLive2D));
@@ -91,6 +92,7 @@ export async function prepareFacialVtube(
   const artwork = artworkSource?.document ?? kraPath;
   const artworkVersion = artworkSource?.artworkVersion;
   const writeMotions = await readStepTable(taskRoot, previousStep, 'motions') !== undefined;
+  const writeExpressions = await readStepTable(taskRoot, previousStep, 'expressions') !== undefined;
 
   const canResume = receipt?.version === version
     && receipt.artwork === artwork
@@ -104,16 +106,28 @@ export async function prepareFacialVtube(
       writableForms: [],
       writeMotions,
       writableAnimations: [],
+      writeExpressions,
+      writableExpressions: [],
     });
     await writeAtomic(join(taskRoot, stepDir, 'inheritance.json'),
       JSON.stringify({ version, artwork, artworkVersion }) + '\n');
-  } else if (writeMotions && await readStepTable(taskRoot, stepDir, 'motions') === undefined) {
-    const current = await loadCurrent();
-    await saveStepSnapshot(taskRoot, stepDir, { ...current, motions: base.motions, animations: base.animations }, {
-      writableForms: [],
-      writeMotions: true,
-      writableAnimations: [],
-    });
+  } else {
+    const missingMotions = writeMotions && await readStepTable(taskRoot, stepDir, 'motions') === undefined;
+    const missingExpressions = writeExpressions && await readStepTable(taskRoot, stepDir, 'expressions') === undefined;
+    if (missingMotions || missingExpressions) {
+      const current = await loadCurrent();
+      await saveStepSnapshot(taskRoot, stepDir, {
+        ...current,
+        ...(missingMotions ? { motions: base.motions, animations: base.animations } : {}),
+        ...(missingExpressions ? { expressions: base.expressions, expressionDocs: base.expressionDocs } : {}),
+      }, {
+        writableForms: [],
+        writeMotions,
+        writableAnimations: [],
+        writeExpressions,
+        writableExpressions: [],
+      });
+    }
   }
 
   assertEdit(await loadCurrent());

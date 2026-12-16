@@ -618,3 +618,34 @@ export function validateMotion3Document(doc, parameters) {
   }
   return result;
 }
+
+export function expressionSource(source, path = 'source') {
+  const parts = id(source, path).split('/');
+  if (parts.length === 1) return motionId(source, path);
+  if (parts.at(-2) !== 'expressions' || !parts.at(-1).endsWith('.exp3.json') ||
+      parts.some(p => !p || p === '.' || p === '..' || /[\\:\0]/.test(p))) {
+    fail('SOURCE', path, 'expected an ID or relative expressions/*.exp3.json');
+  }
+  motionId(parts.at(-1).slice(0, -'.exp3.json'.length), path);
+  return source;
+}
+const expressionRef = shape({ id: motionId, source: expressionSource },
+  { name: text, defaultActive: bool, fadeIn: fade, fadeOut: fade });
+const expressionManifest = shape({ version: oneOf(1), kind: oneOf('expressions'), expressions: identified(expressionRef) });
+export function validateExpressionDocument(doc) {
+  return expressionManifest(doc, '$');
+}
+
+const expressionParameter = shape({ Id: id, Value: finite }, { Blend: oneOf('Add', 'Overwrite', 'Multiply') }, copyMetadata);
+const expression3 = shape({
+  Type: oneOf('Live2D Expression'),
+  Parameters: list(expressionParameter),
+}, { FadeInTime: finite, FadeOutTime: finite, IsModelCustomizationExpression: bool }, copyMetadata);
+export function validateExpression3Document(doc, parameters) {
+  const result = expression3(doc, '$');
+  if (parameters) {
+    const ids = new Set(parameters.parameters.map(p => p.id));
+    result.Parameters.forEach((p, i) => requireRef(ids, p.Id, '$.Parameters[' + i + '].Id'));
+  }
+  return result;
+}

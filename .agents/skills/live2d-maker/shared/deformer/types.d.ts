@@ -228,6 +228,8 @@ export interface StepSnapshot {
   vtube?: VTubeDocument;
   motions?: MotionDocument;
   animations?: Map<string, Motion3Document>;
+  expressions?: ExpressionDocument;
+  expressionDocs?: Map<string, Expression3Document>;
 }
 
 export interface Motion3Counts {
@@ -273,4 +275,32 @@ export interface MotionDocument {
   version: 1;
   kind: 'motions';
   motions: MotionRef[];
+}
+
+export type ExpressionBlend = 'Add' | 'Overwrite' | 'Multiply';
+export interface ExpressionParameter {
+  Id: string;
+  Value: number;
+  Blend?: ExpressionBlend;
+}
+export interface Expression3Document {
+  [key: string]: unknown;
+  Type: 'Live2D Expression';
+  FadeInTime?: number;
+  FadeOutTime?: number;
+  IsModelCustomizationExpression?: boolean;
+  Parameters: ExpressionParameter[];
+}
+export interface ExpressionRef {
+  id: string;
+  name?: string;
+  source: string;
+  defaultActive?: boolean;
+  fadeIn?: number;
+  fadeOut?: number;
+}
+export interface ExpressionDocument {
+  version: 1;
+  kind: 'expressions';
+  expressions: ExpressionRef[];
 }

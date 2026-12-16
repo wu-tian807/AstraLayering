@@ -1,4 +1,4 @@
-import type { DeformerTreeDocument, FormGroupDocument, KraLayerSnapshot, MotionDocument, Motion3Counts, Motion3Curve, Motion3Document,
+import type { DeformerTreeDocument, Expression3Document, ExpressionDocument, FormGroupDocument, KraLayerSnapshot, MotionDocument, Motion3Counts, Motion3Curve, Motion3Document,
   NormalizedMotion3Document, ParameterDocument, PhysicsDocument, VTubeDocument } from './types.js';
 
 export class DeformerValidationError extends Error {
@@ -26,3 +26,6 @@ export function validateMotionDocument(doc: unknown): MotionDocument;
 export function validateMotion3Document(doc: unknown, parameters?: ParameterDocument): NormalizedMotion3Document;
 export function animationSource(source: string, path?: string): string;
 export function motionCounts(curves: Motion3Curve[], events?: Motion3Document['UserData']): Motion3Counts;
+export function expressionSource(source: string, path?: string): string;
+export function validateExpressionDocument(doc: unknown): ExpressionDocument;
+export function validateExpression3Document(doc: unknown, parameters?: ParameterDocument): Expression3Document;

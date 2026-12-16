@@ -523,7 +523,7 @@ test('the complete browser entry graph resolves to local ESM, and Node persisten
   }
   await visit(new URL('../deformer/index.js', import.meta.url));
   assert.deepEqual([...seen].map(u => u.split('/').at(-1)).sort(),
-    ['evaluate.js', 'glue.js', 'index.js', 'motion.js', 'mutate.js', 'physics.js', 'uv-grid.js', 'validate.js', 'vtube.js']);
+    ['evaluate.js', 'expression.js', 'glue.js', 'index.js', 'motion.js', 'mutate.js', 'physics.js', 'uv-grid.js', 'validate.js', 'vtube.js']);
   assert.equal(k.assertStepPolicy, assertStepPolicy);
   assert.ok(!('loadStepSnapshot' in k));
 });

@@ -1,4 +1,5 @@
 import { buildParameterCatalog, clampParameter } from '../../deformer/parameter-catalog.js';
+import { createExpressionPlayer } from '../../deformer/expression.js';
 import { createMotionPlayer } from '../../deformer/motion.js';
 import { createPhysicsRuntime } from '../../deformer/physics.js';
 import { createVTubeMapper } from '../../deformer/vtube.js';
@@ -8,7 +9,7 @@ import type { RenderFrame } from '../rig-preview.ts';
 import { summarizePhysics } from './observations.ts';
 
 type Values = Record<string, number>;
-export type Key = { label?: string; time?: number; params?: Values; signals?: Values };
+export type Key = { label?: string; time?: number; params?: Values; signals?: Values; expressions?: string[] };
 export type PreviewScope = { lockedIds?: readonly string[]; bodyMapping?: boolean; editablePhysics?: string };
 export type PreviewOptions = { candidate?: BodyDirections; isolate?: boolean; window?: Vec2 };
 export const fps = 60;
@@ -55,11 +56,20 @@ export function planPreview(snapshot: StepSnapshot, keys: Key[], scope: PreviewS
   const catalog = buildParameterCatalog({ ...snapshot, vtube }, scope.lockedIds);
   const isolated = new Set(isolate ? snapshot.parameters.bindings
     .filter(b => b.source === scope.editablePhysics).flatMap(b => b.axes.map(a => a.parameterId)) : []);
+  const expressionRefs = snapshot.expressions?.expressions ?? [];
+  const expressionIds = new Set(expressionRefs.map(ref => ref.id));
+  const defaultActiveExpressions = expressionRefs.filter(ref => ref.defaultActive).map(ref => ref.id);
   const values = keys.map(key => {
     const row = tracking ? key?.signals : key?.params;
     if (!row || typeof row !== 'object' || Array.isArray(row) || (tracking ? key.params : key.signals) !== undefined ||
       (key.label !== undefined && typeof key.label !== 'string') || (key.time !== undefined) !== timed) {
       throw Error('Use either params or signals for the entire sequence, with time on every key or none');
+    }
+    if (key.expressions !== undefined) {
+      if (isolate) throw Error('Isolate cannot be combined with expressions');
+      if (!Array.isArray(key.expressions) || key.expressions.some(id => typeof id !== 'string' || !expressionIds.has(id))) {
+        throw Error('Unknown expression in frames[].expressions');
+      }
     }
     for (const [id, v] of Object.entries(row)) {
       const entry = catalog.byId.get(id);
@@ -72,17 +82,30 @@ export function planPreview(snapshot: StepSnapshot, keys: Key[], scope: PreviewS
   const names = [...new Set(values.flatMap(row => Object.keys(row)))];
   if (tracking && !names.length) throw Error('Expected a mapped tracking signal');
   const mapper = tracking ? createVTubeMapper({ ParameterSettings: catalog.settings }) : undefined;
+  const defaults = Object.fromEntries(snapshot.parameters.parameters.map(p => [p.id, p.default]));
+  const exprPlayer = !isolate && expressionRefs.length
+    ? createExpressionPlayer(snapshot.expressions!, snapshot.expressionDocs!)
+    : undefined;
+  function clampAll(valuesMap: Values) {
+    for (const id of Object.keys(valuesMap)) {
+      const entry = catalog.byId.get(id);
+      if (entry) valuesMap[id] = clampParameter(entry.spec, valuesMap[id]);
+    }
+    return valuesMap;
+  }
   function drivers(input: Values, dt?: number) {
-    if (!mapper) return input;
+    if (!mapper) return { ...input };
     const mapped = mapper.map(input, { dt });
-    for (const id of Object.keys(mapped)) mapped[id] = clampParameter(catalog.byId.get(id)!.spec, mapped[id]);
-    return mapped;
+    return clampAll(mapped);
   }
   // Independent poses share no interpolation or filter history.
   if (!timed) {
-    const frames = keys.map(({ label }, i) => {
+    const frames = keys.map(({ label, expressions }, i) => {
       mapper?.reset();
-      return { label, params: drivers(values[i]) };
+      const base = drivers(values[i]);
+      if (!exprPlayer) return { label, params: base };
+      exprPlayer.setActive(expressions ?? defaultActiveExpressions, true);
+      return { label, params: clampAll(exprPlayer.apply(base, defaults)) };
     });
     return { frames, timed, tailTruncated: false, physics: undefined };
   }
@@ -92,12 +115,17 @@ export function planPreview(snapshot: StepSnapshot, keys: Key[], scope: PreviewS
   const solver = snapshot.physics && createPhysicsRuntime(snapshot.physics, snapshot.parameters);
   const player = snapshot.motions?.motions.some(ref => ref.role === 'idle')
     ? createMotionPlayer(snapshot.motions, snapshot.animations!) : undefined;
-  const defaults = Object.fromEntries(snapshot.parameters.parameters.map(p => [p.id, p.default]));
   function animated(input: Values, dt: number) {
-    const raw = drivers(input, 1 / fps);
-    if (!player) return raw;
-    player.step(dt);
-    return player.apply({ ...raw }, defaults);
+    let raw = drivers(input, 1 / fps);
+    if (player) {
+      player.step(dt);
+      raw = player.apply({ ...raw }, defaults);
+    }
+    if (exprPlayer) {
+      exprPlayer.step(dt);
+      raw = clampAll(exprPlayer.apply({ ...raw }, defaults));
+    }
+    return raw;
   }
   const frames: RenderFrame[] = [];
   // Missing channels hold the previous key, independently for each axis.
@@ -111,6 +139,15 @@ export function planPreview(snapshot: StepSnapshot, keys: Key[], scope: PreviewS
     }
     return { id, sample: trajectory(ticks, samples) };
   });
+  let previousExpressions = keys[0].expressions ?? defaultActiveExpressions;
+  const keyExpressions = keys.map((key, i) => {
+    const next = key.expressions ?? previousExpressions;
+    if (i > 0 && (next.length !== previousExpressions.length || next.some((id, idx) => id !== previousExpressions[idx]))) {
+      changes[i] = true;
+    }
+    previousExpressions = next;
+    return next;
+  });
   // A window can focus on a pause before a later return. Only the interval
   // up to the start of that return can be used to estimate its resting pose.
   const through = window ? window[1] * fps + 1e-9 : Infinity;
@@ -120,13 +157,15 @@ export function planPreview(snapshot: StepSnapshot, keys: Key[], scope: PreviewS
   const hold = Math.max(12, Math.ceil(2 * fps / (snapshot.physics?.fps || fps)));
   function isQuiet(params: Values) {
     const previous = frames.at(-1)!.params;
-    return !Object.keys(params).some(id => Math.abs(params[id] - previous[id]) > 1e-5)
+    return !exprPlayer?.fading
+      && !Object.keys(params).some(id => Math.abs(params[id] - previous[id]) > 1e-5)
       && !solver?.snapshot().groups.some(group => group.particles.some(p => Math.hypot(...p.velocity) > 1e-4));
   }
   let pauseQuiet = 0;
   const input: Values = {};
   for (const [i, end] of ticks.entries()) {
     for (let tick = i ? ticks[i - 1] + 1 : 0; tick <= end; tick++) {
+      if (exprPlayer && tick === ticks[i]) exprPlayer.setActive(keyExpressions[i], tick === 0);
       for (const curve of curves) input[curve.id] = curve.sample(i, tick);
       const raw = animated(input, tick ? 1 / fps : 0);
       const params = solver ? tick ? solver.step(raw, 1 / fps) : solver.stabilize(raw) : raw;
@@ -136,10 +175,10 @@ export function planPreview(snapshot: StepSnapshot, keys: Key[], scope: PreviewS
       frames.push({ params: { ...params } });
     }
   }
-  // End the recording only after mapped inputs and moving particles have settled.
+  // End the recording only after mapped inputs, expression fades and moving particles have settled.
   // This bounds the capture, never the validity of the pose or the edit.
   let tailTruncated = false;
-  if (solver || mapper) {
+  if (solver || mapper || exprPlayer?.fading) {
     let quiet = 0;
     // A non-decaying pendulum must not leave the preview running indefinitely.
     // An idle can keep the solver moving forever. Show a short follow-through.
