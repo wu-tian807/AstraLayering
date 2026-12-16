@@ -71,11 +71,14 @@ export function upstreamHeaders(req: IncomingMessage) {
     !transportHeaders.has(key) && typeof value === 'string')) as Record<string, string>;
 }
 
-export async function modelGateway(upstream: string, context: VisualContext, signal: AbortSignal,
+type ChatAdapter = { prepareChat(raw: Buffer, headers: Record<string, string>): Promise<string | undefined> };
+
+export async function modelGateway(upstream: string, context: VisualContext | ChatAdapter, signal: AbortSignal,
   redact: (value: string) => string = value => value, repairSse = false): Promise<GatewayRoute> {
   const lifetime = new AbortController();
-  const { protocol, budget } = context.options;
-  const responses = protocol === 'responses';
+  const chat = 'prepareChat' in context;
+  const responses = !chat && context.options.protocol === 'responses';
+  const budget = !chat && context.options.budget;
   return registerGatewayRoute(signal, async (req, res) => {
     const controller = new AbortController();
     res.once('close', () => controller.abort());
@@ -93,7 +96,9 @@ export async function modelGateway(upstream: string, context: VisualContext, sig
         for await (const chunk of req) chunks.push(chunk);
         const raw = Buffer.concat(chunks);
         body = raw;
-        if (inference && (budget.images || budget.bytes || budget.deduplicate)) {
+        if (chat && req.method === 'POST' && /\/chat\/completions\/?$/.test(target.pathname)) {
+          body = await context.prepareChat(raw, headers) ?? raw;
+        } else if (!chat && inference && budget && (budget.images || budget.bytes || budget.deduplicate)) {
           if (headers['content-encoding'] && headers['content-encoding'] !== 'identity') {
             throw new VisualContextError('图片容量保护需要未压缩的 JSON 请求。');
           }
@@ -109,7 +114,7 @@ export async function modelGateway(upstream: string, context: VisualContext, sig
             for (const key of ['idempotency-key', 'x-client-request-id', 'x-codex-turn-state']) delete summaryHeaders[key];
             const response = await fetch(url, { method: 'POST', headers: summaryHeaders, body: JSON.stringify(summary),
               signal: requestSignal, redirect: 'manual' });
-            return readVisualSummary(response, protocol);
+            return readVisualSummary(response, context.options.protocol);
           });
           body = JSON.stringify(prepared);
         }

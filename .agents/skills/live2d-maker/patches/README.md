@@ -7,8 +7,11 @@
 | Codex 自定义 HTTP Responses | 设置图片预算或启用 `codex_repair_sse` | 仅该子会话改用本地 HTTP 入口。能读取当前选择的自定义 provider，保留原鉴权。 |
 | Claude Code Messages | 设置图片预算或开启去重 | 按会话改写 Messages 请求中的历史图片。 |
 | Antigravity 自定义 GenAI | 选择需要工具适配的 GenAI 路由 | 对接工具调用，可选图片预算、去重或慢响应接续。 |
+| Antigravity OpenAI 兼容 | 配置 OpenAI 兼容网关 | 只在 Chat Completions 请求中补回工作流工具返回的图片。 |
 
 选择自定义生图模型时注册共享 `imagegen` 工具，关闭 Codex 内置生图。选择 `codex-native` 或 `agy-native` 时使用对应订阅能力。生图 API 和主模型走各自配置，自定义生图本身无需代理。
+
+OpenAI 兼容路径将工作流工具返回的内联图片保存在会话私有的 `cli-data/tool-images/` 中，续跑复用。网关核对工具调用 ID、工具名和图片摘要后，在整批工具回复之后附上一条只含图片的 `user` 消息。消息中的文件路径、`read_file` 和其他 MCP 服务的输出保持原样。
 
 ## 分段错误兼容
 

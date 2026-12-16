@@ -69,7 +69,9 @@ Krita 的操作由 [krita 工具说明](../knowledge/shared/tools/krita/descript
 
 Codex 的每个回合都经 App Server（`codex app-server`）执行；工作目录、工具定义、shell 或生图开关改变时重建连接，按当前配置恢复 thread。Claude／AGV 的工具活动按长度截断后镜像到 `workflow.log`，完整记录在请求目录的 `events.jsonl`。总控并发运行的管线各在独立 worker 进程中，agent 名额由总调度统一按 `--jobs` 分配，跨进程共享。工具执行上下文在统一派发层绑定，各 CLI 共用；只有工具内部明确等待另一个模型的分支才临时释放本地与共享名额，等待结束后重新取得名额再返回工具结果。普通工具及服务退避仍保留名额，取消的父回合不重新排队等待名额。
 
-所有 Codex 制作会话都允许使用官方 Video Understanding 的 `get_metadata` 和 `video_view`，与步骤注册的工具无关。视频连接器设置 `omit_tools_from = ["deferred"]`，两项工具随首轮工具列表提供，模型可直接调用。配置文件、CLI 启动、新建和恢复线程共用同一份授权，其他应用和个人插件保持关闭。实际可用性取决于当前账号和连接，读取本地视频可能上传文件。
+视频读取由会话统一提供，与单步工具清单、模型名称无关。Codex 仅授权官方 Video Understanding 的 `get_metadata` 和 `video_view`，其余应用和个人插件保持关闭。新建线程时查询当前连接器的工具清单。两项可用时直接用官方连接器，读取本地视频可能上传文件。清单缺项或不可用时，将本地 [video_view](../knowledge/shared/tools/video_view/description.md) 与步骤工具一起注册到 `dynamicTools`。恢复沿用原线程声明的工具，切换工具集时通过重试新建线程。
+
+Gemini 和 Claude Code 在首轮提供本地 `video_view` 与当前步骤工具的完整说明和参数。Claude Code 对工作流的 MCP 服务启用 `alwaysLoad`。Gemini 走 Vertex ADC、OpenAI 兼容接口或原生登录时，`agy` 对本轮每个工具启用 `eager`。自定义 GenAI 网关直接注入函数定义，工具执行仍通过本地服务，`agy` 的 MCP 清单留空。每次启动或恢复会话都按实际连接重写这份配置。
 
 会话恢复由 CLI 适配层处理。Codex 的 `shared/codex/tool-agent.ts` 为工作流子会话关闭 `features.goals`，防止原生 goal 自动续跑抢先启动回合；恢复时若仍有活动回合，先请求 `turn/interrupt` 并等待该回合的 `turn/completed`（最多 30 秒），再提交原始输入和 outputSchema。
 
@@ -173,9 +175,9 @@ Raster reviewer 每次新建独立会话。配置切换 harness 时，新会话�
 前端按工作区实际目录分组过程文件，最新 KRA 预览包含工作区保存的工程。报告引用的工作区图片随报告发布到步骤目录，链接一并更新；没有被报告引用的图片继续作为中间产物。旧任务搬迁必须先确认制作已完成并持有任务锁。
 ## 物理数据
 
-[inspect_rig](../knowledge/shared/tools/inspect_rig/description.md) 查询原始图层和蒙版。[inspect_paramaters](../knowledge/shared/tools/inspect_paramaters/description.md) 与工作台共用可调输入目录，按需返回模型绑定和关键形结构。[view_rig](../knowledge/shared/tools/view_rig/description.md) 统一显示姿势与运动。独立姿势分别求稳，连续片段先映射后求解，使用同一条 WebGL 渲染序列生成按时间排列的图集和原速视频，保留末键之后的余韵。
+[inspect_rig](../knowledge/shared/tools/inspect_rig/description.md) 查询原始图层和蒙版。[inspect_paramaters](../knowledge/shared/tools/inspect_paramaters/description.md) 与工作台共用可调输入目录，按需返回模型绑定和关键形结构。[view_rig](../knowledge/shared/tools/view_rig/description.md) 统一显示姿势与运动。独立姿势分别求稳，连续片段先映射后求解，将 WebGL 渲染的每帧写入原速视频，保留末键之后的余韵。静态对照仍直接附图。
 
-连续预览的 `window` 在完整时间轴上等间隔选取局部图集，视频始终保留全部渲染帧。物理通道摘要从最终混合输出计算，使用观察区间的全部采样和完整停后尾段。选帧和统计只影响预览回执，视觉判断由制作者完成。
+连续预览返回完整 MP4，复看时从同一文件选段取帧。预览的 `window` 只调整物理摘要的统计区间。物理通道摘要从最终混合输出计算，使用观察区间的全部采样和完整停后尾段。视觉判断由制作者完成。
 
 头身物理分开编辑加算关键形与[原生摆链](../knowledge/shared/tools/edit_physics/description.md)。输入标准化、权重、方向、多段摆锤、取节、弧度倍率和输出影响度直接写入原生表。多个输出依次与参数当前值混合，调整时序、权重或分组顺序不改网格。编辑网格时按投射层的局部位移重采样投影。静态关键形对照可隔离本地通道。连续预览在信号映射或物理求解之前按通道作保形三次 Hermite 插值，同向通过，起止、停留和换向处速度为零。
 

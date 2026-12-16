@@ -449,6 +449,7 @@ for await (const line of rl) {
   if (!line.trim()) continue;
   const msg = JSON.parse(line);
   if (msg.method === 'initialize') console.log(JSON.stringify({ id: msg.id, result: {} }));
+  if (msg.method === 'mcpServerStatus/list') console.log(JSON.stringify({ id: msg.id, result: {} }));
   else if (msg.method === 'thread/start') console.log(JSON.stringify({ id: msg.id, result: { thread: { id: 'thread-py' } } }));
   else if (msg.method === 'turn/start') {
     console.log(JSON.stringify({ id: msg.id, result: { turn: { id: 'turn-py' } } }));

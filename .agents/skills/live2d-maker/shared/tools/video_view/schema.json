@@ -1,0 +1,11 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "path": { "type": "string", "minLength": 1, "description": "本地视频路径" },
+    "start": { "type": "number", "minimum": 0, "description": "起始秒，含，默认 0" },
+    "end": { "type": "number", "exclusiveMinimum": 0, "description": "结束秒，不含，默认片尾" },
+    "fps": { "type": "number", "exclusiveMinimum": 0, "description": "每秒采样帧数，默认 4，可选 24、60 等" }
+  },
+  "required": ["path"]
+}

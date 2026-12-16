@@ -445,11 +445,13 @@ test('native hair continues the same seven-round snapshot after interruption wit
         { time: 0, params: {} }, { time: .15, params: { ParamAngleX: 22 } },
         { time: .3, params: {} }, { time: .6, params: { ParamAngleX: 0 } },
       ] }, new AbortController().signal);
-      const [text, image] = result.contentItems;
-      assert.ok(text.type === 'inputText' && image.type === 'inputImage');
+      const [text] = result.contentItems;
+      assert.equal(result.contentItems.length, 1);
+      assert.ok(text.type === 'inputText');
       const preview = JSON.parse(text.text);
       assert.ok((await readFile(preview.videoPath)).subarray(4, 8).equals(Buffer.from('ftyp')));
-      assert.equal((await sharp(preview.savedPath).metadata()).format, 'png');
+      assert.equal(preview.savedPath, undefined);
+      assert.ok(preview.duration > .6);
       return { text: '{"error":null}', threadId: task.step, images: [], harness: 'codex' as const };
     } };
     const trial = { ...deps, physicsAgent };
@@ -485,10 +487,10 @@ test('native hair continues the same seven-round snapshot after interruption wit
     assert.equal(dynamic.parameters.bindings.filter(b => b.source === 'physics').length, 3);
     assert.throws(() => planPreview(dynamic, [{ params: { ParamFringe: 16 } }], {}, { isolate: true }), /static params/);
     assert.throws(() => planPreview(dynamic, [{ signals: {} }], { editablePhysics: 'physics' }, { isolate: true }), /static params/);
-    const { frames, sheet } = planPreview(dynamic, [{ time: 0, params: {} },
+    const { frames } = planPreview(dynamic, [{ time: 0, params: {} },
       { time: .15, params: { ParamAngleX: 22 } }, { time: .3, params: { ParamAngleX: 0 } }]);
     const motion = [frames[0], frames[9], frames[18], frames.at(-1)!];
-    assert.ok(frames.length > 19 && sheet.includes(18) && sheet.at(-1) === frames.length - 1);
+    assert.ok(frames.length > 19);
     const swing = 'ParamFringe';
     assert.ok(Math.abs(motion[2].params[swing]) > .1);
     assert.ok(Math.abs(motion[2].params.ParamEcho) > .01);
@@ -539,10 +541,16 @@ test('native hair continues the same seven-round snapshot after interruption wit
           time: i * .15, params: Object.fromEntries(axes.map(id => [id, v])),
         }));
         const result = await call('view_rig', { frames: dynamic ? frames : frames.map(({ params }) => ({ params })), size: 128 });
-        assert.equal(result.contentItems[1].type, 'inputImage');
-        const item = result.contentItems[0];
+        const [item, image] = result.contentItems;
         assert.ok(item.type === 'inputText');
-        assert.equal((await sharp(JSON.parse(item.text).savedPath).metadata()).format, 'png');
+        const preview = JSON.parse(item.text);
+        if (dynamic) {
+          assert.equal(image, undefined);
+          assert.equal((await readFile(preview.videoPath)).toString('ascii', 4, 8), 'ftyp');
+        } else {
+          assert.equal(image.type, 'inputImage');
+          assert.equal((await sharp(preview.savedPath).metadata()).format, 'png');
+        }
       }
       const poseStep = async ([id, role, source, negative, positive, delta]: typeof poses[number], upstream = head) => {
         const path = join(taskRoot, 'body-nine-axis', id);

@@ -54,6 +54,7 @@ const emit=value=>console.log(JSON.stringify(value));
 for await (const line of createInterface({input:process.stdin})) {
  const message=JSON.parse(line);
  if(message.method==='initialize')emit({id:message.id,result:{}});
+ if(message.method==='mcpServerStatus/list')emit({id:message.id,result:{}});
  if(message.method==='thread/start'||message.method==='thread/resume')emit({id:message.id,result:{thread:{id:'app-server-thread',turns:[]}}});
  if(message.method==='turn/start') {
   if(mode==='rpc'){emit({id:message.id,error:{code:-32603,message:'RPC failed',data:{error:payload}}});continue;}

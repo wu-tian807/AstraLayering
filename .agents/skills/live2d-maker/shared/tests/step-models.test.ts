@@ -286,6 +286,7 @@ const config=kind==='claude'?args[args.indexOf('--mcp-config')+1]:join(process.e
 const registry=JSON.parse(await readFile(config,'utf8')).mcpServers.layering.env;
 const rpc=async(method,params)=>{const response=await fetch(registry.LAYERING_MCP_URL,{method:'POST',headers:{authorization:'Bearer '+registry.LAYERING_MCP_TOKEN},body:JSON.stringify({jsonrpc:'2.0',id:1,method,params})});return (await response.json()).result;};
 const list=await rpc('tools/list',{}), echo=list.tools.find(tool=>tool.name==='fixture_echo');
+if(list.tools.filter(tool=>tool.name==='video_view').length!==1)throw Error('expected one local video tool');
 if(echo)await rpc('tools/call',{name:echo.name,arguments:{}});
 const id=resumed||randomUUID();
 console.log(JSON.stringify(kind==='claude'?{type:'system',subtype:'init',session_id:id}:{event:'init',conversation_id:id}));

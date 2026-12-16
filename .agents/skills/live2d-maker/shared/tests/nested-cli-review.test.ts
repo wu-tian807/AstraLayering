@@ -26,6 +26,7 @@ function finish(){send({method:'item/completed',params:{threadId,turnId,item:{ty
 for await(const line of createInterface({input:process.stdin})){
  const msg=JSON.parse(line);
  if(msg.method==='initialize')send({id:msg.id,result:{}});
+ if(msg.method==='mcpServerStatus/list')send({id:msg.id,result:{}});
  else if(msg.method==='thread/start'||msg.method==='thread/resume')send({id:msg.id,result:{thread:{id:threadId}}});
  else if(msg.method==='turn/start'){
   const prompt=msg.params.input.filter(x=>x.type==='text').map(x=>x.text).join('');kind=prompt.includes('NESTED_PARENT')?'parent':'review';${record}

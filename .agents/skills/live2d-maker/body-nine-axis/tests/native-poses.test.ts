@@ -86,12 +86,10 @@ test('timed signal previews apply the Studio mapper and solver once, through a s
     const expected = i ? solver.step(raw, 1 / fps) : solver.stabilize(raw);
     assert.deepEqual(frame.params, expected);
   }
-  assert.ok(stop.sheet.includes(6) && stop.sheet.some(i => i > 6 && i < stop.frames.length - 1));
-  assert.equal(stop.sheet.at(-1), stop.frames.length - 1);
+  assert.ok(stop.frames.length > 7);
   assert.equal(stop.tailTruncated, false);
   const focus = planPreview(s, turn, {}, { window: [.1, .35] });
   assert.deepEqual(focus.frames, stop.frames);
-  assert.deepEqual(focus.sheet, Array.from({ length: 16 }, (_, i) => 6 + i));
   assert.equal(focus.physics?.stop, .1);
   assert.deepEqual(focus.physics?.span, [.1, .35]);
   assert.equal(focus.physics?.channels.fringe.decay10, stop.physics?.channels.fringe.decay10);
@@ -111,7 +109,7 @@ test('timed signal previews apply the Studio mapper and solver once, through a s
   assert.equal(rested.physics?.stop, .1);
   assert.ok(typeof rested.physics?.channels.fringe.decay10 === 'number');
   assert.ok(back.frames[18].params.ParamBodyInputX > back.frames[6].params.ParamBodyInputX);
-  assert.ok(back.frames.length > 31 && back.sheet.includes(30));
+  assert.ok(back.frames.length > 31);
   assert.ok(Math.abs(back.frames.at(-1)!.params.ParamBodyAngleX) < .001);
 });
 
@@ -388,13 +386,15 @@ test('timed previews pass through unequal same-direction keys, ease at reversals
   assert.deepEqual(slow.filter((_,i) => i % 2 === 0), fast);
 });
 
-test('window selects distinct samples inside the requested time span independently of the key count', () => {
+test('a summary window keeps the entire recording regardless of key count', () => {
   const s = { ...character(['torso']), physics: undefined, vtube: undefined };
   const keys: Key[] = [{ time: 0, params: {} }, { time: 3, params: { ParamAngleX: 9 } }];
   const view = (window: [number, number]) => planPreview(s, keys, {}, { window });
-  assert.deepEqual(view([1, 2.5]).sheet, Array.from({ length: 16 }, (_, i) => 60 + 6 * i));
-  assert.deepEqual(view([1.001, 1.06]).sheet, [61, 62, 63]);
-  assert.deepEqual(view([3, 4]).sheet, [180]);
+  const entire = planPreview(s, keys).frames;
+  assert.equal(entire.length, 3 * fps + 1);
+  assert.deepEqual(view([1, 2.5]).frames, entire);
+  assert.deepEqual(view([1.001, 1.06]).frames, entire);
+  assert.deepEqual(view([3, 4]).frames, entire);
   assert.equal(view([0, 1]).physics, undefined);
   assert.throws(() => view([3.1, 4]), /window/);
   for (const range of [[-1, 1], [1, 1], [1, 0], [0, NaN], [0, Infinity]] as [number, number][]) {
@@ -403,15 +403,10 @@ test('window selects distinct samples inside the requested time span independent
   assert.throws(() => planPreview(s, [{ params: {} }], {}, { window: [0, 1] }), /window/);
 });
 
-test('contact sheet retains authored times and follow-through without spending spare cells on a long stationary hold', () => {
+test('many keys still render every tick and the full follow-through', () => {
   const snapshot = character(['torso']);
-  const keys = [0, .2, .4, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map((time, i) =>
-    ({ time, params: { ParamHeadInputX: i === 1 ? 10 : 0 } }));
-  const { sheet, frames } = planPreview(snapshot, keys.slice(0, 14));
-  for (const key of keys.slice(0, 14)) assert.ok(sheet.includes(Math.round(key.time * fps)));
-  assert.deepEqual(sheet, [...new Set(sheet)].sort((a, b) => a - b));
-  assert.ok(sheet.some(t => t > 11 * fps && t < frames.length - 1));
-  assert.equal(sheet.at(-1), frames.length - 1);
-  const sparse = planPreview(snapshot, [keys[0], keys[1], keys[2], keys.at(-1)!]);
-  assert.ok(sparse.sheet.some(t => t > .4 * fps && t < fps));
+  const keys = Array.from({ length: 16 }, (_, i) => ({ time: i / 10, params: { ParamHeadInputX: i % 2 ? 10 : 0 } }));
+  const { frames } = planPreview(snapshot, keys);
+  for (const key of keys) assert.equal(frames[Math.round(key.time * fps)].params.ParamHeadInputX, key.params.ParamHeadInputX);
+  assert.ok(frames.length > 1.5 * fps + 1);
 });

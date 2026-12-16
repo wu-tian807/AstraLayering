@@ -249,3 +249,10 @@ export function ffmpegEnvironment(executable: string, env: NodeJS.ProcessEnv = p
   result.ASTRA_STUDIO_FFMPEG = executable;
   return result;
 }
+
+export async function previewFFmpeg(signal: AbortSignal) {
+  return ffmpegPath().catch(error => {
+    if (process.env.ASTRA_STUDIO_FFMPEG) throw error;
+    return ensureFFmpeg({ signal });
+  });
+}

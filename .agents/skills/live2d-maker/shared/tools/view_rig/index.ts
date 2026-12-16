@@ -1,4 +1,3 @@
-import { rm } from 'node:fs/promises';
 import { readShadowBindings } from '../../deformer/materials.ts';
 import sharp from 'sharp';
 import { escapeXml } from '../../preview-layout.ts';
@@ -12,7 +11,7 @@ import { alignedReference, edgeOverlay, labeledSheet, loadReference, previewImag
 
 import { toolDefinition } from '../../harness/tool-config.ts';
 import { textResult, type FunctionTool } from '../../harness/function-tools.ts';
-import { planPreview, type Key, type PreviewOptions, type PreviewScope } from './motion.ts';
+import { fps, planPreview, type Key, type PreviewOptions, type PreviewScope } from './motion.ts';
 import { writeVideo } from './video.ts';
 
 type Args = PreviewOptions & {
@@ -74,7 +73,7 @@ export function createViewRigTool(context: RigToolContext, scope: PreviewScope =
       const { mode = 'color' } = args;
       if (!['color', 'edge', 'wireframe'].includes(mode)) throw Error('Unknown preview mode: ' + mode);
       const rig = await readRig(context), crop = readCrop(rig.snapshot, args.crop), size = previewSize(crop, args.size);
-      const { frames, sheet, timed, tailTruncated, physics } = planPreview(rig.snapshot, args.frames, scope, args);
+      const { frames, timed, tailTruncated, physics } = planPreview(rig.snapshot, args.frames, scope, args);
       const shadows = await readShadowBindings(context.taskRoot, context.stepDir);
       const selection = selectedLayers(rig.snapshot, args.only, args.hidden, shadows);
       const reference = mode === 'edge' && args.reference ? await loadReference(context, rig.snapshot, args.reference) : undefined;
@@ -83,11 +82,9 @@ export function createViewRigTool(context: RigToolContext, scope: PreviewScope =
       if (mode === 'wireframe' && (!Array.isArray(ids) || ids.length > 16 || ids.some(id => typeof id !== 'string' || !id))) {
         throw Error('overlayNodes accepts up to 16 Warp, Rotation, or paint layer IDs');
       }
-      const images: Buffer[] = [], labels: string[] = [];
       // The timeline already includes the solver outputs. Never re-stabilize a moving frame.
       const posed = timed || args.isolate ? { ...rig, snapshot: { ...rig.snapshot, physics: undefined } } : rig;
       async function* draw() {
-        let i = 0;
         for await (const frame of renderSequence(posed, frames, selection, crop, size, signal, shadows)) {
           let image: Buffer = frame.png;
           if (mode === 'edge') image = await edgeOverlay(image, refImage);
@@ -95,32 +92,26 @@ export function createViewRigTool(context: RigToolContext, scope: PreviewScope =
             const grid = wireframe(rig.snapshot, frame.parameters, ids, crop, size);
             image = await sharp(image).composite([{ input: grid }]).png().toBuffer();
           }
-          // Video has no alpha. Keep the same neutral backing in its contact sheet.
-          if (timed) image = await sharp(image).flatten({ background: '#8791a3' }).png().toBuffer();
-          if (sheet.includes(i)) {
-            images.push(image);
-            labels.push(frames[i].label ?? String(i + 1));
-          }
-          i++;
-          yield image;
+          yield timed ? await sharp(image).flatten({ background: '#8791a3' }).png().toBuffer() : image;
         }
       }
-      const videoPath = timed ? await writeVideo(context, draw(), signal) : undefined;
-      try {
-        if (!timed) for await (const _ of draw()) { /* collect independent poses */ }
-        const png = images.length > 1 || frames[0].label !== undefined ? await labeledSheet(images, labels, size) : images[0];
-        const image = await previewImage(png);
-        const savedPath = await savePreview(context, png, args.output, 'rig', signal);
-        const result = textResult({ revision: rig.revision, savedPath, videoPath, physics,
-          ...(args.isolate && { note: '独立关键形，未运行物理' }),
+      if (timed) {
+        const videoPath = await writeVideo(context, draw(), signal, args.output);
+        const labels = args.frames.filter(key => key.label).map(key => ({ time: Math.round(key.time! * fps) / fps, label: key.label }));
+        return textResult({ revision: rig.revision, videoPath, fps, frameCount: frames.length, duration: frames.length / fps, physics,
+          ...(labels.length && { labels }),
           ...(tailTruncated && { note: rig.snapshot.motions?.motions.some(m => m.role === 'idle' && m.loop !== false)
             ? '循环待机仍在播放，末键后已跟拍两秒' : '尾段已达录制上限，物理或平滑仍未收稳' }) });
-        result.contentItems.push(image);
-        return result;
-      } catch (error) {
-        if (videoPath) await rm(videoPath, { force: true });
-        throw error;
       }
+      const images: Buffer[] = [];
+      for await (const frame of draw()) images.push(frame);
+      const labels = frames.map((frame, i) => frame.label ?? String(i + 1));
+      const png = images.length > 1 || frames[0].label !== undefined ? await labeledSheet(images, labels, size) : images[0];
+      const image = await previewImage(png);
+      const savedPath = await savePreview(context, png, args.output, 'rig', signal);
+      const result = textResult({ revision: rig.revision, savedPath, ...(args.isolate && { note: '独立关键形，未运行物理' }) });
+      result.contentItems.push(image);
+      return result;
     },
   };
 }
