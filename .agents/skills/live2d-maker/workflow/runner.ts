@@ -15,6 +15,9 @@ import type { SectionResult } from './sections.ts';
 import { acquireTaskLock, configureRun, directoryFor, now, saveRun, selectedSections, type TaskOptions, type TaskRun } from './state.ts';
 import { loadWorkflowEnvironment, mergeEnvironment, type WorkflowEnvironment } from '../shared/harness/environment.ts';
 import { sectionAgentSteps, preflightAgentSteps } from '../shared/agents/preflight.ts';
+import { pendingPartAgentSteps } from '../shared/part/run.ts';
+import { section as personPart } from '../part-layering/run.ts';
+import { section as clothingPart } from '../clothing-part-layering/run.ts';
 import { clearTaskStop, watchTaskStop } from './control.ts';
 import { requireKrita } from './krita.ts';
 import { ensureFFmpeg } from '../shared/ffmpeg.ts';
@@ -179,9 +182,13 @@ export async function runTask(options: TaskOptions, dependencies: {
     // Downstream sections check their own model when the preparation outcome is still unknown.
     const pendingBase = !dressup && planned.includes('part-layering');
     const copyAssembly = run.clothingMode === 'off' || dressup?.dressed === false && dressup.source !== undefined;
-    const steps = planned
-      .filter(id => !(pendingBase || copyAssembly) || id !== 'character-assembly' && !id.startsWith('clothing-'))
-      .flatMap(id => sectionAgentSteps(id))
+    const checked = planned.filter(id => !(pendingBase || copyAssembly) || id !== 'character-assembly' && !id.startsWith('clothing-'));
+    const steps = (await Promise.all(checked.map(id => {
+      if (environment && (id === 'part-layering' || id === 'clothing-part-layering')) {
+        return pendingPartAgentSteps(id === 'part-layering' ? personPart : clothingPart, { runName: options.name, dir: dirname(directory) });
+      }
+      return sectionAgentSteps(id);
+    }))).flat()
       .filter(step => step !== 'raster_step03' || !(pendingBase || dressup?.dressed === false));
     if (environment && steps.length) {
       await (dependencies.preflightAgents ?? preflightAgentSteps)(environment, steps, { runsRoot: dirname(directory), progress });

@@ -48,6 +48,9 @@ export async function readInitialGroups(directory: string): Promise<{ groups: Gr
   return { groups: value.groups };
 }
 
+export const invalidLayerDelivery = (id: string, cause?: unknown) =>
+  new Error(`${id} 的分层产物缺失或损坏，请对该步骤重试。`, { cause });
+
 export async function reconcileLayer(directory: string, id: string, canvas: Canvas) {
   const step = groupStep(directory, id, 'outline').directory;
   const { status } = await readStep(step);
@@ -63,7 +66,7 @@ export async function reconcileLayer(directory: string, id: string, canvas: Canv
     const code = (error as NodeJS.ErrnoException).code;
     if (code && code !== 'ENOENT' && code !== 'EISDIR') throw error;
     if (status !== 'completed') return { status, complete: false };
-    throw new Error(`${id} 的分层产物缺失或损坏，请对该步骤重试。`, { cause: error });
+    throw invalidLayerDelivery(id, error);
   }
   if (status !== 'completed') {
     await beginStep(step, status);

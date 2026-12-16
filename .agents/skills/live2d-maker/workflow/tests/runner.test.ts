@@ -20,6 +20,7 @@ import { markBaseStep } from '../../shared/tests/dressup-fixture.ts';
 import { readTaskLog } from '../log.ts';
 import { partSteps, shadowStep } from '../../shared/step-paths.js';
 import { stepDeliveries } from '../../shared/step-deliveries.ts';
+import { seedPreparedReferences } from '../../part-layering/tests/preparation-fixture.ts';
 
 // Real background workers inherit this and pass the Codex startup check without a build.
 process.env.ASTRA_TEST_CODEX_EXECUTABLE = await fakeCodexCli();
@@ -603,6 +604,27 @@ test('CLI rejects --live as temporarily unavailable while preserving --continue 
   for (const flag of ['--continue', '--resume', '--retry', '--status', '--stop']) {
     assert.throws(() => parseArguments([...args, flag, '--live']), Error);
   }
+});
+
+test('分层启动复用就绪的参考图，续跑素体时仍须预检对应模型', async t => {
+  const { options, directory } = await fixture(t);
+  await seedPreparedReferences(options.name, options.dir);
+  const part = join(directory, 'part-layering');
+  const checked: string[][] = [];
+  const start = () => runTask({ ...options, standard: false, from: 'part-layering', to: 'part-layering' }, {
+    environment: loadWorkflowEnvironment({}, directory), preflight,
+    preflightAgents: async (_environment, steps) => { checked.push([...steps]); },
+    execute: async () => ({ summary: 'fixture' }),
+  });
+  await rm(join(part, partSteps.subject), { recursive: true, force: true });
+  await start();
+  assert.ok(checked[0].includes('part_outline'));
+  assert.ok(!checked[0].some(step => ['part_subject_selection', 'part_standardize', 'part_simplify', 'part_base_subject'].includes(step)));
+  await rm(join(part, partSteps.ready, '.completed'));
+  await rename(join(part, partSteps.base, '.completed'), join(part, partSteps.base, '.running'));
+  await start();
+  assert.ok(checked[1].includes('part_base_subject'));
+  assert.ok(!checked[1].includes('part_simplify'));
 });
 
 test('an incompatible native image route blocks workflow startup before downloads or dispatch', async t => {

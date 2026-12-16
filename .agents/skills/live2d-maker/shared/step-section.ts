@@ -80,8 +80,8 @@ async function requireDeliveries(step: PlannedStep): Promise<void> {
   }
 }
 
-// The one run loop: keep completed steps, continue running ones, start the rest.
-export async function runSection(run: SectionRun): Promise<SectionRunPlan> {
+// Preflight and execution must agree on which upstream deliveries can be reused.
+export async function planSection(run: Pick<SectionRun, 'directory' | 'steps' | 'range' | 'selection'>): Promise<SectionRunPlan> {
   const range = run.range ?? resolveStepRange(run.steps.map(step => step.id ?? stepName(step.number, step.note)),
     run.selection, run.steps.map(step => step.number));
   const inspected = await inspectSection(run.directory, run.steps, range?.to);
@@ -117,6 +117,12 @@ export async function runSection(run: SectionRun): Promise<SectionRunPlan> {
       throw new Error(`前置步骤 ${step.id} 尚未完成：${step.directory}`);
     }
   }
+  return plan;
+}
+
+// The one run loop: keep completed steps, continue running ones, start the rest.
+export async function runSection(run: SectionRun): Promise<SectionRunPlan> {
+  const plan = await planSection(run);
   await run.check?.(plan);
   if (!run.dryRun) {
     run.signal?.throwIfAborted();

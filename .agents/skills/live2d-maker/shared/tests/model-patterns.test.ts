@@ -16,14 +16,17 @@ test('shared glob grammar has only star wildcard, allows empty matches and rejec
  assert.ok(!modelPatternMatches('gptXimage','gpt.image'));
  assert.ok(!modelPatternMatches('gpt-image-2','gpt-'));
 });
-test('custom model declarations extend template rules, local declarations win and specificity decides routing',()=>{
- const config=parseWorkflowEnvironment('codex_models=custom-*\npart_draw_agent_model=custom-v1-medium\nopenai_image_models=custom-image-*\ndefault_image_model=custom-image-v2\n',
-   {codex_models:'ignored-*'});
+test('custom model declarations extend template rules, system declarations win and specificity decides routing',()=>{
+ const config=parseWorkflowEnvironment('codex_models=ignored-*\npart_draw_agent_model=custom-v1-medium\nopenai_image_models=ignored-image-*\ndefault_image_model=custom-image-v2\n',
+   {codex_models:'custom-*',openai_image_models:'custom-image-*'});
  assert.deepEqual(config.providers!.codex.models,['gpt-*','custom-*']);
  assert.equal(config.stepModels.part_outline.harness,'codex');
  assert.ok(!config.providers!.codex.models!.includes('ignored-*'));
  assert.equal(imageProvider('gpt-image-2.6-sunburst',config.imageRules),'openai');
  assert.equal(imageProvider('custom-image-v2',config.imageRules),'openai');
+ assert.throws(()=>imageProvider('ignored-image-v2',config.imageRules),Error);
+ const local=parseWorkflowEnvironment('codex_models=local-*\npart_draw_agent_model=local-v1-medium',{codex_models:'  '});
+ assert.deepEqual(local.providers!.codex.models,['gpt-*','local-*']);
  assert.equal(imageProvider('nano-banana-new',config.imageRules),'google');
  assert.equal(needsSolidBackground('custom-nano',{prompt:'draw'},'google'),true);
  const exact=parseWorkflowEnvironment('claude_models=gpt-special\npart_draw_agent_model=gpt-special-high');
