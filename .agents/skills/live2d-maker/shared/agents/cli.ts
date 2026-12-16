@@ -110,7 +110,9 @@ export async function runCliTask(task: AgentTask, model: AgentModel, settings: W
   signal: AbortSignal, resumed?: string): Promise<AgentResult> {
   validateModelReasoningEffort(model, task.step ?? task.name);
   validateProviderModel(settings.providers, model, task.step ?? task.name);
-  if (task.step && settings.stepImages[task.step] === 'agy-native') validateImageSelection(settings, task.step, model);
+  const agyNative = task.step && (!task.onlyTools || task.onlyTools.includes('imagegen')) &&
+    agentImageGeneration(task.step) && settings.stepImages[task.step] === 'agy-native';
+  if (agyNative && task.step) validateImageSelection(settings, task.step, model);
   const executable = await cliExecutable(settings, model.harness);
   const root = resolve(options.logDirectory || join(task.cwd || options.cwd!, 'agents'));
   const paths = await prepareWorkspace(task, options.cwd!);
@@ -191,7 +193,7 @@ export async function runCliTask(task: AgentTask, model: AgentModel, settings: W
         await syncCredential(data, join(settings.env.ANTIGRAVITY_APP_DATA_DIR || join(sourceGemini, 'antigravity-cli'), 'jetski_state.pbtxt'), join(env.ANTIGRAVITY_APP_DATA_DIR, 'jetski_state.pbtxt'));
       }
     }
-    if (model.harness === 'agv' && task.step && (!task.onlyTools || task.onlyTools.includes('imagegen')) && agentImageGeneration(task.step) && settings.stepImages[task.step] === 'agy-native') {
+    if (agyNative) {
       await verifyAgySubscriptionLogin(executable, cwd, processEnv, signal);
     }
     const authSettings = join(log.directory, 'auth-settings.json');
@@ -212,8 +214,7 @@ export async function runCliTask(task: AgentTask, model: AgentModel, settings: W
         throw new Error('统一 Claude 网关使用 Anthropic Messages，与当前启用的云平台路由不兼容；请清空统一连接配置以复用原路由，或关闭对应云平台设置。');
       }
     }
-    const nativeImage = model.harness === 'agv' && task.step && (!task.onlyTools || task.onlyTools.includes('imagegen')) && agentImageGeneration(task.step) &&
-      settings.stepImages[task.step] === 'agy-native' ? await agyImageDelivery(workspace, data, async image => {
+    const nativeImage = agyNative ? await agyImageDelivery(workspace, data, async image => {
         await task.onImageSaved?.(image);
         images.push(image);
       }) : undefined;
@@ -240,7 +241,8 @@ export async function runCliTask(task: AgentTask, model: AgentModel, settings: W
       if (['CLAUDE_CODE_USE_BEDROCK', 'CLAUDE_CODE_USE_VERTEX', 'CLAUDE_CODE_USE_FOUNDRY'].some(key => /^(true|1)$/.test(String(nativeEnv[key])))) {
         throw new Error('当前 Claude 原生云平台协议无法使用 Messages 图片容量保护；保护配置未被忽略，未启动模型。');
       }
-      const upstream = String(nativeEnv.ANTHROPIC_BASE_URL || 'https://api.anthropic.com');
+      const upstream = nativeEnv.ANTHROPIC_BASE_URL?.trim() || settings.env.claude_base_url.trim();
+      if (!upstream) throw new Error('Claude 图片容量保护需要 claude_base_url。');
       const secrets = ['ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN'].map(key => nativeEnv[key]).filter((value): value is string => !!value);
       bridge = await modelGateway(upstream, visual, signal, text => secrets.reduce((value, secret) => value.replaceAll(String(secret), '[redacted]'), text));
       Object.assign(env, { ANTHROPIC_BASE_URL: bridge.url });

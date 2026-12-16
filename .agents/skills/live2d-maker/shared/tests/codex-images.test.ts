@@ -9,6 +9,7 @@ import { join } from 'node:path';
 import sharp from 'sharp';
 import { loadWorkflowEnvironment } from '../harness/environment.ts';
 import { AgentDispatcher } from '../agents/dispatcher.ts';
+import { preflightAgentSteps } from '../agents/preflight.ts';
 import { fakeAppServer } from '../../part-layering/tests/fake-app-server.ts';
 import { nodeExecutables } from '../../part-layering/tests/node-executables.ts';
 import { fakeDebug } from './fake-codex.ts';
@@ -216,6 +217,29 @@ test('构造会话后才解析的 CLI 路径传给实际 App Server，不沿用�
     const protocol=(await readFile(server.capture,'utf8')).trim().split('\n').map(line=>JSON.parse(line));
     assert.ok(protocol.some(event=>event.method==='thread/start'));
   } finally {await session.close();}
+});
+
+test('workflow startup checks Codex account type without starting a thread or turn', async t => {
+  for (const accountType of ['chatgpt', 'apiKey', null]) {
+    const { root } = await fixture(t);
+    const server = await fakeAppServer(root, [], 'completed', [], { accountType });
+    const settings = withCodex(loadWorkflowEnvironment({ CODEX_HOME: join(root, 'profile') }, root), server.executable);
+    const startup = preflightAgentSteps(settings, ['part_outline', 'clothing_outline']);
+    if (accountType === 'chatgpt') await startup;
+    else await assert.rejects(startup, /ChatGPT 账号登录/);
+    const calls = (await readFile(server.capture, 'utf8')).trim().split('\n').map(s => JSON.parse(s));
+    assert.deepEqual(calls.map(item => item.method), ['initialize', 'initialized', 'account/read']);
+  }
+});
+
+test('saved API login and a custom profile stop native image preflight before launching the CLI', async t => {
+  const { root } = await fixture(t);
+  const settings = withCodex(loadWorkflowEnvironment({ CODEX_HOME: root }, root), join(root, 'absent'));
+  await writeFile(join(root, 'auth.json'), JSON.stringify({ auth_mode: 'apikey', OPENAI_API_KEY: 'fixture' }));
+  await assert.rejects(preflightAgentSteps(settings, ['part_outline']), /订阅路线/);
+  await writeFile(join(root, 'auth.json'), JSON.stringify({ tokens: { access_token: 'fixture' } }));
+  await writeFile(join(root, 'config.toml'), 'model_provider = "other"\n');
+  await assert.rejects(preflightAgentSteps(settings, ['part_outline']), /订阅路线/);
 });
 
 test('Codex native image starts only after the effective app server confirms ChatGPT account auth', async t => {

@@ -605,6 +605,33 @@ test('CLI rejects --live as temporarily unavailable while preserving --continue 
   }
 });
 
+test('an incompatible native image route blocks workflow startup before downloads or dispatch', async t => {
+  const f = await fixture(t);
+  for (const [model, connection, expected] of [
+    ['codex-native', { OPENAI_API_KEY: 'test-key' }, /codex-native/],
+    ['agy-native', { part_draw_agent_model: 'gemini-4-argon-high', AGY_ADC_AUTH: 'true' }, /agy-native/],
+    ['codex-native', { part_draw_agent_model: 'claude-sonnet-5-5-high' }, /codex-native/],
+  ] as const) {
+    const environment = loadWorkflowEnvironment({ ...connection, part_outline_image_model: model }, f.directory);
+    await assert.rejects(runTask({ ...f.options, image: 'reference.png', standard: false, to: 'part-layering' }, {
+      environment, preflight,
+      preparePython: async () => assert.fail('no downloads'),
+      execute: async () => assert.fail('no section work'),
+    }), expected);
+  }
+});
+
+test('a planned turn with no video API fails before dependency preparation and agent work', async t => {
+  const f = await fixture(t);
+  await assert.rejects(runTask({ ...f.options, from: 'nine-axis', to: 'nine-axis' }, {
+    environment: loadWorkflowEnvironment({}, f.directory), preflight,
+    preparePython: async () => assert.fail('no preparation'),
+    preflightAgents: async () => assert.fail('no CLI calls'),
+    execute: async () => assert.fail('no section work'),
+  }), /video_base_url、video_api_key/);
+  assert.match(await readFile(join(f.directory, 'workflow.log'), 'utf8'), /video_api_key/);
+});
+
 test('总调度仅在路线包含九轴时自动准备 FFmpeg，拒绝 --ffmpeg 参数，并兼容旧 run.json 中的 ffmpeg 字段', async t => {
   const f = await fixture(t), calls: string[] = [];
   const execute = async () => { calls.push('execute'); return { summary: 'fixture' }; };

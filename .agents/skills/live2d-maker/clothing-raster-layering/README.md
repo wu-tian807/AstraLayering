@@ -56,7 +56,7 @@ reviewer 每次新建上下文，读取当前 KRA、参考及已有正式 Markdo
     report.md
 ```
 
-各步还会保存实际提示词、请求事件、结果、错误及绘制中间文件。本 section 没有自己的 `run.json`，配置由每次启动参数或总控传入；各步绘制 threadId 与 harness 记在 `agents/steps/<stepNN>/session.json`。模型配置按非空 `.env`、启动环境、`example.env` 的顺序读取；旧任务残留的 `clothing-raster-layering/run.json` 不再读取或改写。每步新建自己的绘制 thread，本步的绘制与所有修复在同一 harness 中持续使用它。
+各步还会保存实际提示词、请求事件、结果、错误及绘制中间文件。本 section 没有自己的 `run.json`，配置由每次启动参数或总控传入；各步绘制 threadId 与 harness 记在 `agents/steps/<stepNN>/session.json`。模型配置依次从启动环境、`.env`、`example.env` 读取非空值；旧任务残留的 `clothing-raster-layering/run.json` 不再读取或改写。每步新建自己的绘制 thread，本步的绘制与所有修复在同一 harness 中持续使用它。
 
 | 文件情况 | 下次同名启动 |
 | --- | --- |

@@ -40,7 +40,7 @@ test('preview masks multiline and inherited credentials while exposing resolved 
  ]) assert.ok(data.imageModels.includes(id), id);
  assert.ok(!data.fields.some(f=>f.key==='raster_step03_image_model'));
  const claude=data.fields.find(f=>f.key==='claude_api_key')!;
- assert.equal(claude.overridden,false);assert.equal(claude.sourceKey,'claude_api_key');assert.equal(claude.effectiveConfigured,true);
+ assert.equal(claude.overridden,true);assert.equal(claude.sourceKey,'ANTHROPIC_API_KEY');assert.equal(claude.effectiveConfigured,true);
  assert.equal(data.providers?.claude.baseUrl,'https://gateway.example');
  assert.equal(data.models.find(m=>m.id==='claude-sonnet-5-5')?.available,false);
  const models=new Map(data.models.map(model=>[model.id,model]));
@@ -97,21 +97,21 @@ test('workbench selects Vertex through both existing protocol fields', async t =
  assert.equal(loadWorkflowEnvironment(shell,f.directory).providers?.agv.apiKey,'stored-key');
 });
 test('outline image settings round-trip independently and inherit the global image model', async t => {
- const shell={GOOGLE_CLOUD_PROJECT:'fixture-project',default_image_model:'gpt-image-2.5-flare'};
+ const shell={GOOGLE_CLOUD_PROJECT:'fixture-project',default_image_model:'gpt-image-2.5-flare',
+   openai_image_base_url:'https://images.example/v1',openai_image_api_key:'test-image-key'};
  const f=await fixture(t,'default_image_model=codex-native\n',shell);
  const keys=['part_outline_image_model','clothing_outline_image_model'];
  const before=await f.environment.read();
  for(const key of keys) {
   const field=before.fields.find(field=>field.key===key)!;
-  assert.equal(field.effective,'codex-native');
-  assert.equal(field.source,'file');
+  assert.equal(field.effective,'gpt-image-2.5-flare');
+  assert.equal(field.source,'environment');
   assert.equal(field.sourceKey,'default_image_model');
  }
  assert.deepEqual(before.issues,[]);
  assert.ok(before.imageModels.includes('gemini-nano-banana-3'));
  const saved=await f.environment.save({revision:before.revision,changes:{
   part_outline_image_model:'gemini-nano-banana-3',clothing_outline_image_model:'gpt-image-2.5-sunburst',
-  openai_image_base_url:'https://images.example/v1',openai_image_api_key:'test-image-key',
  }});
  const read=await f.environment.read();
  for(const [index,key] of keys.entries()) {
@@ -142,9 +142,10 @@ test('outline image settings round-trip independently and inherit the global ima
  const local=await f.environment.save({revision:inherited.revision,changes:{default_image_model:'gpt-image-2.5-sunburst'}});
  for(const key of keys) {
   const field=local.fields.find(field=>field.key===key)!;
-  assert.equal(field.effective,'gpt-image-2.5-sunburst');
-  assert.equal(field.source,'file');
+  assert.equal(field.effective,'gpt-image-2.5-flare');
+  assert.equal(field.source,'environment');
  }
+ assert.equal(loadWorkflowEnvironment({},f.directory).stepImages.part_outline,'gpt-image-2.5-sunburst');
 });
 
 test('removed part roles and image keys are absent from the configuration schema and cannot be edited', async t => {
@@ -162,7 +163,7 @@ test('Codex is managed by the pipeline and no executable-path field can be saved
  const f=await fixture(t,'# keep\n'),data=await f.environment.read();
  assert.equal(data.fields.some(field=>field.key==='codex_path'),false);
  await assert.rejects(f.environment.save({revision:data.revision,changes:{codex_path:'/local/codex'}}),Error);
- const codex=await probeEnvironmentCli('codex',{codex_path:'/missing/local-codex'},{codex_path:'/missing/env-codex',PATH:''},f.directory);
+ const codex=await probeEnvironmentCli('codex',{codex_path:'/missing/env-codex',PATH:''},f.directory);
  assert.equal(codex.available,true);assert.equal(codex.path,'');
  assert.equal(await readFile(join(f.directory,'.env'),'utf8'),'# keep\n');
 });
@@ -185,19 +186,28 @@ test('saves selected keys atomically, preserving comments, CRLF, secrets, unknow
  assert.equal(settings.imageBudgets?.codex.bytes,80*1024*1024);
  if(process.platform!=='win32')assert.equal((await stat(join(f.directory,'.env'))).mode&0o777,0o600);
 });
-test('rejects stale and concurrent writes, unsupported keys, missing CLIs and broken connections without changing the file',async t=>{
+test('missing CLIs and partial connections are marked without blocking unrelated edits', async t => {
+ const f=await fixture(t),source=await f.environment.read();
+ const saved=await f.environment.save({revision:source.revision,changes:{
+   preparation_agent_model:'claude-sonnet-5-5-high',codex_base_url:'https://gateway.example',
+ }});
+ assert.match(saved.fields.find(field=>field.key==='preparation_agent_model')!.issue!, /claude/);
+ assert.match(saved.fields.find(field=>field.key==='codex_api_key')!.issue!, /codex_api_key/);
+ assert.equal(saved.connections.codex.mode,'invalid');
+});
+
+test('rejects stale and concurrent writes and unsupported keys without changing the file',async t=>{
  const f=await fixture(t,'# unchanged\n'),source=await f.environment.read();
- await assert.rejects(f.environment.save({revision:source.revision,changes:{preparation_agent_model:'claude-sonnet-5-5-high'}}),Error);
  await assert.rejects(f.environment.save({revision:source.revision,changes:{PATH:'arbitrary'}}),Error);
- await assert.rejects(f.environment.save({revision:source.revision,changes:{codex_base_url:'https://gateway.example'}}),Error);
  assert.equal(await readFile(join(f.directory,'.env'),'utf8'),'# unchanged\n');
  const result=await Promise.allSettled([f.environment.save({revision:source.revision,changes:{preparation_agent_model:'gpt-6.1-sol-high'}}),f.environment.save({revision:source.revision,changes:{preparation_agent_model:'gpt-6.1-sol-medium'}})]);
  assert.equal(result.filter(r=>r.status==='fulfilled').length,1);
  assert.ok(result.some(r=>r.status==='rejected'&&r.reason instanceof EnvironmentConflict));
 });
-test('keeps an unchanged masked credential, allows explicit clearing, and creates missing .env from the current template',async t=>{
+test('first save writes only the edited key and subsequent saves preserve or explicitly clear the masked credential',async t=>{
  const f=await fixture(t),source=await f.environment.read();assert.equal(source.exists,false);
  const first=await f.environment.save({revision:source.revision,changes:{codex_api_key:'initial-secret'}});
+ assert.equal(await readFile(join(f.directory,'.env'),'utf8'),'codex_api_key=initial-secret\n');
  const second=await f.environment.save({revision:first.revision,changes:{preparation_agent_model:'gpt-6.1-sol-medium'}});
  assert.equal(parseEnv(await readFile(join(f.directory,'.env'),'utf8')).codex_api_key,'initial-secret');
  await f.environment.save({revision:second.revision,changes:{codex_api_key:''}});
@@ -251,8 +261,14 @@ test('HTTP save is same-origin, revision-checked, and the next task start reads 
  assert.equal(observed,'high');
 });
 
-test('web defaults, runtime fallback and generated .env follow the skill template after model changes',async t=>{
+test('partial .env follows future template changes in the workbench and the next worker',async t=>{
  const f=await fixture(t);
+ const initial = await f.environment.read();
+ const edit = {revision:initial.revision, changes:{krita_max_instances:'7'}};
+ const preview = await f.environment.preview(edit);
+ assert.equal(preview.preview,'krita_max_instances=7');
+ await assert.rejects(stat(join(f.directory,'.env')), {code:'ENOENT'});
+ await f.environment.save(edit);
  let template=f.template.replace(/^\w+_agent_model=.*$/gm,line=>line.split('=')[0]+'=gpt-6-astra-high');
  template=template.replace('default_image_model=codex-native','default_image_model=gpt-image-2.5-flare');
  template=template.replace('part_base_subject_image_model=','part_base_subject_image_model=gemini-nano-banana-2.1');
@@ -263,11 +279,26 @@ test('web defaults, runtime fallback and generated .env follow the skill templat
  }
  assert.equal(data.fields.find(field=>field.key==='default_image_model')?.fallback,'gpt-image-2.5-flare');
  assert.equal(data.fields.find(field=>field.key==='part_base_subject_image_model')?.effective,'gemini-nano-banana-2.1');
- const before=loadWorkflowEnvironment({},f.directory);
- await f.environment.save({revision:data.revision,changes:{}});
- assert.equal(await readFile(join(f.directory,'.env'),'utf8'),template);
- const after=loadWorkflowEnvironment({},f.directory);
- assert.deepEqual(after.stepModels,before.stepModels);assert.deepEqual(after.stepImages,before.stepImages);
+ const worker=loadWorkflowEnvironment({},f.directory);
+ assert.equal(worker.stepModels.part_standardize.model,'gpt-6-astra');
+ assert.equal(worker.stepImages.part_base_subject,'gemini-nano-banana-2.1');
+ assert.equal(worker.stepImages.part_outline,'gpt-image-2.5-flare');
+ assert.equal(worker.env.krita_max_instances,'7');
+ assert.equal(await readFile(join(f.directory,'.env'),'utf8'),'krita_max_instances=7\n');
+});
+
+test('the workbench accepts an incomplete unused video connection and keeps inherited secrets private', async t => {
+ const f = await fixture(t);
+ const saved = await f.environment.save({revision:(await f.environment.read()).revision,changes:{video_base_url:'https://video.example/v1'}});
+ assert.deepEqual(saved.issues, []);
+ assert.equal(loadWorkflowEnvironment({}, f.directory).videoApi, undefined);
+ await writeFile(join(f.directory, 'example.env'), f.template.replace(/^video_api_key=.*$/m, 'video_api_key=template-private-fixture'));
+ const updated = await f.environment.read();
+ const key = updated.fields.find(field => field.key === 'video_api_key')!;
+ assert.equal(key.effectiveConfigured, true);
+ assert.equal(key.source, 'default');
+ assert.doesNotMatch(JSON.stringify(updated), /template-private-fixture/);
+ assert.equal(loadWorkflowEnvironment({}, f.directory).videoApi?.apiKey, 'template-private-fixture');
 });
 
 test('head configuration names the shared maker role and exposes the actual video fields and supported models', async t => {
@@ -289,29 +320,101 @@ test('head configuration names the shared maker role and exposes the actual vide
  assert.equal(settings.videoApi?.model,'seedance-2-fast');
 });
 
-test('every editable field exists once in the initialization template and default creation preserves all bytes',async t=>{
+test('every editable field exists once in the template and an empty save leaves .env absent',async t=>{
  const f=await fixture(t),data=await f.environment.read(),template=parseEnv(f.template),keys=data.fields.map(field=>field.key);
  assert.equal(new Set(keys).size,keys.length);for(const key of keys)assert.ok(Object.hasOwn(template,key),key);
- await f.environment.save({revision:data.revision,changes:{}});assert.equal(await readFile(join(f.directory,'.env'),'utf8'),f.template);
+ const unchanged=await f.environment.save({revision:data.revision,changes:{}});
+ assert.equal(unchanged.exists,false);
+ await assert.rejects(stat(join(f.directory,'.env')), {code:'ENOENT'});
  const actual=loadWorkflowEnvironment({},f.directory);assert.equal(actual.stepModels.nine_axis_head_hair.model,actual.stepModels.nine_axis_head.model);assert.equal(actual.videoApi,undefined);
 });
 
-test('local values win across field families; clearing falls back to startup and saving changes actual runtime settings',async t=>{
+test('startup settings win across field families while .env edits remain available without startup overrides',async t=>{
  const local={preparation_agent_model:'gpt-6.1-sol-low',default_image_model:'codex-native',agv_request_compact_mib:'80',claude_image_deduplicate:'false',krita_max_instances:'2',update_check:'false',DISPLAY:':local',nine_axis_view_video_model:'seedance-2-fast'};
  const startup={preparation_agent_model:'gpt-6-astra-high',default_image_model:'gpt-image-2.5-flare',agv_request_compact_mib:'90',claude_image_deduplicate:'true',krita_max_instances:'6',update_check:'true',DISPLAY:':startup',nine_axis_view_video_model:'seedance-2.5'};
  const f=await fixture(t,Object.entries(local).map(([k,v])=>`${k}=${v}`).join('\n')+'\n',startup),data=await f.environment.read();
- for(const [key,value] of Object.entries(local)){const field=data.fields.find(field=>field.key===key)!;assert.equal(field.source,'file',key);assert.equal(field.effective,value,key);}
+ for(const [key,value] of Object.entries(startup)){
+  const field=data.fields.find(field=>field.key===key)!;
+  assert.equal(field.source,'environment',key); assert.equal(field.effective,value,key);
+  assert.equal(field.value,local[key as keyof typeof local],key);
+ }
  const saved=await f.environment.save({revision:data.revision,changes:{preparation_agent_model:'gpt-6.1-sol-high',agv_request_compact_mib:'',krita_max_instances:'3'}});
  assert.equal(saved.fields.find(field=>field.key==='agv_request_compact_mib')?.source,'environment');
- const actual=loadWorkflowEnvironment(startup,f.directory);assert.equal(actual.stepModels.part_subject_selection.effort,'high');assert.equal(actual.imageBudgets?.agv.bytes,90*1048576);assert.equal(actual.env.krita_max_instances,'3');assert.equal(actual.env.DISPLAY,':local');
+ const actual=loadWorkflowEnvironment(startup,f.directory);
+ assert.equal(actual.stepModels.part_subject_selection.model,'gpt-6-astra');
+ assert.equal(actual.imageBudgets?.agv.bytes,90*1048576);
+ assert.equal(actual.env.krita_max_instances,'6');assert.equal(actual.env.DISPLAY,':startup');
+ const withoutOverrides=loadWorkflowEnvironment({},f.directory);
+ assert.equal(withoutOverrides.env.krita_max_instances,'3');
+ assert.equal(withoutOverrides.stepModels.part_subject_selection.model,'gpt-6.1-sol');
+ assert.equal(withoutOverrides.imageBudgets?.agv.bytes,undefined);
+});
+
+test('CLI probes, model lists and profile sources use the same startup settings as the worker', async t => {
+ const shell={claude_path:'startup-cli', CODEX_HOME:join(tmpdir(),'profile'), codex_models:'startup-*',openai_image_models:'image-startup-*', medium_model:'gpt-6.1-sol-low'};
+ const f=await fixture(t,'claude_path=local-cli\ncodex_home=local-profile\ncodex_models=file-*\nopenai_image_models=image-file-*\npart_draw_agent_model=gpt-6-astra-high\n',shell);
+ const config=createEnvironmentConfig({directory:f.directory,env:shell,
+  authentication:async()=>({kind:'unknown',configured:false}),
+  probe:async(h,env)=>({available:true,detail:'fixture',path:env[h+'_path']??''})});
+ const data=await config.read(),worker=loadWorkflowEnvironment(shell,f.directory);
+ const field=(key:string)=>data.fields.find(f=>f.key===key)!;
+ assert.equal(data.cli.claude.path,'startup-cli');
+ assert.equal(worker.cliPaths.claude,join(f.directory,'startup-cli'));
+ assert.equal(field('codex_home').sourceKey,'CODEX_HOME');
+ assert.equal(worker.env.CODEX_HOME,shell.CODEX_HOME);
+ assert.equal(field('codex_home').effective,worker.env.CODEX_HOME);
+ assert.deepEqual(worker.providers!.codex.models,['gpt-*','startup-*']);
+ assert.equal(field('codex_models').effective,worker.providers!.codex.models!.join(','));
+ assert.deepEqual(worker.imageRules!.openai,['gpt-*','image-startup-*']);
+ assert.equal(field('openai_image_models').effective,worker.imageRules!.openai.join(','));
+ assert.equal(field('part_draw_agent_model').source,'file');
+ assert.equal(worker.stepModels.part_outline.model,'gpt-6-astra');
+});
+
+test('startup image API aliases override local keys without exposing credentials or pinning the local model', async t => {
+ const shell={image_base_url:'https://startup.test/v1', image_api_key:'startup-secret'};
+ const f=await fixture(t,'openai_image_base_url=https://file.test/v1\nopenai_image_api_key=file-secret\n',shell);
+ const data=await f.environment.read(), worker=loadWorkflowEnvironment(shell,f.directory);
+ const key=data.fields.find(field=>field.key==='openai_image_api_key')!;
+ assert.equal(key.source,'environment');assert.equal(key.sourceKey,'image_api_key');
+ assert.equal(data.fields.find(field=>field.key==='openai_image_base_url')?.effective,shell.image_base_url);
+ assert.equal(worker.imageApis.openai?.apiKey,shell.image_api_key);
+ assert.equal(worker.imageApis.openai?.baseUrl,shell.image_base_url);
+ assert.equal(worker.stepImages.part_outline,parseEnv(f.template).image_model);
+ assert.doesNotMatch(JSON.stringify(data),/startup-secret|file-secret/);
+ const partial=loadWorkflowEnvironment({image_base_url:shell.image_base_url},f.directory);
+ assert.equal(partial.imageApis.openai,undefined);
+ assert.match(partial.imageApiIssues!.openai!,/image_api_key/);
 });
 
 test('all three connections report effective key and URL sources including aliases without returning secrets',async t=>{
  const f=await fixture(t,'codex_api_key=LOCAL_CODEX\nclaude_api_key=LOCAL_CLAUDE\nclaude_base_url=https://local.test\n',{codex_api_key:'STARTUP_CODEX',ANTHROPIC_API_KEY:'STARTUP_CLAUDE',ANTHROPIC_BASE_URL:'https://startup.test',AGY_LLM_GATEWAY_API_KEY:'STARTUP_AGV',AGY_LLM_GATEWAY_URL:'https://agv.test'});
  const data=await f.environment.read();
- for(const h of ['codex','claude','agv']){const field=data.fields.find(field=>field.key===h+'_api_key')!;assert.equal(field.source,h==='agv'?'environment':'file');assert.equal(field.effectiveConfigured,true);assert.equal(field.value,'');assert.equal(field.effective,undefined);assert.equal(data.connections[h].mode,'api');}
- assert.equal(data.fields.find(field=>field.key==='agv_base_url')?.sourceKey,'AGY_LLM_GATEWAY_URL');assert.equal(data.fields.find(field=>field.key==='claude_base_url')?.effective,'https://local.test');
+ for(const h of ['codex','claude','agv']){const field=data.fields.find(field=>field.key===h+'_api_key')!;assert.equal(field.source,'environment');assert.equal(field.effectiveConfigured,true);assert.equal(field.value,'');assert.equal(field.effective,undefined);assert.equal(data.connections[h].mode,'api');}
+ assert.equal(data.fields.find(field=>field.key==='agv_base_url')?.sourceKey,'AGY_LLM_GATEWAY_URL');assert.equal(data.fields.find(field=>field.key==='claude_base_url')?.effective,'https://startup.test');
  for(const secret of ['LOCAL_CODEX','LOCAL_CLAUDE','STARTUP_CODEX','STARTUP_CLAUDE','STARTUP_AGV'])assert.ok(!JSON.stringify(data).includes(secret));
+});
+
+test('native conflicts are marked per step and role, remain editable, and clear when the route changes', async t => {
+ const f = await fixture(t);
+ const profile = join(f.directory, 'auth.json');
+ await writeFile(profile, JSON.stringify({auth_mode:'apikey', OPENAI_API_KEY:'private-fixture'}));
+ const editor = createEnvironmentConfig({directory:f.directory, env:{ CODEX_HOME:f.directory, CLAUDE_CONFIG_DIR:f.directory,
+   GEMINI_DIR:f.directory }, probe:async h=>({available:true,detail:'fixture',path:h})});
+ const current = await editor.read();
+ assert.equal(current.connections.codex.mode, 'cli-api');
+ assert.match(current.fields.find(field=>field.key==='part_outline_image_model')!.issue!, /codex-native/);
+ assert.doesNotMatch(JSON.stringify(current), /private-fixture/);
+ const changes = { part_draw_agent_model:'gemini-4-argon-high',part_outline_image_model:'agy-native',
+   agv_base_url:'https://gateway.example',agv_api_key:'private-fixture' };
+ const saved = await editor.save({ revision:current.revision,changes });
+ for (const key of ['part_outline_image_model','part_draw_agent_model']) {
+   assert.match(saved.fields.find(field=>field.key===key)!.issue!, /agy-native/);
+ }
+ assert.doesNotMatch(JSON.stringify(saved), /private-fixture/);
+ const fixed = await editor.preview({revision:saved.revision,changes:{agv_base_url:'',agv_api_key:'',clothing_outline_image_model:'agy-native'}});
+ assert.equal(fixed.fields.find(field=>field.key==='part_outline_image_model')!.issue, undefined);
+ assert.equal(fixed.fields.find(field=>field.key==='part_draw_agent_model')!.issue, undefined);
 });
 
 test('account and unknown CLI modes stay distinct; explicit API credentials avoid native-auth probing',async t=>{

@@ -20,6 +20,15 @@ export async function fakeCodexCli(directory?: string): Promise<string> {
   await writeFile(executable, `#!${process.execPath}
 ${fakeDebug()}
 if (process.argv[2] === '--version') console.log('codex-cli 0.177.3');
+else if (process.argv[2] === 'app-server') {
+  const { createInterface } = await import('node:readline');
+  for await (const line of createInterface({ input: process.stdin })) {
+    const { id, method } = JSON.parse(line);
+    if (method === 'initialized') continue;
+    if (!['initialize', 'account/read'].includes(method)) process.exit(1);
+    console.log(JSON.stringify({ id, result: method === 'initialize' ? {} : { account: { type: 'chatgpt' } } }));
+  }
+}
 else { console.error('fake Codex only answers startup checks'); process.exit(1); }
 `);
   await chmod(executable, 0o755);

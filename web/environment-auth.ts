@@ -2,8 +2,10 @@ import { readFile, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import type { Harness } from '../.agents/skills/live2d-maker/shared/agents/models.ts';
+import { nativeRouteOverride, type NativeAuthKind } from '../.agents/skills/live2d-maker/shared/agents/native-auth.ts';
+import { codexProfileAuthentication } from '../.agents/skills/live2d-maker/shared/codex/session-data.ts';
 
-export type NativeAuthentication = { kind:'account'|'api'|'adc'|'unknown'; configured:boolean; sourceKey?:string };
+export type NativeAuthentication = { kind: NativeAuthKind; configured:boolean; sourceKey?:string };
 
 // Read only the authentication sources copied by the production adapters.
 // Return presence/type, never tokens, account identifiers, or credential paths.
@@ -14,12 +16,13 @@ export async function nativeAuthentication(harness:Harness, env:NodeJS.ProcessEn
     catch { return undefined; }
   };
   const present=(value:unknown)=>typeof value==='string'&&!!value.trim();
+  if (harness !== 'claude') {
+    const override = nativeRouteOverride(harness, env);
+    if (override) return { ...override, configured: override.kind !== 'gateway' };
+  }
   if(harness==='codex') {
-    if(present(env.OPENAI_API_KEY))return {kind:'api',configured:true,sourceKey:'OPENAI_API_KEY'};
-    const auth=await json(join(env.CODEX_HOME||join(homedir(),'.codex'),'auth.json'));
-    if(auth?.auth_mode==='apikey'&&present(auth.OPENAI_API_KEY))return {kind:'api',configured:true};
-    if(present(auth?.tokens?.access_token)||present(auth?.tokens?.refresh_token))return {kind:'account',configured:true};
-    if(present(auth?.OPENAI_API_KEY))return {kind:'api',configured:true};
+    const kind = await codexProfileAuthentication(env.CODEX_HOME || join(homedir(), '.codex')).catch(() => 'unknown' as const);
+    return { kind, configured: kind === 'api' || kind === 'account' };
   } else if(harness==='claude') {
     const directory=env.CLAUDE_CONFIG_DIR||join(homedir(),'.claude');
     const settings=await json(join(directory,'settings.json'));
@@ -30,7 +33,6 @@ export async function nativeAuthentication(harness:Harness, env:NodeJS.ProcessEn
     const auth=await json(join(directory,'.credentials.json'));
     if(present(auth?.claudeAiOauth?.accessToken)||present(auth?.claudeAiOauth?.refreshToken))return {kind:'account',configured:true};
   } else {
-    if(env.AGY_ADC_AUTH?.trim().toLowerCase()==='true')return {kind:'adc',configured:true,sourceKey:'AGY_ADC_AUTH'};
     const auth=await json(join(env.ANTIGRAVITY_GEMINI_DIR||env.GEMINI_DIR||join(homedir(),'.gemini'),'oauth_creds.json'));
     if(present(auth?.access_token)||present(auth?.refresh_token))return {kind:'account',configured:true};
   }

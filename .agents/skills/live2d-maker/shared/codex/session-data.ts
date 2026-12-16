@@ -3,6 +3,7 @@ import { homedir } from 'node:os';
 import { join, relative } from 'node:path';
 import { parse as parseToml, stringify as stringifyToml } from 'smol-toml';
 import { credentialRevision, syncCredential } from '../agents/session-data.ts';
+import { nativeRouteOverride, type NativeAuthKind } from '../agents/native-auth.ts';
 
 // These are runtime defaults, not user-profile imports. Apply the same values
 // at process startup as at thread/start: hooks can run before the first turn.
@@ -58,12 +59,36 @@ export async function codexAuthenticationSource(source: NodeJS.ProcessEnv): Prom
     dynamic: typeof selected?.auth?.command === 'string' };
 }
 
+// A local profile can rule out subscription routing. Only account/read can confirm the live login.
+export async function codexProfileAuthentication(home: string): Promise<NativeAuthKind> {
+  try {
+    const settings = parseToml(await readFile(join(home, 'config.toml'), 'utf8'));
+    if (settings.model_provider !== undefined && settings.model_provider !== 'openai' ||
+        settings.model_providers && typeof settings.model_providers === 'object' && 'openai' in settings.model_providers ||
+        settings.openai_base_url || settings.chatgpt_base_url || settings.image_generation_provider ||
+        settings.image_generation && typeof settings.image_generation === 'object' && 'provider' in settings.image_generation) {
+      return 'gateway';
+    }
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw new Error('无法读取 Codex profile 的 config.toml。');
+  }
+  const path = join(home, 'auth.json');
+  try {
+    if ((await lstat(path)).size > 256 * 1024) return 'unknown';
+    const auth = JSON.parse(await readFile(path, 'utf8'));
+    const present = (value: unknown) => typeof value === 'string' && !!value.trim();
+    if (auth?.auth_mode === 'apikey') return 'api';
+    if (present(auth?.tokens?.access_token) || present(auth?.tokens?.refresh_token)) return 'account';
+    if (present(auth?.OPENAI_API_KEY)) return 'api';
+  } catch { /* Login may be managed by the CLI's credential store. */ }
+  return 'unknown';
+}
+
 export async function verifyCodexSubscriptionProvider(
   env: NodeJS.ProcessEnv, profile: NodeJS.ProcessEnv, config: Record<string, unknown>, overrides: readonly string[] = [],
 ): Promise<void> {
   const fail = () => { throw new Error('codex-native 需要有效的 ChatGPT 订阅路线；不得使用 API Key、网关或 provider 覆盖。'); };
-  if (['OPENAI_API_KEY', 'CODEX_API_KEY', 'OPENAI_BASE_URL', 'CHATGPT_BASE_URL', 'LAYERING_IMAGE_BASE_URL', 'LAYERING_IMAGE_API_KEY']
-      .some(key => env[key]?.trim())) fail();
+  if (nativeRouteOverride('codex', env)) fail();
   const blocked = (key: string, value: unknown) => {
     key = key.replace(/['"]/g, '').trim();
     if (key === 'model_provider') return value !== 'openai';
@@ -83,13 +108,8 @@ export async function verifyCodexSubscriptionProvider(
   const homes = new Set([env.CODEX_HOME, profile.CODEX_HOME || join(homedir(), '.codex')]);
   for (const home of homes) {
     if (!home) continue;
-    let settings;
-    try { settings = parseToml(await readFile(join(home, 'config.toml'), 'utf8')); }
-    catch (error) { if ((error as NodeJS.ErrnoException).code === 'ENOENT') continue; throw error; }
-    if (settings.model_provider !== undefined && settings.model_provider !== 'openai') fail();
-    if (settings.model_providers && typeof settings.model_providers === 'object' && 'openai' in settings.model_providers) fail();
-    if (settings.openai_base_url || settings.chatgpt_base_url || settings.image_generation_provider ||
-        (settings.image_generation && typeof settings.image_generation === 'object' && 'provider' in settings.image_generation)) fail();
+    const route = await codexProfileAuthentication(home);
+    if (route === 'gateway' || route === 'api') fail();
   }
 }
 

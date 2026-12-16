@@ -9,7 +9,7 @@
 | Krita | 人物／衣服绘制、组装、阴影和九轴 |
 | Codex 登录认证或 API 配置 | 官方 CLI 随固定版本 SDK 安装 |
 | Xvfb | Linux 无桌面环境 |
-| 首帧图生视频服务 | 九轴 |
+| 首帧图生视频服务 | 九轴 Step01 生成或接续下载视频 |
 | FFmpeg（LGPL） | 九轴启动时自动准备 |
 | Upscayl CLI | `2K` 至 `4K` 任务启动时自动准备 |
 
@@ -26,11 +26,11 @@ Claude、Gemini、GPT Image 和 Nano Banana 的配置见[模型方案](model-pre
 - **完整版（按平台）**：`AstraLayering-vX.Y.Z-full-<platform>.zip`（如 `darwin-arm64`、`win32-x64`、`linux-x64`），预带当前平台的 Python、FFmpeg 及 Upscayl（macOS / Windows）运行环境。
 - **便携版（跨平台轻量）**：`AstraLayering-vX.Y.Z-portable.zip`，体积轻量、不含预构建二进制，首次运行时由管线按需自动安装所需运行环境。
 
-发布包解压后，双击系统对应的 `start-workbench` 文件。启动器会准备 pnpm 10.33.0、项目依赖和默认 `.env`（macOS 上同时自动清理内置运行环境的隔离属性），并打开工作台；已有 `.env` 保留。
+发布包解压后，双击系统对应的 `start-workbench` 文件。启动器会准备 pnpm 10.33.0 和项目依赖（macOS 上同时自动清理内置运行环境的隔离属性），并打开工作台。启动器不会创建或改写 `.env`。
 
 在 macOS 终端解压时，使用 `ditto -x -k "AstraLayering-vX.Y.Z-full-darwin-arm64.zip" "目标目录"`（便携版替换为 `-portable.zip`），以保留中文文件名、符号链接和启动脚本的执行权限。
 
-只安装 skill 时，复制完整的 `.agents/skills/live2d-maker/` 目录。首次配置把 `example.env` 复制为 `.env`，已有配置继续使用，然后执行：
+只安装 skill 时，复制完整的 `.agents/skills/live2d-maker/` 目录。在该目录中执行以下命令，无需复制 `example.env`。
 
 ```sh
 npm exec --yes --package=pnpm@10.33.0 -- pnpm install --frozen-lockfile
@@ -41,7 +41,7 @@ pnpm env:check
 
 ## 按执行范围检查
 
-新建任务准备参考图、任务名和运行根目录。绘制、组装、阴影配置 Krita；九轴再配置视频服务，抽帧所需 FFmpeg 由管线自动准备。[九轴配置](../nine-axis/README.md#依赖与视频配置)。
+新建任务准备参考图、任务名和运行根目录。绘制、组装、阴影配置 Krita。九轴需要生成或接续下载参考视频时再配置视频服务，抽帧所需 FFmpeg 由管线自动准备。[九轴配置](../nine-axis/README.md#依赖与视频配置)。
 
 网页全局设置是新任务默认值，已有任务在“执行参数”中修改 Krita、knowledge 和制作选项。总调度保存本任务参数并在启动 section 时传入。
 
@@ -61,7 +61,7 @@ macOS 12+（Metal）和 Windows 10+ x64（Vulkan 计算）通过检测后可用 
 
 ## 模型 CLI 与生图
 
-默认方案使用 GPT-6.2 Astra low 负责轮廓与补形，其余职责使用 GPT-6.2 Sol。默认生图使用 Codex 内置工具，可按步骤改用 API 生图模型。配置已有登录认证或 API，再运行 `pnpm env:check` 核对模型、CLI 路径和生图配置。
+默认语言模型和生图使用 Codex。用具备相应权限的 ChatGPT 账号登录后，可直接使用订阅。按启动环境 → `.env` → [example.env](../example.env) 逐项取非空配置，只需在 `.env` 写入自定义项。运行 `pnpm env:check` 核对模型、CLI 路径和生图配置。
 
 ### Codex 版本与恢复
 

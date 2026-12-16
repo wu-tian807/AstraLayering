@@ -1,6 +1,6 @@
 import '../../shared/tests/ignore-local-env.ts';
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
+import { access, mkdir, mkdtemp, readFile, realpath, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { test } from 'node:test';
@@ -28,11 +28,40 @@ test('CLI retry refuses invalid knowledge before deleting its existing output', 
   await readFile(join(f.task, 'workflow.log'), 'utf8');
 });
 
-test('video configuration is required only for a route containing nine-axis', async t => {
+test('only a route generating turn videos needs video credentials, and refusal leaves a new name free', async t => {
   const f = await fixture(t), environment = loadWorkflowEnvironment({});
   await preflightTaskInputs(f.options, environment);
-  await assert.rejects(preflightTaskInputs({ ...f.options, to: 'nine-axis' }, environment), Error);
+  await assert.rejects(preflightTaskInputs({ ...f.options, to: 'nine-axis' }, environment), /video_base_url、video_api_key/);
   await preflightTaskInputs({ ...f.options, to: 'nine-axis' }, environment, { video: false });
+  const fresh = { ...f.options, name: 'fresh', to: 'nine-axis' as const };
+  await assert.rejects(preflightTaskInputs(fresh, environment), /video_api_key/);
+  await assert.rejects(access(join(f.dir, 'fresh')), { code: 'ENOENT' });
+});
+
+test('preflight follows MP4 reuse and distinguishes a targeted retry from recovery of other steps', async t => {
+  const f = await fixture(t), folder = join(f.task, 'nine-axis/step01_video');
+  const options = { name: f.options.name, dir: f.dir, from: 'nine-axis' as const, to: 'nine-axis' as const };
+  const environment = loadWorkflowEnvironment({ video_api_key: 'private-fixture' });
+  await mkdir(folder, { recursive: true });
+  await writeFile(join(folder, '.running'), '');
+  for (const file of ['crop.json', 'upper-body.png', 'left.mp4', 'up.mp4', 'down.job.json']) {
+    await writeFile(join(folder, file), 'fixture');
+  }
+  for (const empty of [false, true]) {
+    if (empty) await writeFile(join(folder, 'down.mp4'), '');
+    await assert.rejects(preflightTaskInputs(options, environment), /video_base_url/);
+  }
+  assert.doesNotMatch(await readFile(join(f.task, 'workflow.log'), 'utf8'), /private-fixture|video_api_key/);
+  await writeFile(join(folder, 'down.mp4'), 'saved');
+  await preflightTaskInputs(options, environment);
+  await assert.rejects(preflightTaskInputs(options, environment, { retryVideo: 'task' }), /video_base_url/);
+  await rename(join(folder, '.running'), join(folder, '.completed'));
+  await preflightTaskInputs(options, environment, { retryVideo: 'task' });
+  await assert.rejects(preflightTaskInputs(options, environment, { retryVideo: 'step' }), /video_base_url/);
+  await rm(join(folder, 'crop.json'));
+  await preflightTaskInputs(options, environment);
+  await assert.rejects(preflightTaskInputs(options, environment, { retryVideo: 'task' }), /video_base_url/);
+  assert.equal(await readFile(join(folder, 'down.mp4'), 'utf8'), 'saved');
 });
 
 test('workflow preflight resolves saved task knowledge before recovery can mutate files', async t => {

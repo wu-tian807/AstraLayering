@@ -1,14 +1,17 @@
 import { prepareCodexRuntime, mergeEnvironment, type WorkflowEnvironment } from '../harness/environment.ts';
 import type { SectionId } from '../paths.ts';
 import { stepModelSlots, type AgentStep } from './models.ts';
-import { cliExecutable } from './cli.ts';
+import { cliExecutable, verifyAgySubscriptionLogin } from './cli.ts';
 import { validateImageSelection } from './images.ts';
 import { validateProviderModel } from './providers.ts';
+import { validateAgvBudget } from './agv-gateway.ts';
 import type { ImageProcessingOptions } from '../image-processing.ts';
 import spawn from 'cross-spawn';
 import { stopCliProcess } from './process.ts';
 import { codexGatewayPlan } from '../codex/transport.ts';
-import { appServerCommand } from '../codex/tool-agent.ts';
+import { flattenConfig } from '../codex/catalog.ts';
+import { verifyCodexSubscriptionProvider } from '../codex/session-data.ts';
+import { appServerCommand, preflightCodexLogin } from '../codex/tool-agent.ts';
 import { withNodePath } from '../process-environment.ts';
 import type { Harness } from './models.ts';
 
@@ -71,12 +74,22 @@ export async function preflightAgentSteps(settings: WorkflowEnvironment, steps: 
     const harness = settings.stepModels[step].harness;
     harnesses.add(harness);
   }
+  const images = new Set(steps.map(step => settings.stepImages[step]));
+  if (harnesses.has('agv')) validateAgvBudget(settings.env, !!settings.agvAdc);
+  if (images.has('codex-native')) {
+    const env = mergeEnvironment(settings.env, settings.codex.env);
+    await verifyCodexSubscriptionProvider(env, env, flattenConfig(settings.codex.config ?? {}), settings.codex.configOverrides);
+  }
   for (const harness of harnesses) {
     if (harness === 'codex') {
       await codexGatewayPlan(settings, settings.codex, mergeEnvironment(settings.env, settings.codex.env));
       await prepareCodexRuntime(settings, settings.codex, normalization.progress);
     }
     const version = await checkAgentCli(settings, harness);
+    if (harness === 'codex' && images.has('codex-native')) await preflightCodexLogin(settings);
+    if (harness === 'agv' && images.has('agy-native')) {
+      await verifyAgySubscriptionLogin(await cliExecutable(settings, harness), process.cwd(), withNodePath(settings.env), AbortSignal.timeout(15000));
+    }
     normalization.progress?.(`CLI 启动检查通过：${harness}；${version}`);
   }
 }

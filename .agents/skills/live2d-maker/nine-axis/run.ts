@@ -32,6 +32,7 @@ import { ensureFFmpeg, ffmpegEnvironment } from '../shared/ffmpeg.ts';
 import { createFrameTool } from '../shared/tools/extract_video_frame/index.ts';
 import { missingDeliveries, nativeHairSaved, nativeHeadStep } from '../shared/step-deliveries.ts';
 import { requireVideoApi } from '../shared/video.ts';
+import { preflightTurnVideo } from './video-inputs.ts';
 import { runContinuation } from '../shared/step-continuation.ts';
 import type { Bbox } from '../shared/deformer/types.js';
 import { readRig } from '../shared/tools/rig-context.ts';
@@ -166,6 +167,10 @@ function selectNineAxisSteps(options: Pick<NineAxisOptions, 'step' | 'selection'
   return { target, range, selected };
 }
 
+export function selectsNineAxisVideo(options: Pick<NineAxisOptions, 'step' | 'selection' | 'dryRun'>): boolean {
+  return !options.dryRun && selectNineAxisSteps(options).selected.some(({ id }) => id === 'step01_video');
+}
+
 export function needsNineAxisFFmpeg(options: Pick<NineAxisOptions, 'step' | 'selection' | 'dryRun'>): boolean {
   if (options.dryRun) return false;
   return selectNineAxisSteps(options).selected.some(({ id }) => id === frameStep);
@@ -187,6 +192,7 @@ export async function runWorkflow(options: NineAxisOptions, dependencies: NineAx
   const videos = join(directory, 'step01_video'), frames = join(directory, 'step02_frames');
   const angleModel = join(directory, angleModelStep);
   const baseEnvironment = dependencies.environment ?? loadWorkflowEnvironment(), scale = angleScale();
+  if (!dependencies.generate && !options.dryRun && selectedIds.includes('step01_video')) await preflightTurnVideo(task, baseEnvironment);
   const ffmpeg = needsNineAxisFFmpeg(options) ? await (dependencies.prepareFFmpeg ?? ensureFFmpeg)({ signal: options.signal }) : undefined;
   const environment = ffmpeg ? {
     ...baseEnvironment,

@@ -79,7 +79,7 @@ test('uniform fields map to each CLI without modifying the caller or embedding k
   assert.equal(official.providers!.claude.protocol, 'anthropic');
 });
 
-test('connection precedence is nonempty file unified, file alias, startup unified, startup alias', async t => {
+test('connection precedence is startup unified, startup alias, file unified, file alias', async t => {
   const aliases: Record<Harness, [string, string]> = {
     codex: ['provider_api_key', 'provider_base_url'],claude: ['ANTHROPIC_API_KEY', 'ANTHROPIC_BASE_URL'],agv: ['AGY_LLM_GATEWAY_API_KEY', 'AGY_LLM_GATEWAY_URL'],
   };
@@ -88,15 +88,20 @@ test('connection precedence is nonempty file unified, file alias, startup unifie
     const source=`custom_provider=${harness==='codex'?'true':'false'}\n${prefix}api_key=FILE_UNIFIED\n${prefix}base_url=https://file-unified.test/v1\n${aliasKey}=FILE_ALIAS\n${aliasUrl}=https://file-alias.test/v1\n`;
     const startup:NodeJS.ProcessEnv={custom_provider:harness==='codex'?'true':'false',[prefix+'api_key']:'STARTUP_UNIFIED',[prefix+'base_url']:'https://startup.test/v1',[aliasKey]:'STARTUP_ALIAS',[aliasUrl]:'https://startup-alias.test/v1'};
     await writeFile(join(root,'.env'),source);
-    let settings=loadWorkflowEnvironment(startup,root);
-    assert.equal(settings.providers![harness].apiKey,'FILE_UNIFIED');assert.equal(settings.providers![harness].sources.apiKey,prefix+'api_key');
-    assert.equal(settings.providers![harness].baseUrl,'https://file-unified.test/v1');
+    const check = (key: string, url: string, sourceKey: string) => {
+      const settings = loadWorkflowEnvironment(startup, root), provider = settings.providers![harness];
+      assert.equal(provider.apiKey, key);
+      assert.equal(provider.baseUrl, url);
+      assert.equal(provider.sources.apiKey, sourceKey);
+      assert.equal(settings.env[harness === 'codex' ? 'codex_api_key' : aliasKey], key);
+    };
+    check('STARTUP_UNIFIED', 'https://startup.test/v1', prefix+'api_key');
+    startup[prefix+'api_key']=' '; startup[prefix+'base_url']='';
+    check('STARTUP_ALIAS', 'https://startup-alias.test/v1', aliasKey);
+    delete startup[aliasKey]; delete startup[aliasUrl];
+    check('FILE_UNIFIED', 'https://file-unified.test/v1', prefix+'api_key');
     await writeFile(join(root,'.env'),source.replace('FILE_UNIFIED','').replace('https://file-unified.test/v1',''));
-    settings=loadWorkflowEnvironment(startup,root);assert.equal(settings.providers![harness].apiKey,'FILE_ALIAS');assert.equal(settings.providers![harness].sources.apiKey,aliasKey);
-    await writeFile(join(root,'.env'),`${prefix}api_key=\n${prefix}base_url=\n`);
-    settings=loadWorkflowEnvironment(startup,root);assert.equal(settings.providers![harness].apiKey,'STARTUP_UNIFIED');
-    delete startup[prefix+'api_key'];delete startup[prefix+'base_url'];
-    settings=loadWorkflowEnvironment(startup,root);assert.equal(settings.providers![harness].apiKey,'STARTUP_ALIAS');assert.equal(settings.providers![harness].sources.apiKey,aliasKey);
+    check('FILE_ALIAS', 'https://file-alias.test/v1', aliasKey);
   }
   const root=await fixture(t);
   const disabled=loadWorkflowEnvironment({custom_provider:'false',provider_api_key:'unused',provider_base_url:'https://unused.test/v1'},root);
@@ -109,7 +114,8 @@ test('reject unsupported protocols, malformed lists and unusable explicit connec
   const root = await fixture(t);
   for (const harness of ['codex', 'claude', 'agv']) {
     const prefix = `${harness}_`;
-    assert.throws(() => loadWorkflowEnvironment({ [prefix + 'base_url']: 'https://valid.test/v1' }, root), Error);
+    const partial = loadWorkflowEnvironment({ [prefix + 'base_url']: 'https://valid.test/v1' }, root);
+    assert.throws(() => validateProviderModel(partial.providers, { harness: harness as Harness, model: 'fixture' }), /api_key/);
     for (const url of ['not-a-url', 'file:///tmp/api', 'https://user:secret@test/v1', 'https://test/v1?key=secret', 'https://test/#secret']) {
       assert.throws(() => loadWorkflowEnvironment({ [prefix + 'api_key']: 'fixture', [prefix + 'base_url']: url }, root), Error);
     }
@@ -121,7 +127,9 @@ test('reject unsupported protocols, malformed lists and unusable explicit connec
   assert.throws(() => loadWorkflowEnvironment({ google_image_protocol: 'invalid' }, root), Error);
   const image = loadWorkflowEnvironment({ openai_image_base_url: 'https://image.test/v1', openai_image_api_key: 'fixture' }, root);
   assert.equal(image.imageApis.openai!.protocol, 'openai');
-  assert.throws(() => loadWorkflowEnvironment({ agv_api_key: 'fixture' }, root), Error);
+  const partial = loadWorkflowEnvironment({ agv_api_key: 'fixture', part_groups_agent_model: 'gemini-4-argon-high' }, root);
+  validateProviderModel(partial.providers, partial.stepModels.part_outline);
+  await assert.rejects(preflightAgentSteps(partial, ['part_children']), /agv_base_url/);
   assert.deepEqual(parseProviderModels('gemini-4-argon, vendors/model:version,gemini-4-argon', 'models'), ['gemini-4-argon', 'vendors/model:version']);
   for (const protocol of ['genai', 'openai']) assert.equal(loadWorkflowEnvironment({ agv_api_key: 'fixture', agv_base_url: 'https://agv.test/v1', agv_protocol: protocol }, root).env.AGY_LLM_GATEWAY_WIRE_PROTOCOL, protocol);
 });

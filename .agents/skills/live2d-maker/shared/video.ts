@@ -1,3 +1,5 @@
+import { validateApiUrl } from './agents/providers.ts';
+import { videoFields } from './configuration-sources.ts';
 import type { WorkflowEnvironment } from './harness/environment.ts';
 export const videoProviders = ['volcengine','openrouter','minimax','openai'] as const;
 export type VideoProvider = typeof videoProviders[number];
@@ -14,8 +16,21 @@ export function videoModel(value:string):string {
   if(!/^[a-zA-Z0-9][a-zA-Z0-9._:/-]*$/.test(value))throw new Error('nine_axis_view_video_model 需要填写服务支持的模型 ID。');
   return value;
 }
-export function requireVideoApi(environment:Pick<WorkflowEnvironment,'videoApi'>):VideoApi {
-  if(!environment.videoApi)throw new Error('头部九轴需要生视频接口：请填写 video_provider、video_base_url、video_api_key 与 nine_axis_view_video_model。');
+// Validate supplied values, but only require a complete connection when a video needs the service.
+export function configuredVideoApi(env: NodeJS.ProcessEnv): VideoApi | undefined {
+  const provider = env.video_provider?.trim(), model = env.nine_axis_view_video_model?.trim();
+  const baseUrl = env.video_base_url?.trim(), apiKey = env.video_api_key?.trim();
+  const selected = provider && videoProvider(provider);
+  if (model) videoModel(model);
+  if (baseUrl) validateApiUrl(baseUrl, 'video_base_url');
+  if (selected && baseUrl && apiKey && model) return { provider: selected, baseUrl, apiKey, model };
+}
+
+export function requireVideoApi(environment: Pick<WorkflowEnvironment, 'videoApi'> & Partial<Pick<WorkflowEnvironment, 'env'>>): VideoApi {
+  if (!environment.videoApi) {
+    const missing = videoFields.filter(key => !environment.env?.[key]?.trim());
+    throw new Error(`头部九轴 step01_video 需要生视频接口，请填写 ${missing.join('、')}。`);
+  }
   videoProvider(environment.videoApi.provider);videoModel(environment.videoApi.model);
   return environment.videoApi;
 }

@@ -8,7 +8,8 @@ import { prepareSectionInvocation, sectionOptionsFrom, sections, type SectionDef
 import { ensurePython } from '../shared/python.ts';
 import { ensureUpscayl } from '../shared/upscayl.ts';
 import { ensureFFmpeg } from '../shared/ffmpeg.ts';
-import { needsNineAxisFFmpeg } from '../nine-axis/run.ts';
+import { needsNineAxisFFmpeg, selectsNineAxisVideo } from '../nine-axis/run.ts';
+import { preflightTurnVideo } from '../nine-axis/video-inputs.ts';
 import { probeUpscaleEnvironment, resolveUpscaleSize, type UpscaleEnvironmentCheck } from '../shared/upscale-environment.ts';
 import { createTaskLog } from './log.ts';
 
@@ -74,6 +75,9 @@ export async function runSectionCommand(
       try {
         if (sizeNotice) taskLog.write(sizeNotice);
         if (registry === sections) {
+          if (!args.action && id === 'nine-axis' && selectsNineAxisVideo(options)) {
+            await preflightTurnVideo(directory, loadWorkflowEnvironment());
+          }
           await ensurePython({ signal: controller.signal, report: event => taskLog.preparation('standalone', event) });
           if (options.size !== '1K') {
             await ensureUpscayl({ signal: controller.signal, report: event => taskLog.preparation('standalone', event) });

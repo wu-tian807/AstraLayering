@@ -1,9 +1,11 @@
 import { runtimePrompt } from '../knowledge.ts';
-import { loadWorkflowEnvironment, workflowCodexOptions } from '../harness/environment.ts';
+import { loadWorkflowEnvironment, workflowCodexOptions, type WorkflowEnvironment } from '../harness/environment.ts';
 import { agentCallError, codexContentFilterInfo, formatAgentError } from '../harness/diagnostics.ts';
 import { errorDetails, errorMessage } from '../agents/errors.ts';
 import { workflowsDirectory } from '../paths.ts';
 import { spawn } from 'node:child_process';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { once } from 'node:events';
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
@@ -39,6 +41,70 @@ async function abortable<T>(operation: Promise<T>, signal: AbortSignal): Promise
   signal.addEventListener('abort', abort, { once: true });
   try { return await Promise.race([operation, cancellation.promise]); }
   finally { signal.removeEventListener('abort', abort); }
+}
+
+const initialization = {
+  clientInfo: { name: 'part_layering', title: 'Part Layering', version: '0.1.0' },
+  capabilities: { experimentalApi: true },
+};
+
+async function requireChatGPTLogin(request: (method: string, params: Record<string, unknown>) => Promise<Record<string, any>>,
+  signal: AbortSignal) {
+  let type: string | undefined;
+  try {
+    const result = await abortable(request('account/read', { refreshToken: false }), AbortSignal.any([signal, AbortSignal.timeout(15000)]));
+    type = result.account?.type;
+  } catch {
+    signal.throwIfAborted();
+    throw agentCallError('不能验证当前 Codex 的 ChatGPT 账号登录', '原生生图未启动', 'invalidOutput');
+  }
+  if (type !== 'chatgpt') throw agentCallError('请在当前 Codex profile 使用 ChatGPT 账号登录，不能使用 API Key。', '原生生图未启动', 'invalidOutput');
+}
+
+// Check the same isolated profile before other workflow steps start. No model
+// thread is opened, and account responses never enter the task log.
+export async function preflightCodexLogin(settings: WorkflowEnvironment) {
+  const options = workflowCodexOptions(settings);
+  const command = appServerCommand(options.codexPathOverride);
+  const scratch = await mkdtemp(join(tmpdir(), 'astra-codex-login-'));
+  try {
+    const env = await codexSessionEnvironment(scratch, options.env!);
+    await prepareCodexWorkspace(scratch);
+    const signal = AbortSignal.timeout(15000);
+    const child = spawn(command.command, [...command.args, ...catalogConfigArgs(options)], {
+      cwd: scratch, env, stdio: ['pipe', 'pipe', 'ignore'], signal, killSignal: 'SIGKILL',
+    });
+    const closed = new Promise<void>(resolve => child.once('close', () => resolve()));
+    const lines = createInterface({ input: child.stdout });
+    const failure = Promise.withResolvers<never>();
+    for (const stream of [child, child.stdin, child.stdout]) stream.once('error', failure.reject);
+    const replies = lines[Symbol.asyncIterator]();
+    let sequence = 0;
+    const request = async (method: string, params: Record<string, unknown>) => {
+      const id = ++sequence;
+      child.stdin.write(JSON.stringify({ id, method, params }) + '\n');
+      while (true) {
+        const line = await Promise.race([replies.next(), failure.promise]);
+        if (line.done) throw new Error('Codex 登录状态检查提前结束。');
+        let response: Message;
+        try { response = JSON.parse(line.value); }
+        catch { throw new Error('Codex 登录状态检查返回无效响应。'); }
+        if (response.id !== id || response.method) continue;
+        if (!response.result || response.error) throw new Error('Codex 登录状态检查失败。');
+        return response.result;
+      }
+    };
+    try {
+      await request('initialize', initialization);
+      child.stdin.write('{"method":"initialized","params":{}}\n');
+      await requireChatGPTLogin(request, signal);
+    } finally {
+      lines.close();
+      child.stdin.end();
+      if (child.exitCode === null) child.kill('SIGKILL');
+      await closed;
+    }
+  } finally { await rm(scratch, { recursive: true, force: true, maxRetries: 3 }); }
 }
 
 export function createFunctionToolSession(options: AgentOptions, resumeThreadId?: string): AgentSession {
@@ -322,23 +388,9 @@ export function createFunctionToolSession(options: AgentOptions, resumeThreadId?
       }
       if (!closed) fail(new Error('Codex App Server 事件流结束'));
     })().catch(fail);
-    await request('initialize', {
-      clientInfo: { name: 'part_layering', title: 'Part Layering', version: '0.1.0' },
-      capabilities: { experimentalApi: true },
-    });
+    await request('initialize', initialization);
     await send({ method: 'initialized', params: {} });
-    if (subscriptionRequired) {
-      let type: string | undefined;
-      try {
-        const result = await abortable(request('account/read', { refreshToken: false }),
-          AbortSignal.any([current!.signal, transportEnded.signal, AbortSignal.timeout(15000)]));
-        type = result.account?.type;
-      } catch (error) {
-        current!.signal.throwIfAborted();
-        throw agentCallError('不能验证当前 Codex 的 ChatGPT 账号登录', '原生生图未启动', 'invalidOutput');
-      }
-      if (type !== 'chatgpt') throw agentCallError('请在当前 Codex profile 使用 ChatGPT 账号登录，不能使用 API Key。', '原生生图未启动', 'invalidOutput');
-    }
+    if (subscriptionRequired) await requireChatGPTLogin(request, AbortSignal.any([current!.signal, transportEnded.signal]));
     const started = await request(resumeThreadId ? 'thread/resume' : 'thread/start',
       resumeThreadId ? { ...threadOptions, threadId: resumeThreadId, ...(previous?.rollout ? { path: previous.rollout } : {}) } : threadOptions);
     threadId = started.thread?.id;

@@ -12,6 +12,7 @@ import type { ImageProcessingOptions } from '../image-processing.ts';
 import { recommendBackground, type BackgroundRecommendation } from './background-selection.ts';
 import { imagePath } from '../task-paths.ts';
 import { agentImageGeneration } from '../agent-knowledge.ts';
+import { nativeRouteOverride, type NativeAuthKind } from './native-auth.ts';
 
 function imageApi(settings: WorkflowEnvironment, step: AgentStep, provider: 'openai' | 'google') {
   return isContourImageStep(step) && provider === 'google' &&
@@ -28,7 +29,7 @@ export function imageGenerationToolName(settings: WorkflowEnvironment, step: Age
 }
 
 export function validateImageSelection(settings: WorkflowEnvironment, step: AgentStep,
-  agent: Pick<AgentModel, 'harness' | 'model'> = settings.stepModels[step]): void {
+  agent: Pick<AgentModel, 'harness' | 'model'> = settings.stepModels[step], login?: NativeAuthKind): void {
   const { harness } = agent;
   if (!agentImageGeneration(step)) return;
   const image = settings.stepImages[step];
@@ -36,12 +37,14 @@ export function validateImageSelection(settings: WorkflowEnvironment, step: Agen
     throw new Error(`${step} 声明了生图工具，请设置 ${imageModelKey(step)} 或 default_image_model。`);
   }
   const provider = imageProvider(image, settings.imageRules);
+  // Unknown local state (e.g. OS keychain) must still pass the actual CLI login check.
+  const incompatibleLogin = login && login !== 'unknown' && login !== 'account';
   if (provider === 'codex') {
     if (harness !== 'codex' || !/^gpt-[a-z0-9][a-z0-9.-]*$/.test(agent.model)) {
       throw new Error(`${step}：codex-native 需要 Codex harness 上的 GPT 模型。`);
     }
-    if ((settings.providers?.codex.connection ?? 'inherited') !== 'inherited' ||
-        settings.env.OPENAI_API_KEY?.trim() || settings.env.CODEX_API_KEY?.trim()) {
+    if (incompatibleLogin || (settings.providers?.codex.connection ?? 'inherited') !== 'inherited' ||
+        settings.codex.apiKey || settings.codex.baseUrl || nativeRouteOverride('codex', { ...settings.env, ...settings.codex.env })) {
       throw new Error(`${step}：codex-native 仅支持 ChatGPT 账号订阅路线，不使用 API Key 或自定义 provider。`);
     }
     return;
@@ -50,20 +53,21 @@ export function validateImageSelection(settings: WorkflowEnvironment, step: Agen
     if (harness !== 'agv' || !/^gemini-[a-z0-9][a-z0-9.-]*$/.test(agent.model)) {
       throw new Error(`${step}：agy-native 需要 Antigravity harness 上使用 Gemini 模型。`);
     }
-    const env = settings.env;
-    if ((settings.providers?.agv.connection ?? 'inherited') !== 'inherited' || settings.agvAdc ||
-        /^(true|1)$/i.test(env.AGY_ADC_AUTH?.trim() || '') ||
-        env.AGY_LLM_GATEWAY_URL?.trim() || env.AGY_LLM_GATEWAY_API_KEY?.trim()) {
-      throw new Error(`${step}：agy-native 仅支持 AGY 的订阅登录，不使用 ADC 或自定义网关。`);
+    if (incompatibleLogin || (settings.providers?.agv.connection ?? 'inherited') !== 'inherited' ||
+        settings.agvAdc || nativeRouteOverride('agv', settings.env)) {
+      throw new Error(`${step}：agy-native 仅支持 AGY 的订阅登录，不使用 API Key、ADC 或自定义网关。`);
     }
     return;
   }
   const api = imageApi(settings, step, provider);
   if (!api) {
+    const issue = settings.imageApiIssues?.[provider];
+    if (issue) throw new Error(`${step}：${issue}`);
     if (isContourImageStep(step) && image === 'gemini-nano-banana-3') {
       throw new Error(`${imageModelKey(step)}：请配置 Google 生图 API，或设置 Vertex ADC 凭据和 GOOGLE_CLOUD_PROJECT。`);
     }
-    throw new Error(`${step}：${image} 缺少 ${provider} 生图 API URL / API key；请填写 live2d-maker/.env。`);
+    const missing = [`${provider}_image_base_url`, `${provider}_image_api_key`].filter(key => !settings.env[key]?.trim());
+    throw new Error(`${step}：${image} 缺少 ${missing.join('、')}。`);
   }
 }
 

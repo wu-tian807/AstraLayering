@@ -6,6 +6,7 @@ import { test, type TestContext } from 'node:test';
 import sharp from 'sharp';
 import { agyImageDelivery, validatedNativePng } from '../agents/agy-images.ts';
 import { verifyAgySubscriptionLogin } from '../agents/cli.ts';
+import { preflightAgentSteps } from '../agents/preflight.ts';
 import { AgentDispatcher } from '../agents/dispatcher.ts';
 import { imageGenerationTool, imageGenerationToolName, validateImageSelection } from '../agents/images.ts';
 import { loadWorkflowEnvironment } from '../harness/environment.ts';
@@ -48,6 +49,10 @@ test('AGY subscription native image route requires matching harness and no paid 
   assert.throws(() => validateImageSelection(loadWorkflowEnvironment({ part_outline_image_model: 'agy-native' }, root), 'part_outline'), /Antigravity harness/);
   const invalidProvider = [
     { AGY_ADC_AUTH: 'true' },
+    { AGY_ADC_AUTH: '1' },
+    { GEMINI_API_KEY: 'fixture' },
+    { GOOGLE_API_KEY: 'fixture' },
+    { GOOGLE_GEMINI_BASE_URL: 'https://fixture.invalid' },
     { agv_protocol: 'vertex', GOOGLE_CLOUD_PROJECT: 'fixture-project' },
     { agv_api_key: 'fixture', agv_base_url: 'https://fixture.invalid' },
     { AGY_LLM_GATEWAY_API_KEY: 'fixture', AGY_LLM_GATEWAY_URL: 'https://fixture.invalid' },
@@ -60,6 +65,9 @@ test('AGY subscription native image route requires matching harness and no paid 
   assert.throws(() => validateImageSelection(codex, 'part_outline', { harness: 'codex', model: 'vendor-model' }), /GPT/);
   for (const config of [
     { OPENAI_API_KEY: 'fixture' },
+    { CODEX_API_KEY: 'fixture' },
+    { OPENAI_BASE_URL: 'https://fixture.invalid' },
+    { CHATGPT_BASE_URL: 'https://fixture.invalid' },
     { codex_api_key: 'fixture', codex_base_url: 'https://fixture.invalid/v1' },
   ]) {
     assert.throws(() => validateImageSelection(loadWorkflowEnvironment({
@@ -137,6 +145,23 @@ if (process.argv.includes('login') && process.argv.includes('--status')) process
   assert.deepEqual(result.images.map(image => image.savedPath), received);
   assert.equal(received.length, 1);
   assert.deepEqual(await readFile(received[0]), png);
+});
+
+test('AGY startup probes login once for native images and skips it for a separate image API', async t => {
+  const root = await fixture(t);
+  const agv_path = await executableFixture(root, 'agy', `
+    if (process.argv.includes('--version')) console.log('agy 1.2.3');
+    else if (process.argv.slice(2).join(' ') === 'login --status') {
+      require('node:fs').appendFileSync(process.env.CAPTURE, 'login\\n');
+      process.exit(process.env.SIGNED_IN === 'yes' ? 0 : 1);
+    } else process.exit(2);
+  `);
+  const env = { ...configuration, agv_path, CAPTURE: join(root, 'logins') };
+  await assert.rejects(preflightAgentSteps(loadWorkflowEnvironment(env, root), ['part_outline']), /没有可验证的账号登录/);
+  await preflightAgentSteps(loadWorkflowEnvironment({ ...env, SIGNED_IN: 'yes' }, root), ['part_outline', 'clothing_outline']);
+  await preflightAgentSteps(loadWorkflowEnvironment({ ...env, part_outline_image_model: 'gpt-image-2.5-flare',
+    openai_image_base_url: 'https://images.example/v1', openai_image_api_key: 'fixture' }, root), ['part_outline']);
+  assert.equal(await readFile(env.CAPTURE, 'utf8'), 'login\nlogin\n');
 });
 
 test('AGY must actually be signed in on the effective CLI environment', async t => {

@@ -9,6 +9,7 @@ import { sectionDependencies, sectionIds, type SectionDependency, type SectionId
 export { sectionDependencies };
 import { deliveryTargets, pendingDeliveries } from '../shared/artifact-plan.ts';
 import { characterReferencesAvailable, sectionDeliveryAvailable } from './readiness.ts';
+import { preflightTurnVideo } from '../nine-axis/video-inputs.ts';
 import { checkKrita, type KritaInstallation } from '../shared/raster/krita.ts';
 import type { SectionResult } from './sections.ts';
 import { acquireTaskLock, configureRun, directoryFor, now, saveRun, selectedSections, type TaskOptions, type TaskRun } from './state.ts';
@@ -174,15 +175,7 @@ export async function runTask(options: TaskOptions, dependencies: {
       available, inputs, declared);
     const planned = selected.filter(id => demanded.has(id));
 
-    if (planned.length && (!dependencies.execute || dependencies.preparePython)) {
-      await (dependencies.preparePython ?? ensurePython)({ signal, report, preparing: () => dependencies.preparing?.(run!) });
-    }
-    if (planned.length && run.size !== '1K' && (!dependencies.execute || dependencies.prepareUpscale)) {
-      await (dependencies.prepareUpscale ?? ensureUpscayl)({ signal, report, preparing: () => dependencies.preparing?.(run!) });
-    }
-    if (planned.includes('nine-axis') && (!dependencies.execute || dependencies.prepareFFmpeg)) {
-      await (dependencies.prepareFFmpeg ?? ensureFFmpeg)({ signal, report, preparing: () => dependencies.preparing?.(run!) });
-    }
+    if (environment && planned.includes('nine-axis')) await preflightTurnVideo(directory, environment);
     // Downstream sections check their own model when the preparation outcome is still unknown.
     const pendingBase = !dressup && planned.includes('part-layering');
     const copyAssembly = run.clothingMode === 'off' || dressup?.dressed === false && dressup.source !== undefined;
@@ -192,6 +185,15 @@ export async function runTask(options: TaskOptions, dependencies: {
       .filter(step => step !== 'raster_step03' || !(pendingBase || dressup?.dressed === false));
     if (environment && steps.length) {
       await (dependencies.preflightAgents ?? preflightAgentSteps)(environment, steps, { runsRoot: dirname(directory), progress });
+    }
+    if (planned.length && (!dependencies.execute || dependencies.preparePython)) {
+      await (dependencies.preparePython ?? ensurePython)({ signal, report, preparing: () => dependencies.preparing?.(run!) });
+    }
+    if (planned.length && run.size !== '1K' && (!dependencies.execute || dependencies.prepareUpscale)) {
+      await (dependencies.prepareUpscale ?? ensureUpscayl)({ signal, report, preparing: () => dependencies.preparing?.(run!) });
+    }
+    if (planned.includes('nine-axis') && (!dependencies.execute || dependencies.prepareFFmpeg)) {
+      await (dependencies.prepareFFmpeg ?? ensureFFmpeg)({ signal, report, preparing: () => dependencies.preparing?.(run!) });
     }
     let catalog: SharedCatalog | undefined;
     if (environment && (!dependencies.execute || dependencies.prepareCatalog) && steps.some(step => environment.stepModels[step].harness === 'codex') && environment.codex.codexPathOverride) {

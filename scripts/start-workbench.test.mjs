@@ -5,29 +5,13 @@ import { createServer } from 'node:http';
 import { chmod, mkdtemp, mkdir, writeFile, readFile, copyFile, realpath, rm, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, delimiter } from 'node:path';
-import { initializeConfiguration, savedService, supportedNode } from './start-workbench.mjs';
+import { savedService, supportedNode } from './start-workbench.mjs';
 
 test('accepts supported Node versions at the minor-version boundary', () => {
   assert.equal(supportedNode('24.11.9'), false);
   assert.equal(supportedNode('24.12.0'), true);
   assert.equal(supportedNode('25.0.0'), true);
   assert.equal(supportedNode('22.99.0'), false);
-});
-
-test('initializes a missing configuration and preserves an existing file byte for byte', async t => {
-  const directory = await mkdtemp(join(tmpdir(), 'astra-launch-'));
-  t.after(() => rm(directory, { recursive: true, force: true }));
-  const skill = join(directory, '.agents/skills/live2d-maker');
-  await mkdir(skill, { recursive: true });
-  await writeFile(join(skill, 'example.env'), 'model=default\n');
-  // Keep launcher output out of the test runner's serialized event stream on Windows.
-  const messages = t.mock.method(console, 'log', () => {});
-  await initializeConfiguration(directory);
-  assert.equal(await readFile(join(skill, '.env'), 'utf8'), 'model=default\n');
-  await writeFile(join(skill, '.env'), 'custom=保留\r\n# credentials and paths\r\n');
-  await initializeConfiguration(directory);
-  assert.equal(await readFile(join(skill, '.env'), 'utf8'), 'custom=保留\r\n# credentials and paths\r\n');
-  assert.equal(messages.mock.callCount(), 2);
 });
 
 test('reuses only a healthy workbench registered to the same checkout', async t => {
@@ -113,11 +97,15 @@ test('launcher installs pinned dependencies, opens a ready service, and stops it
   assert.match(url ?? '', /^http:\/\/127\.0\.0\.1:\d+$/, output);
   assert.equal((await fetch(url + '/healthz')).status, 200);
   assert.match(await readFile(join(directory, 'npm-args.txt'), 'utf8'), /--package=pnpm@10\.33\.0\n--\npnpm\ninstall\n--frozen-lockfile/);
-  assert.equal(await readFile(join(directory, '.agents/skills/live2d-maker/.env'), 'utf8'), 'test=default\n');
+  const local = join(directory, '.agents/skills/live2d-maker/.env');
+  await assert.rejects(stat(local), { code: 'ENOENT' });
+  const custom = 'custom=保留\r\n# credentials and paths\r\n';
+  await writeFile(local, custom);
   // A second click reuses the same service and leaves the owner process running.
   const second = spawn(process.execPath, ['scripts/start-workbench.mjs'], { cwd: directory,
     env: { ...process.env, PATH: join(directory, 'bin') + delimiter + process.env.PATH }, stdio: 'ignore' });
   assert.equal(await new Promise(resolve => second.once('exit', resolve)), 0);
+  assert.equal(await readFile(local, 'utf8'), custom);
   assert.equal((await fetch(url + '/healthz')).status, 200);
   child.kill('SIGTERM');
   assert.equal((await completion).code, 0);
