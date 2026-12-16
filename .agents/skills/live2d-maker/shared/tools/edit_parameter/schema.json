@@ -14,7 +14,7 @@
             "additionalProperties": false,
             "required": ["op", "parameter"],
             "properties": {
-              "op": { "const": "set_parameter" },
+              "op": { "enum": ["create_parameter", "set_parameter"] },
               "parameter": {
                 "type": "object",
                 "additionalProperties": false,

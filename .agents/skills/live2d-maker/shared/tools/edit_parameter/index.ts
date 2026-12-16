@@ -1,9 +1,10 @@
 import { STANDARD_PARAM_IDS } from '../../deformer/parameter-catalog.js';
+import { standardParameter } from '../../deformer/parameter-defaults.ts';
 import type { ParameterBinding, ParameterSpec, StepSnapshot } from '../../deformer/types.js';
 import { editRig, operations, rigTool, type RigToolContext } from '../rig-context.ts';
 
 type Operation =
-  | { op: 'set_parameter'; parameter: ParameterSpec }
+  | { op: 'create_parameter' | 'set_parameter'; parameter: ParameterSpec }
   | { op: 'remove_parameter'; id: string }
   | { op: 'set_binding'; binding: ParameterBinding }
   | { op: 'remove_binding'; id: string };
@@ -35,19 +36,25 @@ function pruneOrphanedPoses(
   if (changed) forms.set(previous.source, { ...existing, poses });
 }
 
-function edit(snapshot: StepSnapshot, operation: Operation, canCreate?: (id: string) => boolean): StepSnapshot {
+function unknownParameter(id: string): never {
+  throw Error(`参数 ${id} 未注册，请检查 ID，或先用 create_parameter 创建自定义参数`);
+}
+
+function edit(snapshot: StepSnapshot, operation: Operation): StepSnapshot {
   const doc = snapshot.parameters;
   switch (operation.op) {
+    case 'create_parameter':
     case 'set_parameter': {
-      const id = operation.parameter.id;
-      const exists = doc.parameters.some(item => item.id === id);
-      if (!exists && !(canCreate ? canCreate(id) : STANDARD_PARAM_IDS.has(id))) {
-        throw Error(`参数 ${id} 不在已注册标准参数目录中，请先调用 inspect_paramaters 查看可用参数`);
-      }
+      const { id } = operation.parameter;
+      const known = STANDARD_PARAM_IDS.has(id) || doc.parameters.some(item => item.id === id);
+      if (operation.op === 'create_parameter') {
+        if (known) throw Error(`参数 ${id} 已定义，请用 set_parameter 编辑`);
+      } else if (!known) unknownParameter(id);
       return { ...snapshot, parameters: { ...doc, parameters: upsertById(doc.parameters, operation.parameter) } };
     }
     case 'remove_parameter': {
       const id = operation.id;
+      if (!doc.parameters.some(item => item.id === id)) throw Error(`当前快照中没有参数 ${id}`);
       const usedInPhysics = snapshot.physics?.groups.some(group =>
         group.inputs.some(input => input.param === id) || group.outputs.some(output => output.param === id));
       if (usedInPhysics) throw Error(`参数 ${id} 仍被 physics 引用，不能删除`);
@@ -57,6 +64,13 @@ function edit(snapshot: StepSnapshot, operation: Operation, canCreate?: (id: str
     }
     case 'set_binding': {
       const binding = operation.binding;
+      const parameters = [...doc.parameters];
+      for (const { parameterId } of [...binding.axes, ...(binding.constraints ?? [])]) {
+        if (parameters.some(p => p.id === parameterId)) continue;
+        const spec = standardParameter(parameterId, parameters);
+        if (!spec) unknownParameter(parameterId);
+        parameters.push(spec);
+      }
       const previous = doc.bindings.find(item => item.id === binding.id);
       const bindings = upsertById(doc.bindings, binding);
       const forms = new Map(snapshot.forms);
@@ -73,7 +87,7 @@ function edit(snapshot: StepSnapshot, operation: Operation, canCreate?: (id: str
         forms.set(sourceId, { ...existing, poses });
       }
       pruneOrphanedPoses(forms, bindings, previous);
-      return { ...snapshot, forms, parameters: { ...doc, bindings } };
+      return { ...snapshot, forms, parameters: { ...doc, parameters, bindings } };
     }
     case 'remove_binding': {
       const previous = doc.bindings.find(item => item.id === operation.id);
@@ -87,11 +101,11 @@ function edit(snapshot: StepSnapshot, operation: Operation, canCreate?: (id: str
   }
 }
 
-export function createEditParameterTool(context: RigToolContext, canCreate?: (id: string) => boolean) {
+export function createEditParameterTool(context: RigToolContext) {
   const base = rigTool<{ revision: string; operations: Operation[] }>('edit_parameter', (args, signal) =>
     editRig(context, args.revision, signal, rig => {
       const edits = operations(args.operations);
-      const snapshot = edits.reduce((state, op) => edit(state, op, canCreate), rig.snapshot);
+      const snapshot = edits.reduce(edit, rig.snapshot);
       return { snapshot, result: { applied: edits.map(operation => operation.op) } };
     }));
   return {

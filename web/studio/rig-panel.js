@@ -1,4 +1,4 @@
-import { buildParameterCatalog, clampParameter, FACE_PARAM_IDS, POSE_AXES } from '../parameter-catalog.js';
+import { buildParameterCatalog, clampParameter, POSE_AXES } from '../parameter-catalog.js';
 import { isTrackingPointer, presetMouseAxis, pointerSignal } from './nine-axis-follow.js';
 import { vtuberEditor } from './vtuber-panel.js';
 import { createMotionPlayer, validateMotion3Document, createVTubeMapper, evaluateVTubeMapping, createPaintEvaluator, validateDeformerTree, validateFormGroup, validateParameters } from './deformer/index.js';
@@ -243,7 +243,6 @@ export class RigPanel {
     this.paramControls.clear();
     this.paramFilter = 'inputs';
     this.groupOpen.clear();
-    this.paramViews?.clear();
     this.signalControls.clear();
     $('#rig-signals').hidden = true;
     $('#rig-signals').open = false;
@@ -397,7 +396,7 @@ export class RigPanel {
     wrap.classList.toggle('physics-input', !!entry.physicsInput);
     wrap.classList.toggle('physics-output', this.catalog.outputs.has(spec.id));
     const badges = parameterBadges(entry);
-    if (FACE_PARAM_IDS.has(spec.id)) badges.push('<span class="param-chip chip-face" title="五官绑定参数，与头部姿态叠加">五官</span>');
+    if (entry.group === 'face') badges.push('<span class="param-chip chip-face" title="五官绑定参数，与头部姿态叠加">五官</span>');
     if (info?.modes.has('step')) badges.push('<span class="param-chip chip-step" title="该轴含阶跃突变关键帧">突变</span>');
     if (info?.modes.has('linear') && info?.modes.has('step')) badges.push('<span class="param-chip">混合</span>');
     if (info?.outOfRange.has('disable')) badges.push('<span class="param-chip chip-oor" title="超出关键帧范围自动隐藏绑定目标">范围外隐藏</span>');
@@ -736,19 +735,13 @@ export class RigPanel {
     $('#vtube-restore').disabled = !this.vtubeEdited;
     $('#vtube-status').hidden = catalog.settings.length > 0;
     $('#vtube-status').textContent = '当前快照没有可用的面捕信号。可到「模型参数」单独绑定鼠标。';
-    const views = [
-      { key: 'inputs', label: '可控输入', items: catalog.inputs },
-      { key: 'outputs', label: '物理输出', items: [...catalog.byId.values()].filter(entry => catalog.outputs.has(entry.spec.id)) },
-      { key: 'all', label: '全部', items: [...catalog.byId.values()] },
-    ];
-    this.paramViews = new Map(views.map(({ key, items }) => [key, new Set(items)]));
     const filterBar = $('#rig-param-filter');
     filterBar.replaceChildren();
-    for (const { key, label, items } of views) {
+    for (const [key, { label, count }] of Object.entries(catalog.views)) {
       const button = document.createElement('button');
       button.type = 'button';
       button.dataset.paramFilter = key;
-      button.textContent = `${label} ${items.length}`;
+      button.textContent = `${label} ${count}`;
       button.addEventListener('click', () => {
         if (this.paramFilter === key) return;
         this.paramFilter = key;
@@ -762,7 +755,7 @@ export class RigPanel {
   // 筛选只换可见控件，已绑定但暂时隐藏的参数仍由完整目录驱动。
   renderParameters() {
     const { catalog } = this;
-    const visible = this.paramViews.get(this.paramFilter);
+    const { groups } = catalog.views[this.paramFilter];
     for (const button of $('#rig-param-filter').children) {
       button.setAttribute('aria-pressed', String(button.dataset.paramFilter === this.paramFilter));
     }
@@ -776,15 +769,14 @@ export class RigPanel {
     }
     container.replaceChildren();
 
-    if (!visible.size) {
+    if (!groups.length) {
       const note = document.createElement('p');
       note.className = 'muted';
       note.textContent = '当前分组没有参数。';
       container.append(note);
     }
-    for (const { key, label, items } of catalog.groups) {
-      const specs = items.filter(entry => visible.has(entry)).map(entry => entry.spec);
-      if (!specs.length) continue;
+    for (const { key, label, items } of groups) {
+      const specs = items.map(entry => entry.spec);
       const details = document.createElement('details');
       details.className = 'rig-category';
       details.dataset.category = key;

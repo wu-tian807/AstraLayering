@@ -87,5 +87,5 @@ export function physicsScope(context: PhysicsContext, shadows: unknown) {
     }
     if (final) for (const id of local) if (!outputs.has(id)) throw Error('尚未连接摆链的物理通道：' + id);
   }
-  return { canCreate, checkLocal, parts };
+  return { checkLocal, parts };
 }

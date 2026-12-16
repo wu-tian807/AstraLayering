@@ -45,10 +45,10 @@ export async function prepareHeadPhysics(taskRoot: string, options: RigMaterialO
   const context: PhysicsContext = { ...options, taskRoot, stepDir, base, source, targets, assertEdit,
     kraPath: materials.kraPath, writableForms: stage.writableForms,
     drivers: { x: POSE_AXES.head.X.id, y: POSE_AXES.head.Y.id, angle: POSE_AXES.head.Z.id } };
-  const { parts, canCreate, checkLocal } = physicsScope(context, shadows);
+  const { parts, checkLocal } = physicsScope(context, shadows);
   if (!await hasFile(join(stepDir, 'deformers.json'))) await seed(seedPhysics(context));
   assertEdit((await readRig(context)).snapshot);
-  return { context, canCreate, project: projectPhysicsShadows(source, parts), async verify() {
+  return { context, project: projectPhysicsShadows(source, parts), async verify() {
     assertEdit((await readRig(context)).snapshot, true);
   } };
 }

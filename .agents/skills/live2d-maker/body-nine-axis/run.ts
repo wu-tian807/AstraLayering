@@ -217,7 +217,7 @@ export async function runWorkflow(options: BodyNineAxisOptions, dependencies: Bo
         krita: options.krita ?? environment.env.ASTRA_STUDIO_KRITA, ...dependencies.rig,
       });
       await author(context, verify, physics
-        ? [createEditPhysicsTool(context), createEditParameterTool(context, physics.canCreate), createEditFormTool(context, physics.project)]
+        ? [createEditPhysicsTool(context), createEditParameterTool(context), createEditFormTool(context, physics.project)]
         : id === bodyVtubeStep ? [createEditPhysicsTool(context, true)] : []);
     }
     return done;

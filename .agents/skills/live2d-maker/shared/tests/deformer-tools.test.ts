@@ -6,7 +6,7 @@ import { test, type TestContext } from 'node:test';
 import { strToU8, zipSync } from 'fflate';
 import { chromium } from 'playwright';
 import sharp from 'sharp';
-import { createEditMotionTool, createEditDeformerTool, createEditFormTool, createFitFormTool, createInspectParametersTool, createInspectRigTool, createViewRigTool,
+import { createEditParameterTool, createEditMotionTool, createEditDeformerTool, createEditFormTool, createFitFormTool, createInspectParametersTool, createInspectRigTool, createViewRigTool,
   type RigToolContext } from '../tools/rig.ts';
 import { prepareRigPoses } from '../../cubism-export/rig-poses.ts';
 import { seedBodyDrives } from '../../body-nine-axis/body-drives.ts';
@@ -94,6 +94,42 @@ const pose = 'headXY_key_1', source = 'head-xy';
 const x = { ParamAngleX: 15, ParamAngleY: 0 };
 const axis = (parameterId: string, keys: number[]) => ({ parameterId, keys, interpolation: 'linear' as const, outOfRange: 'clamp' as const });
 const param = (id: string) => ({ id, min: -30, default: 0, max: 30 });
+
+test('parameter registry is visible before use and custom IDs require explicit creation in order', async t => {
+  const { context } = await fixture(t);
+  const inspect = createInspectParametersTool(context), edit = createEditParameterTool(context);
+  const first = await call(inspect, {});
+  assert.ok(first.standard.head.includes('ParamAngleY'));
+  assert.equal(first.head, undefined);
+  assert.deepEqual((await call(inspect, { include: ['parameters'] })).standard, first.standard);
+  assert.deepEqual((await readSnapshot(context)).parameters.parameters, []);
+  const custom = 'ParamFringe', create = { op: 'create_parameter', parameter: param(custom) };
+  const bind = (id: string) => ({ op: 'set_binding', binding: { id, source, mode: 'blend',
+    axes: [axis(id, [-10, 0, 10])], keyforms: { 0: id + 'Left', 1: 'rest', 2: id + 'Right' } } });
+  const rejected = async (revision: string, ...operations: object[]) => {
+    const result = await edit.execute({ revision, operations }, signal);
+    assert.equal(result.success, false);
+    assert.equal((await readRig(context)).revision, revision);
+  };
+  await rejected(first.revision, { op: 'set_parameter', parameter: param(custom) });
+  await rejected(first.revision, { op: 'create_parameter', parameter: param('ParamAngleX') });
+  await rejected(first.revision, bind(custom), create);
+  await rejected(first.revision, create, bind('ParamTypo'));
+  const saved = await call(edit, { revision: first.revision, operations: [
+    bind('ParamAngleY'), create, bind(custom), { op: 'set_parameter', parameter: { ...param(custom), max: 45 } },
+  ] });
+  await rejected(saved.revision, create);
+  const again = await call(createInspectParametersTool(context), {});
+  assert.deepEqual(again.standard, first.standard);
+  assert.deepEqual(again.head.map((p: { id: string }) => p.id), ['ParamAngleY']);
+  assert.deepEqual(again.other[0].range, [-30, 45]);
+  assert.equal((await readSnapshot(context)).parameters.parameters.length, 2);
+  const restricted = createEditParameterTool({ ...context, assertEdit() { throw Error('locked'); } });
+  assert.equal((await restricted.execute({ revision: saved.revision, operations: [
+    { op: 'create_parameter', parameter: param('ParamOther') },
+  ] }, signal)).success, false);
+  assert.equal((await readRig(context)).revision, saved.revision);
+});
 
 test('inspect_paramaters reads current files after edits and distinguishes external controls from inherited targets', async t => {
   const { context, taskRoot, step } = await fixture(t);

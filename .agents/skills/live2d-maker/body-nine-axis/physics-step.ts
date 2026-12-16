@@ -55,5 +55,5 @@ export async function prepareBodyStage(taskRoot: string, id: Exclude<NativeBodyS
       if (final) await repairTables(finished);
     }
   };
-  return { context, verify, physics: scope && { canCreate: scope.canCreate, project: projectPhysicsShadows(context.source, scope.parts) } };
+  return { context, verify, physics: scope && { project: projectPhysicsShadows(context.source, scope.parts) } };
 }

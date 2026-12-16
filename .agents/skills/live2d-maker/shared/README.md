@@ -36,7 +36,9 @@ Studio 和连续 `view_rig` 共用 [motion.js](deformer/motion.js)。每帧先�
 
 标准参数 ID、功能分组、显示顺序和姿势对应的驱动统一维护在 [deformer/parameter-catalog.js](deformer/parameter-catalog.js)。新增标准参数时在这里登记。五官制作、头身姿势和驱动生成、面捕映射及 Studio 直接引用相应定义。
 
-`inspect_paramaters` 和 Studio 通过 `buildParameterCatalog` 查询当前快照。参数是否存在及其范围、默认值取自 `parameters.json`。物理输出取自所有物理组的 `outputs`，即使同时作为下游输入也保留输出身份。外部可控项排除物理输出与本轮锁定项，物理页再从中选出物理组实际使用的输入。
+`inspect_paramaters` 的 `standard` 列出标准 ID。首次编辑或绑定时才将对应定义写入快照。自定义 ID 先用 `create_parameter` 创建，后续和标准参数共用 `set_parameter`。
+
+`inspect_paramaters` 和 Studio 从 `buildParameterCatalog` 读取可控输入、物理输出和全部参数的分组及计数。参数是否存在及其范围、默认值取自 `parameters.json`。物理输出取自所有物理组的 `outputs`，即使同时作为下游输入也保留输出身份。外部可控项排除物理输出与本轮锁定项，物理页再从中选出物理组实际使用的输入。
 
 `vtube.json` 按信号列出有效目标与失效原因，目标参数同时保留原功能分组。无映射时仍可查直接输入。自定义 ID 归入其他，同样参与物理和面捕关系计算。
 

@@ -365,6 +365,9 @@ test('Model Parameters combines signal simulation with per-target overrides, fil
   assert.equal(await page.locator('#vtube-workspace input[type=range], #vtube-workspace [data-mouse-axis]').count(), 0);
   assert.deepEqual(await page.locator('#rig-signals [data-signal-id]').evaluateAll(nodes =>
     nodes.map(el => el.getAttribute('data-signal-id'))), [...catalog.signals.keys()]);
+  for (const [key, view] of Object.entries(catalog.views)) {
+    assert.equal(await filter(key).textContent(), `${view.label} ${view.count}`);
+  }
   assert.equal(await filter('inputs').getAttribute('aria-pressed'), 'true');
   assert.deepEqual(await visibleIds(), catalog.inputs.map(e => e.spec.id));
   await filter('all').click();

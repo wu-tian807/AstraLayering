@@ -403,7 +403,7 @@ test('native hair continues the same seven-round snapshot after interruption wit
         ] }, signal);
         assert.equal(forbidden.success, false);
         const params = await call({ revision, operations: ['ParamFringe', 'ParamTip', 'ParamEcho'].flatMap(id => [
-          { op: 'set_parameter', parameter: { id, min: -16, max: 16, default: 0 } },
+          { op: 'create_parameter', parameter: { id, min: -16, max: 16, default: 0 } },
           { op: 'set_binding', binding: { id, mode: 'blend', source, axes: [{ parameterId: id, keys: [-16, 0, 16] }],
             keyforms: { 0: id + 'In', 1: 'rest', 2: id + 'Out' } } },
         ]) }, 'edit_parameter');
@@ -724,7 +724,7 @@ test('native hair continues the same seven-round snapshot after interruption wit
           assert.deepEqual(groups.slice(9).map((g: {id: string}) => g.id), dynamic.physics!.groups.map(g => g.id));
           const param = 'ParamCloth';
           const defined = await call({ revision, operations: [
-            { op: 'set_parameter', parameter: { id: param, min: -16, max: 16, default: 0 } },
+            { op: 'create_parameter', parameter: { id: param, min: -16, max: 16, default: 0 } },
             { op: 'set_binding', binding: { id: 'cloth', mode: 'blend', source,
               axes: [{ parameterId: param, keys: [-16, 0, 16] }], keyforms: { 0: 'back', 1: 'rest', 2: 'forward' } } },
           ] }, 'edit_parameter');

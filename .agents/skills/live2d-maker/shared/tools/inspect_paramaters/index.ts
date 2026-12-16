@@ -1,4 +1,4 @@
-import { buildParameterCatalog, PARAMETER_GROUPS, type CatalogEntry } from '../../deformer/parameter-catalog.js';
+import { buildParameterCatalog, PARAMETER_GROUPS, standardParameterIds, type CatalogEntry } from '../../deformer/parameter-catalog.js';
 import { readRig, rigTool, type RigToolContext } from '../rig-context.ts';
 import { describeBindings, type BindingQuery } from './bindings.ts';
 
@@ -16,14 +16,16 @@ export function createInspectParametersTool(context: RigToolContext, lockedIds: 
   return rigTool<Args>('inspect_paramaters', async ({ group, includeReadOnly, ...query }) => {
     const { snapshot, revision } = await readRig(context);
     if (query.include || query.sources || query.targetIds || query.pathPrefix || query.bindingStatus) {
-      return { revision, ...describeBindings(snapshot, query) };
+      const details = describeBindings(snapshot, query);
+      if (details.parameters) details.standard = standardParameterIds(group);
+      return { revision, ...details };
     }
-    const { groups, signals, inactive } = buildParameterCatalog(snapshot, lockedIds);
+    const { views, signals, inactive } = buildParameterCatalog(snapshot, lockedIds);
     const result: Record<string, unknown> = { revision };
-    for (const { key, items } of groups) {
-      if (group && group !== key) continue;
-      const rows = items.filter(entry => includeReadOnly || !entry.reason);
-      if (rows.length || group) result[key] = rows.map(describe);
+    if (group !== 'vtube') result.standard = standardParameterIds(group);
+    if (group && group !== 'vtube') result[group] = [];
+    for (const { key, items } of views[includeReadOnly ? 'all' : 'inputs'].groups) {
+      if (!group || group === key) result[key] = items.map(describe);
     }
     if (!group || group === 'vtube') {
       result.vtube = Object.fromEntries(Array.from(signals, ([input, settings]) => [input, settings.map(m =>
