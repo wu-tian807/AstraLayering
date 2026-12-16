@@ -51,7 +51,7 @@ test('pinned LGPL FFmpeg release manifest covers all five platforms with valid d
   }
 });
 
-test('probe readiness accepts a working binary without any ready.json, memoizes by mtime, and rejects broken binaries', { skip: process.platform === 'win32' }, async t => {
+test('managed FFmpeg accepts the pinned binary without ready.json and re-probes changed files', { skip: process.platform === 'win32' }, async t => {
   const root = await mkdtemp(join(tmpdir(), 'ffmpeg-probe-'));
   t.after(() => rm(root, { recursive: true, force: true }));
   const platform = 'darwin-arm64';
@@ -59,8 +59,10 @@ test('probe readiness accepts a working binary without any ready.json, memoizes 
   const binary = join(directory, 'ffmpeg');
   let downloads = 0, probes = 0;
   const probe = async (path: string) => { probes++; return checkFFmpeg(path); };
+  const script = Buffer.from('#!/usr/bin/env node\nconsole.log("ffmpeg version 9.0.2-preinstalled");\n');
+  const asset = { ...ffmpegReleases[platform], bytes: script.length, digest: sha256(script) };
   const services = {
-    root, platform, probe,
+    root, platform, probe, asset,
     download: async () => { downloads++; throw new Error('must not download when already installed'); },
   };
 
@@ -70,25 +72,47 @@ test('probe readiness accepts a working binary without any ready.json, memoizes 
 
   // Pre-installed working binary with NO ready.json is accepted immediately.
   await mkdir(directory, { recursive: true });
-  await writeFile(binary, '#!/usr/bin/env node\nconsole.log("ffmpeg version 9.0.2-preinstalled");\n', { mode: 0o755 });
+  await writeFile(binary, script, { mode: 0o755 });
   assert.equal(await ensureFFmpeg({ installedOnly: true }, services), binary);
   assert.equal(await ensureFFmpeg({}, services), binary);
   assert.equal(probes, 1, 'second check on unchanged file reuses memoized probe');
   assert.equal(downloads, 0);
   assert.deepEqual(await readdir(directory), ['ffmpeg']);
 
-  // Updating the binary (changing mtime/content) invalidates the memo cache and re-probes.
-  await writeFile(binary, '#!/usr/bin/env node\nconsole.log("ffmpeg version 9.1.0-updated");\n', { mode: 0o755 });
+  // Updating mtime invalidates the memo cache and re-probes.
   const future = new Date(Date.now() + 5000);
   await utimes(binary, future, future);
   assert.equal(await ensureFFmpeg({ installedOnly: true }, services), binary);
   assert.equal(probes, 2);
 
-  // Non-working binary is rejected in installedOnly mode.
-  await writeFile(binary, '#!/usr/bin/env node\nprocess.exit(1);\n', { mode: 0o755 });
+  // Even matching bytes must execute successfully.
+  await chmod(binary, 0o644);
   const later = new Date(Date.now() + 10000);
   await utimes(binary, later, later);
   await assert.rejects(ensureFFmpeg({ installedOnly: true }, services), Error);
+  assert.equal(probes, 3);
+});
+
+test('a stale FFmpeg of the same size is replaced even when its version probe would succeed', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'ffmpeg-stale-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const platform = 'test', binary = join(root, platform, 'ffmpeg');
+  const stale = Buffer.from('4.4.0'), pinned = Buffer.from('9.0.2');
+  const asset = { file: 'ffmpeg', binary: 'ffmpeg', url: 'https://example.invalid/ffmpeg', bytes: pinned.length, digest: sha256(pinned) };
+  let downloads = 0;
+  const services = {
+    root, platform, asset,
+    download: async () => { downloads++; return pinned; },
+    probe: async (executable: string) => ({ executable, version: 'ffmpeg version ' + await readFile(executable, 'utf8') }),
+  };
+  await mkdir(dirname(binary));
+  await writeFile(binary, stale);
+  await assert.rejects(ensureFFmpeg({ installedOnly: true }, services));
+  assert.equal(downloads, 0);
+  assert.deepEqual(await readFile(binary), stale);
+  assert.equal(await ensureFFmpeg({}, services), binary);
+  assert.deepEqual(await readFile(binary), pinned);
+  assert.equal(downloads, 1);
 });
 
 test('atomic install verifies SHA-256, cleans up on failure, probes staged binary, and serializes concurrent callers', { skip: process.platform === 'win32' }, async t => {

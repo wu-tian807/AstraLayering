@@ -4,7 +4,7 @@ import { once } from 'node:events';
 import { rename, rm } from 'node:fs/promises';
 import { pipeline } from 'node:stream/promises';
 import { promisify } from 'node:util';
-import { previewFFmpeg } from '../../ffmpeg.ts';
+import { ensureFFmpeg } from '../../ffmpeg.ts';
 import type { RigToolContext } from '../rig-context.ts';
 import { previewPath } from '../rig-preview.ts';
 import { fps } from './motion.ts';
@@ -12,7 +12,7 @@ import { fps } from './motion.ts';
 // Stream every rendered frame. The bundled LGPL build may lack x264.
 export async function writeVideo(context: RigToolContext, images: AsyncIterable<Buffer>, signal: AbortSignal, output?: string) {
   const path = await previewPath(context, output, 'motion', 'mp4');
-  const ffmpeg = await previewFFmpeg(signal);
+  const ffmpeg = await ensureFFmpeg({ signal });
   const { stdout } = await promisify(execFile)(ffmpeg, ['-hide_banner', '-encoders'], { signal });
   const codec = /\blibx264\b/.test(stdout) ? ['-c:v', 'libx264', '-crf', '17'] : ['-c:v', 'mpeg4', '-q:v', '2'];
   const temp = path + '.' + randomUUID() + '.tmp';

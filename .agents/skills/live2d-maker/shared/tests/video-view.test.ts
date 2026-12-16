@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { promisify } from 'node:util';
 import sharp from 'sharp';
-import { previewFFmpeg } from '../ffmpeg.ts';
+import { ensureFFmpeg } from '../ffmpeg.ts';
 import { createVideoViewTool } from '../tools/video_view/index.ts';
 
 test('video_view pages actual frames at user cadence, preserving source times and leaving no files', async t => {
@@ -14,7 +14,7 @@ test('video_view pages actual frames at user cadence, preserving source times an
   t.after(() => rm(root, { recursive: true, force: true }));
   const context = { root, workspace: join(root, 'workspace'), directory: root, outputDirectory: root };
   const path = 'local clip.mp4';
-  await promisify(execFile)(await previewFFmpeg(t.signal), [
+  await promisify(execFile)(await ensureFFmpeg({ signal: t.signal }), [
     '-v', 'error', '-nostdin', '-f', 'lavfi', '-i', 'testsrc2=size=160x96:rate=24:duration=2',
     '-c:v', 'mpeg4', '-pix_fmt', 'yuv420p', join(root, path),
   ], { signal: t.signal });
