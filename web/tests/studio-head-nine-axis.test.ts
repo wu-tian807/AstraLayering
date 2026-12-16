@@ -357,12 +357,6 @@ test('workflow and Studio use the same automatic head visibility as new rig step
   const hairForm = { cols: 1, rows: 1, points: [[1, 0], [33, 0], [1, 32], [33, 32]] };
   await writeFile(join(pendingStep, 'forms', 'hair-x.json'), JSON.stringify({ version: 1, kind: 'form-group', id: 'hair-x',
     poses: { left: { 'hair-1': hairForm }, right: { 'hair-1': hairForm } } }));
-  const mouseDir = join(f.project, 'nine-axis', 'step04_mouse-mapping');
-  await mkdir(mouseDir);
-  await writeFile(join(mouseDir, 'vtube.json'), JSON.stringify({ ParameterSettings: [] }));
-  await writeFile(join(pendingStep, 'vtube.json'), JSON.stringify({ ParameterSettings: [
-    { Input: 'MousePositionX', OutputLive2D: 'ParamAngleX', InputRangeLower: -1, InputRangeUpper: 1, OutputRangeLower: -30, OutputRangeUpper: 30, Smoothing: 0 },
-  ] }));
   const hairSnapshot = page.waitForResponse(response => response.url().includes('/api/studio/rig/snapshot?') &&
     new URL(response.url()).searchParams.get('step') === 'nine-axis/step05_hair');
   await rename(pendingStep, hairStep);
@@ -372,9 +366,9 @@ test('workflow and Studio use the same automatic head visibility as new rig step
     studio.locator('[data-head-visibility="face-hair"][aria-pressed="true"]').waitFor()]);
   assert.equal(await flow.locator(active).getAttribute('data-head-visibility'), 'face-hair');
   const status = await (await studioPage.request.get(`${url}/api/studio/project?folder=${encodeURIComponent(f.project)}`)).json();
-  assert.equal(status.rigStepVTube['nine-axis/step05_hair'].path, 'nine-axis/step05_hair/vtube.json');
+  assert.equal(status.rigStepVTube['nine-axis/step05_hair'].available, false);
   assert.equal(status.rigStepVTube['nine-axis/step03_angles/model'].available, false);
-  assert.equal(status.vtube.path, 'nine-axis/step05_hair/vtube.json');
+  assert.equal(status.vtube.available, false);
   await studioPage.locator('[data-workspace="rig"]').click();
   await studioPage.locator('[data-param-filter="all"]').click();
   const pitch = studioPage.locator('[data-param-id="ParamAngleY"] input[type="range"]');
@@ -390,6 +384,60 @@ test('workflow and Studio use the same automatic head visibility as new rig step
   await flow.locator('[data-head-visibility="face"]').click();
   const href = await flow.locator('[data-head-studio]').getAttribute('href');
   assert.equal(new URL(href!, url).searchParams.get('headVisibility'), 'face');
+  assert.equal(new URL(href!, url).searchParams.get('rigStep'), 'nine-axis/step05_hair');
   await flow.locator('[data-head-studio]').click();
   await page.locator('#head-visibility-controls [data-head-visibility="face"][aria-pressed="true"]').waitFor();
+});
+
+test('flow follows the mouse without vtube and opens the displayed head snapshot ahead of a later body rig', async t => {
+  const page = await openPage(t);
+  if (!page) return;
+  page.setDefaultTimeout(20_000);
+  const f = await makeStudioHeadFixture(t, { includeAccessories: false });
+  const formPath = join(f.rigStep, 'forms/head-xy.json');
+  const form = JSON.parse(await readFile(formPath, 'utf8'));
+  for (const pose of Object.keys(form.poses)) {
+    const dx = pose.includes('left') ? -10 : pose.includes('right') ? 10 : 0;
+    const dy = pose.includes('up') ? -10 : pose.includes('down') ? 10 : 0;
+    form.poses[pose]['face-1'].points = [[dx, dy], [32 + dx, dy], [dx, 32 + dy], [32 + dx, 32 + dy]];
+  }
+  await writeFile(formPath, JSON.stringify(form));
+  const head = 'nine-axis/step09_head-physics';
+  const body = 'body-nine-axis/step01_body-y';
+  await mkdir(join(f.project, 'nine-axis/step08_jaw-line'), { recursive: true });
+  await cp(join(f.rigStep, 'character.kra'), join(f.project, 'nine-axis/step08_jaw-line/character-nine-axis.kra'));
+  for (const step of [head, body]) await cp(f.rigStep, join(f.project, step), { recursive: true });
+
+  const { url } = await startWorkbench(t, { defaultDir: f.dir, settingsPath: join(f.root, 'settings.json') });
+  await page.goto(url + '/?name=head-demo&page=preview&stage=6');
+  const flow = page.locator('[data-head-preview][data-model="available"]');
+  await flow.locator('[data-head-visibility="face"]').click();
+  const canvas = flow.locator('canvas');
+  // Check the rendered face in opposite quadrants, even when the flow diagram is zoomed.
+  const expectFace = async (x: number, y: number) => {
+    const deadline = Date.now() + 5000;
+    do {
+      const image = sharp(await canvas.screenshot());
+      const { width, height } = await image.metadata();
+      const color = await image.extract({ left: Math.floor(width * x), top: Math.floor(height * y),
+        width: 1, height: 1 }).removeAlpha().raw().toBuffer();
+      if (color.equals(Buffer.from([255, 224, 204]))) return;
+    } while (Date.now() < deadline);
+    assert.fail('face did not reach the expected quadrant');
+  };
+  const { width, height } = page.viewportSize()!;
+  await page.mouse.move(width - 28, 28);
+  await expectFace(0.72, 0.28);
+  await page.mouse.move(28, height - 28);
+  await expectFace(0.28, 0.72);
+
+  const status = await (await page.request.get(url + '/api/studio/project?folder=' + encodeURIComponent(f.project))).json();
+  assert.equal(status.rig.stepDir, body);
+  await flow.locator('[data-head-studio]').click();
+  await page.waitForFunction(() => (window as any).studioDiagnostics?.().rig.loaded);
+  const state = await page.evaluate(() => (window as any).studioDiagnostics());
+  assert.equal(state.rig.stepDir, head);
+  assert.equal(state.vtube.loaded, false);
+  assert.equal(state.effects.follow, false, 'opening Studio does not enable its mouse bindings');
+  assert.equal(await page.locator('[data-head-visibility="face"]').getAttribute('aria-pressed'), 'true');
 });

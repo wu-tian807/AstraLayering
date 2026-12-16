@@ -1,62 +1,75 @@
-import { followElapsedMs, headPointerPosition, headRollInputBlocked } from '../head-motion.js';
+import { headPointerPosition, headRollInputBlocked } from '../head-motion.js';
+import { POSE_AXES } from '../parameter-catalog.js';
 
-const mouseRoll = (x, y) => x * y * -15;
+export const DEFAULT_MOUSE_SMOOTHING = 15;
+
+export function controllable(catalog, id) {
+  const entry = catalog?.byId.get(id);
+  return !!entry && !entry.reason;
+}
+
+export function poseInput(catalog, { id, driver }) {
+  if (controllable(catalog, driver)) return driver;
+  return controllable(catalog, id) ? id : null;
+}
+
+// The flow thumbnails and Studio's editable preset both use direct model inputs.
+export function nineAxisPresetEntries(catalog) {
+  const entries = new Map();
+  for (const axis of ['X', 'Y']) {
+    const inputs = [
+      poseInput(catalog, POSE_AXES.head[axis]),
+      poseInput(catalog, POSE_AXES.body[axis]),
+      poseInput(catalog, POSE_AXES.position['Pos' + axis]),
+    ];
+    const gaze = 'ParamEyeBall' + axis;
+    if (controllable(catalog, gaze)) inputs.push(gaze);
+    for (const id of inputs) if (id) entries.set(id, { axis: axis.toLowerCase() });
+  }
+  return entries;
+}
+
+export function directMouseTarget({ min, max, default: rest }, t) {
+  return rest + t * (t >= 0 ? max - rest : rest - min);
+}
+
+export function mouseDeltaSeconds(now, previous) {
+  return previous === undefined ? 1 / 60 : Math.min(0.1, Math.max(0.001, (now - previous) / 1000));
+}
+
+export function smoothMouseValue(spec, current, target, dt, smoothing = DEFAULT_MOUSE_SMOOTHING) {
+  if (!smoothing || Math.abs(target - current) < (spec.max - spec.min) * 1e-4) return target;
+  return current + (target - current) * -Math.expm1(-dt / (smoothing / 240));
+}
 
 // Hovering a key before selecting it should leave other axes in place.
 export function isTrackingPointer(event) {
   return event.pointerType !== 'touch' && !event.target?.closest?.('#rig-params-list [data-key]');
 }
 
-// The production preview and explicitly bound Studio signals share these units.
-const pointerChannels = new Map([
-  ['MousePositionX', ['x', 1]], ['MousePositionY', ['y', 1]],
-  ['FaceAngleX', ['x', 30]], ['FaceAngleY', ['y', 30]],
-  ['FacePositionX', ['x', 10]], ['FacePositionY', ['y', 10]],
-  ['EyeLeftX', ['x', 1]], ['EyeRightX', ['x', 1]],
-  ['EyeLeftY', ['y', 1]], ['EyeRightY', ['y', 1]],
-  ['Horizontal', ['x', 1]], ['Vertical', ['y', 1]],
+// Only explicit Studio signal bindings use tracking units.
+const signalScale = new Map([
+  ['MousePositionX', 1], ['MousePositionY', 1],
+  ['FaceAngleX', 30], ['FaceAngleY', 30], ['FaceAngleZ', 30],
+  ['FacePositionX', 10], ['FacePositionY', 10], ['FacePositionZ', 10],
+  ['EyeLeftX', 1], ['EyeRightX', 1], ['EyeLeftY', 1], ['EyeRightY', 1],
+  ['Horizontal', 1], ['Vertical', 1],
 ]);
 
 export function pointerSignal(settings, axis, point, reverse = false) {
-  const input = settings[0].Input;
   const sign = reverse ? -1 : 1;
-  const channel = pointerChannels.get(input);
-  if (channel) return point[axis] * channel[1] * sign;
-  // Z has no implicit mouse axis. A user may assign one explicitly.
-  if (input === 'FaceAngleZ') return point[axis] * 30 * sign;
-  if (input === 'FacePositionZ') return point[axis] * 10 * sign;
+  const scale = signalScale.get(settings[0].Input);
+  if (scale) return point[axis] * scale * sign;
   const endpoints = settings.flatMap(s => [s.InputRangeLower, s.InputRangeUpper]);
   const min = Math.min(...endpoints), max = Math.max(...endpoints);
   return min + (point[axis] * sign + 1) * 0.5 * (max - min);
 }
 
-export function defaultTrackingInputs(nx, ny, timeSec, independentRoll = false) {
-  const raw = { x: nx, y: ny };
-  const inputs = {};
-  for (const [input, [axis, scale]] of pointerChannels) {
-    inputs[input] = raw[axis] * scale;
-  }
-  if (!independentRoll) inputs.FaceAngleZ = mouseRoll(nx, ny);
-  inputs.Breath = (Math.sin(timeSec * 1.8) + 1) * 0.5;
-  return inputs;
-}
-
-/**
- * Independent pointer/tracking input state machine backed by standard .vtube.json.
- * Strictly sits outside evaluateRig() so manual slider input and outer tracking never collide.
- */
+// Holds the displayed pose on interruption. A new snapshot starts at rest.
 export class NineAxisFollow {
-  constructor({ wake, apply, clearRoll, blocked, createVTubeMapper }) {
-    Object.assign(this, { wake, apply, clearRoll, blocked, createVTubeMapper });
-    this.following = false;
-    this.rollPreview = false;
-    this.rollMapper = null;
-    this.owner = null;
-    this.vtubeDoc = null;
-    this.mapper = null;
-    this.pointer = null;
-    this.lastPointer = null;
-    this.lastTime = undefined;
+  constructor({ wake, apply, blocked }) {
+    Object.assign(this, { wake, apply, blocked });
+    this.configure(null);
     this.blurred = false;
     this.abortController = new AbortController();
     const { signal } = this.abortController;
@@ -75,61 +88,24 @@ export class NineAxisFollow {
   }
 
   dispose() {
-    this.stop();
-    this.rollMapper = null;
+    this.configure(null);
     this.abortController.abort();
-    this.owner = null;
-    this.vtubeDoc = null;
-    this.mapper = null;
   }
 
-  setVTube(doc, parametersDoc = null) {
-    this.mapper = doc ? this.createVTubeMapper(doc, { parameterDoc: parametersDoc ?? undefined }) : null;
-    this.setRollPreview(false);
-    this.lastMapped = null;
-    this.vtubeDoc = doc ?? null;
-    this.independentRoll = !!parametersDoc?.bindings?.some(binding => binding.id === 'headZ') ||
-      !!doc?.ParameterSettings.some(m => m.OutputLive2D === 'ParamHeadInputZ');
-    // Scope the temporary input to head Z even if another output also uses FaceAngleZ.
-    const roll = this.independentRoll && doc?.ParameterSettings.find(
-      setting => setting.Input === 'FaceAngleZ' && setting.OutputLive2D === 'ParamAngleZ');
-    this.rollMapper = roll ? this.createVTubeMapper({ ParameterSettings: [roll] }, { parameterDoc: parametersDoc }) : null;
-    const start = this.lastPointer ?? { x: 0, y: 0 };
-    this.mapper?.map(defaultTrackingInputs(start.x, start.y, 0, this.independentRoll));
-  }
-
-  setRollPreview(enabled) {
-    const next = !!this.rollMapper && enabled;
-    if (this.rollPreview === next) return;
-    this.rollPreview = next;
-    this.rollMapper?.reset();
-    this.lastMapped = null;
-    // A checkbox click interrupts pointer tracking. Drop the preview value
-    // immediately, even when no new pointer frame will arrive.
-    if (!next) this.clearRoll?.();
-  }
-
-  configure(owner, following) {
-    if (owner !== this.owner || following !== this.following) {
-      this.stop();
-      this.mapper?.reset();
-      this.mapper?.map(defaultTrackingInputs(0, 0, 0, this.independentRoll));
-      this.rollMapper?.reset();
-    }
-    this.owner = owner;
-    this.following = !!following;
-    if (this.following && this.mapper) this.wake();
+  configure(catalog) {
+    this.stop();
+    this.params = {};
+    this.entries = nineAxisPresetEntries(catalog);
+    this.catalog = catalog;
   }
 
   stop() {
     this.pointer = null;
     this.lastTime = undefined;
-    this.lastPointer = null;
-    this.lastMapped = null;
   }
 
   get pending() {
-    return !!(this.following && this.mapper && (this.pointer || this.lastPointer));
+    return !!this.pointer;
   }
 
   inputBlocked(target) {
@@ -137,7 +113,7 @@ export class NineAxisFollow {
   }
 
   pointerMove(event) {
-    if (!this.following || !this.mapper || !isTrackingPointer(event)) return;
+    if (!this.entries.size || !isTrackingPointer(event)) return;
     if (event.buttons || this.inputBlocked(event.target)) {
       this.stop();
       return;
@@ -145,38 +121,28 @@ export class NineAxisFollow {
     const width = window.innerWidth, height = window.innerHeight;
     if (!width || !height) { this.stop(); return; }
     this.pointer = headPointerPosition(event.clientX, event.clientY, width, height);
-    this.lastPointer = this.pointer;
     this.wake();
   }
 
   tick(now) {
-    if (!this.following || !this.pending) return false;
+    if (!this.pending) return false;
     if (this.inputBlocked(document.activeElement)) {
       this.stop();
       return false;
     }
-    const dtMs = followElapsedMs(now, this.lastTime);
-    if (dtMs <= 0) return false;
+    const dt = mouseDeltaSeconds(now, this.lastTime);
     this.lastTime = now;
-    const pointer = this.pointer ?? this.lastPointer;
-    this.pointer = null;
-    if (!pointer) return false;
-
-    const inputs = defaultTrackingInputs(pointer.x, pointer.y, now / 1000, this.independentRoll);
-    const options = { dt: dtMs / 1000 };
-    const params = this.mapper.map(inputs, options);
-    if (this.rollPreview) {
-      const roll = this.rollMapper.map({ FaceAngleZ: mouseRoll(pointer.x, pointer.y) }, options);
-      params.ParamAngleZ = roll.ParamAngleZ;
+    const next = {};
+    let settled = true;
+    for (const [id, { axis }] of this.entries) {
+      const { spec } = this.catalog.byId.get(id);
+      const target = directMouseTarget(spec, this.pointer[axis]);
+      next[id] = smoothMouseValue(spec, this.params[id] ?? spec.default, target, dt);
+      if (next[id] !== target) settled = false;
     }
-    // Keep sampling a held target only while a filter or a clock input moves.
-    if (this.lastMapped &&
-        Object.keys(params).every(id => Math.abs(params[id] - this.lastMapped[id]) < 1e-6)) {
-      if (!this.vtubeDoc.ParameterSettings.some(setting => setting.Input === 'Breath')) this.lastPointer = null;
-      return false;
-    }
-    this.lastMapped = params;
-    this.apply(params, inputs);
+    if (settled) this.stop();
+    this.params = next;
+    this.apply(next);
     return true;
   }
 }

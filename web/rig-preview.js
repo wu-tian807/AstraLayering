@@ -2,7 +2,6 @@ import {
   createPhysicsRuntime,
   createMotionPlayer,
   createPaintEvaluator,
-  createVTubeMapper,
   validateDeformerTree,
   validateFormGroup,
   validateParameters,
@@ -11,6 +10,7 @@ import {
 import { RigRenderer, createRigBitmap } from './studio/rig-renderer.js';
 import { followElapsedMs } from './head-motion.js';
 
+import { buildParameterCatalog } from './parameter-catalog.js';
 import { NineAxisFollow } from './studio/nine-axis-follow.js';
 import { applyBaseLayersToSnapshot } from './studio/layer-model.js';
 import { HeadVisibility } from './studio/head-visibility.js';
@@ -56,7 +56,6 @@ export class RigPreview {
     this.headVisibility = sectionPrefix === 'nine-axis' ? new HeadVisibility() : null;
     this.folder = null;
     this.version = null;
-    this.vtubeVersion = null;
     this.stepDir = null;
     this.snapshot = null;
     this.renderLayers = null;
@@ -76,7 +75,6 @@ export class RigPreview {
       wake: () => this.wake(),
       apply: params => { this.trackedParams = params; },
       blocked: () => !this.available || !this.canvas?.isConnected,
-      createVTubeMapper,
     });
   }
 
@@ -97,15 +95,13 @@ export class RigPreview {
     this.lastTime = undefined;
     this.physicsRuntime = null;
     this.motionPlayer = null;
-    this.followInput.configure(null, false);
-    this.followInput.setVTube(null);
+    this.followInput.configure(null);
     this.trackedParams = {};
     this.version = null;
-    this.vtubeVersion = null;
     this.stepDir = null;
     this.available = false;
     this.renderer?.disposeMeshes();
-    this.syncHeadVisibility();
+    this.syncPreviewControls();
     if (this.panel) {
       this.panel.dataset.model = 'pending';
       const note = this.panel.querySelector('[data-rig-status], [data-head-status], [data-body-status]');
@@ -124,15 +120,15 @@ export class RigPreview {
 
   async update(panel, folder) {
     this.panel = panel ?? null;
-    if (this.headVisibility && folder && folder !== this.folder) {
+    if (folder && folder !== this.folder) {
       this.folder = folder;
-      this.headVisibility.reset();
+      this.headVisibility?.reset();
       this.clear();
     } else if (!panel || !folder) {
       this.clear();
     }
     if (!panel || !folder) return;
-    this.syncHeadVisibility();
+    this.syncPreviewControls();
     const slot = panel.querySelector('canvas');
     if (slot) {
       if (this.canvas && this.renderer && slot !== this.canvas) {
@@ -174,13 +170,8 @@ export class RigPreview {
       const expectedVersion = matchingStep === project.rig?.stepDir
         ? project.rig?.version
         : project.rigStepVersions?.[matchingStep] ?? null;
-      const vtube = project.rigStepVTube?.[matchingStep];
-      const vtubeVersion = vtube?.available ? vtube.version : null;
       const sameModel = this.folder === folder && this.stepDir === matchingStep && expectedVersion &&
         this.version === expectedVersion && this.snapshot;
-      const trackingChanged = !sameModel || this.vtubeVersion !== vtubeVersion;
-      const trackingDoc = trackingChanged && vtube?.available
-        ? await (await artifactResponse(folder, vtube, controller.signal)).json() : null;
       const bindings = project.rigStepBindings?.[matchingStep] ?? project.files?.bindings;
       const shadowVersion = bindings?.available ? bindings.version : null;
       const shadowsChanged = !sameModel || this.shadowVersion !== shadowVersion;
@@ -193,15 +184,10 @@ export class RigPreview {
       }
       if (sameModel) {
         if (shadowsChanged) this.applyHeadVisibility();
-        if (trackingChanged) {
-          this.followInput.setVTube(trackingDoc, this.snapshot.parameters);
-          this.trackedParams = {};
-          this.vtubeVersion = vtubeVersion;
-        }
         panel.dataset.model = 'available';
         const note = panel.querySelector('[data-rig-status], [data-head-status], [data-body-status]');
         if (note) note.textContent = `预览就绪 · ${matchingStep}`;
-        this.syncHeadVisibility();
+        this.syncPreviewControls();
         this.wake();
         return;
       }
@@ -244,11 +230,10 @@ export class RigPreview {
       this.motionPlayer = data.motions?.motions.some(ref => ref.role === 'idle')
         ? createMotionPlayer(data.motions, new Map(Object.entries(data.animations))) : null;
       this.motionDefaults = Object.fromEntries(parameters.parameters.map(p => [p.id, p.default]));
-      this.physicsRuntime = data.physics
-        ? createPhysicsRuntime(validatePhysics(data.physics, parameters), parameters)
-        : null;
+      const physics = data.physics ? validatePhysics(data.physics, parameters) : null;
+      this.physicsRuntime = physics ? createPhysicsRuntime(physics, parameters) : null;
       this.trackedParams = {};
-      this.followInput.setVTube(trackingDoc, parameters);
+      this.followInput.configure(buildParameterCatalog({ parameters, physics }));
 
       if (this.renderer) {
         this.renderer.setTextures(data.canvas, new Map(decoded), data.layers);
@@ -259,10 +244,8 @@ export class RigPreview {
       this.folder = folder;
       this.stepDir = matchingStep;
       this.version = data.version;
-      this.vtubeVersion = vtubeVersion;
       this.available = true;
-      this.followInput.configure(this.snapshot, true);
-      this.syncHeadVisibility();
+      this.syncPreviewControls();
       panel.dataset.model = 'available';
       const note = panel.querySelector('[data-rig-status], [data-head-status], [data-body-status]');
       if (note) note.textContent = `预览就绪 · ${matchingStep}`;
@@ -293,18 +276,23 @@ export class RigPreview {
     this.headBounds = map ? headPreviewBounds(this.evaluator, this.snapshot.parameters.parameters, this.projections, this.selectedLayers) : null;
   }
 
-  syncHeadVisibility() {
-    if (!this.headVisibility || !this.panel) return;
-    this.headVisibility.syncButtons(this.panel, this.available, id => {
+  syncPreviewControls() {
+    if (!this.panel) return;
+    this.headVisibility?.syncButtons(this.panel, this.available, id => {
       if (!this.available || !this.headVisibility.toggle(id)) return;
       this.applyHeadVisibility();
-      this.syncHeadVisibility();
+      this.syncPreviewControls();
       this.wake();
     });
-    const link = this.panel.querySelector('[data-head-studio]');
-    if (link && this.available) {
+    const link = this.panel.querySelector('[data-head-studio], [data-body-studio]');
+    if (link) {
       const url = new URL(link.href);
-      url.searchParams.set('headVisibility', this.headVisibility.activeId ?? 'all');
+      url.searchParams.delete('rigStep');
+      url.searchParams.delete('headVisibility');
+      if (this.available) {
+        url.searchParams.set('rigStep', this.stepDir);
+        if (this.headVisibility) url.searchParams.set('headVisibility', this.headVisibility.activeId ?? 'all');
+      }
       link.href = url.href;
     }
   }
