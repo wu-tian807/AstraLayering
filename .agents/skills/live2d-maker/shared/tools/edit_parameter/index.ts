@@ -18,7 +18,7 @@ function pruneOrphanedPoses(
   bindings: readonly ParameterBinding[],
   previous: ParameterBinding | undefined,
 ): void {
-  if (!previous || previous.source.includes('/')) return;
+  if (!previous || (previous.source.includes('/') && !previous.source.startsWith('forms/'))) return;
   const existing = forms.get(previous.source);
   if (!existing) return;
   const stillReferenced = new Set(
@@ -35,13 +35,13 @@ function pruneOrphanedPoses(
   if (changed) forms.set(previous.source, { ...existing, poses });
 }
 
-function edit(snapshot: StepSnapshot, operation: Operation): StepSnapshot {
+function edit(snapshot: StepSnapshot, operation: Operation, canCreate?: (id: string) => boolean): StepSnapshot {
   const doc = snapshot.parameters;
   switch (operation.op) {
     case 'set_parameter': {
       const id = operation.parameter.id;
       const exists = doc.parameters.some(item => item.id === id);
-      if (!exists && !STANDARD_PARAM_IDS.has(id)) {
+      if (!exists && !(canCreate ? canCreate(id) : STANDARD_PARAM_IDS.has(id))) {
         throw Error(`参数 ${id} 不在已注册标准参数目录中，请先调用 inspect_paramaters 查看可用参数`);
       }
       return { ...snapshot, parameters: { ...doc, parameters: upsertById(doc.parameters, operation.parameter) } };
@@ -61,8 +61,11 @@ function edit(snapshot: StepSnapshot, operation: Operation): StepSnapshot {
       const bindings = upsertById(doc.bindings, binding);
       const forms = new Map(snapshot.forms);
       const sourceId = binding.source;
-      if (!sourceId.includes('/')) {
-        const existing = forms.get(sourceId) ?? { version: 1 as const, kind: 'form-group' as const, id: sourceId, poses: {} };
+      if (!sourceId.includes('/') || /^forms\/[^/]+\.json$/.test(sourceId)) {
+        // Until its first binding, a local forms/<id>.json is loaded by bare id.
+        const id = sourceId.startsWith('forms/') ? sourceId.slice(6, -5) : sourceId;
+        const existing = forms.get(sourceId) ?? forms.get(id) ?? { version: 1 as const, kind: 'form-group' as const, id, poses: {} };
+        if (id !== sourceId) forms.delete(id);
         const poses = { ...existing.poses };
         for (const poseName of Object.values(binding.keyforms)) {
           if (poseName !== 'rest' && !(poseName in poses)) poses[poseName] = {};
@@ -84,11 +87,11 @@ function edit(snapshot: StepSnapshot, operation: Operation): StepSnapshot {
   }
 }
 
-export function createEditParameterTool(context: RigToolContext) {
+export function createEditParameterTool(context: RigToolContext, canCreate?: (id: string) => boolean) {
   const base = rigTool<{ revision: string; operations: Operation[] }>('edit_parameter', (args, signal) =>
     editRig(context, args.revision, signal, rig => {
       const edits = operations(args.operations);
-      const snapshot = edits.reduce(edit, rig.snapshot);
+      const snapshot = edits.reduce((state, op) => edit(state, op, canCreate), rig.snapshot);
       return { snapshot, result: { applied: edits.map(operation => operation.op) } };
     }));
   return {

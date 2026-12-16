@@ -1,450 +1,77 @@
 {
   "type": "object",
   "additionalProperties": false,
+  "required": ["action"],
   "properties": {
-    "action": {
-      "type": "string",
-      "enum": [
-        "inspect",
-        "set",
-        "replace"
-      ]
-    },
-    "revision": {
-      "type": "string",
-      "minLength": 1
-    },
+    "action": { "enum": ["inspect", "set"] },
+    "revision": { "type": "string", "minLength": 1 },
+    "fps": { "type": "number", "exclusiveMinimum": 0 },
+    "order": { "type": "array", "items": { "type": "string" } },
+    "remove": { "type": "array", "items": { "type": "string" } },
     "groups": {
       "type": "array",
       "items": {
         "type": "object",
         "additionalProperties": false,
+        "required": ["id"],
         "properties": {
-          "id": {
-            "type": "string",
-            "minLength": 1
-          },
-          "name": {
-            "type": "string",
-            "minLength": 1
+          "id": { "type": "string", "minLength": 1 },
+          "name": { "type": "string" },
+          "normalization": {
+            "type": "object", "additionalProperties": false, "required": ["position", "angle"],
+            "properties": {
+              "position": {
+                "type": "object", "additionalProperties": false, "required": ["minimum", "default", "maximum"],
+                "properties": { "minimum": { "type": "number" }, "default": { "type": "number" }, "maximum": { "type": "number" } }
+              },
+              "angle": {
+                "type": "object", "additionalProperties": false, "required": ["minimum", "default", "maximum"],
+                "properties": { "minimum": { "type": "number" }, "default": { "type": "number" }, "maximum": { "type": "number" } }
+              }
+            }
           },
           "inputs": {
-            "type": "array",
+            "type": "array", "minItems": 1,
             "items": {
-              "type": "object",
-              "additionalProperties": false,
+              "type": "object", "additionalProperties": false,
+              "required": ["param", "type", "weight"],
               "properties": {
-                "param": {
-                  "type": "string",
-                  "minLength": 1
-                },
-                "type": {
-                  "type": "string",
-                  "enum": [
-                    "x",
-                    "y",
-                    "angle"
-                  ]
-                },
-                "weight": {
-                  "type": "number"
-                },
-                "scale": {
-                  "type": "number"
-                },
-                "reflect": {
-                  "type": "boolean"
-                }
-              },
-              "required": [
-                "param",
-                "type",
-                "weight"
-              ]
-            },
-            "minItems": 1
+                "param": { "type": "string" },
+                "type": { "enum": ["x", "y", "angle"] },
+                "weight": { "type": "number", "minimum": 0, "maximum": 100 },
+                "reflect": { "type": "boolean" }
+              }
+            }
           },
           "pendulum": {
-            "type": "array",
+            "type": "array", "minItems": 1,
             "items": {
-              "type": "object",
-              "additionalProperties": false,
+              "type": "object", "additionalProperties": false,
+              "required": ["length", "mobility", "delay", "acceleration"],
               "properties": {
-                "length": {
-                  "type": "number"
-                },
-                "mobility": {
-                  "type": "number"
-                },
-                "delay": {
-                  "type": "number"
-                },
-                "acceleration": {
-                  "type": "number"
-                },
-                "gain": {
-                  "type": "number"
-                }
-              },
-              "required": [
-                "length",
-                "mobility",
-                "delay",
-                "acceleration"
-              ]
-            },
-            "minItems": 1
-          },
-          "primitives": {
-            "type": "array",
-            "items": {
-              "type": "object",
-              "additionalProperties": false,
-              "properties": {
-                "partId": {
-                  "type": "string",
-                  "minLength": 1
-                },
-                "type": {
-                  "type": "string",
-                  "enum": [
-                    "rigid",
-                    "sway",
-                    "jelly",
-                    "cushion"
-                  ]
-                },
-                "anchor": {
-                  "anyOf": [
-                    {
-                      "type": "array",
-                      "items": {
-                        "type": "number"
-                      },
-                      "minItems": 2,
-                      "maxItems": 2
-                    },
-                    {
-                      "type": "array",
-                      "items": {
-                        "type": "array",
-                        "items": {
-                          "type": "number"
-                        },
-                        "minItems": 2,
-                        "maxItems": 2
-                      },
-                      "minItems": 2,
-                      "maxItems": 2
-                    }
-                  ]
-                },
-                "direction": {
-                  "type": "array",
-                  "items": {
-                    "type": "number"
-                  },
-                  "minItems": 2,
-                  "maxItems": 2
-                },
-                "fixedRatio": {
-                  "type": "number"
-                },
-                "segments": {
-                  "type": "integer",
-                  "minimum": 1
-                },
-                "maxAngle": {
-                  "type": "number"
-                },
-                "verticalAmplitude": {
-                  "type": "number"
-                },
-                "flare": {
-                  "type": "number"
-                },
-                "squash": {
-                  "type": "number",
-                  "minimum": 0
-                },
-                "ends": {
-                  "type": "array",
-                  "items": {
-                    "type": "number"
-                  },
-                  "minItems": 1
-                },
-                "response": {
-                  "type": "array",
-                  "items": {
-                    "type": "number"
-                  },
-                  "minItems": 1
-                },
-                "center": {
-                  "type": "array",
-                  "items": {
-                    "type": "number"
-                  },
-                  "minItems": 2,
-                  "maxItems": 2
-                },
-                "radius": {
-                  "type": "array",
-                  "items": {
-                    "type": "number",
-                    "exclusiveMinimum": 0
-                  },
-                  "minItems": 2,
-                  "maxItems": 2
-                },
-                "rotation": {
-                  "type": "number"
-                },
-                "amplitude": {
-                  "type": "array",
-                  "items": {
-                    "type": "number",
-                    "minimum": 0
-                  },
-                  "minItems": 2,
-                  "maxItems": 2
-                },
-                "followShadows": {
-                  "type": "boolean"
-                }
-              },
-              "required": [
-                "partId",
-                "type"
-              ],
-              "anyOf": [
-                {
-                  "properties": {
-                    "type": {
-                      "type": "string",
-                      "enum": [
-                        "rigid",
-                        "sway",
-                        "jelly"
-                      ]
-                    }
-                  },
-                  "required": [
-                    "anchor",
-                    "maxAngle"
-                  ]
-                },
-                {
-                  "properties": {
-                    "type": {
-                      "type": "string",
-                      "enum": [
-                        "cushion"
-                      ]
-                    }
-                  },
-                  "required": [
-                    "center",
-                    "radius"
-                  ]
-                }
-              ]
-            },
-            "minItems": 1
-          }
-        },
-        "required": [
-          "id",
-          "inputs",
-          "pendulum",
-          "primitives"
-        ]
-      },
-      "minItems": 1
-    },
-    "remove": {
-      "type": "array",
-      "items": {
-        "type": "string",
-        "minLength": 1
-      },
-      "minItems": 1
-    },
-    "native": {
-      "type": "array",
-      "items": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "id": {
-            "type": "string"
-          },
-          "name": {
-            "type": "string"
-          },
-          "inputs": {
-            "type": "array",
-            "items": {
-              "type": "object",
-              "additionalProperties": false,
-              "properties": {
-                "param": {
-                  "type": "string"
-                },
-                "type": {
-                  "type": "string",
-                  "enum": [
-                    "x",
-                    "y",
-                    "angle"
-                  ]
-                },
-                "weight": {
-                  "type": "number"
-                },
-                "reflect": {
-                  "type": "boolean"
-                }
-              },
-              "required": [
-                "param",
-                "type",
-                "weight"
-              ]
+                "length": { "type": "number", "exclusiveMinimum": 0 },
+                "mobility": { "type": "number", "minimum": 0, "maximum": 1 },
+                "delay": { "type": "number", "minimum": 0 },
+                "acceleration": { "type": "number", "minimum": 0 }
+              }
             }
           },
           "outputs": {
-            "type": "array",
+            "type": "array", "minItems": 1,
             "items": {
-              "type": "object",
-              "additionalProperties": false,
+              "type": "object", "additionalProperties": false,
+              "required": ["param", "vertexIndex", "scale", "weight"],
               "properties": {
-                "param": {
-                  "type": "string"
-                },
-                "type": {
-                  "type": "string",
-                  "enum": [
-                    "angle"
-                  ]
-                },
-                "vertexIndex": {
-                  "type": "integer"
-                },
-                "weight": {
-                  "type": "number"
-                },
-                "scale": {
-                  "type": "number"
-                },
-                "reflect": {
-                  "type": "boolean"
-                }
-              },
-              "required": [
-                "param",
-                "type",
-                "vertexIndex",
-                "weight",
-                "scale"
-              ]
-            }
-          },
-          "vertices": {
-            "type": "array",
-            "items": {
-              "type": "object",
-              "additionalProperties": false,
-              "properties": {
-                "position": {
-                  "type": "array",
-                  "items": {
-                    "type": "number"
-                  },
-                  "minItems": 2,
-                  "maxItems": 2
-                },
-                "radius": {
-                  "type": "number"
-                },
-                "mobility": {
-                  "type": "number"
-                },
-                "delay": {
-                  "type": "number"
-                },
-                "acceleration": {
-                  "type": "number"
-                }
-              },
-              "required": [
-                "position",
-                "radius",
-                "mobility",
-                "delay",
-                "acceleration"
-              ]
-            }
-          },
-          "normalization": {
-            "type": "object",
-            "additionalProperties": false,
-            "properties": {
-              "position": {
-                "type": "object",
-                "additionalProperties": false,
-                "properties": {
-                  "minimum": {
-                    "type": "number"
-                  },
-                  "default": {
-                    "type": "number"
-                  },
-                  "maximum": {
-                    "type": "number"
-                  }
-                },
-                "required": [
-                  "minimum",
-                  "default",
-                  "maximum"
-                ]
-              },
-              "angle": {
-                "type": "object",
-                "additionalProperties": false,
-                "properties": {
-                  "minimum": {
-                    "type": "number"
-                  },
-                  "default": {
-                    "type": "number"
-                  },
-                  "maximum": {
-                    "type": "number"
-                  }
-                },
-                "required": [
-                  "minimum",
-                  "default",
-                  "maximum"
-                ]
+                "param": { "type": "string" },
+                "vertexIndex": { "type": "integer", "minimum": 1 },
+                "scale": { "type": "number" },
+                "weight": { "type": "number", "minimum": 0, "maximum": 100 },
+                "reflect": { "type": "boolean" }
               }
-            },
-            "required": [
-              "position",
-              "angle"
-            ]
+            }
           }
-        },
-        "required": [
-          "id"
-        ]
+        }
       }
     }
-  },
-  "required": [
-    "action"
-  ]
+  }
 }

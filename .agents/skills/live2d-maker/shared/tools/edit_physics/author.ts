@@ -1,19 +1,16 @@
-import { createFormGroup } from '../../deformer/mutate.js';
+import { createFormGroup, equalJson } from '../../deformer/mutate.js';
 import { createShadowVisibility } from '../../deformer/shadow-visibility.js';
-import type { StepSnapshot, Bbox } from '../../deformer/types.js';
-import { compilePhysics } from '../../physics-compiler.ts';
-import { validatePhysics, type PhysicsRecipe, type PhysicsScene, type PhysicsInput } from '../../physics.js';
+import type { StepSnapshot, Bbox, PhysicsInputDef } from '../../deformer/types.js';
+import { STANDARD_PARAM_IDS } from '../../deformer/parameter-catalog.js';
+import type { PhysicsScene } from '../../physics.js';
 import { layerPaths, type RigToolContext } from '../rig-context.ts';
 
 export interface PhysicsContext extends RigToolContext {
   base: StepSnapshot;
   source: string;
-  angleRange: number;
-  drivers: Partial<Record<PhysicsInput['type'], string | readonly string[]>>;
+  drivers: Partial<Record<PhysicsInputDef['type'], string | readonly string[]>>;
   targets?: ReadonlySet<string>;
 }
-
-export type Group = Pick<PhysicsRecipe['groups'][number], 'id' | 'primitives' | 'inputs' | 'pendulum'> & { name?: string };
 
 export function physicsParts(context: PhysicsContext, shadows: unknown) {
   const { base, targets } = context, paths = layerPaths(base);
@@ -37,59 +34,58 @@ export function physicsParts(context: PhysicsContext, shadows: unknown) {
   return { parts, candidates, boxes };
 }
 
-export function authorPhysics(context: PhysicsContext, groups: Group[], shadows: unknown) {
-  const { base, source, angleRange } = context;
-  const { parts, candidates, boxes } = physicsParts(context, shadows);
-  // Sample pads directly on at least the inherited render mesh. Upsampling a
-  // coarser pad across its edge would move otherwise pinned vertices.
-  if (groups.some(g => g.primitives?.some(p => p.type === 'cushion'))) {
-    const byId = new Map(parts.map(p => [p.id, p]));
-    for (const p of parts) p.mesh = base.deformers.layerOverrides?.[p.id]?.mesh ?? [2, 2];
-    for (const group of base.forms.values()) for (const pose of Object.values(group.poses)) {
-      for (const [id, form] of Object.entries(pose)) {
-        const part = byId.get(id);
-        if (!part?.mesh || !form.points) continue;
-        part.mesh = [Math.max(part.mesh[0], form.cols!), Math.max(part.mesh[1], form.rows!)];
-      }
-    }
-  }
-  const parameters = [...base.parameters.parameters];
-  const scene: PhysicsScene = { canvas: base.canvas, parts, parameters,
-    headRoll: { pivot: [base.deformers.axis ?? base.canvas[0] / 2, 0] } };
-  const fps = base.physics?.fps || 60;
-  const bindings = [...base.parameters.bindings];
-  const physicsGroups = [...base.physics?.groups ?? []];
-  const poses: ReturnType<typeof compilePhysics>['physPoses'] = {};
-  // A later chain in the same edit can use the actual outputs of earlier
-  // chains. Nothing is published until the entire edit has been validated.
-  for (const group of groups) {
-    const { id, name = id, primitives } = group;
-    if (!/^[A-Za-z][A-Za-z0-9_-]*$/.test(id) || !primitives?.length) throw Error('Expected group id and primitives');
-    const { inputs, pendulum } = group;
-    if (!inputs?.length || inputs.some(i => !scene.parameters.some(p => p.id === i.param) || i.normalization)) {
-      throw Error(id + ': expected known parameter inputs');
-    }
-    if (!pendulum?.length || pendulum.some(link => !Number.isFinite(link.gain ?? 1))) throw Error(id + ': invalid pendulum');
-    const chain = { id, name, inputs, pendulum, outputs: [], primitives: primitives.map(p => {
-      const exact = candidates.find(c => c.uuid === p.partId);
-      const matches = exact ? [exact] : candidates.filter(c => c.name === p.partId || c.path === p.partId);
-      if (matches.length !== 1) throw Error('Unknown or ambiguous physics target: ' + p.partId);
-      return { ...p, partId: matches[0].uuid, followShadows: p.followShadows ?? true };
-    }) };
-    const recipe = validatePhysics({ version: 1, kind: 'physics', groups: [chain] }, scene);
-    const result = compilePhysics(scene, recipe, angleRange, boxes, undefined, source, fps);
-    parameters.push(...result.physParams);
-    bindings.push(...result.physBindings);
-    physicsGroups.push(...result.physicsGroups);
-    Object.assign(poses, result.physPoses);
-  }
+export function seedPhysics({ base, source }: PhysicsContext): StepSnapshot {
   const forms = new Map(base.forms);
   const id = source.startsWith('forms/') ? source.slice(6, -5) : source;
-  const current = forms.get(source) ?? forms.get(id);
-  forms.delete(id);
-  forms.set(source, createFormGroup(id, { ...current?.poses, ...poses }));
-  const snapshot: StepSnapshot = { ...base, forms,
-    parameters: { ...base.parameters, parameters, bindings },
-    physics: { version: 2, kind: 'physics3', fps, ...base.physics, groups: physicsGroups } };
-  return snapshot;
+  forms.set(source, createFormGroup(id));
+  return { ...base, forms, physics: base.physics ?? { version: 2, kind: 'physics3', fps: 60, groups: [] } };
+}
+
+// Only local additive forms are writable. Existing physics may be retuned when
+// the stage owns the drivers, but its upstream parameters and shapes stay put.
+export function physicsScope(context: PhysicsContext, shadows: unknown) {
+  const { base, source } = context;
+  const inherited = new Set(base.parameters.parameters.map(p => p.id));
+  const canCreate = (id: string) => /^Param[A-Za-z0-9_]+$/.test(id) && !STANDARD_PARAM_IDS.has(id) && !inherited.has(id);
+  const parts = physicsParts(context, shadows);
+  const editable = new Set(parts.candidates.flatMap(p => [p.uuid, ...p.shadows]));
+  const previousOutputs = new Set(base.physics?.groups.flatMap(g => g.outputs.map(o => o.param)));
+
+  function checkLocal(next: StepSnapshot, final = false) {
+    const params = new Map(next.parameters.parameters.map(p => [p.id, p]));
+    const bindings = new Map(next.parameters.bindings.map(b => [b.id, b]));
+    for (const p of base.parameters.parameters) {
+      if (!equalJson(p, params.get(p.id))) throw Error('上游参数已改变：' + p.id);
+    }
+    for (const b of base.parameters.bindings) {
+      if (!equalJson(b, bindings.get(b.id))) throw Error('上游绑定已改变：' + b.id);
+    }
+    const local = new Set<string>();
+    for (const p of params.values()) {
+      if (inherited.has(p.id)) continue;
+      if (!canCreate(p.id) || p.repeat) throw Error('物理通道须使用独立的非循环参数：' + p.id);
+      local.add(p.id);
+    }
+    const outputs = new Set<string>();
+    for (const group of next.physics!.groups) {
+      for (const o of group.outputs) {
+        if (!local.has(o.param) && !previousOutputs.has(o.param)) throw Error('物理输出须使用本地通道或已有物理输出：' + o.param);
+        outputs.add(o.param);
+      }
+    }
+    for (const id of previousOutputs) if (!outputs.has(id)) throw Error('须保留上游物理输出：' + id);
+    for (const b of bindings.values()) {
+      if (b.source !== source) continue;
+      if (b.mode !== 'blend' || b.axes.some(a => !local.has(a.parameterId))) throw Error('物理关键形须绑定本地增量通道：' + b.id);
+    }
+    for (const pose of Object.values(next.forms.get(source)?.poses ?? {})) {
+      for (const [id, form] of Object.entries(pose)) {
+        if (!editable.has(id) || Object.keys(form).some(k => !['points', 'cols', 'rows'].includes(k))) {
+          throw Error('只能编辑候选图层的局部物理网格：' + id);
+        }
+      }
+    }
+    if (final) for (const id of local) if (!outputs.has(id)) throw Error('尚未连接摆链的物理通道：' + id);
+  }
+  return { canCreate, checkLocal, parts };
 }

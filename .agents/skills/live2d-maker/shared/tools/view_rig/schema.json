@@ -46,6 +46,16 @@
       "minItems": 1,
       "maxItems": 16
     },
+    "window": {
+      "description": "连续运动的观察区间 [开始秒, 结束秒]。按原时间轴等间隔排最多 16 格，保留之前的惯性和完整视频。",
+      "type": "array",
+      "items": {
+        "type": "number",
+        "minimum": 0
+      },
+      "minItems": 2,
+      "maxItems": 2
+    },
     "only": {
       "type": "array",
       "items": {
@@ -150,6 +160,10 @@
     "output": {
       "type": "string",
       "minLength": 1
+    },
+    "isolate": {
+      "description": "静态关键形对照。暂停求解，允许用 params 指定本地物理输出。仅用于无 time 的独立姿势。",
+      "type": "boolean"
     },
     "candidate": {
       "description": "仅与 signals 搭配，在内存中试调头身映射。reverseX、reverseZ 分别反转身体转向和侧倾，movement 指定宿主移动模式。省略时使用已保存的映射。",

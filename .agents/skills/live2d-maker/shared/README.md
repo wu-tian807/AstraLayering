@@ -171,8 +171,10 @@ Raster reviewer 每次新建独立会话。配置切换 harness 时，新会话�
 
 [inspect_rig](../knowledge/shared/tools/inspect_rig/description.md) 查询原始图层和蒙版。[inspect_paramaters](../knowledge/shared/tools/inspect_paramaters/description.md) 与工作台共用可调输入目录，按需返回模型绑定和关键形结构。[view_rig](../knowledge/shared/tools/view_rig/description.md) 统一显示姿势与运动。独立姿势分别求稳，连续片段先映射后求解，使用同一条 WebGL 渲染序列生成按时间排列的图集和原速视频，保留末键之后的余韵。
 
-[edit_physics](../knowledge/shared/tools/edit_physics/description.md) 提供 `rigid`、`sway`、`jelly` 和 `cushion`。后者在静止画布上对椭圆内部采样，同层各区域的位移相加，边界及外侧保持原位。调用方提供基础快照、可编辑范围、驱动参数与旋转角度。工具把每个制作组编译为原生摆链、输出参数和局部加算关键形。一个制作组可生成多个求解组。每个输入独立保留权重与方向，同轴输入共用满足原生权重总量的归一化范围。投影自动跟随投射部件，共用投影按网格点到各投射部件包围盒的距离混合位移。接收层及裁切仍由原模型负责。
+连续预览的 `window` 在完整时间轴上等间隔选取局部图集，视频始终保留全部渲染帧。物理通道摘要从最终混合输出计算，使用观察区间的全部采样和完整停后尾段。选帧和统计只影响预览回执，视觉判断由制作者完成。
+
+头身物理分开编辑加算关键形与[原生摆链](../knowledge/shared/tools/edit_physics/description.md)。输入标准化、权重、方向、多段摆锤、取节、弧度倍率和输出影响度直接写入原生表。多个输出依次与参数当前值混合，调整时序、权重或分组顺序不改网格。编辑网格时按投射层的局部位移重采样投影。静态关键形对照可隔离本地通道。连续预览在信号映射或物理求解之前按通道作保形三次 Hermite 插值，同向通过，起止、停留和换向处速度为零。
 
 跨流程调用 `defineSnapshotChain` 时可传入前一段的末步作为第三个参数。只读步骤复制物理表，沿用上游关键形引用。物理编辑步骤声明 `writes: ['physics']` 和 `blendForm`，将解析后的 `stage.blendForm` 传给工具作为 source。工具直接编辑当前快照的原生组，继承的物理同样可以调整。只改输入时沿用原有关键形。
 
-制作时的权重取值 0–1，原生表中的权重取值 0–100。发布文件是 `physics.json`（版本 2，`kind: physics3`）、`parameters.json` 和对应的本地关键形。续作、预览和导出都直接使用这些文件。工作台和工具均用 [deformer/physics.js](deformer/physics.js) 推进模拟。[physics-compiler.ts](physics-compiler.ts) 将制作组的摆段直接写入原生顶点。每段独立生成相对弯曲和纵向响应，关键形数量随段数线性增长。旧版链条的拟合只在显式迁移脚本中执行。
+制作时的权重取值 0–1，原生表中的权重取值 0–100。发布文件是 `physics.json`（版本 2，`kind: physics3`）、`parameters.json` 和对应的本地关键形。续作、预览和导出都直接使用这些文件。工作台和工具均用 [deformer/physics.js](deformer/physics.js) 推进模拟。摆链和关键形可以各自调整数量与细节。旧版链条的拟合只在显式迁移脚本中执行。
