@@ -119,8 +119,8 @@ test('Studio model parameters combine editable face controls with the tracked he
 
   // Include gaze on both axes even though the fixture only maps EyeLeftX.
   const stageBox = (await page.locator('#stage').boundingBox())!;
-  assert.ok(await page.isDisabled('#effect-nine-axis'));
-  await page.click('#rig-mouse-preset-nine-axis');
+  assert.equal(await page.isChecked('#effect-nine-axis'), false);
+  await page.click('#effect-nine-axis');
   for (const axis of ['x', 'y']) {
     const gaze = face.locator('[data-mouse-param="ParamEyeBall' + axis.toUpperCase() + '"][data-mouse-axis="' + axis + '"]');
     assert.equal(await gaze.getAttribute('aria-pressed'), 'true');
