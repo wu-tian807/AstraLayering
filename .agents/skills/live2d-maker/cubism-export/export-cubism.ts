@@ -11,6 +11,7 @@ import { readCubismSources, type Diagnostic } from './sources.ts';
 import { runCubismWasm, type Format } from './wasm-runner.ts';
 import { packCubismTextures } from './texture-atlas.ts';
 import { mergeIdleMotions } from '../shared/deformer/motion.js';
+import { resolveExpressionFade } from '../shared/deformer/expression.js';
 import type { VTubeDocument } from '../shared/deformer/types.js';
 import type { Mode } from './poses.ts';
 
@@ -172,7 +173,9 @@ function packageExpressions(ir: RuntimeIR, files: Record<string, Uint8Array>): R
     const file = 'expressions/' + ref.id + '.exp3.json';
     if (used.has(file.toLowerCase())) throw Error('导出表情文件名冲突：' + file);
     used.add(file.toLowerCase());
-    files[file] = Buffer.from(JSON.stringify(doc, null, 2));
+    const { fadeIn, fadeOut } = resolveExpressionFade(ref, doc);
+    const packaged = { ...doc, FadeInTime: fadeIn, FadeOutTime: fadeOut };
+    files[file] = Buffer.from(JSON.stringify(packaged, null, 2));
     result.push({ file, name: ref.name || ref.id });
   }
   return result;

@@ -95,7 +95,20 @@ export function createEditExpressionTool(context: RigToolContext, options: EditE
         const existingDoc = index >= 0 ? expressionDocs.get(expressions[index].source) : undefined;
         let nextDoc: Expression3Document;
         if (args.doc) {
-          nextDoc = args.doc;
+          if (args.merge && existingDoc) {
+            const fadeIn = args.doc.FadeInTime ?? existingDoc.FadeInTime;
+            const fadeOut = args.doc.FadeOutTime ?? existingDoc.FadeOutTime;
+            nextDoc = {
+              ...existingDoc,
+              ...args.doc,
+              Type: 'Live2D Expression',
+              ...(fadeIn !== undefined ? { FadeInTime: fadeIn } : {}),
+              ...(fadeOut !== undefined ? { FadeOutTime: fadeOut } : {}),
+              Parameters: mergeParameters(existingDoc.Parameters, args.doc.Parameters),
+            };
+          } else {
+            nextDoc = args.doc;
+          }
         } else {
           const baseParams = args.merge && existingDoc ? existingDoc.Parameters : [];
           const merged = mergeParameters(baseParams, args.parameters ?? []);
@@ -111,8 +124,9 @@ export function createEditExpressionTool(context: RigToolContext, options: EditE
         }
 
         const checkedDoc = validateExpression3Document(nextDoc, snapshot.parameters);
-        const touchedIds = args.merge && args.parameters
-          ? new Set(args.parameters.map(p => p.Id))
+        const incomingParams = args.doc ? args.doc.Parameters : (args.parameters ?? []);
+        const touchedIds = args.merge && existingDoc
+          ? new Set(incomingParams.map(p => p.Id))
           : new Set(checkedDoc.Parameters.map(p => p.Id));
         for (const param of checkedDoc.Parameters) {
           if (physOutputs.has(param.Id)) {

@@ -7,16 +7,24 @@ function resolveFade(refFade, docFade) {
   return docFade !== undefined && docFade >= 0 ? docFade : DEFAULT_FADE_SECONDS;
 }
 
+export function resolveExpressionFade(ref, doc) {
+  return {
+    fadeIn: resolveFade(ref?.fadeIn, doc?.FadeInTime),
+    fadeOut: resolveFade(ref?.fadeOut, doc?.FadeOutTime),
+  };
+}
+
 export function createExpressionPlayer(expressionsDoc, expressionDocsMap) {
   const entries = validateExpressionDocument(expressionsDoc).expressions.map(ref => {
     const doc = expressionDocsMap.get(ref.source);
     if (!doc) throw Error('Missing expression: ' + ref.source);
     const checked = validateExpression3Document(doc);
+    const { fadeIn, fadeOut } = resolveExpressionFade(ref, checked);
     return {
       ref,
       doc: checked,
-      fadeIn: resolveFade(ref.fadeIn, checked.FadeInTime),
-      fadeOut: resolveFade(ref.fadeOut, checked.FadeOutTime),
+      fadeIn,
+      fadeOut,
       active: Boolean(ref.defaultActive),
       weight: ref.defaultActive ? 1 : 0,
     };

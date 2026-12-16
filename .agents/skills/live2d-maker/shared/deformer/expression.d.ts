@@ -1,4 +1,9 @@
-import type { Expression3Document, ExpressionDocument } from './types.js';
+import type { Expression3Document, ExpressionDocument, ExpressionRef } from './types.js';
+
+export function resolveExpressionFade(
+  ref?: Pick<ExpressionRef, 'fadeIn' | 'fadeOut'>,
+  doc?: Pick<Expression3Document, 'FadeInTime' | 'FadeOutTime'>,
+): { fadeIn: number; fadeOut: number };
 
 export interface ExpressionPlayer {
   readonly activeIds: string[];

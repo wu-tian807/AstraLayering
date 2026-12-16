@@ -1348,6 +1348,22 @@ test('edit_expression manages exp3 presets with merge/scope checks and view_rig 
   assert.equal(docOnDisk.Parameters.length, 2);
   assert.equal(docOnDisk.FadeInTime, 0.1);
 
+  // Full doc with merge: true also merges by parameter ID and preserves existing fade times when omitted.
+  const docMerged = await call(tool, {
+    action: 'set_expression',
+    revision: merged.revision,
+    ref: { id: 'angry' },
+    merge: true,
+    doc: {
+      Type: 'Live2D Expression',
+      Parameters: [{ Id: 'ParamMouthForm', Value: -0.8, Blend: 'Add' }],
+    },
+  });
+  const docAfterDocMerge = JSON.parse(await readFile(join(step, 'expressions/angry.exp3.json'), 'utf8'));
+  assert.equal(docAfterDocMerge.Parameters.length, 2);
+  assert.equal(docAfterDocMerge.FadeInTime, 0.1);
+  assert.equal(docAfterDocMerge.FadeOutTime, 0.1);
+
   // Verify view_rig static multi-expression preview and timed fade + physics joint evaluation.
   const snapAfter = await readSnapshot(context);
   const staticPreview = planPreview(snapAfter, [
@@ -1369,7 +1385,7 @@ test('edit_expression manages exp3 presets with merge/scope checks and view_rig 
   assert.ok(Math.abs(minOpen - 0.6) < 1e-3);
   assert.ok((timedPreview.physics?.channels.ParamSwingOut.peak ?? 0) > 0);
 
-  const removed = await call(tool, { action: 'remove_expression', revision: merged.revision, id: 'angry' });
+  const removed = await call(tool, { action: 'remove_expression', revision: docMerged.revision, id: 'angry' });
   assert.deepEqual(removed.expressions, []);
 });
 

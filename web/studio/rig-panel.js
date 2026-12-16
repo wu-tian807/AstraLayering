@@ -4,7 +4,7 @@ import {
   nineAxisPresetEntries, pointerSignal, poseInput, smoothMouseValue,
 } from './nine-axis-follow.js';
 import { vtuberEditor } from './vtuber-panel.js';
-import { createExpressionPlayer, createMotionPlayer, validateExpression3Document, validateMotion3Document, createVTubeMapper, evaluateVTubeMapping, createPaintEvaluator, validateDeformerTree, validateFormGroup, validateParameters } from './deformer/index.js';
+import { createExpressionPlayer, resolveExpressionFade, createMotionPlayer, validateExpression3Document, validateMotion3Document, createVTubeMapper, evaluateVTubeMapping, createPaintEvaluator, validateDeformerTree, validateFormGroup, validateParameters } from './deformer/index.js';
 import { createShadowVisibility } from './deformer/shadow-visibility.js';
 import { RigRenderer, createRigBitmap } from './rig-renderer.js';
 import { applyBaseLayersToSnapshot, normalizeLayerUuid } from './layer-model.js';
@@ -153,6 +153,13 @@ export class RigPanel {
 
   get doc() { return this.snapshot; }
   get view() { return this.snapshot ? this.renderer : null; }
+  get hasBasePose() {
+    if (!this.snapshot) return false;
+    return this.snapshot.parameters.parameters.some(
+      p => Math.abs((this.baseParams[p.id] ?? p.default) - p.default) > 1e-4,
+    );
+  }
+
   get hasPose() {
     if (!this.snapshot) return false;
     const active = this.effectiveParams();
@@ -1163,7 +1170,6 @@ export class RigPanel {
     if (!this.snapshot) return;
     this.pauseMouseFollow();
     this.trialSignals.clear();
-    this.resetExpressions();
     for (const spec of this.snapshot.parameters.parameters) {
       this.baseParams[spec.id] = spec.default;
     }
@@ -1255,13 +1261,13 @@ export class RigPanel {
     $('#rig-expressions').hidden = true;
     for (const ref of expressions?.expressions ?? []) {
       const doc = expressionDocs?.get(ref.source);
-      this.addExpressionToggle(ref.name || ref.id, this.expressionPlayer, ref.id, !!ref.defaultActive, doc);
+      this.addExpressionToggle(ref.name || ref.id, this.expressionPlayer, ref.id, !!ref.defaultActive, doc, ref);
     }
     this.setExpressionMode(this.expressionMode ?? 'stack');
     this.syncExpressionUI();
   }
 
-  addExpressionToggle(name, player, id, pressed = false, doc = null) {
+  addExpressionToggle(name, player, id, pressed = false, doc = null, ref = null) {
     const button = document.createElement('button');
     button.type = 'button';
     button.textContent = name;
@@ -1270,7 +1276,7 @@ export class RigPanel {
     button.onclick = () => this.toggleExpression(entryKey);
     $('#rig-expression-toggles').append(button);
     $('#rig-expressions').hidden = false;
-    this.expressionButtons.set(entryKey, { id, name, button, player, doc });
+    this.expressionButtons.set(entryKey, { id, name, button, player, doc, ref });
     this.syncExpressionUI();
     return button;
   }
@@ -1381,8 +1387,7 @@ export class RigPanel {
         card.className = 'expression-active-card';
         const head = document.createElement('div');
         head.className = 'expression-active-head';
-        const fadeIn = entry.doc?.FadeInTime ?? 0.3;
-        const fadeOut = entry.doc?.FadeOutTime ?? 0.3;
+        const { fadeIn, fadeOut } = resolveExpressionFade(entry.ref, entry.doc);
         head.innerHTML = `<strong>${esc(entry.name)}</strong><span class="muted">${formatValue(fadeIn)}s / ${formatValue(fadeOut)}s</span>`;
         const paramsWrap = document.createElement('div');
         paramsWrap.className = 'expression-active-params';
@@ -1414,7 +1419,7 @@ export class RigPanel {
     this.droppedExpressionMeta = { name, doc: preview };
     $('#rig-drop-expression')?.remove();
     this.expressionButtons?.delete('drop:preview');
-    const button = this.addExpressionToggle(name, this.droppedExpressionPlayer, ref.id, false, preview);
+    const button = this.addExpressionToggle(name, this.droppedExpressionPlayer, ref.id, false, preview, ref);
     button.id = 'rig-drop-expression';
     button.click();
     return params.length;
@@ -1439,11 +1444,15 @@ export class RigPanel {
     return true;
   }
 
-  // PhysicsPanel passes this animated pose to runtime.step before rendering.
-  effectiveParams() {
+  preExpressionParams() {
     const out = this.inputParams();
     this.player?.apply(out, this.motionDefaults);
     this.droppedPlayer?.apply(out, this.motionDefaults);
+    return out;
+  }
+
+  applyExpressionsTo(base) {
+    const out = { ...base };
     if (this.expressionPlayer || this.droppedExpressionPlayer) {
       this.expressionPlayer?.apply(out, this.motionDefaults);
       this.droppedExpressionPlayer?.apply(out, this.motionDefaults);
@@ -1452,6 +1461,11 @@ export class RigPanel {
       }
     }
     return this.headVisibility?.constrainPose(out) ?? out;
+  }
+
+  // PhysicsPanel passes this animated pose to runtime.step before rendering.
+  effectiveParams() {
+    return this.applyExpressionsTo(this.preExpressionParams());
   }
 
   inputParams() {
@@ -1478,8 +1492,8 @@ export class RigPanel {
   }
 
   syncControlValues() {
-    const baseline = this.inputParams();
-    const pose = this.effectiveParams();
+    const preExpr = this.preExpressionParams();
+    const pose = this.applyExpressionsTo(preExpr);
     this.body?.sync(pose);
     const active = this.physics?.outputParams(pose) ?? pose;
     const exprActive = this.hasActiveExpressions;
@@ -1498,14 +1512,14 @@ export class RigPanel {
         for (const { btn } of ctrl.keyButtons) btn.disabled = disabled;
       }
       const effVal = active[id] ?? ctrl.spec.default;
-      const baseVal = baseline[id] ?? ctrl.spec.default;
-      const exprDriven = !output && exprActive && Math.abs(effVal - baseVal) > 1e-4;
+      const preVal = preExpr[id] ?? ctrl.spec.default;
+      const exprDriven = !output && exprActive && Math.abs(effVal - preVal) > 1e-4;
       if (ctrl.expBadge) {
         ctrl.expBadge.hidden = !exprDriven;
         if (exprDriven) ctrl.expBadge.textContent = `表情 → ${formatValue(effVal)}`;
       }
-      // Keep baseline sliders editable without jumping when an active expression offsets this parameter.
-      const val = exprDriven ? baseVal : effVal;
+      // Keep baseline/pre-expression sliders editable without jumping when an active expression offsets this parameter.
+      const val = exprDriven ? preVal : effVal;
       if (!this.syncValueRow(ctrl, val)) continue;
       for (const { btn, key } of ctrl.keyButtons) {
         btn.classList.toggle('active', Math.abs(key - val) <= 1e-4);
@@ -1524,7 +1538,7 @@ export class RigPanel {
     }
     const resetBtn = this.resetBtn;
     if (resetBtn) {
-      const disabled = !this.customMouseFollow && !this.trialSignals.size && !this.hasPose;
+      const disabled = !this.customMouseFollow && !this.trialSignals.size && !this.hasBasePose;
       if (resetBtn.disabled !== disabled) resetBtn.disabled = disabled;
     }
     this.syncExpressionUI();

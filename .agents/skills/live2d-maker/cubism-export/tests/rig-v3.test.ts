@@ -98,7 +98,7 @@ test('completed v3 KRA, group masking, native parameters and physics reach the C
   const angryExp = { Type: 'Live2D Expression' as const, FadeInTime: 0.25, FadeOutTime: 0.25,
     Parameters: [{ Id: 'ParamAngleX', Value: -5, Blend: 'Add' as const }] };
   driven.expressions = { version: 1, kind: 'expressions', expressions: [
-    { id: 'angry', source: 'angry', name: 'Angry' },
+    { id: 'angry', source: 'angry', name: 'Angry', fadeIn: 0.8, fadeOut: 0.6 },
   ] };
   driven.expressionDocs = new Map([['angry', angryExp]]);
   await saveStepSnapshot(root, step, driven);
@@ -176,7 +176,7 @@ test('completed v3 KRA, group masking, native parameters and physics reach the C
     Idle: [{ File: idleFile }], Tap: [{ File: waveFile }],
   });
   const angryFile = 'expressions/angry.exp3.json';
-  assert.deepEqual(json(angryFile), angryExp);
+  assert.deepEqual(json(angryFile), { ...angryExp, FadeInTime: 0.8, FadeOutTime: 0.6 });
   assert.deepEqual(json('physics.model3.json').FileReferences.Expressions, [
     { Name: 'Angry', File: angryFile },
   ]);

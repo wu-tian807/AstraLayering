@@ -1182,8 +1182,8 @@ test('Studio expressions tab supports single/stack preview, preserves model base
   const source = owner + '/expressions/blush.exp3.json';
   const blushDoc = {
     Type: 'Live2D Expression' as const,
-    FadeInTime: 0,
-    FadeOutTime: 0,
+    FadeInTime: 0.25,
+    FadeOutTime: 0.25,
     Parameters: [{ Id: 'ParamBlush', Value: 0.75, Blend: 'Add' as 'Add' | 'Overwrite' }],
   };
   const hideBadgeDoc = {
@@ -1192,13 +1192,23 @@ test('Studio expressions tab supports single/stack preview, preserves model base
     FadeOutTime: 0,
     Parameters: [{ Id: 'ParamBadge', Value: 1, Blend: 'Overwrite' as 'Add' | 'Overwrite' }],
   };
+  const idleDoc = {
+    Version: 3 as const,
+    Meta: {
+      Duration: 1, Fps: 30, Loop: true, AreBeziersRestricted: true,
+      CurveCount: 1, TotalSegmentCount: 1, TotalPointCount: 2, UserDataCount: 0, TotalUserDataSize: 0,
+    },
+    Curves: [{ Target: 'Parameter' as const, Id: 'ParamAngleX', Segments: [0, 5, 0, 1, 5] }],
+  };
   await mkdir(join(f.project, owner, 'expressions'), { recursive: true });
   await writeFile(join(f.project, source), JSON.stringify(blushDoc));
+  f.snapshot.motions = { version: 1, kind: 'motions', motions: [{ id: 'idle_head', role: 'idle', source: 'idle_head' }] };
+  f.snapshot.animations = new Map([['idle_head', idleDoc]]);
   f.snapshot.expressions = {
     version: 1,
     kind: 'expressions',
     expressions: [
-      { id: 'blush', name: '害羞', source },
+      { id: 'blush', name: '害羞', source, fadeIn: 0, fadeOut: 0 },
       { id: 'hide_badge', name: '隐藏徽章', source: 'hide_badge' },
     ],
   };
@@ -1209,20 +1219,18 @@ test('Studio expressions tab supports single/stack preview, preserves model base
   await page.goto(url + '/studio?folder=' + encodeURIComponent(f.project) + '&workspace=rig');
   await page.waitForFunction(() => (window as any).studioDiagnostics?.()?.rig?.loaded === true, null, { timeout: 15_000 });
 
-  // Establish a custom model-parameter baseline in 模型参数 first.
-  await page.locator('[data-param-id="ParamAngleX"] .axis-value-input').fill('10');
-  await page.locator('[data-param-id="ParamAngleX"] .axis-value-input').press('Enter');
+  // Establish a custom model-parameter baseline in 模型参数 first (ParamAngleX also has an active idle motion).
   await page.locator('[data-param-id="ParamBlush"] .axis-value-input').fill('0.2');
   await page.locator('[data-param-id="ParamBlush"] .axis-value-input').press('Enter');
   await page.waitForFunction(() => {
     const d = (window as any).studioDiagnostics?.();
-    return d?.rig.params.ParamAngleX === 10 && Math.abs(d?.rig.params.ParamBlush - 0.2) < 1e-4;
+    return d?.rig.params.ParamAngleX === 5 && Math.abs(d?.rig.params.ParamBlush - 0.2) < 1e-4;
   });
 
   // Switch to the dedicated 表情 workspace tab; baseline stays intact and is reported.
   await page.click('#expressions-tab');
   await page.waitForSelector('#expressions-workspace:not([hidden])');
-  assert.match(await page.locator('#expressions-baseline').textContent() ?? '', /已手调 2 项模型参数/);
+  assert.match(await page.locator('#expressions-baseline').textContent() ?? '', /已手调 1 项模型参数/);
 
   // Toggle both expressions in parallel (default stack mode) on top of baseline.
   const blushBtn = page.getByRole('button', { name: '害羞' });
@@ -1231,20 +1239,32 @@ test('Studio expressions tab supports single/stack preview, preserves model base
   await badgeBtn.click();
   await page.waitForFunction(() => {
     const d = (window as any).studioDiagnostics?.();
-    return d?.rig.params.ParamAngleX === 10
+    return d?.rig.params.ParamAngleX === 5
       && Math.abs(d?.rig.params.ParamBlush - 0.95) < 1e-4
       && d?.rig.params.ParamBadge === 1;
   });
   assert.equal(await blushBtn.getAttribute('aria-pressed'), 'true');
   assert.equal(await badgeBtn.getAttribute('aria-pressed'), 'true');
   assert.equal(await page.locator('#expressions-active-count').textContent(), '2 项');
+  // Card displays effective ref fade override (0s / 0s) rather than raw doc FadeInTime (0.25s).
+  assert.match(await page.locator('#expressions-active-list').textContent() ?? '', /害羞0s \/ 0s/);
 
-  // Switch back to 模型参数: baseline slider remains 0.2 (no jump) while chip shows post-expression value.
+  // Switch back to 模型参数: ParamBlush keeps baseline 0.2 + chip-exp, while idle-animated ParamAngleX is NOT tagged as expression.
   await page.click('#rig-tab');
   assert.equal(await page.locator('#rig-param-ParamBlush').inputValue(), '0.2');
   assert.match(await page.locator('[data-param-id="ParamBlush"] .chip-exp').textContent() ?? '', /0\.95/);
+  assert.equal(await page.locator('[data-param-id="ParamAngleX"] .chip-exp').isHidden(), true);
 
-  // Switch back to 表情 and test single-preview mode switching cleanly between presets.
+  // Resetting model parameters clears baseline (0.2 -> 0) without disabling active expressions (0 + 0.75 = 0.75).
+  await page.click('#rig-pose-reset');
+  await page.waitForFunction(() => {
+    const d = (window as any).studioDiagnostics?.();
+    return Math.abs(d?.rig.params.ParamBlush - 0.75) < 1e-4 && d?.rig.params.ParamBadge === 1;
+  });
+
+  // Restore baseline ParamBlush = 0.2 and test single-preview mode + 清除表情.
+  await page.locator('[data-param-id="ParamBlush"] .axis-value-input').fill('0.2');
+  await page.locator('[data-param-id="ParamBlush"] .axis-value-input').press('Enter');
   await page.click('#expressions-tab');
   await page.click('[data-expression-mode="single"]');
   await blushBtn.click(); // clicking active turns it off
@@ -1264,12 +1284,12 @@ test('Studio expressions tab supports single/stack preview, preserves model base
   await page.click('#expressions-reset');
   await page.waitForFunction(() => {
     const d = (window as any).studioDiagnostics?.();
-    return d?.rig.params.ParamAngleX === 10
+    return d?.rig.params.ParamAngleX === 5
       && Math.abs(d?.rig.params.ParamBlush - 0.2) < 1e-4
       && d?.rig.params.ParamBadge === 0;
   });
 
-  // Audition an external .exp3.json via drag-and-drop on top of baseline without mutating disk files.
+  // Audition an external .exp3.json via drag-and-drop on top of idle+baseline without mutating disk files.
   const external = {
     Type: 'Live2D Expression',
     FadeInTime: 0,
@@ -1284,7 +1304,7 @@ test('Studio expressions tab supports single/stack preview, preserves model base
     dataTransfer.items.add(new File([JSON.stringify(doc)], 'external.exp3.json'));
     window.dispatchEvent(new DragEvent('drop', { dataTransfer }));
   }, external);
-  await page.waitForFunction(() => (window as any).studioDiagnostics?.().rig.params.ParamAngleX === 22);
+  await page.waitForFunction(() => (window as any).studioDiagnostics?.().rig.params.ParamAngleX === 17);
   assert.equal(await page.evaluate(() => 'UnknownParam' in (window as any).studioDiagnostics().rig.params), false);
   assert.equal(await page.locator('#rig-drop-expression').textContent(), 'external.exp3.json');
   assert.deepEqual(JSON.parse(await readFile(join(f.project, f.stepDir, 'expressions.json'), 'utf8')), f.snapshot.expressions);
