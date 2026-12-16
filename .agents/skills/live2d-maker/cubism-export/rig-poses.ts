@@ -42,12 +42,27 @@ export function prepareRigPoses(snapshot: StepSnapshot, diagnostics: Diagnostic[
   // 多轴 blend（如嘴部开合 × 形状）需要保留二维组合，不能降维成单轴 BlendShape。
   const multiAxisBlendIds = new Set(bindings.filter(track => track.mode === 'blend' && track.axes.length > 1)
     .flatMap(track => track.axes.map(axis => axis.parameterId)));
+  // 驱动外观通道（opacity/visible/drawOrder/color）的 blend 参数不能降维成 BlendShape，
+  // 否则 Cubism 运行时会丢弃外观关键形；保留为普通参数即可无损烘焙 ArtMesh 外观。
+  const appearanceParamIds = new Set<string>();
+  for (const binding of bindings) {
+    if (binding.mode !== 'blend') continue;
+    const group = resolveGroup(snapshot.forms, binding.source);
+    const touchesAppearance = [...new Set(Object.values(binding.keyforms))].some(name =>
+      Object.values(group.poses[name] ?? {}).some(form =>
+        form.visible !== undefined || form.opacity !== undefined || form.drawOrder !== undefined
+        || form.multiplyColor !== undefined || form.screenColor !== undefined));
+    if (touchesAppearance) {
+      for (const { parameterId } of binding.axes) appearanceParamIds.add(parameterId);
+    }
+  }
   const parameters = specs.map((spec): Parameter => ({
     id: randomUUID(), runtime_id: spec.id, name: spec.name ?? spec.id,
     minimum: spec.min, maximum: spec.max, default_value: spec.default, repeat: spec.repeat,
     // Cubism BlendShapes use a neutral key at zero. An ordinary key grid can
-    // retain the source parameter's nonzero default and its geometry.
-    kind: spec.default === 0 && blendIds.has(spec.id) && !primaryIds.has(spec.id) && !multiAxisBlendIds.has(spec.id)
+    // retain the source parameter's nonzero default and its geometry or appearance.
+    kind: spec.default === 0 && blendIds.has(spec.id) && !primaryIds.has(spec.id)
+      && !multiAxisBlendIds.has(spec.id) && !appearanceParamIds.has(spec.id)
       ? 'blend_shape' : undefined,
   }));
   const byParameter = new Map(parameters.map(parameter => [parameter.runtime_id, parameter]));

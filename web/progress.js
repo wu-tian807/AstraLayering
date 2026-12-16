@@ -111,6 +111,7 @@ export const sectionSteps = [
     step('step04_brows', '眉毛绑定（6 轴）', 'pending', [], '继承嘴部累计模型，制作左右眉高度、角度与形状六轴（不做 vtube.json）。'),
     step('step05_eye-detail', '眼部晶体精修', 'pending', [], '按角色画风对眼珠做晶体精修与细节分层（不新增参数）。'),
     step('step06_eyes', '眼部几何绑定', 'pending', [], '继承眼部精修画稿与累计模型，3 轮制作睁闭弧线、笑眼二维与视线二维（不做 vtube.json）。'),
+    step('step07_eye-physics', '眼部果冻与光效物理', 'pending', [], '继承眼部几何与累计模型，制作上眼睑/真睫毛与眼内光影的果冻与晶体液体物理（支持 opacity 明灭）。'),
     step('step91_legacy-preparation', '旧版参数准备', 'pending', [], '旧版占位：补齐旧版眼/笑眼参数与空绑定。'),
     step('step92_legacy-eyes', '旧版眼部绑定', 'pending', [], '旧版占位：制作左右眼开合、视线四向与闭眼中间态。'),
     step('step94_legacy-smile', '旧版笑眼绑定', 'pending', [], '旧版占位：制作左右笑眼与视线组合。'),
@@ -298,6 +299,7 @@ stepArtifacts.push({
     file('facial-rig/step05_eye-detail/notes.md', '精修说明'),
   ],
   step06_eyes: [file('facial-rig/step06_eyes/validation.json', '眼部几何验收'), file('facial-rig/step06_eyes/notes.md', '制作说明')],
+  'step07_eye-physics': [file('facial-rig/step07_eye-physics/physics.json', '眼部物理配置'), file('facial-rig/step07_eye-physics/notes.md', '制作说明')],
   'step91_legacy-preparation': [
     file('facial-rig/step91_legacy-preparation/parameters.json', '五官参数与绑定'),
     file('facial-rig/step91_legacy-preparation/deformers.json', '上游累计模型'),

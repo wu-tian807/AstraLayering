@@ -10,6 +10,7 @@ import { parseRigCatalog } from '../../shared/deformer/kra-catalog.ts';
 import { saveStepSnapshot } from '../../shared/deformer/snapshot.js';
 import { facialRigSteps } from '../../shared/facial-rig.ts';
 import { stepContentVersion } from '../../facial-rig/preparation.ts';
+import type { Diagnostic } from '../sources.ts';
 import type { NodePoseForm, StepSnapshot } from '../../shared/deformer/types.js';
 import { prepareRigPoses } from '../rig-poses.ts';
 import { readCubismSources } from '../sources.ts';
@@ -276,4 +277,80 @@ test('lowerModelForMoc3V5 lowers inheritAlpha shadow groups into clipBy and clea
   assert.equal(shadow.rawBlend, undefined, 'Cubism 5.3 rawBlend tag stripped');
   const iris = model.meshes.find((m: any) => m.id === 'eye-iris');
   assert.deepEqual(iris.clipBy, ['eye-mask'], 'explicit offscreen mask propagates to descendant ArtMesh');
+});
+
+test('single-axis blend physics parameter driving opacity exports as normal parameter without RIG_V3_BLEND_APPEARANCE loss', () => {
+  const sparkleUuid = 'sparkle-1111-1111-1111-111111111111';
+  const headWarp = 'HeadXY';
+  const flatPts = (dx = 0) => [dx, 0, 64 + dx, 0, dx, 64, 64 + dx, 64];
+  const snapshot: StepSnapshot = {
+    canvas: [64, 64],
+    layers: [
+      { uuid: sparkleUuid, name: 'eye_left/highlight_accent', nodeType: 'paintlayer', parentUuid: null, alphaInherit: false, visible: true, effectiveVisible: true, opacity: 1, effectiveOpacity: 1, blendMode: 'normal', alphaInheritedFrom: [], order: 1, bbox: [0, 0, 64, 64] },
+    ],
+    deformers: {
+      version: 3, kind: 'deformer-tree',
+      deformers: [{ id: headWarp, kind: 'warp', parent: null, bbox: [0, 0, 64, 64] }],
+      parents: { [sparkleUuid]: headWarp },
+    },
+    parameters: {
+      version: 1, kind: 'parameters',
+      parameters: [
+        { id: 'ParamAngleX', name: '角度X', min: -30, max: 30, default: 0 },
+        { id: 'ParamEyeSparklePhys', name: '眼部星芒明灭', min: -1, max: 1, default: 0 },
+      ],
+      bindings: [
+        {
+          id: 'head-x', source: 'head', mode: 'primary',
+          axes: [{ parameterId: 'ParamAngleX', keys: [-30, 0, 30] }],
+          keyforms: { '0': 'left', '1': 'rest', '2': 'right' },
+        },
+        {
+          id: 'eye-sparkle-phys', source: 'eye-physics', mode: 'blend',
+          axes: [{ parameterId: 'ParamEyeSparklePhys', keys: [-1, 0, 1] }],
+          keyforms: { '0': 'dim', '1': 'rest', '2': 'dim' },
+        },
+      ],
+    },
+    physics: {
+      version: 2, kind: 'physics3', fps: 60,
+      groups: [{
+        id: 'EyeSparkle',
+        normalization: { position: { minimum: -10, default: 0, maximum: 10 }, angle: { minimum: -10, default: 0, maximum: 10 } },
+        inputs: [{ param: 'ParamAngleX', type: 'x', weight: 100 }],
+        vertices: [
+          { position: [0, 0], radius: 0, mobility: 1, delay: 1, acceleration: 1 },
+          { position: [0, 12], radius: 12, mobility: 0.94, delay: 0.9, acceleration: 0.9 },
+        ],
+        outputs: [{ param: 'ParamEyeSparklePhys', type: 'angle', vertexIndex: 1, scale: 12, weight: 100 }],
+      }],
+    },
+    forms: new Map([
+      ['head', { version: 1 as const, kind: 'form-group' as const, id: 'head', poses: {
+        left: { [headWarp]: { cols: 1, rows: 1, points: flatPts(-4) } },
+        right: { [headWarp]: { cols: 1, rows: 1, points: flatPts(4) } },
+      } as Record<string, Record<string, NodePoseForm>> }],
+      ['eye-physics', { version: 1 as const, kind: 'form-group' as const, id: 'eye-physics', poses: {
+        dim: { [sparkleUuid]: { cols: 1, rows: 1, points: flatPts(1), opacity: 0.3 } },
+      } as Record<string, Record<string, NodePoseForm>> }],
+    ]),
+  };
+  const diagnostics: Diagnostic[] = [];
+  const poses = prepareRigPoses(snapshot, diagnostics, 'hybrid');
+  assert.equal(diagnostics.some(d => d.code === 'RIG_V3_BLEND_APPEARANCE'), false, 'no blend appearance loss diagnostic');
+  const sparkleParam = poses.parameters.find(p => p.runtime_id === 'ParamEyeSparklePhys')!;
+  assert.equal(sparkleParam.kind, undefined, 'appearance-driving physics blend parameter stays ordinary parameter');
+  const target = {
+    mesh: {
+      id: sparkleUuid, runtimeId: 'ArtMesh_sparkle', name: 'eye_left/highlight_accent', assetId: sparkleUuid, partId: 'p', parentId: '',
+      drawOrder: 500, opacity: 1, blend: 'normal' as const, clipBy: [], invertMask: false,
+      vertices: [], uvs: [], triangles: [], axes: [], forms: [], morphs: [],
+    },
+    bounds: [0, 0, 64, 64] as [number, number, number, number],
+    paintBounds: [0, 0, 64, 64] as [number, number, number, number],
+    hidden: false, groupMask: false,
+  };
+  poses.bake(new Map([[sparkleUuid, target]]), true);
+  const opacities = new Set(target.mesh.forms.map((f: { opacity?: number }) => Number((f.opacity ?? 1).toFixed(2))));
+  assert.ok(opacities.has(0.3) && opacities.has(1), `expected baked opacity keyforms 0.3 and 1, got ${[...opacities]}`);
 });

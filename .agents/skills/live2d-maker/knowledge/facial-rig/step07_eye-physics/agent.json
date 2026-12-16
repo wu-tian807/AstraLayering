@@ -1,0 +1,9 @@
+{
+  "main": {
+    "initial": ["prompts/眼睑与睫毛物理.md"],
+    "then": [
+      { "id": "inner", "prompts": ["prompts/眼内果冻与光效.md"] }
+    ],
+    "tools": ["edit_physics", "edit_parameter", "edit_form", "inspect_rig", "inspect_paramaters", "view_rig", "view_bitmap"]
+  }
+}

@@ -694,4 +694,108 @@ test('step05_eye-detail 继承 step04_brows 后交接 step06_eyes 三轮自由�
   assert.equal(shadowBindingsPath(task, 'facial-rig/step04_brows'), 'facial-rig/step02_clean-overlays/shadows.json');
   assert.equal(shadowBindingsPath(task, 'facial-rig/step05_eye-detail'), 'facial-rig/step05_eye-detail/shadows.json');
   assert.equal(shadowBindingsPath(task, 'facial-rig/step06_eyes'), 'facial-rig/step05_eye-detail/shadows.json');
+
+  // step07_eye-physics 两轮（initial 眼睑睫毛 → inner 眼内果冻与光效）：支持 opacity 物理关键形、保护上游参数/非眼图层、并支持轮次间中断续跑。
+  const physStep = 'facial-rig/step07_eye-physics';
+  const physRounds: string[] = [];
+  let physAttempt = 0;
+  const physAgents = {
+    async run(agent: AgentTask) {
+      physAttempt++;
+      physRounds.push(agent.name);
+      const signal = new AbortController().signal;
+      if (physAttempt === 1) {
+        assert.ok(agent.prompt.includes('eye-physics-ref-5s.mp4'));
+        const layersDir = join(task, physStep, 'layers');
+        await mkdir(layersDir, { recursive: true });
+        const png1x1 = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8/5+hHgAHggJ/PchI7wAAAABJRU5ErkJggg==', 'base64');
+        for (const uuid of ['eye-l-lid', 'eye-l-lash', 'eye-l-sclera', 'eye-l-iris', 'eye-r-lid', 'eye-r-lash', 'eye-r-sclera', 'eye-r-iris', 'brow-l', 'brow-r', 'mouth-in', 'lip-u', 'lip-l']) {
+          await writeFile(join(layersDir, `${uuid}.png`), png1x1);
+        }
+        const editPhysics = agent.tools!.find(tool => tool.name === 'edit_physics')!;
+        const editParam = agent.tools!.find(tool => tool.name === 'edit_parameter')!;
+        const editForm = agent.tools!.find(tool => tool.name === 'edit_form')!;
+        const inspectedItem = (await editPhysics.execute({ action: 'inspect' }, signal)).contentItems[0];
+        if (inspectedItem.type !== 'inputText') throw Error('expected text');
+        const inspected = JSON.parse(inspectedItem.text);
+        const paramRes = await editParam.execute({
+          revision: inspected.revision,
+          operations: [
+            { op: 'create_parameter', parameter: { id: 'ParamEyeSparklePhys', name: '眼部星芒明灭', min: -1, max: 1, default: 0 } },
+            {
+              op: 'set_binding',
+              binding: {
+                id: 'eye-sparkle-phys', source: 'forms/facial-eye-physics.json', mode: 'blend',
+                axes: [{ parameterId: 'ParamEyeSparklePhys', keys: [-1, 0, 1] }],
+                keyforms: { '0': 'sparkle-dim', '1': 'rest', '2': 'sparkle-dim' },
+              },
+            },
+          ],
+        }, signal);
+        assert.equal(paramRes.success, true);
+        const afterParam = JSON.parse((paramRes.contentItems[0] as { text: string }).text);
+        const physRes = await editPhysics.execute({
+          action: 'set',
+          revision: afterParam.revision,
+          groups: [{
+            id: 'EyeSparkle',
+            inputs: [{ param: 'ParamEyeLOpen', type: 'x', weight: 100 }],
+            pendulum: [
+              { length: 10, mobility: 0.95, delay: 0.85, acceleration: 1.0 },
+              { length: 10, mobility: 0.95, delay: 1.0, acceleration: 1.0 },
+            ],
+            outputs: [{ param: 'ParamEyeSparklePhys', vertexIndex: 2, scale: 2, weight: 100 }],
+          }],
+        }, signal);
+        assert.equal(physRes.success, true);
+        const afterPhys = JSON.parse((physRes.contentItems[0] as { text: string }).text);
+        // 拒绝编辑非眼部候选图层（例如 brow-l）。
+        await assert.rejects(
+          editForm.execute({
+            revision: afterPhys.revision,
+            source: 'forms/facial-eye-physics.json',
+            pose: 'sparkle-dim',
+            operations: [{ op: 'set_appearance', targetId: 'brow-l', appearance: { opacity: 0.5 } }],
+          }, signal),
+          /只能编辑候选图层的局部物理网格或透明度：brow-l/,
+        );
+        // 允许在眼部图层同时写入 opacity 与网格形变。
+        const okForm = await editForm.execute({
+          revision: afterPhys.revision,
+          source: 'forms/facial-eye-physics.json',
+          pose: 'sparkle-dim',
+          operations: [
+            { op: 'set_appearance', targetId: 'eye-l-iris', appearance: { opacity: 0.35 } },
+            { op: 'transform', targetId: 'eye-l-lash', translate: [0, -2] },
+          ],
+        }, signal);
+        assert.equal(okForm.success, true);
+        // 第一轮顺利交卷，进入第二轮 inner。
+        return { text: '{"error":null}', harness: 'claude', threadId: 'step07-fixture' } as AgentResult;
+      }
+      if (physAttempt === 2) {
+        // 模拟第二轮 inner 中途中断，验证 rounds.json 已保留 initial 进度。
+        throw Error('模拟眼部物理第二轮中断');
+      }
+      await writeFile(join(task, physStep, 'notes.md'), '两轮眼部物理完成：多节眼睑波与眼内果冻明灭。\n');
+      return { text: '{"error":null}', harness: 'claude', threadId: 'step07-fixture' } as AgentResult;
+    },
+  };
+  await assert.rejects(
+    runWorkflow({ name: 'demo', dir: root, step: 'step07_eye-physics' }, { agents: physAgents }),
+    /模拟眼部物理第二轮中断/,
+  );
+  assert.deepEqual(JSON.parse(await readFile(join(task, physStep, 'rounds.json'), 'utf8')), ['initial']);
+  await assert.rejects(stat(join(task, physStep, '.completed')), { code: 'ENOENT' });
+
+  // 续跑：跳过已验收的 initial，直接完成 inner 轮次并保留第一轮已写入的物理与关键形。
+  await runWorkflow({ name: 'demo', dir: root, step: 'step07_eye-physics', resume: true }, { agents: physAgents });
+  assert.deepEqual(JSON.parse(await readFile(join(task, physStep, 'rounds.json'), 'utf8')), ['initial', 'inner']);
+  await stat(join(task, physStep, '.completed'));
+  const eyePhysDoc = JSON.parse(await readFile(join(task, physStep, 'physics.json'), 'utf8'));
+  assert.ok(eyePhysDoc.groups.some((g: { id: string }) => g.id === 'EyeSparkle'));
+  const eyePhysForm = JSON.parse(await readFile(join(task, physStep, 'forms/facial-eye-physics.json'), 'utf8'));
+  assert.equal(eyePhysForm.poses['sparkle-dim']['eye-l-iris'].opacity, 0.35);
+  assert.equal(await resolveStepKraPath(task, physStep), join(task, 'facial-rig/step05_eye-detail/character-facial.kra'));
+  assert.equal(shadowBindingsPath(task, physStep), 'facial-rig/step05_eye-detail/shadows.json');
 });
