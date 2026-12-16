@@ -1,5 +1,5 @@
 import { buildParameterCatalog, clampParameter, POSE_AXES } from '../parameter-catalog.js';
-import { isTrackingPointer, presetMouseAxis, pointerSignal } from './nine-axis-follow.js';
+import { isTrackingPointer, pointerSignal } from './nine-axis-follow.js';
 import { vtuberEditor } from './vtuber-panel.js';
 import { createMotionPlayer, validateMotion3Document, createVTubeMapper, evaluateVTubeMapping, createPaintEvaluator, validateDeformerTree, validateFormGroup, validateParameters } from './deformer/index.js';
 import { createShadowVisibility } from './deformer/shadow-visibility.js';
@@ -85,13 +85,12 @@ function mappingText(m) {
  * All pose panels share one evaluator and WebGL2 renderer.
  */
 export class RigPanel {
-  constructor({ stage, layers, headVisibility, toolbarChanged, requestDraw, manualPoseChanged }) {
+  constructor({ stage, layers, headVisibility, toolbarChanged, requestDraw }) {
     this.stage = stage;
     this.layers = layers;
     this.headVisibility = headVisibility;
     this.toolbarChanged = toolbarChanged;
     this.requestDraw = requestDraw;
-    this.manualPoseChanged = manualPoseChanged;
 
     this.renderer = new RigRenderer(stage.canvas, stage.renderer);
     this.epoch = 0;
@@ -108,13 +107,11 @@ export class RigPanel {
 
     this.active = false;
     this.inspecting = false;
-    this.following = false;
     this.showWireframe = false;
     this.selectedDeformer = null;
 
     // Manual parameter values (user sliders). Separate from follow/mapped params.
     this.baseParams = {};
-    this.mappedParams = null;
     this.paramBindings = new Map();
     this.signalBindings = new Map();
     this.mouseMap = new Map();
@@ -215,16 +212,11 @@ export class RigPanel {
     this.setVTubeSource(null);
     this.loadError = null;
     this.baseParams = {};
-    this.mappedParams = null;
     this.paramBindings.clear();
     this.signalBindings.clear();
     this.mouseMap.clear();
     this.mouseMappers = new Map();
-    this.mousePoint = null;
-    this.customMouseFollow = false;
-    this.customMouseParams = null;
-    this.customMouseTarget = null;
-    this.customMouseLastTime = undefined;
+    this.pauseMouseFollow();
     this.lastFrame = null;
     this.lastEvalEvaluator = null;
     this.lastEvalHidden = false;
@@ -324,7 +316,7 @@ export class RigPanel {
       }));
       if (epoch !== this.epoch) return false;
 
-      // Keep physics and vtube owned by their independent Studio streams (PhysicsPanel / NineAxisFollow).
+      // Physics and VTube mappings arrive separately from the model snapshot.
       const snapshot = {
         canvas: data.canvas,
         layers: data.layers,
@@ -354,7 +346,6 @@ export class RigPanel {
           ? Math.max(spec.min, Math.min(spec.max, prev))
           : spec.default;
       }
-      this.mappedParams = null;
       this.docId = docId;
       this.body?.configure(parameters, data.vtube);
       this.project = project;
@@ -512,11 +503,11 @@ export class RigPanel {
     this.trialSignals.set(id, value);
     const settings = this.catalog.signals.get(id).filter(s => !this.customMouseFollow || !this.paramBindings.has(s.OutputLive2D));
     const pose = evaluateVTubeMapping({ ParameterSettings: settings }, { [id]: value });
-    this.setManualParams(pose, true);
+    this.setManualParams(pose);
   }
 
   buildSingleParamRow(spec, info) {
-    const { wrap, range, num } = this.buildValueRow(spec, 'param', value => this.setManualParams({ [spec.id]: value }, true));
+    const { wrap, range, num } = this.buildValueRow(spec, 'param', value => this.setManualParams({ [spec.id]: value }));
     const mouseButtons = this.buildParameterTools(spec, wrap, info);
     wrap.append(range);
 
@@ -531,7 +522,7 @@ export class RigPanel {
         btn.type = 'button';
         btn.textContent = formatValue(k);
         btn.dataset.key = String(k);
-        btn.addEventListener('click', () => this.setManualParams({ [spec.id]: k }, true));
+        btn.addEventListener('click', () => this.setManualParams({ [spec.id]: k }));
         keyButtons.push({ btn, key: k });
         inner.append(btn);
       }
@@ -581,7 +572,7 @@ export class RigPanel {
       num.addEventListener('change', () => {
         if (!Number.isFinite(num.valueAsNumber)) return;
         const clamped = Math.max(spec.min, Math.min(spec.max, num.valueAsNumber));
-        this.setManualParams({ [this.paramDriver(spec.id)]: clamped }, true);
+        this.setManualParams({ [this.paramDriver(spec.id)]: clamped });
       });
       field.append(text, num);
       const mouseButtons = this.buildParameterTools(spec, field);
@@ -619,7 +610,7 @@ export class RigPanel {
       const ny = Math.max(-1, Math.min(1, 1 - ((event.clientY - rect.top) / Math.max(1, rect.height)) * 2));
       const vx = px.min + ((nx + 1) / 2) * (px.max - px.min);
       const vy = py.min + ((ny + 1) / 2) * (py.max - py.min);
-      this.setManualParams({ [this.paramDriver(px.id)]: vx, [this.paramDriver(py.id)]: vy }, true);
+      this.setManualParams({ [this.paramDriver(px.id)]: vx, [this.paramDriver(py.id)]: vy });
     };
     pad.addEventListener('pointerdown', (event) => {
       if (event.button !== 0) return;
@@ -638,7 +629,7 @@ export class RigPanel {
     pad.addEventListener('pointerup', endDrag);
     pad.addEventListener('pointercancel', endDrag);
     pad.addEventListener('dblclick', () => {
-      this.setManualParams({ [this.paramDriver(px.id)]: px.default, [this.paramDriver(py.id)]: py.default }, true);
+      this.setManualParams({ [this.paramDriver(px.id)]: px.default, [this.paramDriver(py.id)]: py.default });
     });
 
     card.append(pad, readout);
@@ -696,10 +687,9 @@ export class RigPanel {
 
   configureMappings() {
     const { settings } = this.catalog;
-    this.onMappingsChanged?.(settings.length ? { ...this.vtubeDoc, ParameterSettings: settings } : null);
     this.mouseMappers = new Map();
     for (const setting of settings) {
-      // Each target can use a different mouse axis, including targets sharing a signal.
+      // Each route has its own output range and smoothing history.
       const mapper = createVTubeMapper({ ParameterSettings: [setting] });
       mapper.map({ [setting.Input]: 0 });
       this.mouseMappers.set(setting, mapper);
@@ -867,29 +857,20 @@ export class RigPanel {
     };
   }
 
-  setManualParams(patch, preserveTracking = false) {
+  setManualParams(patch) {
     if (!this.snapshot) return;
     const hadPose = this.hasPose;
-    if (!preserveTracking) this.mappedParams = null;
     for (const [id, value] of Object.entries(patch)) {
       if (!Number.isFinite(value) || this.headVisibility?.locksParameter(id)) continue;
       const spec = this.snapshot.parameters.parameters.find(p => p.id === id);
       if (!spec) continue;
       this.baseParams[id] = clampParameter(spec, value);
-      if (this.mappedParams) delete this.mappedParams[id];
       if (this.customMouseParams) delete this.customMouseParams[id];
       if (this.customMouseTarget) delete this.customMouseTarget[id];
     }
-    this.manualPoseChanged?.();
     this.syncControlValues();
     if (!this.active || hadPose !== this.hasPose) this.toolbarChanged?.();
     this.requestDraw?.();
-  }
-
-  receiveFollowParams(params, signals) {
-    if (!this.snapshot) return;
-    if (signals) this.liveSignals = new Map(Object.entries(signals));
-    this.mappedParams = params ? { ...params } : null;
   }
 
   isInput(id) {
@@ -905,10 +886,8 @@ export class RigPanel {
       const binding = signals.get(setting.Input);
       if (binding) result.set(setting.OutputLive2D, { ...binding, signal: setting.Input, setting });
     }
-    for (const [id, binding] of params) {
-      const setting = this.catalog.byId.get(id).mappings.at(-1);
-      result.set(id, { ...binding, setting });
-    }
+    // A model binding uses its parameter range even if a signal can also drive it.
+    for (const [id, binding] of params) result.set(id, binding);
     return result;
   }
 
@@ -917,20 +896,27 @@ export class RigPanel {
     for (const input of this.signalBindings.keys()) {
       if (!this.catalog.signals.has(input)) this.signalBindings.delete(input);
     }
+    // Editing or restoring a signal must not restart unrelated direct controls at rest.
+    if (this.customMouseParams) {
+      for (const id of Object.keys(this.customMouseParams)) {
+        if (this.mouseMap.get(id) !== this.paramBindings.get(id)) delete this.customMouseParams[id];
+      }
+    }
     this.mouseMap = this.resolveMouseMap(this.signalBindings, this.paramBindings);
+    if (!this.mouseMap.size) return this.pauseMouseFollow();
     this.liveSignals.clear();
-    if (!this.mouseMap.size) this.customMouseFollow = false;
-    this.customMouseTarget = this.customMouseParams = null;
+    this.customMouseTarget = null;
     this.customMouseLastTime = undefined;
     if (this.customMouseFollow && this.mousePoint) this.updateMouseTarget(this.mousePoint);
   }
 
+  poseInput({ id, driver }) {
+    if (this.isInput(driver)) return driver;
+    return this.isInput(id) ? id : null;
+  }
+
   bodyParamId(axis) {
-    const { id, driver } = POSE_AXES.body[axis];
-    for (const candidate of [driver, id]) {
-      if (this.isInput(candidate)) return candidate;
-    }
-    return null;
+    return this.poseInput(POSE_AXES.body[axis]);
   }
 
   mouseInverted(id, entry) {
@@ -939,7 +925,7 @@ export class RigPanel {
   }
 
   reverseDirection(id, entry) {
-    const s = entry?.setting ?? this.catalog?.byId.get(id)?.mappings.at(-1);
+    const s = entry?.setting;
     const reversed = !!s && ((s.InputRangeLower > s.InputRangeUpper) !== (s.OutputRangeLower > s.OutputRangeUpper));
     return reversed !== this.mouseInverted(id, entry);
   }
@@ -974,33 +960,22 @@ export class RigPanel {
     }
   }
 
-  presetSignals() {
-    const signals = new Map();
-    for (const input of this.catalog?.signals.keys() ?? []) {
-      const axis = presetMouseAxis(input);
-      if (axis) signals.set(input, { axis });
-    }
-    return signals;
-  }
-
   nineAxisPresetEntries() {
-    const signals = this.presetSignals();
-    if (signals.size) return this.resolveMouseMap(signals, []);
     const entries = new Map();
     for (const axis of ['X', 'Y']) {
-      const head = POSE_AXES.head[axis];
-      const ids = [this.isInput(head.driver) ? head.driver : head.id, this.bodyParamId(axis), 'ParamEyeBall' + axis];
-      for (const id of ids) if (this.isInput(id)) entries.set(id, { axis: axis.toLowerCase() });
+      const inputs = [
+        this.poseInput(POSE_AXES.head[axis]),
+        this.bodyParamId(axis),
+        this.poseInput(POSE_AXES.position['Pos' + axis]),
+      ];
+      const gaze = 'ParamEyeBall' + axis;
+      if (this.isInput(gaze)) inputs.push(gaze);
+      for (const id of inputs) if (id) entries.set(id, { axis: axis.toLowerCase() });
     }
     return entries;
   }
 
   toggleMouseAxis(kind, id, axis) {
-    if (this.following && !this.customMouseFollow) {
-      this.signalBindings = this.presetSignals();
-      this.customMouseFollow = true;
-      this.onCustomMouseFollow?.('custom');
-    }
     const bindings = kind === 'signal' ? this.signalBindings : this.paramBindings;
     const current = bindings.get(id);
     if (current?.axis !== axis) bindings.set(id, { axis });
@@ -1015,35 +990,31 @@ export class RigPanel {
 
   applyNineAxisMousePreset() {
     if (!this.snapshot) return;
-    this.paramBindings.clear();
     this.signalBindings.clear();
-    const useSignals = this.presetSignals().size > 0;
-    if (!useSignals) this.paramBindings = this.nineAxisPresetEntries();
+    this.paramBindings = this.nineAxisPresetEntries();
     this.mousePoint = null;
     this.rebuildMouseMap();
-    this.customMouseFollow = !useSignals && this.mouseMap.size > 0;
-    this.onCustomMouseFollow?.(useSignals ? 'nine-axis' : 'custom');
+    this.customMouseFollow = this.mouseMap.size > 0;
     this.syncMouseMapUI();
     this.syncControlValues();
     this.toolbarChanged?.();
     this.requestDraw?.();
   }
 
+  pauseMouseFollow() {
+    this.customMouseFollow = false;
+    this.mousePoint = null;
+    this.liveSignals.clear();
+    this.customMouseParams = null;
+    this.customMouseTarget = null;
+    this.customMouseLastTime = undefined;
+  }
+
   setCustomMouseFollow(enabled) {
-    if (!enabled && this.following) {
-      this.onCustomMouseFollow?.('off');
-    }
     const next = !!(enabled && this.mouseMap.size > 0 && this.snapshot);
-    if (this.customMouseFollow === next && !this.following) return;
-    this.customMouseFollow = next;
-    if (!next) {
-      this.mousePoint = null;
-      this.liveSignals.clear();
-      this.customMouseParams = null;
-      this.customMouseTarget = null;
-      this.customMouseLastTime = undefined;
-    }
-    if (next) this.onCustomMouseFollow?.('custom');
+    if (this.customMouseFollow === next) return;
+    if (next) this.customMouseFollow = true;
+    else this.pauseMouseFollow();
     this.syncMouseMapUI();
     this.syncControlValues();
     this.toolbarChanged?.();
@@ -1051,10 +1022,9 @@ export class RigPanel {
   }
 
   clearMouseMap() {
-    if (this.following) this.onCustomMouseFollow?.('off');
     this.paramBindings.clear();
     this.signalBindings.clear();
-    this.mousePoint = null;
+    this.bodyFlips.clear();
     this.rebuildMouseMap();
     this.syncMouseMapUI();
     this.syncControlValues();
@@ -1073,24 +1043,21 @@ export class RigPanel {
   }
 
   syncMouseMapUI() {
-    const presetActive = this.following && !this.customMouseFollow;
-    const signals = presetActive ? this.presetSignals() : this.signalBindings;
-    const displayedMap = presetActive ? this.resolveMouseMap(signals, []) : this.mouseMap;
     for (const [id, ctrl] of this.signalControls) {
-      const binding = signals.get(id);
+      const binding = this.signalBindings.get(id);
       this.syncMouseButtons(ctrl.buttons, binding, binding?.reverse);
       const overrides = ctrl.settings.filter(s => this.paramBindings.has(s.OutputLive2D));
       ctrl.override.textContent = binding && overrides.length
         ? overrides.map(s => s.OutputLive2D + ' 已单独绑定').join('、') : '';
     }
     let xCount = 0, yCount = 0;
-    for (const entry of displayedMap.values()) {
+    for (const entry of this.mouseMap.values()) {
       if (entry.axis === 'x') xCount++;
       else if (entry.axis === 'y') yCount++;
     }
     for (const [id, { mouseButtons }] of this.paramControls) {
       if (!mouseButtons) continue;
-      const entry = displayedMap.get(id);
+      const entry = this.mouseMap.get(id);
       const reverse = this.reverseDirection(id, entry);
       this.syncMouseButtons(mouseButtons, entry?.signal ? null : entry, reverse);
       const badge = mouseButtons.badge;
@@ -1107,11 +1074,11 @@ export class RigPanel {
     const preset = $('#rig-mouse-preset-nine-axis');
     if (preset) preset.disabled = !this.nineAxisPresetEntries().size;
     const clear = $('#rig-mouse-clear');
-    if (clear) clear.disabled = displayedMap.size === 0;
+    if (clear) clear.disabled = !this.mouseMap.size && !this.bodyFlips.size;
     const summary = $('#rig-mouse-summary');
     if (summary) {
-      const mode = this.following ? '预设' : this.customMouseFollow ? '随动中' : '待机';
-      summary.textContent = `${mode} · X ${xCount} / Y ${yCount}`;
+      const mode = this.customMouseFollow ? '随动中' : '已暂停';
+      summary.textContent = !this.mouseMap.size ? '未绑定' : `${mode} · X ${xCount} / Y ${yCount}`;
     }
   }
 
@@ -1138,11 +1105,9 @@ export class RigPanel {
       this.liveSignals.set(input, pointerSignal(settings, binding.axis, point, binding.reverse));
     }
     for (const [id, binding] of this.mouseMap) {
-      const { axis, setting, signal } = binding;
+      const { axis, signal } = binding;
       if (signal) {
         target[id] = this.liveSignals.get(signal);
-      } else if (setting) {
-        target[id] = pointerSignal([setting], axis, point);
       } else {
         const { min, max, default: rest } = this.catalog.byId.get(id).spec;
         const t = point[axis] * (this.mouseInverted(id, binding) ? -1 : 1);
@@ -1168,14 +1133,14 @@ export class RigPanel {
       const { setting } = entry;
       let value;
       if (setting) {
-        // The same VTube mapper as the preset owns the ranges, clamps and smoothing.
+        // Only explicitly bound signals use VTube ranges, clamps and smoothing.
         value = this.mouseMappers.get(setting).map({ [setting.Input]: target }, { dt })[id];
       } else {
         const alpha = this.customMouseSmoothing ? -Math.expm1(-dt / (this.customMouseSmoothing / 240)) : 1;
         value = Math.abs(target - current) < (spec.max - spec.min) * 1e-4 ? target : current + (target - current) * alpha;
       }
       // Signal reversal has already happened before mapping. Body flips are per target.
-      if (setting && this.mouseInverted(id, entry.signal ? null : entry)) {
+      if (setting && this.mouseInverted(id)) {
         value = setting.OutputRangeLower + setting.OutputRangeUpper - value;
       }
       value = clampParameter(spec, value);
@@ -1194,17 +1159,11 @@ export class RigPanel {
 
   resetPose() {
     if (!this.snapshot) return;
-    this.mappedParams = null;
-    this.customMouseParams = null;
-    this.customMouseTarget = null;
-    this.customMouseLastTime = undefined;
-    this.mousePoint = null;
+    this.pauseMouseFollow();
     this.trialSignals.clear();
-    this.liveSignals.clear();
     for (const spec of this.snapshot.parameters.parameters) {
       this.baseParams[spec.id] = spec.default;
     }
-    this.manualPoseChanged?.();
     this.syncControlValues();
     this.toolbarChanged?.();
     this.requestDraw?.();
@@ -1226,7 +1185,7 @@ export class RigPanel {
     for (const spec of this.snapshot.parameters.parameters) {
       if (HEAD_ANGLE_PARAM_IDS.includes(spec.id)) patch[spec.id] = spec.default;
     }
-    if (Object.keys(patch).length) this.setManualParams(patch, true);
+    if (Object.keys(patch).length) this.setManualParams(patch);
   }
 
   configureMotions() {
@@ -1299,16 +1258,6 @@ export class RigPanel {
 
   inputParams() {
     const out = { ...this.baseParams };
-    if (this.following && this.mappedParams) {
-      for (const [id, value] of Object.entries(this.mappedParams)) {
-        if (!Number.isFinite(value)) continue;
-        const setting = this.catalog?.byId.get(id)?.mappings.at(-1);
-        const spec = this.catalog?.byId.get(id)?.spec;
-        const result = setting && this.mouseInverted(id)
-          ? setting.OutputRangeLower + setting.OutputRangeUpper - value : value;
-        out[id] = spec ? clampParameter(spec, result) : result;
-      }
-    }
     if (this.customMouseFollow && this.customMouseParams && !this.physics?.inspecting) {
       for (const [id, value] of Object.entries(this.customMouseParams)) {
         if (Number.isFinite(value)) out[id] = value;
@@ -1335,7 +1284,7 @@ export class RigPanel {
     this.body?.sync(pose);
     const active = this.physics?.outputParams(pose) ?? pose;
     for (const [id, ctrl] of this.signalControls) {
-      const live = this.following || this.customMouseFollow ? this.liveSignals.get(id) : undefined;
+      const live = this.customMouseFollow ? this.liveSignals.get(id) : undefined;
       this.syncValueRow(ctrl, live ?? this.trialSignals.get(id) ?? 0);
     }
     const simulating = !!this.physics?.activeRuntime;
@@ -1367,17 +1316,15 @@ export class RigPanel {
     }
     const resetBtn = this.resetBtn;
     if (resetBtn) {
-      const disabled = !this.hasPose && !this.trialSignals.size;
+      const disabled = !this.customMouseFollow && !this.trialSignals.size && !this.hasPose;
       if (resetBtn.disabled !== disabled) resetBtn.disabled = disabled;
     }
   }
 
-  activate(inspecting, active, following) {
+  activate(inspecting, active) {
     const wasActive = this.active;
     this.inspecting = inspecting;
     this.active = active;
-    this.following = following;
-    if (!following) this.mappedParams = null;
     if (!active) {
       if (wasActive) this.renderer.disposeTargets();
       this.layers?.setRigLayerStates(null);
@@ -1567,7 +1514,7 @@ export class RigPanel {
       version: this.version,
       active: this.active,
       inspecting: this.inspecting,
-      following: this.following,
+      following: this.customMouseFollow && !this.physics?.inspecting,
       params: this.effectiveParams(),
       baseParams: { ...this.baseParams },
       drawables: this.lastFrame?.drawables?.map(d => ({

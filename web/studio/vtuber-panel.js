@@ -81,7 +81,7 @@ function routeEditor(setting, onEdit) {
 export function vtuberEditor({ signals, inactive }, openSignals, onEdit) {
   const panel = element('section', undefined, 'vtuber-editor');
   if (signals.size) {
-    panel.append(element('p', '按目标分别调整映射。在「模型参数」中模拟，刷新或换快照后还原。', 'muted'));
+    panel.append(element('p', '在「模型参数 → 面捕信号」中调试这些映射。九轴预设和模型参数直绑独立生效。刷新或换快照后还原。', 'muted'));
   }
   for (const [input, settings] of signals) {
     const signal = element('details', undefined, 'rig-category');

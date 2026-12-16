@@ -97,7 +97,7 @@ export async function prepareHairSnapshot(taskRoot: string, mapping: StepSnapsho
     return context;
   }
 
-  // First-generation native hair copied the head group and omitted vtube.
+  // First-generation native hair copied the head group.
   // A crash after changing the binding can also leave a loose duplicate.
   const head = base.parameters.bindings.find(binding => binding.id === 'headXY')!;
   if (duplicate && !equalJson(duplicate, base.forms.get(head.source))) {
@@ -127,9 +127,9 @@ export async function prepareHairSnapshot(taskRoot: string, mapping: StepSnapsho
     bindings[oldIndex] = target;
   }
   const next = { ...current, forms, parameters: { ...current.parameters, bindings },
-    vtube: current.vtube ?? base.vtube, physics: current.physics ?? base.physics };
+    physics: current.physics ?? base.physics };
   assertEdit(next);
-  if (old || duplicate || (!current.vtube && base.vtube) || (!current.physics && base.physics)) {
+  if (old || duplicate || (!current.physics && base.physics)) {
     const saved = oldIndex >= 0 ? await seedUpgrade(next) : await repairTables(next);
     assertEdit(saved);
     if (old) {

@@ -77,7 +77,7 @@ export const nativeBodySteps = [
   bodyStage('step05_body-translation', '身体平移', 'bodyTranslation', '左右换重心和轻度上下起落。'),
   bodyStage('step06_body-shading', '身体明暗', 'bodyShading', '下蹲腿部遮蔽和必要的画稿修补。'),
   bodyStage('step07_body-physics', '身体物理', 'physics', '分六轮制作头身与末梢惯性。'),
-  bodyStage('step08_body-vtube', '身体面捕映射', null, '头身方向、位置与平滑度。'),
+  bodyStage('step08_body-vtube', '头身面捕映射', null, '头身方向、位置与平滑度。'),
 ];
 export const sectionSteps = [
   partSteps(false), rasterSteps(false), partSteps(true), rasterSteps(true),
@@ -97,8 +97,7 @@ export const sectionSteps = [
     step('step06_head-accessories', '头部饰品', 'pending', [], '跟随脸和发束，检查各角度的佩戴位置、遮挡和投影。'),
     step('step07_head-roll', '头部 Z 轴', 'pending', [], '根据已完成的头部模型生成有限幅度的歪头。'),
     step('step08_jaw-line', '头颈衔接与转面明暗', 'pending', [], '检查头部 XYZ 联动，修正颈部露空和下颌外凸，调整下颌线、侧脸与下巴阴影。'),
-    step('step09_head-physics', '头部物理', 'pending', [], '制作头发和悬垂挂饰的惯性随动。'),
-    step('step10_head-vtube', '头部面捕映射', 'pending', [], '按头部参数范围生成三轴跟踪映射。')],
+    step('step09_head-physics', '头部物理', 'pending', [], '制作头发和悬垂挂饰的惯性随动。')],
   [step('step01_preparation', '身体素材准备', 'pending', [], '只读整理身体、脖子、衣物图层 UUID、投影关系与 head_mount 锚点。'),
     { ...step('step02_body-y', '身体 Y 轴', 'pending', [], '标定骨架并求解身体 Y，核对整头衔接和足底约束。'),
       rounds: [{ id: 'body_y', title: '身体 Y 轴', status: 'pending' }] },
@@ -195,7 +194,6 @@ stepArtifacts.push({
   'step06_head-accessories': [file('nine-axis/step06_head-accessories/shadows.json','投影关系'),file('nine-axis/step06_head-accessories/forms/accessories-xy.json','二维关键形'),file('nine-axis/step06_head-accessories/deformers.json','头部累计模型'),file('nine-axis/step06_head-accessories/character-nine-axis.kra','分层 KRA'),file('nine-axis/step06_head-accessories/notes.md','制作说明')],
   'step09_head-pitch': [file('nine-axis/step09_head-pitch/deformers.json','完整头部上下模型'),file('nine-axis/step09_head-pitch/notes.md','制作说明')],
   'step07_head-roll': [file('nine-axis/step07_head-roll/deformers.json','头部 Z 轴模型'), file('nine-axis/step07_head-roll/forms/head-z.json','歪头关键形')],
-  'step10_head-vtube': ['deformers.json','parameters.json','physics.json','vtube.json'].map(name => file('nine-axis/step10_head-vtube/' + name, name)),
   'step09_head-physics': [file('nine-axis/step09_head-physics/deformers.json','头部模型'), file('nine-axis/step09_head-physics/physics.json','头部物理配置'), file('nine-axis/step09_head-physics/forms/physics.json','物理关键形'), file('nine-axis/step09_head-physics/parameters.json','物理参数与绑定'), file('nine-axis/step09_head-physics/notes.md','制作说明')],
   'step10_head-angle-xy': [file('nine-axis/step10_head-angle-xy/deformers.json','完整头部斜角模型'),file('nine-axis/step10_head-angle-xy/head-xy.json','斜角作者模型'),file('nine-axis/step10_head-angle-xy/notes.md','制作说明')],
   ...Object.fromEntries(['up','down'].map(direction=>[`step09_head-pitch/${direction}`,[file(`nine-axis/step09_head-pitch/${direction}/deformers.json`,'本方向累计模型'),file(`nine-axis/step09_head-pitch/${direction}/notes.md`,'制作说明')]])),
@@ -209,7 +207,7 @@ stepArtifacts.push({
       ...(source ? [file(dir + '/forms/' + source + '.json', title + '关键形')] : []),
       file(dir + '/parameters.json', '参数与绑定'),
       file(dir + '/deformers.json', '累计模型'),
-      file(dir + '/vtube.json', '跟踪映射'),
+      ...(id === 'step08_body-vtube' ? [file(dir + '/vtube.json', '头身面捕映射')] : []),
     ]];
   })),
   step01_preparation: [

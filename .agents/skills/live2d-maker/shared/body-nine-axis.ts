@@ -10,7 +10,7 @@ export const bodyPhysicsStep = 'step07_body-physics';
 export const bodyDistanceStep = 'step04_body-distance';
 export const bodyTranslationStep = 'step05_body-translation';
 export const bodyVtubeStep = 'step08_body-vtube';
-const bodyTables = ['deformers.json', 'parameters.json', 'physics.json', 'vtube.json'] as const;
+const bodyTables = ['deformers.json', 'parameters.json', 'physics.json'] as const;
 export const nativeBodyFiles = {
   [bodyVerticalStep]: [...bodyTables, 'forms/bodyY.json'],
   [bodyTurnStep]: [...bodyTables, 'forms/bodyX.json'],
@@ -19,7 +19,7 @@ export const nativeBodyFiles = {
   [bodyTranslationStep]: [...bodyTables, 'forms/bodyTranslation.json'],
   [bodyShadingStep]: [...bodyTables, 'forms/bodyShading.json', kraFileNames.characterNineAxis, 'shadows.json'],
   [bodyPhysicsStep]: [...bodyTables, 'forms/physics.json'],
-  [bodyVtubeStep]: [...bodyTables],
+  [bodyVtubeStep]: [...bodyTables, 'vtube.json'],
 } as const;
 export type NativeBodyStep = keyof typeof nativeBodyFiles;
 export const isNativeBodyStep = (id: string): id is NativeBodyStep => Object.hasOwn(nativeBodyFiles, id);

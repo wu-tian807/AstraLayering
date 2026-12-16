@@ -6,7 +6,7 @@ import { once } from 'node:events';
 import { finished } from 'node:stream/promises';
 import { Zip, ZipDeflate, ZipPassThrough, unzipSync } from 'fflate';
 import { sectionIds } from '../shared/paths.ts';
-import { headSnapshotSteps, headVtubeStep, headPhysicsStep, nineAxisSteps, headDeliverySteps, legacyHeadSteps, legacyHeadArtifacts } from '../shared/nine-axis.ts';
+import { headSnapshotSteps, headPhysicsStep, nineAxisSteps, headDeliverySteps, legacyHeadSteps, legacyHeadArtifacts } from '../shared/nine-axis.ts';
 import { hasPreparedHead, migratedHeadStep, preparedHeadAliases, preparedHeadRoll, preparedHeadSteps } from '../shared/head-archive.ts';
 import { bodyNineAxisSteps } from '../shared/body-nine-axis.ts';
 import { bodyStages, firstBodyStage } from '../body-nine-axis/physics-stage.ts';
@@ -243,8 +243,6 @@ export async function exportFiles(root: string, run: TaskRun, aliases: readonly 
   const requiredHeadSteps = new Set<string>();
   if (requireHeadPhysics && snapshots.includes(headPhysicsStep)) {
     requiredHeadSteps.add(headPhysicsStep);
-    await add('nine-axis/' + headVtubeStep + '/.completed', true);
-    requiredHeadSteps.add(headVtubeStep);
   } else if (requireHeadPhysics) {
     await add(`nine-axis/${prepared ? preparedHeadSteps[0] : nineAxisSteps[0]}/.completed`, true);
     const legacy = !steps.has('nine-axis/' + headPhysicsStep)
@@ -266,7 +264,7 @@ export async function exportFiles(root: string, run: TaskRun, aliases: readonly 
       const migrated = 'nine-axis/' + migratedHeadStep;
       if (await isCubismStep(root, migrated)) {
         for (const file of ['character.kra', 'deformers.json', 'parameters.json']) await add(migrated + '/' + file, true);
-        for (const file of ['vtube.json', 'physics.json']) await add(migrated + '/' + file);
+        await add(migrated + '/physics.json');
         for (const file of await stepMotionFiles(root, migrated)) await add(file, true);
         const table = JSON.parse(await readFile(join(root, migrated, 'parameters.json'), 'utf8'));
         for (const { source } of table.bindings) {

@@ -33,7 +33,7 @@ async function fixture(t: any) {
 }
 
 test('web presents every current workflow step and keeps hair rounds inside one executable step', () => {
-  assert.deepEqual(nineAxisSteps, ['step01_video','step02_frames','step03_angles','step04_mouse-mapping','step05_hair','step06_head-accessories','step07_head-roll','step08_jaw-line','step09_head-physics','step10_head-vtube']);
+  assert.deepEqual(nineAxisSteps, ['step01_video','step02_frames','step03_angles','step04_mouse-mapping','step05_hair','step06_head-accessories','step07_head-roll','step08_jaw-line','step09_head-physics']);
   const steps = sectionSteps[6]; assert.deepEqual(steps.map(step => step.id), nineAxisSteps);
   const [, , angles, mapping, hair] = steps;
   for (const step of [mapping, hair, steps.find(s => s.id === 'step09_head-physics')!]) {
@@ -42,7 +42,7 @@ test('web presents every current workflow step and keeps hair rounds inside one 
     }
     assert.ok(!stepArtifacts[6][step.id].some(item => item.path.endsWith('/forms/head-xy.json')));
   }
-  assert.ok(stepArtifacts[6]['step10_head-vtube'].some(item => item.path.endsWith('/vtube.json')));
+  assert.ok(!Object.values(stepArtifacts[6]).flat().some(item => item.path.endsWith('/vtube.json')));
   assert.deepEqual(angles.children, []);
   assert.deepEqual(angles.rounds?.map(round => [round.id, round.title]), angleRounds.map(round => [round, angleRoundLabel(round)]));
   for (const file of ['deformers.json', 'parameters.json', 'forms/head-xy.json', 'notes.md']) {
@@ -57,15 +57,14 @@ test('web presents every current workflow step and keeps hair rounds inside one 
   }
 });
 
-test('native head progress completes at tracking without requiring legacy coupling', async t => {
+test('native head progress completes at physics without tracking', async t => {
   const f = await fixture(t);
   for (const step of nativeNineAxisSteps.slice(0, -1)) {
     await f.put((step === 'step03_angles' ? step + '/model' : step) + '/.completed');
   }
   await f.put('step09_head-physics/parameters.json', {});
-  await f.put('step09_head-physics/vtube.json', {});
   assert.notEqual((await f.get()).status, 'done');
-  await f.put('step10_head-vtube/.completed');
+  await f.put('step09_head-physics/.completed');
   const state = await f.get();
   assert.deepEqual(state.nativeSteps, nativeNineAxisSteps);
   assert.equal(state.status, 'done');

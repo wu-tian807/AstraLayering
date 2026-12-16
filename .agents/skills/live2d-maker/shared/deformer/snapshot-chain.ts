@@ -218,6 +218,9 @@ export async function openSnapshotStage(root: string, stage: SnapshotStage, cata
 function assertInheritance(stage: SnapshotStage, base: StepSnapshot, next: StepSnapshot) {
   checkSources(stage, next.parameters);
   for (const key of stage.required) {
+    // The first mapping is published only after candidate review. snapshotFiles
+    // still requires it for completion, reuse and downstream inheritance.
+    if (key === 'vtube' && stage.writes.includes(key) && !base.vtube) continue;
     if (!next[key]) throw Error(stage.path + ' 缺少 ' + STEP_FILES[key]);
   }
   for (const key of optionalTables) {

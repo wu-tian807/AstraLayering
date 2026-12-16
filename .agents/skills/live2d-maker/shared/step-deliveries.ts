@@ -9,7 +9,7 @@ import { steps as personSteps } from '../raster-layering/steps.ts';
 import { steps as clothingSteps } from '../clothing-raster-layering/steps.ts';
 import { steps as assemblySteps } from '../character-assembly/steps.ts';
 import { maskSteps, mapSteps } from '../shadow/steps.ts';
-import { headAngleModelStep, headHairStep, headModels, headSnapshotSteps, legacyHairStage, legacyHairStep, canonicalHeadStep, headMouseMappingStep, headVtubeStep, nineAxisAngleRounds } from './nine-axis.ts';
+import { headAngleModelStep, headHairStep, headModels, headSnapshotSteps, legacyHairStage, legacyHairStep, canonicalHeadStep, headMouseMappingStep, nineAxisAngleRounds } from './nine-axis.ts';
 import { readStepTable, STEP_FILES } from './deformer/snapshot.js';
 import { snapshotFiles } from './deformer/snapshot-chain.ts';
 import { companionPngPath, kraFileNames } from './kra-paths.ts';
@@ -39,7 +39,7 @@ export const nativeHairSaved = (root: string) => nativeHeadStep(root, headHairSt
 // Step03 and Step07 also exist in legacy tasks. A damaged v3 table pair
 // should still be identified as native instead of falling back to a v2 model.
 export async function nativeHeadStep(root: string, id: typeof headSnapshotSteps[number]) {
-  if (id === headMouseMappingStep || id === headVtubeStep) return true;
+  if (id === headMouseMappingStep) return true;
   const dir = join(root, id);
   if (await present(join(dir, STEP_FILES.parameters))) return true;
   for (const group of (id === legacyHairStep ? legacyHairStage : headModels.stage(id)).writableForms) {
@@ -47,7 +47,7 @@ export async function nativeHeadStep(root: string, id: typeof headSnapshotSteps[
   }
   if (id === headHairStep || id === legacyHairStep) {
     if (await present(join(dir, 'hair.json'))) return false;
-    if (await present(join(dir, 'hair-progress.json')) || await present(join(dir, STEP_FILES.vtube))) return true;
+    if (await present(join(dir, 'hair-progress.json'))) return true;
   }
   // Delivery planning can run before the task directory exists. Only open
   // a snapshot to disambiguate an existing tree without other model files.

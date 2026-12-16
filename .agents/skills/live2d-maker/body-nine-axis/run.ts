@@ -49,7 +49,7 @@ step04_body-distance：独立前倾与后仰。
 step05_body-translation：横移换重心和上下平移，自查轮验收身体姿势组合。
 step06_body-shading：腿部遮蔽与按需补画。
 step07_body-physics：六轮无源物理。
-step08_body-vtube：面捕映射。
+step08_body-vtube：头身面捕映射。
 `;
 
 const outputSchema = { type: 'object', properties: { error: { type: ['string', 'null'] } }, required: ['error'], additionalProperties: false };
@@ -158,7 +158,7 @@ export async function runWorkflow(options: BodyNineAxisOptions, dependencies: Bo
       [bodyTurnStep]: ['body_nine_axis_turn', '身体 X'],
       [bodyTiltStep]: ['body_nine_axis_tilt', '身体 Z'],
       [bodyTranslationStep]: ['body_nine_axis_translation', '身体平移'],
-      [bodyVtubeStep]: ['body_nine_axis_vtube', '身体面捕映射'],
+      [bodyVtubeStep]: ['body_nine_axis_vtube', '头身面捕映射'],
       [bodyShadingStep]: ['body_nine_axis_shading', '腿部遮蔽与身体明暗'],
       [bodyPhysicsStep]: ['body_nine_axis_physics', '身体物理'],
       [bodyDistanceStep]: ['body_nine_axis_distance', '身体前倾'],

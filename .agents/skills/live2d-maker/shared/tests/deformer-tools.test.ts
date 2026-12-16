@@ -132,7 +132,7 @@ test('parameter registry is visible before use and custom IDs require explicit c
   assert.equal((await readRig(context)).revision, saved.revision);
 });
 
-test('inspect_paramaters reads current files after edits and distinguishes external controls from inherited targets', async t => {
+test('inspect_paramaters reads current files after edits and distinguishes direct inputs, physics drivers and final tracking', async t => {
   const { context, taskRoot, step } = await fixture(t);
   const snapshot = await readSnapshot(context);
   snapshot.parameters.parameters = ['ParamAngleX', 'ParamAngleY', 'ParamAngleZ', 'ParamBodyAngleX',
@@ -147,15 +147,13 @@ test('inspect_paramaters reads current files after edits and distinguishes exter
   assert.equal((await call(locked, { group: 'head', includeReadOnly: true })).head[1].readOnly, '本轮锁定');
   assert.equal((await readRig(context)).revision, first.revision);
 
-  snapshot.vtube = trackingMap(snapshot.parameters);
-  await saveStepSnapshot(taskRoot, step, snapshot);
-  assert.deepEqual((await call(inspect, {})).vtube.FaceAngleX, ['ParamAngleX']);
+  assert.equal(first.head[0].id, 'ParamAngleX');
   const driven = seedBodyDrives(snapshot);
   await saveStepSnapshot(taskRoot, step, driven);
   const pending = await call(inspect, {});
   assert.notEqual(pending.revision, first.revision);
   assert.deepEqual(pending.vtube, {});
-  assert.equal(pending.inactive[0].reason, '物理输出');
+  assert.equal(pending.inactive, undefined);
   assert.equal(pending.head[0].id, 'ParamHeadInputX');
   assert.equal(pending.head[0].physicsInput, true);
   assert.equal(pending.head.length, 3);

@@ -14,7 +14,7 @@ import { clothingPreparationStep, partSteps, standardReferenceSteps, stepNeedsRe
 import { readClothingDecision } from '../shared/part/dressup.ts';
 import { sectionIds, type SectionId } from '../shared/paths.ts';
 import { migrateHairDirectory } from '../nine-axis/hair-migration.ts';
-import { headHairStep, legacyHairStep, legacyHeadArtifacts, legacyHeadSteps, headModels, headModelSteps, headVtubeStep, headPhysicsStep, headRollStep, nineAxisProgressSteps, nineAxisBranchSteps, nineAxisPitchSteps } from '../shared/nine-axis.ts';
+import { headHairStep, legacyHairStep, legacyHeadArtifacts, legacyHeadSteps, headModels, headModelSteps, headPhysicsStep, headRollStep, nineAxisProgressSteps, nineAxisBranchSteps, nineAxisPitchSteps } from '../shared/nine-axis.ts';
 import { acquireTaskLock, directoryFor, readRun, sectionId, selectedSections, taskRoute, type TaskOptions } from './state.ts';
 
 // Step recovery, for one step (CLI --section/--step) or for every step still
@@ -251,10 +251,7 @@ async function actOnStep(root: string, section: SectionId, step: string, action:
   if (outside.length) throw new Error(`${step} 的产物在管线目录之外（${outside.join('、')}），不能在此重试。`);
   for (const path of outputs) await rm(path, { force: true });
   if (section === 'nine-axis') {
-    // Invalidate the tail belonging to the selected generation only.
-    const tail = [headPhysicsStep, headVtubeStep] as const;
-    const historical = ['step10_head-angle-xy', legacyHeadSteps[headRollStep], legacyHeadSteps[headPhysicsStep]];
-    const order: readonly string[] = historical.includes(step) ? historical : tail;
+    const order: readonly string[] = ['step10_head-angle-xy', legacyHeadSteps[headRollStep], legacyHeadSteps[headPhysicsStep]];
     const index = order.indexOf(step);
     if (index >= 0) for (const id of order.slice(index + 1)) {
       await rm(join(root, id), { recursive: true, force: true });
