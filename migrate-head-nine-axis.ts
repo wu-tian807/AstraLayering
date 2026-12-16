@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 /**
  * 批量迁移旧版头部九轴任务（deformers.json v1/v2 + physics.json + coupling.json）
- * 为新版 Cubism Core 原生 5 文件原语格式（nine-axis/step14_head-cubism-v3/）：
- *   character.kra + deformers.json (v3) + forms/*.json + parameters.json + physics.json (physics3 v2) + vtube.json
+ * 为新版 Cubism Core 原生模型快照（nine-axis/step14_head-cubism-v3/）：
+ *   character.kra + deformers.json (v3) + forms/*.json + parameters.json + physics.json (physics3 v2)
  *
  * 用法：
  *   node migrate-head-nine-axis.ts .run/black-pink-doll
@@ -27,7 +27,6 @@ import {
   type ParameterDocument,
   type PhysicsDocument,
   type StepSnapshot,
-  type VTubeDocument,
 } from './.agents/skills/live2d-maker/shared/deformer/index.js';
 import { saveStepSnapshot } from './.agents/skills/live2d-maker/shared/deformer/snapshot.js';
 
@@ -217,7 +216,6 @@ export type MigrateTaskResult = {
   parameters?: number;
   bindings?: number;
   physicsGroups?: number;
-  vtubeSettings?: number;
 };
 
 export async function migrateHeadNineAxisTask(options: MigrateTaskOptions): Promise<MigrateTaskResult> {
@@ -623,83 +621,24 @@ export async function migrateHeadNineAxisTask(options: MigrateTaskOptions): Prom
     groups: physicsGroups,
   } : undefined;
 
-  // 5. Standard VTube Studio .vtube.json
+  // 5. Preserve the authored coupling as directly controllable model parameters.
   const sc = rawCpl?.secondaryCoupling ?? null;
-  const smoothing = sc ? Math.round(Math.max(0, ((sc.lagMs ?? 30) * 60) / 1000)) : 2;
-  const xSpan = Math.max(Math.abs(xSpec.min), Math.abs(xSpec.max));
-  const ySpan = Math.max(Math.abs(ySpec.min), Math.abs(ySpec.max));
-  const vtubeDoc: VTubeDocument = {
-    Version: '1.0',
-    Name: basename(dstRoot),
-    ParameterSettings: [
-      {
-        Name: 'Head Angle X',
-        Input: 'FaceAngleX',
-        OutputLive2D: 'ParamAngleX',
-        InputRangeLower: -30,
-        InputRangeUpper: 30,
-        OutputRangeLower: xSpec.min,
-        OutputRangeUpper: xSpec.max,
-        ClampInput: true,
-        ClampOutput: true,
-        Smoothing: 2,
-      },
-      {
-        Name: 'Head Angle Y',
-        Input: 'FaceAngleY',
-        OutputLive2D: 'ParamAngleY',
-        InputRangeLower: -30,
-        InputRangeUpper: 30,
-        OutputRangeLower: ySpec.min,
-        OutputRangeUpper: ySpec.max,
-        ClampInput: true,
-        ClampOutput: true,
-        Smoothing: 2,
-      },
-      ...(headRollForm ? [{
-        Name: sc ? 'Head Angle Z (coupled)' : 'Head Angle Z',
-        Input: 'FaceAngleZ',
-        OutputLive2D: 'ParamAngleZ',
-        InputRangeLower: -rollRange,
-        InputRangeUpper: rollRange,
-        OutputRangeLower: -rollRange * (sc?.headXYToZ ?? 1),
-        OutputRangeUpper: rollRange * (sc?.headXYToZ ?? 1),
-        ClampInput: true,
-        ClampOutput: true,
-        Smoothing: smoothing,
-      }] : []),
-    ],
-  };
-
   if (headRollForm && sc) {
-    const rollMap = vtubeDoc.ParameterSettings[2];
     const headXToZ = sc.headXToZ ?? 0;
     const headXYToZ = sc.headXYToZ ?? 0;
     const curve = sc.curve ?? 1;
-    const extras: [string, string, number, (t: number) => number][] = [];
+    const extras: [string, (t: number) => number][] = [];
     if (Math.abs(headXToZ) > 1e-6) {
-      extras.push(['ParamFollowYaw', 'FaceAngleX', xSpan, t => rollRange * headXToZ * t]);
+      extras.push(['ParamFollowYaw', t => rollRange * headXToZ * t]);
     }
     if (Math.abs(headXYToZ) > 1e-6 && Math.abs(curve - 1) > 1e-6) {
       extras.push([
         'ParamFollowDiagonal',
-        'FaceAngleZ',
-        rollRange,
         t => rollRange * headXYToZ * (Math.sign(t) * Math.abs(t) ** curve - t),
       ]);
     }
-    for (const [id, input, span, angle] of extras) {
+    for (const [id, angle] of extras) {
       parametersDoc.parameters.push({ id, min: -1, max: 1, default: 0 });
-      vtubeDoc.ParameterSettings.push({
-        ...rollMap,
-        Name: id,
-        Input: input,
-        OutputLive2D: id,
-        InputRangeLower: -span,
-        InputRangeUpper: span,
-        OutputRangeLower: -1,
-        OutputRangeUpper: 1,
-      });
       const keys = Array.from({ length: 17 }, (_, i) => {
         const t = (i - 8) / 8;
         return id === 'ParamFollowDiagonal' ? t * Math.abs(t) : t;
@@ -786,7 +725,6 @@ export async function migrateHeadNineAxisTask(options: MigrateTaskOptions): Prom
     parameters: parametersDoc,
     forms,
     ...(physicsDoc ? { physics: physicsDoc } : {}),
-    vtube: vtubeDoc,
   };
 
   await saveStepSnapshot(dstRoot, OUTPUT_STEP_DIR, snapshot, { writableForms });
@@ -803,7 +741,6 @@ export async function migrateHeadNineAxisTask(options: MigrateTaskOptions): Prom
     parameters: parametersDoc.parameters.length,
     bindings: parametersDoc.bindings.length,
     physicsGroups: physicsGroups.length,
-    vtubeSettings: vtubeDoc.ParameterSettings.length,
   };
 }
 
@@ -875,7 +812,7 @@ async function main() {
         console.log(
           `[OK] ${basename(srcRoot)} (${result.sourceStep}) -> ${result.destination}` +
           ` | deformers=${result.deformers} layers=${result.boundLayers} clips=${result.clipOverrides}` +
-          ` params=${result.parameters} physics=${result.physicsGroups} vtube=${result.vtubeSettings}`,
+          ` params=${result.parameters} physics=${result.physicsGroups}`,
         );
       } else {
         skipped++;

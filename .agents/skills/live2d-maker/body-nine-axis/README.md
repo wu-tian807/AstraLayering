@@ -2,16 +2,16 @@
 
 ## 累计模型流程
 
-从已完成的头部 `nine-axis/step10_head-vtube` 接续。工作目录为本 skill 根目录。
+从已完成的头部 `nine-axis/step09_head-physics` 接续。工作目录为本 skill 根目录。
 
 ```sh
-pnpm nine-axis --name <任务名> --dir <绝对运行根目录> --step step10_head-vtube
+pnpm nine-axis --name <任务名> --dir <绝对运行根目录> --step step09_head-physics
 pnpm body-nine-axis --name <任务名> --dir <绝对运行根目录> --krita <可执行文件> --from-step step01 --to-step step08
 ```
 
 用 `--step` 选择一步，`--dry-run` 查看实际提示。八步共用 `body_nine_axis_agent_model`。默认续接原会话并跳过已完成步骤。`.rounds.json` 固定本步轮次计划和验收通过的前缀，轮次、会话、步骤完成标记相互独立。单步 `--resume` 保留进度与快照，换会话继续。单步 `--retry` 清除该步及后续原生身体步骤的产物、轮次和会话后重做。诊断与轮次文件不随成果导出。
 
-[bodyModels](physics-stage.ts) 定义[累计模型快照链](../shared/README.md#累计模型快照)。各步保存完整轻量表，沿用上游 KRA、投影与关键形的原始引用。Step01–07 的 vtube.json 是只读继承的头部映射。只有 Step08 重建身体映射。
+[bodyModels](physics-stage.ts) 定义[累计模型快照链](../shared/README.md#累计模型快照)。各步保存完整轻量表，沿用上游 KRA、投影与关键形的原始引用。头部和身体 Step01–07 直接用模型参数预览。Step08 继承 Step07 的驱动与姿势，在内存中预览候选映射，选定方向和宿主移动模式后才写入 `vtube.json`。
 
 | 步骤 | 交付 | 验收重点 |
 | --- | --- | --- |
@@ -22,7 +22,7 @@ pnpm body-nine-axis --name <任务名> --dir <绝对运行根目录> --krita <�
 | `step05_body-translation` | bodyTranslation | 平移与起落。自查轮负责全部姿势组合，关注转身蹲起时的承重和衣物衔接 |
 | `step06_body-shading` | bodyShading、KRA 和投影副本 | 仅随 ParamBodyPosY 下蹲从脚底或小腿下缘向上渐隐，裁切在腿袜鞋内，中位透明。其余按需修补运动露底与姿态明暗 |
 | `step07_body-physics` | physics、physics.json 与内部输入 | 六轮依次处理俯仰、转身、侧倾、平移、前后倾和联合急停 |
-| `step08_body-vtube` | vtube.json | 只读预览，选择 X/Z 正反绑和宿主位移，程序生成九条映射 |
+| `step08_body-vtube` | vtube.json | 只读预览，选择 X/Z 正反绑和宿主位移，程序统一生成头身映射 |
 
 视觉验收由制作 agent 负责。姿势与阴影须看当前模型实际渲染的连续帧或视频，观察原位、半程、端点、叠加、加速换向、急停和回正。物理每轮以真实输入按时间求解并观察渲染帧。改动后重新查看。数值仅辅助诊断。
 

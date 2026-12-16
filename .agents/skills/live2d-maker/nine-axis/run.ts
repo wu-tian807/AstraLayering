@@ -25,9 +25,8 @@ import { prepareFinishingStep, withArtwork } from './finishing-step.ts';
 import { writeHeadRoll } from './roll-step.ts';
 import { prepareHeadPhysics } from './physics-step.ts';
 import { createEditPhysicsTool } from '../shared/tools/edit_physics/index.ts';
-import { writeHeadVtube } from './vtube-step.ts';
 import { recoverMotionTable } from '../shared/deformer/snapshot-chain.ts';
-import { headVtubeStep, headPhysicsStep, headRollStep, finishingSteps, headAccessoriesStep, headJawStep, type FinishingStep, headHairStep, legacyHairStep, headModels, hairYawRounds, headMouseMappingStep, nativeNineAxisSteps, nineAxisSteps, nineAxisProgressSteps } from '../shared/nine-axis.ts';
+import { headPhysicsStep, headRollStep, finishingSteps, headAccessoriesStep, headJawStep, type FinishingStep, headHairStep, legacyHairStep, headModels, hairYawRounds, headMouseMappingStep, nativeNineAxisSteps, nineAxisSteps, nineAxisProgressSteps } from '../shared/nine-axis.ts';
 import { ensureFFmpeg, ffmpegEnvironment } from '../shared/ffmpeg.ts';
 import { createFrameTool } from '../shared/tools/extract_video_frame/index.ts';
 import { missingDeliveries, nativeHairSaved, nativeHeadStep } from '../shared/step-deliveries.ts';
@@ -65,7 +64,6 @@ step06_head-accessories：接续已完成的脸和头发制作头饰与投影。
 step07_head-roll：生成 ±${HEAD_ROLL_LIMIT}° 的独立 Z 轴倾斜。
 step08_jaw-line：检查头部 XYZ 叠加并修正头颈衔接，制作下颌线与随姿态变化的明暗。
 step09_head-physics：在已完成的三轴模型上制作头发及悬垂饰品物理。
-step10_head-vtube：生成头部面捕映射。
 部件与 Warp 组织方式由实际工程决定，角度配置见 knowledge/head-nine-axis/step01_video/references/angles.json。
 `;
 
@@ -184,7 +182,7 @@ export async function runWorkflow(options: NineAxisOptions, dependencies: NineAx
   const selectedIds = selected.map(step => step.id);
   const requested = selectedIds.length === 1 ? selectedIds[0] : undefined;
   // Single native model steps check their declared predecessor, even when the task has no video history.
-  const singleStep = target ?? (requested && (requested === headMouseMappingStep || requested === headHairStep || requested === headRollStep || requested === headPhysicsStep || requested === headVtubeStep || finishingSteps.some(id => id === requested)) ? requested : undefined);
+  const singleStep = target ?? (requested && (requested === headMouseMappingStep || requested === headHairStep || requested === headRollStep || requested === headPhysicsStep || finishingSteps.some(id => id === requested)) ? requested : undefined);
   // A range over native stages skips retired directories such as the old jaw step.
   const steps = !singleStep && range ? orderedSteps.filter(step => nativeNineAxisSteps.includes(step.id)) : selected;
   if (!steps.length) throw Error('--step 须为已定义的九轴步骤');
@@ -412,11 +410,6 @@ export async function runWorkflow(options: NineAxisOptions, dependencies: NineAx
   const stepHandlers: Record<string, StepHandler> = {
     [headAccessoriesStep]: () => runFinishing(headAccessoriesStep),
     [headJawStep]: () => runFinishing(headJawStep),
-    async [headVtubeStep]() {
-      if (options.dryRun) return preview('从头部参数生成面捕映射');
-      await writeHeadVtube(task);
-      summary = 'nine-axis/' + headVtubeStep + ' 已完成：头部面捕映射';
-    },
     async [headPhysicsStep]() {
       const id = headPhysicsStep, role = 'nine_axis_head_physics';
       const prompt = stepKnowledge('nine-axis', id).render('main', {}, { taskRoot: task });
@@ -488,7 +481,7 @@ export async function runWorkflow(options: NineAxisOptions, dependencies: NineAx
         if (step.id === 'step03_angles' && !options.dryRun) await checkCompletedAngleModel();
         if (step.id === headHairStep && !options.dryRun) await checkCompletedHair('resume');
         if (step.id === headRollStep && !options.dryRun) await checkDelivery(headRollStep);
-        if ((step.id === headPhysicsStep || step.id === headVtubeStep) && !options.dryRun) await checkDelivery(step.id);
+        if (step.id === headPhysicsStep && !options.dryRun) await checkDelivery(step.id);
         const finish = finishingSteps.find(id => id === step.id);
         if (finish && !options.dryRun && await nativeHeadStep(directory, finish)) {
           await (await prepareFinishingStep(task, finish, 'resume')).verify();

@@ -2,7 +2,7 @@
 
 ## 佩戴与形变
 
-工作画稿 `nine-axis/step06_head-accessories/character-nine-axis.kra`。本步模型由同目录的 `deformers.json`、`parameters.json`、`forms\accessories-xy.json`、`shadows.json` 和 `vtube.json` 交接。八个非正面关键形写入 `accessoriesXY`，X 键为 −30、0、+30，Y 键为 −25、0、+25，正面采用 `rest`。已核对继承的脸发关键形引用、层绑定、参数和鼠标映射。
+工作画稿 `nine-axis/step06_head-accessories/character-nine-axis.kra`。本步模型由同目录的 `deformers.json`、`parameters.json`、`forms\accessories-xy.json` 和 `shadows.json` 交接。八个非正面关键形写入 `accessoriesXY`，X 键为 −30、0、+30，Y 键为 −25、0、+25，正面采用 `rest`。已核对继承的脸发关键形引用、层绑定和参数。
 
 - 角色右、左发结分别固定在各自马尾扎点，正面画布坐标为 (959, 619) 与 (1704, 641)。每侧的外褶和黑色前片共用扎点，各自调整布面的朝向和展开量。转向近侧时略展外褶，远侧收窄并由发缘逐渐遮住。按左转视频给银侧发结补画一小片深色后折面。它在正面藏于外褶下，左转时沿原深色滚边渐露。
 - 十字夹和心形夹分别固定在银刘海上，正面画布参考点为 (1554, 531) 与 (1572, 636)。两个夹体各用一组形变，保留十字交叠、心形尖端和釉面高光。左转端点按选帧将夹体中心相对发面取样点向画面左方修正约 11 和 12 像素，体现夹体高出发面后的视差。右转在银刘海外缘收窄，抬低头沿各自接触面的朝向调整。

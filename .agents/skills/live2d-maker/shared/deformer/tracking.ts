@@ -8,7 +8,7 @@ export const movementModes = Object.keys(weights) as (keyof typeof weights)[];
 export type BodyDirections = { reverseX: boolean; reverseZ: boolean; movement: keyof typeof weights };
 const angles = { X: [-25, 25], Y: [-18, 20], Z: [-25, 25] } as const;
 
-export function trackingMap(parameters: ParameterDocument, body?: BodyDirections) {
+export function trackingMap(parameters: ParameterDocument, body: BodyDirections) {
   const ParameterSettings: VTubeParameterSetting[] = [];
   function map(Input: string, OutputLive2D: string, [InputRangeLower, InputRangeUpper]: readonly number[],
     Smoothing: number, reverse = false) {
@@ -19,11 +19,10 @@ export function trackingMap(parameters: ParameterDocument, body?: BodyDirections
       ClampOutput: true, Smoothing });
   }
   for (const axis of ['X', 'Y', 'Z'] as const) {
-    map('FaceAngle' + axis, body ? POSE_AXES.head[axis].driver : POSE_AXES.head[axis].id, angles[axis], axis === 'Z' ? 30 : 15);
-    if (body) map('FaceAngle' + axis, POSE_AXES.body[axis].driver, axis === 'Y' ? [-30, 30] : angles[axis], 20,
+    map('FaceAngle' + axis, POSE_AXES.head[axis].driver, angles[axis], axis === 'Z' ? 30 : 15);
+    map('FaceAngle' + axis, POSE_AXES.body[axis].driver, axis === 'Y' ? [-30, 30] : angles[axis], 20,
       axis === 'X' ? body.reverseX : axis === 'Z' && body.reverseZ);
   }
-  if (!body) return validateVTube({ ParameterSettings }, parameters);
   map('FacePositionX', POSE_AXES.position.PosX.driver, [-3.5, 3.5], 18);
   map('FacePositionY', POSE_AXES.position.PosY.driver, [-2.5, 2.5], 18);
   map('FacePositionZ', POSE_AXES.position.Distance.driver, [-3, 3], 20, true);
@@ -33,7 +32,6 @@ export function trackingMap(parameters: ParameterDocument, body?: BodyDirections
   } }, parameters);
 }
 
-/** An interrupted final publication may still contain only the inherited head map. */
 export function checkBodyTracking(parameters: ParameterDocument, vtube?: VTubeDocument) {
   const reversed = (axis: 'X' | 'Z') => {
     const setting = vtube?.ParameterSettings.find(s => s.OutputLive2D === POSE_AXES.body[axis].driver);

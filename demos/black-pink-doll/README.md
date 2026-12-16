@@ -3,7 +3,7 @@
 在角色工作台打开 `demos/black-pink-doll`，默认读取完整 6DOF 身体九轴（`body-nine-axis/step08_body-vtube`）与前 3 步基础五官（`facial-rig/step03_mouth`，4×4 精细二维嘴形）。本目录以导出打包格式归档，已移除所有 agent 中间会话与缓存记录。
 
 - **模型参数 & 二维矩阵**：在「模型参数」中可调节头部九轴、6DOF 身体九轴（转向 X、起落 Y、侧倾 Z、前倾 Distance、平移 PosX/PosY）及嘴部二维矩阵（`ParamMouthOpenY × ParamMouthForm`）。点击相邻参数间的 `🔗` 可就地合并为二维拖动板。
-- **鼠标 2DOF 随动 & 物理**：在左侧勾选「鼠标 2DOF 随动」体验 `vtube.json` 预设手感，在 `vtube.json` 标签页可切换身体 X/Z 正反绑或自定义任意参数 2DOF 绑定。
+- 在「模型参数」中将可控输入绑定到鼠标 X/Y，勾选「鼠标 2DOF 随动」直接预览。身体 Step08 及后续快照可在「VTuber 参数」中临时试调面捕映射。
 
 ## 基础五官（前 3 步）
 
@@ -33,13 +33,12 @@
 | 01 转头视频 | [左转](nine-axis/step01_video/left.mp4) · [抬头](nine-axis/step01_video/up.mp4) · [低头](nine-axis/step01_video/down.mp4) |
 | 02 选帧 | [左转](nine-axis/step02_frames/left.png) · [抬头](nine-axis/step02_frames/up.png) · [低头](nine-axis/step02_frames/down.png) · [选帧依据](nine-axis/step02_frames/views.json) |
 | 03 脸和五官 | [二维关键形](nine-axis/step03_angles/model/forms/head-xy.json) · [制作记录](nine-axis/step03_angles/model/notes.md) |
-| 04 鼠标映射 | [X、Y 控制范围](nine-axis/step04_mouse-mapping/vtube.json) |
+| 04 快照交接 | [X、Y 参数](nine-axis/step04_mouse-mapping/parameters.json) |
 | 05 头发 | [工作画稿](nine-axis/step05_hair/character-nine-axis.kra) · [头发关键形](nine-axis/step05_hair/forms/hair-xy.json) |
 | 06 头饰 | [工作画稿](nine-axis/step06_head-accessories/character-nine-axis.kra) · [头饰关键形](nine-axis/step06_head-accessories/forms/accessories-xy.json) |
 | 07 歪头 | [Z 轴关键形](nine-axis/step07_head-roll/forms/head-z.json) |
 | 08 下颌与颈部 | [头部画稿](nine-axis/step08_jaw-line/character-nine-axis.kra) · [投影关系](nine-axis/step08_jaw-line/shadows.json) · [下颌关键形](nine-axis/step08_jaw-line/forms/jaw-xy.json) |
 | 09 头发与发结物理 | [物理表](nine-axis/step09_head-physics/physics.json) · [加算关键形](nine-axis/step09_head-physics/forms/physics.json) |
-| 10 头部面捕收尾 | [跟踪映射](nine-axis/step10_head-vtube/vtube.json) |
 
 ## 分层与阴影
 

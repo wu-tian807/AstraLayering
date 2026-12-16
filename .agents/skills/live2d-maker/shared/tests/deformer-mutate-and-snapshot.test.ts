@@ -400,9 +400,12 @@ test('independent stages retain original owners and accumulate optional tables a
   await assert.rejects(openSnapshotStage(root, mapping, s), /start\/rig/);
   await mark(first.path);
   const second = await openSnapshotStage(root, mapping, s);
-  await assert.rejects(second.seed(second.base), /vtube.json/);
+  const preview = await second.seed(second.base);
+  assert.equal(preview.vtube, undefined);
+  await assert.rejects(snapshotFiles(root, mapping, true), /vtube.json/);
   const mapped = { ...second.base, vtube: { ParameterSettings: [setting] } };
-  await second.seed(mapped);
+  await second.repairTables(mapped);
+  await snapshotFiles(root, mapping, true);
   await mark(mapping.path);
   const third = await openSnapshotStage(root, motion, s);
   const draft = third.base;

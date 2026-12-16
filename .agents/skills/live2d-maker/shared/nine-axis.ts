@@ -7,7 +7,6 @@ export const headMouseMappingStep = 'step04_mouse-mapping';
 export const headHairStep = 'step05_hair';
 export const headAccessoriesStep = 'step06_head-accessories';
 export const headJawStep = 'step08_jaw-line';
-export const headVtubeStep = 'step10_head-vtube';
 export const headPhysicsStep = 'step09_head-physics';
 export const headRollStep = 'step07_head-roll';
 export const finishingSteps = [headAccessoriesStep, headJawStep] as const;
@@ -25,7 +24,6 @@ const headChain = <const T extends string>(hair: T, id: string, source: string) 
   { id: headRollStep, forms: { headZ: 'head-z' } },
   { id: headJawStep, forms: { jawXY: 'jaw-xy' }, artwork: kraFileNames.characterNineAxis, shadows: true },
   { id: headPhysicsStep, blendForm: 'physics', writes: ['physics'] },
-  { id: headVtubeStep, writes: ['vtube'] },
 ]);
 export const headModels = headChain(headHairStep, hairBindingId, hairSource);
 export const legacyHairStage = headChain(legacyHairStep, 'hairX', 'hair-x').stage(legacyHairStep);
@@ -40,7 +38,6 @@ export const nineAxisSteps = [
   headRollStep,
   headJawStep,
   headPhysicsStep,
-  headVtubeStep,
 ] as const;
 export const nativeNineAxisSteps = ['step01_video', 'step02_frames', ...headModelSteps.map(id => id.split('/')[0])];
 export const nineAxisAngleRounds = ['left', 'up', 'down'] as const;
@@ -70,7 +67,6 @@ export const nineAxisArtifacts = {
   turnLeftVideo: 'nine-axis/step01_video/left.mp4', turnUpVideo: 'nine-axis/step01_video/up.mp4', turnDownVideo: 'nine-axis/step01_video/down.mp4',
   turnRecord: 'nine-axis/step02_frames/views.json',
   headDeformers: `nine-axis/${headAngleModelStep}/deformers.json`,
-  headVtube: `nine-axis/${headVtubeStep}/vtube.json`,
   cornerUpVideo: 'nine-axis/step03_angles/video/left-up.mp4', cornerDownVideo: 'nine-axis/step03_angles/video/left-down.mp4',
   cornerVideoRecord: 'nine-axis/step03_angles/video/videos.json',
   cornerUp: 'nine-axis/step04_frames/left-up.png', cornerDown: 'nine-axis/step04_frames/left-down.png',

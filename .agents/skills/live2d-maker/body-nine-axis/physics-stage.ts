@@ -1,7 +1,7 @@
 import { kraFileNames } from '../shared/kra-paths.ts';
 import { bodyShadingStep, bodyPhysicsStep, bodyTiltStep, bodyTurnStep, bodyVerticalStep, bodyDistanceStep, bodyTranslationStep, bodyVtubeStep } from '../shared/body-nine-axis.ts';
 import { defineSnapshotChain } from '../shared/deformer/snapshot-chain.ts';
-import { headModels, headVtubeStep } from '../shared/nine-axis.ts';
+import { headModels, headPhysicsStep } from '../shared/nine-axis.ts';
 
 const rotations = [
   { id: bodyVerticalStep, blendForm: 'bodyY' },
@@ -18,7 +18,7 @@ export const bodyModels = defineSnapshotChain('body-nine-axis', [
       bodyShadeDistance: 'bodyShading', bodyShadePosX: 'bodyShading', bodyShadePosY: 'bodyShading' } },
   { id: bodyPhysicsStep, blendForm: 'physics', writes: ['physics'] },
   { id: bodyVtubeStep, writes: ['vtube'] },
-], headModels.stage(headVtubeStep));
+], headModels.stage(headPhysicsStep));
 
 export const bodyStages = bodyModels.ids.map(id => bodyModels.stage(id));
 export const firstBodyStage = bodyStages[0];

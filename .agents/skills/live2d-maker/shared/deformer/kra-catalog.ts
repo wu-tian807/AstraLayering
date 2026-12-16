@@ -208,6 +208,8 @@ export async function discoverRigSteps(root: string): Promise<string[]> {
     const route = section === 'body-nine-axis' ? bodyModels.ids : [];
     const dirs = route.length ? route.filter(id => names.includes(id)).reverse() : names.sort().reverse();
     for (const name of dirs) {
+      // A retired mapping directory sorts after the actual head model.
+      if (section === 'nine-axis' && name === 'step10_head-vtube') continue;
       const candidate = posix.join(section, name);
       if (branches) await scanSection(candidate);
       if (await isCubismStep(root, candidate)) found.push(candidate);

@@ -180,7 +180,6 @@ test('host movement preserves fixed backgrounds and limits seated XY without dou
     const weight = { off: 0, minimal: 1, seated: 2 }[movement];
     const map = trackingMap(base.parameters, { reverseX: false, reverseZ: false, movement });
     checkBodyTracking(base.parameters, map);
-    assert.throws(() => checkBodyTracking(base.parameters, trackingMap(base.parameters)), /面捕映射/);
     assert.deepEqual(map.ModelPositionMovement, { Use: !!weight, X: weight, Y: weight, Z: 0,
       SmoothingX: 18, SmoothingY: 18, SmoothingZ: 20 });
     assert.deepEqual(evaluateVTubeMapping(map, { FacePositionX: 3.5, FacePositionY: -2.5, FacePositionZ: -3 }),
