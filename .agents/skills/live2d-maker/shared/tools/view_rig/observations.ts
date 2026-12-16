@@ -38,8 +38,7 @@ function decayTicks(values: number[]) {
 }
 
 export function summarizePhysics(frames: RenderFrame[], outputs: ReadonlySet<string>, fps: number,
-  sheet: number[], pause?: { start: number; end: number; settled: boolean }) {
-  const first = sheet[0], last = sheet.at(-1)!;
+  [first, last]: [number, number], pause?: { start: number; end: number; settled: boolean }) {
   const seconds = (tick: number | null) => tick === null ? null : Number((tick / fps).toFixed(3));
   const channels = Object.fromEntries(Array.from(outputs, id => {
     const values = frames.map(frame => frame.params[id]);

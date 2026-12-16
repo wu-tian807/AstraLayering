@@ -177,7 +177,9 @@ default_image_model=my-image-v3
 
 生图归属同样支持追加规则：`openai_image_models` 默认 `gpt-*`，`google_image_models` 默认 `gemini-*,nano-banana-*`。自定义生图名称必须能确定归属；API 协议、密钥与透明处理随所选 GPT／Nano 服务执行。视频模型直接输入服务支持的 ID，无需归属列表。
 
-Claude 的已有 Bedrock／Vertex／Foundry 路由在统一连接留空时继承；填写统一连接与已启用的云平台路由冲突时明确报错。AGV 的 `openai` 模式可以透传，但本项目的 AGV 工具／原图转发及图片容量保护依赖 `genai`；配置保护却选 `openai` 时不会静默忽略。
+Claude 的已有 Bedrock／Vertex／Foundry 路由在统一连接留空时继承。填写统一连接与已启用的云平台路由冲突时明确报错。
+
+AGV 的 `openai` 路径通过本地网关将工作流工具返回的图片附在该批工具回复之后，发送给所选的 Chat Completions 上游。上游模型需要支持图片输入，图片会计入请求用量。AGV 的图片容量保护仍需 `genai` 网关。
 
 连接字段依次读取启动环境统一键 → 启动环境旧别名 → `.env` 统一键 → `.env` 旧别名 → `example.env`，跳过空值。未配置连接时沿用 CLI 已有的账号登录或 API 认证。
 

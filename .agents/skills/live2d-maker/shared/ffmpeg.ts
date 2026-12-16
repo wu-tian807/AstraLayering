@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { constants } from 'node:fs';
-import { access, mkdir, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { access, mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { execFile } from 'node:child_process';
 import { delimiter, dirname, join, resolve, win32 } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -85,7 +85,7 @@ export type FFmpegInstallServices = {
   replace?: typeof rename;
 };
 
-type ProbedEntry = { mtimeMs: number; size: number; installation: FFmpegInstallation };
+type ProbedEntry = { mtimeMs: number; size: number; digest?: string; installation: FFmpegInstallation };
 const probedCache = new WeakMap<FFmpegCheck, Map<string, ProbedEntry>>();
 
 function cacheFor(probe: FFmpegCheck): Map<string, ProbedEntry> {
@@ -110,17 +110,22 @@ export async function checkFFmpeg(requested: string, env: NodeJS.ProcessEnv = pr
   } catch (error) { throw new Error(`指定的 FFmpeg 不存在、不可执行或版本检查失败：${executable}`, { cause: error }); }
 }
 
-// Readiness depends on an executable binary passing `ffmpeg -version`, never a
-// receipt file, so pre-installed or newer managed binaries work immediately.
-async function probeInstalledFFmpeg(directory: string, binary: string, probe: FFmpegCheck): Promise<string | undefined> {
+// A stale managed binary can pass -version while lacking the pinned release's options.
+async function probeInstalledFFmpeg(directory: string, binary: string, probe: FFmpegCheck, asset?: FFmpegAsset): Promise<string | undefined> {
   const executable = resolve(join(directory, binary));
   const info = await stat(executable).catch(() => undefined);
-  if (!info?.isFile()) return;
+  if (!info?.isFile() || (asset && info.size !== asset.bytes)) return;
   const cache = cacheFor(probe), cached = cache.get(executable);
-  if (cached && cached.mtimeMs === info.mtimeMs && cached.size === info.size) return cached.installation.executable;
+  if (cached && cached.digest === asset?.digest && cached.mtimeMs === info.mtimeMs && cached.size === info.size) {
+    return cached.installation.executable;
+  }
+  if (asset) {
+    const bytes = await readFile(executable).catch(() => undefined);
+    if (!bytes || sha256(bytes) !== asset.digest) return;
+  }
   const installation = await probe(executable).catch(() => undefined);
   if (!installation) { cache.delete(executable); return; }
-  cache.set(executable, { mtimeMs: info.mtimeMs, size: info.size, installation });
+  cache.set(executable, { mtimeMs: info.mtimeMs, size: info.size, digest: asset?.digest, installation });
   return installation.executable;
 }
 
@@ -149,7 +154,7 @@ export async function ensureFFmpeg({ signal, installedOnly, preparing, report }:
   const directory = join(root, platform), pending = directory + '.tmp';
   let unlock: (() => Promise<void>) | undefined, waiting = false, compromised: Error | undefined;
   try {
-    const existing = await probeInstalledFFmpeg(directory, binary, probe);
+    const existing = await probeInstalledFFmpeg(directory, binary, probe, asset);
     if (existing) return existing;
     if (installedOnly) throw new Error('FFmpeg 未安装或不可用。');
     if (!asset) throw new Error(`当前平台 ${platform} 暂不支持自动准备 FFmpeg。`);
@@ -168,7 +173,7 @@ export async function ensureFFmpeg({ signal, installedOnly, preparing, report }:
       }
     }
     await rm(pending, { recursive: true, force: true, maxRetries: 3 });
-    const installed = await probeInstalledFFmpeg(directory, binary, probe);
+    const installed = await probeInstalledFFmpeg(directory, binary, probe, asset);
     if (installed) {
       if (waiting) emit('completed', 'FFmpeg 已准备');
       return installed;
@@ -203,7 +208,7 @@ export async function ensureFFmpeg({ signal, installedOnly, preparing, report }:
     const info = await stat(executable).catch(() => undefined);
     if (info?.isFile()) {
       cacheFor(probe).set(executable, {
-        mtimeMs: info.mtimeMs, size: info.size,
+        mtimeMs: info.mtimeMs, size: info.size, digest: asset.digest,
         installation: { executable, version: staged.version },
       });
     }

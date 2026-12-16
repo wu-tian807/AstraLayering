@@ -84,7 +84,7 @@ export function planPreview(snapshot: StepSnapshot, keys: Key[], scope: PreviewS
       mapper?.reset();
       return { label, params: drivers(values[i]) };
     });
-    return { frames, timed, sheet: frames.map((_, i) => i), tailTruncated: false, physics: undefined };
+    return { frames, timed, tailTruncated: false, physics: undefined };
   }
   const ticks = keys.map(k => Math.round(k.time! * fps));
   if (ticks.length < 2 || keys[0].time !== 0 || keys.some((k, i) => !Number.isFinite(k.time) || k.time! > 12 ||
@@ -133,15 +133,13 @@ export function planPreview(snapshot: StepSnapshot, keys: Key[], scope: PreviewS
       if (pauseEnd !== undefined && tick > ticks[arrival] && tick > pauseEnd - hold && tick <= pauseEnd) {
         pauseQuiet = isQuiet(params) ? pauseQuiet + 1 : 0;
       }
-      const title = tick === ticks[i] && keys[i].label;
-      frames.push({ label: (tick / fps).toFixed(2) + ' s' + (title ? ' · ' + title : ''), params: { ...params } });
+      frames.push({ params: { ...params } });
     }
   }
   // End the recording only after mapped inputs and moving particles have settled.
   // This bounds the capture, never the validity of the pose or the edit.
   let tailTruncated = false;
   if (solver || mapper) {
-    const last = frames.length - 1;
     let quiet = 0;
     // A non-decaying pendulum must not leave the preview running indefinitely.
     // An idle can keep the solver moving forever. Show a short follow-through.
@@ -151,62 +149,25 @@ export function planPreview(snapshot: StepSnapshot, keys: Key[], scope: PreviewS
       const raw = animated(input, 1 / fps);
       const params = solver?.step(raw, 1 / fps) ?? raw;
       quiet = isQuiet(params) ? quiet + 1 : 0;
-      frames.push({ label: ((last + i) / fps).toFixed(2) + ' s', params: { ...params } });
+      frames.push({ params: { ...params } });
       if (quiet >= hold) break;
     }
     tailTruncated = quiet < hold;
   }
-  const sheet = window ? windowSheet(window, frames.length) : previewSheet(frames, ticks, snapshot);
-  const pause = arrival < 0 || (pauseEnd !== undefined && pauseEnd < sheet[0]) ? undefined : {
+  const span: Vec2 = window ? summarySpan(window, frames.length) : [0, frames.length - 1];
+  const pause = arrival < 0 || (pauseEnd !== undefined && pauseEnd < span[0]) ? undefined : {
     start: ticks[arrival], end: pauseEnd ?? frames.length - 1,
     settled: pauseEnd === undefined ? !tailTruncated : pauseQuiet >= hold,
   };
-  const physics = catalog.outputs.size ? summarizePhysics(frames, catalog.outputs, fps, sheet, pause) : undefined;
-  return { frames, timed, sheet, tailTruncated, physics };
+  const physics = catalog.outputs.size ? summarizePhysics(frames, catalog.outputs, fps, span, pause) : undefined;
+  return { frames, timed, tailTruncated, physics };
 }
 
 // Select existing samples only. Starting a fresh solver at the crop would lose
 // the incoming velocity, and shortening the timeline would change its tangents.
-function windowSheet([start, end]: Vec2, count: number) {
+function summarySpan([start, end]: Vec2, count: number): Vec2 {
   const first = Math.ceil(start * fps - 1e-9);
   const last = Math.min(count - 1, Math.floor(end * fps + 1e-9));
   if (first > last) throw Error('No frames in window. Preview ends at ' + (count - 1) / fps + ' s');
-  const intervals = Math.min(15, last - first);
-  if (!intervals) return [first];
-  return Array.from({ length: intervals + 1 }, (_, i) => first + Math.round(i * (last - first) / intervals));
-}
-
-// Preserve authored keys and the settled frame. Subdivide where the motion
-// between two thumbnails would be least apparent from their endpoints. This
-// affects the contact sheet only, never the simulation or the exported movie.
-function previewSheet(frames: RenderFrame[], ticks: number[], snapshot: StepSnapshot) {
-  const sheet = [...ticks];
-  const end = frames.length - 1;
-  if (end > ticks.at(-1)!) sheet.push(end);
-  const channels = snapshot.parameters.parameters.filter(p => p.max > p.min && p.id in frames[0].params);
-  function split(first: number) {
-    let best = -1, chosen = 0, insert = 0, spacing = 0;
-    for (let j = first; j < sheet.length; j++) {
-      const a = sheet[j - 1], b = sheet[j];
-      const left = frames[a].params, right = frames[b].params;
-      for (let i = a + 1; i < b; i++) {
-        const t = (i - a) / (b - a), gap = Math.min(i - a, b - i);
-        let error = 0;
-        for (const { id, min, max } of channels) {
-          const line = left[id] + (right[id] - left[id]) * t;
-          error = Math.max(error, Math.abs(frames[i].params[id] - line) / (max - min));
-        }
-        if (error > best || (error === best && gap > spacing)) {
-          best = error;
-          chosen = i;
-          insert = j;
-          spacing = gap;
-        }
-      }
-    }
-    sheet.splice(insert, 0, chosen);
-  }
-  if (end > ticks.at(-1)! + 1) split(sheet.length - 1);
-  while (sheet.length < Math.min(16, frames.length)) split(1);
-  return sheet;
+  return [first, last];
 }

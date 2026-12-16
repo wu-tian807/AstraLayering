@@ -1,3 +1,4 @@
+import { createVideoViewTool } from '../tools/video_view/index.ts';
 import { knowledgeDirectory } from '../knowledge.ts';
 import { agentImageGeneration } from '../agent-knowledge.ts';
 import { freshPrompt } from '../harness/fresh-prompt.ts';
@@ -11,6 +12,7 @@ import { createInterface } from 'node:readline';
 import { once } from 'node:events';
 import { randomUUID } from 'node:crypto';
 import { genaiGateway } from './agv-gateway.ts';
+import { agyChatImages } from './agv-openai.ts';
 import { applyAgvAdc, defaultAdcCredentialsFile } from './google-adc.ts';
 import { modelGateway } from '../../patches/shared/gateway.ts';
 import { VisualContext, imageBudget } from '../../patches/shared/visual-context.ts';
@@ -116,7 +118,9 @@ export async function runCliTask(task: AgentTask, model: AgentModel, settings: W
   const executable = await cliExecutable(settings, model.harness);
   const root = resolve(options.logDirectory || join(task.cwd || options.cwd!, 'agents'));
   const paths = await prepareWorkspace(task, options.cwd!);
-  task = { ...task, tools: workspaceTools((task.tools || []).filter(tool =>
+  const tools = [...task.tools ?? []];
+  if (!tools.some(t => t.name === 'video_view')) tools.push(createVideoViewTool());
+  task = { ...task, tools: workspaceTools(tools.filter(tool =>
     tool.name !== 'imagegen' || !task.step || agentImageGeneration(task.step)), paths) };
   const log = await AgentLog.create(root, task.name, { task: { ...task, tools: task.tools?.map(({ name, description, inputSchema }) => ({ name, description, inputSchema })) },
     workspace: paths.workspace, outputDirectory: paths.outputDirectory,
@@ -219,9 +223,8 @@ export async function runCliTask(task: AgentTask, model: AgentModel, settings: W
         images.push(image);
       }) : undefined;
     const turnTools = [...task.tools || [], ...(nativeImage ? [nativeImage.tool] : [])];
-    mcpServer = await createMcpBridge(turnTools, signal, event => log.recordProtocol(event));
-    const layering = model.harness === 'claude' ? { ...mcpServer.config, alwaysLoad: true } : mcpServer.config;
-    const mcp = { mcpServers: { layering } };
+    let mcpTools = turnTools;
+    let genaiDeclaresTools = false;
     const budget = imageBudget(env, model.harness);
     const visual = new VisualContext({ directory: join(data, 'visual-context'), protocol: model.harness === 'agv' ? 'genai' : 'anthropic', budget,
       observe: async event => {
@@ -229,12 +232,19 @@ export async function runCliTask(task: AgentTask, model: AgentModel, settings: W
         if (event.phase !== 'prepared' || model.harness === 'claude') options.progress?.(`[${task.name}] 图片容量保护 ${event.phase}；${event.images} 张；${event.requestBytes} 字节${event.batchImages ? `；本批 ${event.batchImages} 张 / ${event.batchBytes ?? 0} 字节` : ''}`);
       } });
     if (model.harness === 'agv') {
-      bridge = await genaiGateway(env, task.tools || [], root, signal,
+      bridge = await genaiGateway(env, turnTools, root, signal,
         event => {
           // AGV reports upstream failures only as text; the gateway sees the real status. A later success clears it.
           if (event.phase === 'headers' && event.status) upstreamStatus = event.status >= 400 ? event.status : undefined;
           return log.recordProtocol(event).then(() => {});
         }, visual);
+      genaiDeclaresTools = !!bridge;
+      if (processEnv.AGY_LLM_GATEWAY_WIRE_PROTOCOL === 'openai' && processEnv.AGY_LLM_GATEWAY_URL) {
+        const chatImages = agyChatImages(data);
+        mcpTools = turnTools.map(chatImages.wrap);
+        const key = processEnv.AGY_LLM_GATEWAY_API_KEY;
+        bridge = await modelGateway(processEnv.AGY_LLM_GATEWAY_URL, chatImages, signal, text => key ? text.replaceAll(key, '[redacted]') : text);
+      }
       if (bridge) Object.assign(env, { AGY_LLM_GATEWAY_URL: bridge.url });
     } else if (budget.images || budget.bytes || budget.deduplicate) {
       const nativeEnv: NodeJS.ProcessEnv = { ...inherited.env, ...env };
@@ -249,10 +259,22 @@ export async function runCliTask(task: AgentTask, model: AgentModel, settings: W
       inherited.env.ANTHROPIC_BASE_URL = bridge.url;
     }
     await writeFile(authSettings, JSON.stringify(inherited), { mode: 0o600 });
-    Object.assign(env, mcp.mcpServers.layering.env, { LAYERING_BRIDGE_RESULTS: join(log.directory, 'bridge-results') });
-    const configPath = join(log.directory, 'mcp.json'); await writeFile(configPath, JSON.stringify(mcp), { mode: 0o600 });
+    // GenAI declares the tools itself. Its command helper still calls the same
+    // local bridge, without advertising a second set of MCP tools to agy.
+    mcpServer = await createMcpBridge(mcpTools, signal, event => log.recordProtocol(event));
+    Object.assign(env, mcpServer.env, { LAYERING_BRIDGE_RESULTS: join(log.directory, 'bridge-results') });
+    const mcpServers: Record<string, unknown> = {};
+    if (model.harness === 'claude') {
+      mcpServers.layering = { ...mcpServer.config, alwaysLoad: true };
+    } else if (!genaiDeclaresTools) {
+      const tools = Object.fromEntries(mcpTools.map(({ name }) => [name, { eager: true }]));
+      mcpServers.layering = { ...mcpServer.config, tools };
+    }
+    const mcp = JSON.stringify({ mcpServers });
+    const configPath = join(log.directory, 'mcp.json');
+    await writeFile(configPath, mcp, { mode: 0o600 });
     await mkdir(join(env.GEMINI_DIR, 'config'), { recursive: true, mode: 0o700 });
-    await writeFile(join(env.GEMINI_DIR, 'config/mcp_config.json'), JSON.stringify(mcp), { mode: 0o600 });
+    await writeFile(join(env.GEMINI_DIR, 'config/mcp_config.json'), mcp, { mode: 0o600 });
     // A --print run ends with its turn: nothing re-invokes a session that scheduled a wakeup, so the
     // CLI forces the structured result early and the step stops as unfinished.
     const args = model.harness === 'claude'

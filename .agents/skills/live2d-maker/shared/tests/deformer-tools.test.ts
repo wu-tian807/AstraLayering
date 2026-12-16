@@ -14,6 +14,7 @@ import { trackingMap } from '../deformer/tracking.ts';
 import { editRig, readRig } from '../tools/rig-context.ts';
 import { createPhysicsRuntime } from '../deformer/physics.js';
 import { createEditPhysicsTool } from '../tools/edit_physics/index.ts';
+import { createVideoViewTool } from '../tools/video_view/index.ts';
 import { planPreview, fps } from '../tools/view_rig/motion.ts';
 import { summarizePhysics } from '../tools/view_rig/observations.ts';
 import { projectPhysicsShadows } from '../tools/edit_physics/projection.ts';
@@ -37,7 +38,7 @@ const signal = new AbortController().signal;
 async function call(tool: FunctionTool, args: object) {
   const result = await tool.execute(args, signal);
   assert.equal(result.success, true);
-  if (tool.name === 'view_rig') {
+  if (tool.name === 'view_rig' && (args as { frames: { time?: number }[] }).frames[0].time === undefined) {
     const attachment = result.contentItems[1];
     assert.ok(attachment.type === 'inputImage' && attachment.imageUrl.startsWith('data:image/png;base64,'));
   } else assert.equal(result.contentItems.length, 1);
@@ -339,7 +340,7 @@ test('physics groups survive a read-only stage and support scoped multi-driver e
   assert.ok(!(await readdir(join(taskRoot, stage.path))).includes('workspace'));
 });
 
-async function alphaAt(path: string, x: number, y: number) {
+async function alphaAt(path: string | Buffer, x: number, y: number) {
   const { data, info } = await sharp(path).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
   return [...data.subarray((y * info.width + x) * 4, (y * info.width + x) * 4 + 4)];
 }
@@ -1181,7 +1182,7 @@ test('view_rig measures small channels between thumbnails, plateaus and delayed 
   assert.deepEqual(early.channels.small, { peak: .09, turns: 0, period: null, decay10: null });
 });
 
-test('view_rig returns a dense WebGL sheet from a moving snapshot with the full recording and per-output timing', async t => {
+test('view_rig returns one complete recording with per-output timing and video_view can inspect its tail', async t => {
   const { context, step } = await fixture(t);
   const base = await readSnapshot(context);
   base.parameters.parameters = [param('X')];
@@ -1192,11 +1193,19 @@ test('view_rig returns a dense WebGL sheet from a moving snapshot with the full 
   await saveStepSnapshot(context.taskRoot, step, model);
   const tool = createViewRigTool(context);
   assert.ok('window' in (tool.inputSchema.properties as object));
-  const frames = [{ time: 0, params: {} }, { time: .2, params: { X: 15 } },
+  const frames = [{ time: 0, params: {} }, { time: .2, label: 'hold', params: { X: 15 } },
     { time: .3, params: { X: 15 } }, { time: .4, params: {} }];
-  const view = await call(tool, { frames, window: [.2, .45], size: 128 });
-  const { width, height } = await sharp(view.savedPath).metadata();
-  assert.deepEqual([width, height], [4 * 128, 4 * (128 + 24)]);
+  const view = await call(tool, { frames, window: [.2, .45], size: 128, output: 'clip.mp4' });
+  assert.equal(view.savedPath, undefined);
+  assert.equal(view.videoPath, join(context.taskRoot, 'clip.mp4'));
+  assert.deepEqual(view.labels, [{ time: .2, label: 'hold' }]);
+  assert.equal(view.fps, fps);
+  assert.equal(view.duration, view.frameCount / fps);
+  assert.ok(view.duration > .45);
+  const page = await createVideoViewTool().execute({ path: view.videoPath, start: (view.frameCount - 2) / fps, fps }, signal);
+  const [info, sheet] = page.contentItems;
+  assert.ok(info.type === 'inputText' && sheet.type === 'inputImage');
+  assert.deepEqual(JSON.parse(info.text).timestamps, [(view.frameCount - 2) / fps, (view.frameCount - 1) / fps]);
   assert.equal((await readFile(view.videoPath)).toString('ascii', 4, 8), 'ftyp');
   assert.deepEqual(view.physics.span, [.2, .45]);
   assert.equal(view.physics.stop, .2);
@@ -1221,6 +1230,12 @@ test('view_rig records motion3-driven visibility in the same WebGL frames as its
     frames: [{ time: 0, params: {} }, { time: 1 / fps, params: {} }], size: 128, only: ['left'],
   });
   assert.equal((await readFile(view.videoPath)).toString('ascii', 4, 8), 'ftyp');
-  assert.ok((await alphaAt(view.savedPath, 36, 24 + 36))[0] > 220);
-  assert.deepEqual((await alphaAt(view.savedPath, 128 + 36, 24 + 36)).slice(0, 3), [135, 145, 163]);
+  const page = await createVideoViewTool().execute({ path: view.videoPath, fps }, signal);
+  const [info, sheet] = page.contentItems;
+  assert.ok(info.type === 'inputText' && sheet.type === 'inputImage');
+  assert.deepEqual(JSON.parse(info.text).timestamps, [0, 1 / fps]);
+  const bytes = Buffer.from(sheet.imageUrl.split(',')[1], 'base64');
+  assert.ok((await alphaAt(bytes, 36, 24 + 36))[0] > 220);
+  const background = await alphaAt(bytes, 128 + 36, 24 + 36);
+  assert.ok([135, 145, 163].every((channel, i) => Math.abs(channel - background[i]) < 8));
 });

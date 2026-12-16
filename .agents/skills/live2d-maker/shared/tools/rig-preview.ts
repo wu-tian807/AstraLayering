@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 import sharp from 'sharp';
 import { fromTaskPath, toTaskPathReal } from '../task-paths.ts';
-import { contactSheet, contactSheetLayout, escapeXml } from '../preview-layout.ts';
+export { labeledSheet, svgOverlay } from '../preview-layout.ts';
 import { shadowLayerIds, shadowUuid } from '../deformer/shadow-visibility.js';
 import type { Bbox, StepSnapshot, Vec2 } from '../deformer/types.js';
 import { layerPaths, matchesPath, stepPath, type readRig, type RigToolContext } from './rig-context.ts';
@@ -212,10 +212,6 @@ export async function alignedReference(reference: Awaited<ReturnType<typeof load
   return blank().composite([{ input: region, left: x0, top: y0 }]).png().toBuffer();
 }
 
-export function svgOverlay(size: Vec2, body: string) {
-  return Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${size[0]}" height="${size[1]}">${body}</svg>`);
-}
-
 export async function edgeOverlay(model: Buffer, reference?: Buffer) {
   const layers = [{ image: model, color: [38, 212, 255] }, ...(reference ? [{ image: reference, color: [255, 125, 82] }] : [])];
   const [first, ...rest] = await Promise.all(layers.map(async ({ image, color }, layer) => {
@@ -238,22 +234,14 @@ export async function edgeOverlay(model: Buffer, reference?: Buffer) {
     .composite([...rest.map(l => ({ input: l.png })), { input: first.png, blend: 'screen' }]).png().toBuffer();
 }
 
-export function labeledSheet(images: Buffer[], labels: string[], size: Vec2) {
-  const columns = Math.ceil(Math.sqrt(images.length));
-  const layout = contactSheetLayout(...size, images.length, columns, 24);
-  return contactSheet(images, layout, () => svgOverlay([layout.width, layout.height],
-    labels.map((label, i) => {
-      const { left, top } = layout.position(i);
-      return `<svg x="${left}" y="${top}" width="${size[0]}" height="24"><text x="8" y="16" fill="#e6eaf0" font-size="12" font-family="sans-serif">${escapeXml(label)}</text></svg>`;
-    }).join('')).toString());
-}
-
-export async function previewPath(context: RigToolContext, output: string | undefined, prefix: string) {
-  const path = output ? fromTaskPath(context.taskRoot, output) : join(stepPath(context), 'workspace', 'views', prefix + '-' + randomUUID() + '.png');
+export async function previewPath(context: RigToolContext, output: string | undefined, prefix: string, extension: 'png' | 'mp4' = 'png') {
+  const path = output ? fromTaskPath(context.taskRoot, output) : join(stepPath(context), 'workspace', 'views', prefix + '-' + randomUUID() + '.' + extension);
   const lexical = await toTaskPathReal(context.taskRoot, path);
   // Also check physical parent resolution for absolute paths under a symlink.
   const parent = await toTaskPathReal(context.taskRoot, await physicalParent(dirname(path)));
-  if (isAbsolute(lexical) || isAbsolute(parent) || !path.toLowerCase().endsWith('.png')) throw Error('Output must be a PNG inside the task');
+  if (isAbsolute(lexical) || isAbsolute(parent) || !path.toLowerCase().endsWith('.' + extension)) {
+    throw Error('Output must be a ' + extension.toUpperCase() + ' inside the task');
+  }
   await mkdir(dirname(path), { recursive: true });
   return path;
 }

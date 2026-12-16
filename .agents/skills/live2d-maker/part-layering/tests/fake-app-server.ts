@@ -61,6 +61,9 @@ for await (const line of createInterface({ input: process.stdin })) {
   const msg = JSON.parse(line);
   await appendFile(capture, JSON.stringify(msg) + '\\n');
   if (msg.method === 'initialize') write({ id: msg.id, result: {} });
+  else if (msg.method === 'mcpServerStatus/list') write({ id: msg.id, result: { data: [
+    { name: 'codex_apps', tools: { get_metadata: { name: 'get_metadata' }, video_view: { name: 'video_view' } } },
+  ] } });
   else if (msg.method === 'account/read') write({ id: msg.id, result: { account: behavior.accountType === null ? null : { type: behavior.accountType ?? 'chatgpt' } } });
   else if (msg.method === 'thread/start' && behavior.blockedTurns !== undefined) {
     // Each session is its own process; number threads by the rollouts already written.

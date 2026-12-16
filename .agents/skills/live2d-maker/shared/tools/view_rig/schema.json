@@ -47,7 +47,7 @@
       "maxItems": 16
     },
     "window": {
-      "description": "连续运动的观察区间 [开始秒, 结束秒]。按原时间轴等间隔排最多 16 格，保留之前的惯性和完整视频。",
+      "description": "物理摘要的时间范围 [开始秒, 结束秒]，视频始终包含完整运动。",
       "type": "array",
       "items": {
         "type": "number",
@@ -158,6 +158,7 @@
       ]
     },
     "output": {
+      "description": "任务内文件名，连续运动用 .mp4，独立姿势用 .png。",
       "type": "string",
       "minLength": 1
     },

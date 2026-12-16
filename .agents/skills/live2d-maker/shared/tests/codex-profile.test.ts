@@ -28,12 +28,18 @@ let threadId;
 for await(const line of createInterface({input:process.stdin})){
  const m=JSON.parse(line);
  if(m.method==='initialize')emit({id:m.id,result:{}});
+ if(m.method==='mcpServerStatus/list'){
+  if(m.params.connectorId!=='connector_openai_video_tool'||m.params.serverName!=='codex_apps')throw Error('unfiltered lookup');
+  const n=(await readFile(${JSON.stringify(capture)},'utf8')).trim().split('\\n').map(line=>JSON.parse(line)).filter(r=>r.args?.[0]==='app-server').length;
+  const tools=n<=2?['get_metadata','video_view']:['get_metadata'];
+  emit({id:m.id,result:{data:n===3?[]:[{name:'codex_apps',tools:Object.fromEntries(tools.map(name=>[name,{name:'video_understanding.'+name}]))}]}});
+ }
  if(m.method==='thread/start'||m.method==='thread/resume'){
   threadId=m.params.threadId??'thread-'+(await readdir(process.env.CODEX_HOME)).filter(p=>p.startsWith('saved-')).length;
   const saved=join(process.env.CODEX_HOME,'saved-'+threadId);
   if(m.method==='thread/resume')await readFile(saved);
   await writeFile(saved,'native history');
-  await appendFile(${JSON.stringify(capture)},JSON.stringify({method:m.method,config:m.params.config,profile:process.env.CODEX_HOME})+'\\n');
+  await appendFile(${JSON.stringify(capture)},JSON.stringify({method:m.method,config:m.params.config,tools:m.params.dynamicTools,profile:process.env.CODEX_HOME})+'\\n');
   if(m.method==='thread/resume'&&await realpath(m.params.path)!==await realpath(saved))throw Error('resume did not select private history');
   emit({id:m.id,result:{thread:{id:threadId,path:m.method==='thread/resume'?null:saved}}});
  }
@@ -70,6 +76,11 @@ for await(const line of createInterface({input:process.stdin})){
   for (const row of servers) assert.ok(row.args.includes('model_provider="fixture"'));
   const threads = launches.filter(row => row.config);
   assert.deepEqual(threads.map(row => row.method), ['thread/start', 'thread/resume', 'thread/start']);
+  assert.ok(threads.every(row => !Object.keys(row.config).some(key => key.startsWith('mcp_servers.'))));
+  assert.deepEqual(threads.map(row => row.tools.map((t: { name: string }) => t.name)), [[], [], ['view_rig', 'video_view']]);
+  const video = threads[2].tools[1];
+  assert.equal(video.type, 'function');
+  assert.ok(video.description && video.inputSchema.properties.fps);
   for (const [index, row] of threads.entries()) {
     assert.equal(row.config.project_doc_max_bytes, 0); assert.equal(row.config['skills.include_instructions'], false);
     for (const key of ['plugins', 'hooks', 'memories']) assert.equal(row.config['features.' + key], false);

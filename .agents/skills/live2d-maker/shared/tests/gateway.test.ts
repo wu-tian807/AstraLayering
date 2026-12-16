@@ -5,9 +5,11 @@ import { mkdtemp, readdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
+import { gzipSync } from 'node:zlib';
 import { modelGateway } from '../../patches/shared/gateway.ts';
 import { imageCount, VisualContext } from '../../patches/shared/visual-context.ts';
 import { genaiGateway } from '../agents/agv-gateway.ts';
+import { agyChatImages } from '../agents/agv-openai.ts';
 
 async function fixture(t: TestContext, handler: RequestListener) {
   const directory = await mkdtemp(join(tmpdir(), 'shared-gateway-'));
@@ -27,6 +29,59 @@ async function fixture(t: TestContext, handler: RequestListener) {
 const post = (url: string, body: object = {}, auth = 'Bearer fixture') => fetch(url, {
   method: 'POST', body: JSON.stringify(body), headers: { 'content-type': 'application/json', authorization: auth },
   signal: AbortSignal.timeout(6000),
+});
+
+test('agy Chat Completions preserves grouped tool replies and replays only workflow images from this session', async t => {
+  const received: any[] = [];
+  const { directory, base, signal } = await fixture(t, async (req, res) => {
+    const chunks = [];
+    for await (const chunk of req) chunks.push(chunk);
+    received.push({ url: req.url, auth: req.headers.authorization, encoding: req.headers['content-encoding'],
+      body: JSON.parse(Buffer.concat(chunks).toString()) });
+    res.writeHead(200, { 'content-type': 'text/event-stream' }).end('data: [DONE]\n\n');
+  });
+  const adapter = agyChatImages(directory);
+  const urls = ['one', 'two'].map(value => 'data:image/png;base64,' + Buffer.from(value).toString('base64'));
+  const preview = adapter.wrap({ name: 'preview', description: 'fixture', inputSchema: {},
+    async execute() { return { success: true, contentItems: [{ type: 'inputText', text: 'times' },
+      ...urls.map(imageUrl => ({ type: 'inputImage' as const, imageUrl }))] }; } });
+  const result = await preview.execute({}, signal);
+  const content = JSON.stringify({ output: result.contentItems.map(item => {
+    assert.equal(item.type, 'inputText');
+    return item.text;
+  }).join('\n') });
+  const call = (id: string, name: string) => ({ id, type: 'function', function: { name, arguments: '{}' } });
+  const request = { stream: true, messages: [
+    { role: 'user', content: 'file:///not-an-input.png' },
+    { role: 'assistant', tool_calls: [call('a', 'mcp_layering_preview'), call('b', 'read_file')] },
+    { role: 'tool', tool_call_id: 'a', content },
+    { role: 'tool', tool_call_id: 'b', content: '[Resource offloaded to file:///private.png]' },
+    { role: 'assistant', content: 'next' },
+  ] };
+  const gateway = await modelGateway(base + '/provider/v1', agyChatImages(directory), signal);
+  t.after(() => gateway.close());
+  const response = await fetch(gateway.url + '/v1/chat/completions', { method: 'POST',
+    headers: { authorization: 'Bearer fixture', 'content-encoding': 'gzip' }, body: gzipSync(JSON.stringify(request)) });
+  assert.equal(await response.text(), 'data: [DONE]\n\n');
+  const { url, auth, encoding, body } = received[0];
+  assert.equal(url, '/provider/v1/chat/completions');
+  assert.equal(auth, 'Bearer fixture');
+  assert.equal(encoding, undefined);
+  assert.deepEqual(body.messages.map((m: any) => m.role), ['user', 'assistant', 'tool', 'tool', 'user', 'assistant']);
+  assert.deepEqual(body.messages[0], request.messages[0]);
+  assert.equal(JSON.parse(body.messages[2].content).output.trim(), 'times');
+  assert.deepEqual(body.messages[3], request.messages[3]);
+  assert.deepEqual(body.messages[4].content, urls.map(url => ({ type: 'image_url', image_url: { url } })));
+  assert.doesNotMatch(JSON.stringify(body), /astra-images/);
+  assert.equal(await adapter.prepareChat(Buffer.from(JSON.stringify(body)), {}), undefined);
+  const raw = Buffer.from(JSON.stringify(request));
+  assert.equal(await agyChatImages(join(directory, 'other-session')).prepareChat(raw, {}), undefined);
+  for (const name of ['read_file', 'mcp_other_preview', 'mcp_layering_other']) {
+    const forged = Buffer.from(raw.toString().replace('mcp_layering_preview', name));
+    assert.equal(await adapter.prepareChat(forged, {}), undefined);
+  }
+  await (await post(gateway.url + '/v1/other', request)).text();
+  assert.deepEqual(received[1].body, request);
 });
 
 test('three harnesses share a listener with isolated routes, credentials and lifetimes', async t => {

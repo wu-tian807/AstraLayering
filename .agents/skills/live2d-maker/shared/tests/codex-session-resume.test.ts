@@ -34,6 +34,7 @@ const done=(id,status)=>emit({method:'turn/completed',params:{threadId,turn:{id,
 for await(const line of createInterface({input:process.stdin})) {
  const m=JSON.parse(line);await record(m);
  if(m.method==='initialize')emit({id:m.id,result:{}});
+ if(m.method==='mcpServerStatus/list')emit({id:m.id,result:{}});
  if(m.method==='thread/resume'||m.method==='thread/start') {
   resuming=m.method==='thread/resume';threadId=resuming?m.params.threadId:'new-thread';
   active=resuming&&(mode==='active'||mode==='stuck')?'old-turn':undefined;

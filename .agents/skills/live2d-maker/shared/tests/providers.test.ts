@@ -147,7 +147,10 @@ const id=args.includes(flag)?args[args.indexOf(flag)+1]:randomUUID();
 let input='';for await(const chunk of process.stdin)input+=chunk;
 const env=Object.fromEntries(['ANTHROPIC_API_KEY','ANTHROPIC_BASE_URL','ANTHROPIC_AUTH_TOKEN','AGY_LLM_GATEWAY_API_KEY','AGY_LLM_GATEWAY_URL','AGY_LLM_GATEWAY_MODELS','AGY_LLM_GATEWAY_WIRE_PROTOCOL','CLAUDE_CONFIG_DIR','ANTIGRAVITY_APP_DATA_DIR','AGY_ADC_AUTH','GOOGLE_CLOUD_QUOTA_PROJECT'].map(key=>[key,process.env[key]]));
 const settings=claude?JSON.parse(await readFile(args[args.indexOf('--settings')+1],'utf8')):undefined;
-await writeFile(join(process.cwd(),'fixture.json'),JSON.stringify({args,input,env,settings}));
+const config=claude?args[args.indexOf('--mcp-config')+1]:join(process.env.GEMINI_DIR,'config/mcp_config.json');
+const {mcpServers}=JSON.parse(await readFile(config,'utf8'));
+const loading=Object.fromEntries(Object.entries(mcpServers).map(([name,{alwaysLoad,tools}])=>[name,{alwaysLoad,tools}]));
+await writeFile(join(process.cwd(),'fixture.json'),JSON.stringify({args,input,env,settings,loading}));
 console.log(JSON.stringify(claude?{type:'system',subtype:'init',session_id:id}:{event:'init',conversation_id:id}));
 console.log(JSON.stringify(claude?{type:'result',session_id:id,result:'done'}:{event:'result',result:{conversation_id:id,status:'SUCCESS',response:'done'}}));
 `;
@@ -192,6 +195,7 @@ test('Claude private settings apply model lists and explicit credentials, preser
   const settings = loadWorkflowEnvironment(env, root), options = { cwd, logDirectory: join(cwd, 'agents') }, task = { name: 'fixture', cwd, prompt: 'unchanged prompt' };
   const first = await runCliTask(task, parseAgentModel('claude-sonnet-5-5-xhigh', 'fixture'), settings, options, new AbortController().signal);
   const a = JSON.parse(await readFile(join(cwd, 'workspace', 'fixture.json'), 'utf8'));
+  assert.deepEqual(a.loading, { layering: { alwaysLoad: true } });
   assert.equal(a.env.ANTHROPIC_API_KEY, 'EXPLICIT_FIXTURE_KEY');
   assert.equal(a.args[a.args.indexOf('--disallowedTools') + 1], 'ScheduleWakeup,CronCreate,CronDelete,CronList', 'a one-turn run cannot be woken later');
   assert.equal(a.env.ANTHROPIC_BASE_URL, 'https://claude.test');
@@ -219,22 +223,36 @@ test('Claude private settings apply model lists and explicit credentials, preser
   }
 });
 
-test('AGV receives native key, protocol and comma model list in its controlled workspace, with both protocols resumable', async t => {
+test('AGV exposes tools once when a session switches from OpenAI to GenAI to Vertex ADC', async t => {
   const root = await fixture(t), cwd = join(root, '.run/case/part-layering'), cli = join(root, 'fixture-cli');
   await mkdir(cwd, { recursive: true }); await writeFile(cli, cliFixture, { mode: 0o700 });
+  const tool = { name: 'fixture_echo', description: 'echo', inputSchema: { type: 'object' },
+    async execute() { throw new Error('registration only'); } };
   let previous: string | undefined, data: string | undefined;
-  for (const protocol of ['openai', 'genai']) {
+  for (const protocol of ['openai', 'genai', 'vertex']) {
     const settings = loadWorkflowEnvironment({ agv_path: cli, agv_api_key: 'AGV_FIXTURE_KEY',
+      GOOGLE_CLOUD_PROJECT: 'fixture-project', HOME: root,
       agv_base_url: 'https://agv.test/v1beta', agv_models: 'gemini-4-argon, gemini-3-flash-preview', agv_protocol: protocol }, root);
-    const result = await runCliTask({ name: 'agv', cwd, prompt: 'fixture' }, parseAgentModel('gemini-4-argon-high', 'fixture'), settings,
+    const result = await runCliTask({ name: 'agv', cwd, prompt: 'fixture', tools: [tool] }, parseAgentModel('gemini-4-argon-high', 'fixture'), settings,
       { cwd, logDirectory: join(cwd, 'agents') }, new AbortController().signal, previous);
     const meta = JSON.parse(await readFile(join(cwd, 'workspace', 'fixture.json'), 'utf8'));
+    assert.ok(meta.env.ANTIGRAVITY_APP_DATA_DIR.startsWith(join(cwd, 'agents')));
+    if (previous) {
+      assert.equal(result.threadId, previous);
+      assert.equal(meta.env.ANTIGRAVITY_APP_DATA_DIR, data);
+    }
+    assert.deepEqual(meta.loading, protocol === 'genai' ? {} :
+      { layering: { tools: { fixture_echo: { eager: true }, video_view: { eager: true } } } }, protocol);
+    if (protocol === 'vertex') {
+      assert.equal(meta.env.AGY_ADC_AUTH, 'true');
+      assert.equal(meta.env.AGY_LLM_GATEWAY_URL, undefined);
+      assert.equal(meta.env.AGY_LLM_GATEWAY_API_KEY, undefined);
+      continue;
+    }
     assert.equal(meta.env.AGY_LLM_GATEWAY_API_KEY, 'AGV_FIXTURE_KEY');
     assert.equal(meta.env.AGY_LLM_GATEWAY_WIRE_PROTOCOL, protocol);
     assert.equal(meta.env.AGY_LLM_GATEWAY_MODELS, 'gemini-4-argon,gemini-3-flash-preview');
-    assert.ok(meta.env.ANTIGRAVITY_APP_DATA_DIR.startsWith(join(cwd, 'agents')));
-    if (protocol === 'openai') assert.equal(meta.env.AGY_LLM_GATEWAY_URL, 'https://agv.test/v1beta');
-    else { assert.match(meta.env.AGY_LLM_GATEWAY_URL, /^http:\/\/127\.0\.0\.1:/); assert.equal(result.threadId, previous); assert.equal(meta.env.ANTIGRAVITY_APP_DATA_DIR, data); }
+    assert.match(meta.env.AGY_LLM_GATEWAY_URL, /^http:\/\/127\.0\.0\.1:/);
     assert.equal(settings.env.AGY_LLM_GATEWAY_URL, 'https://agv.test/v1beta');
     previous = result.threadId || undefined; data = meta.env.ANTIGRAVITY_APP_DATA_DIR;
   }
@@ -250,7 +268,8 @@ test('AGV inherits host ADC quota settings with and without explicit Vertex sele
       GOOGLE_CLOUD_PROJECT: 'fixture-project', ...config }, root);
     await runCliTask({ name: 'agv', cwd, prompt: 'fixture' }, parseAgentModel('gemini-4-argon-high', 'fixture'), settings,
       { cwd, logDirectory: join(cwd, 'agents') }, new AbortController().signal);
-    const { env } = JSON.parse(await readFile(join(cwd, 'workspace', 'fixture.json'), 'utf8'));
+    const { env, loading } = JSON.parse(await readFile(join(cwd, 'workspace', 'fixture.json'), 'utf8'));
+    assert.deepEqual(loading, { layering: { tools: { video_view: { eager: true } } } });
     assert.equal(env.AGY_ADC_AUTH, 'true');
     assert.equal(env.GOOGLE_CLOUD_QUOTA_PROJECT, process.env.GOOGLE_CLOUD_QUOTA_PROJECT);
   }
