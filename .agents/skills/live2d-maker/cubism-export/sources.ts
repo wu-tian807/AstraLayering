@@ -66,7 +66,7 @@ export async function readCubismSources(root: string, run: TaskRun) {
   const usable = async (step: string) => {
     if (step === '.') return true;
     if (step.startsWith('facial-rig/')) {
-      const modernFinal = step === 'facial-rig/step08_facial-vtube';
+      const modernFinal = step === 'facial-rig/step09_expressions' || step === 'facial-rig/step08_facial-vtube';
       if ((!modernFinal && step !== 'facial-rig/step95_legacy-verify' && step !== 'facial-rig/step08_verify' && step !== 'facial-rig/step07_verify' && step !== 'facial-rig/step06_verify')
         || !await sourceFile(root, posix.join(step, '.completed'))) return false;
       const source = modernFinal ? (await facialArtworkSource(root) ?? await facialSource(root)) : await facialSource(root);
@@ -83,7 +83,7 @@ export async function readCubismSources(root: string, run: TaskRun) {
       }
       if (source.inputVersion === undefined) return true;
       const stepsToCheck = modernFinal
-        ? facialRigSteps.slice(0, facialRigSteps.indexOf('step08_facial-vtube') + 1)
+        ? facialRigSteps.slice(0, facialRigSteps.indexOf(posix.basename(step) as (typeof facialRigSteps)[number]) + 1)
         : facialRigSteps;
       let previous: string | undefined;
       for (const id of stepsToCheck) {

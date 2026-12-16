@@ -53,6 +53,7 @@ const agents: Record<AgentStep, { section: string; step: string; role?: Knowledg
   facial_rig_eyes: { section: 'facial-rig', step: 'step06_eyes' },
   facial_rig_eye_physics: { section: 'facial-rig', step: 'step07_eye-physics' },
   facial_rig_vtube: { section: 'facial-rig', step: 'step08_facial-vtube' },
+  facial_rig_expressions: { section: 'facial-rig', step: 'step09_expressions' },
   facial_rig_smile: { section: 'facial-rig', step: 'step94_legacy-smile' },
 };
 

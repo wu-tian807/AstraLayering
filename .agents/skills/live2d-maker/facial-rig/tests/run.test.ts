@@ -872,4 +872,89 @@ test('step05_eye-detail 继承 step04_brows 后交接 step06_eyes 三轮自由�
   assert.ok(finalVtube.ParameterSettings.some((s: { OutputLive2D: string }) => s.OutputLive2D === 'ParamEyeLOpen'));
   assert.ok(finalVtube.ParameterSettings.some((s: { OutputLive2D: string }) => s.OutputLive2D === 'ParamMouthOpenY'));
   assert.equal(shadowBindingsPath(task, vtubeStep), 'facial-rig/step05_eye-detail/shadows.json');
+
+  // step09_expressions：继承 step08_facial-vtube（含 vtube.json），用通用 edit_expression 写入基础表情，
+  // 校验越界参数/物理输出被拒、merge 增量更新以及中断后 resume 保留已写表情。
+  const exprStep = 'facial-rig/step09_expressions';
+  let exprAttempt = 0;
+  const exprAgents = {
+    async run(agentTask: AgentTask) {
+      exprAttempt++;
+      assert.equal(agentTask.step, 'facial_rig_expressions');
+      assert.ok(agentTask.prompt.includes('basic-expressions-12.jpg'));
+      const editExpr = agentTask.tools!.find(item => item.name === 'edit_expression')!;
+      assert.ok(editExpr);
+      const signal = new AbortController().signal;
+      if (exprAttempt === 1) {
+        const layersDir = join(task, exprStep, 'layers');
+        await mkdir(layersDir, { recursive: true });
+        const png1x1 = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8/5+hHgAHggJ/PchI7wAAAABJRU5ErkJggg==', 'base64');
+        for (const uuid of ['eye-l-lid', 'eye-l-lash', 'eye-l-sclera', 'eye-l-iris', 'eye-r-lid', 'eye-r-lash', 'eye-r-sclera', 'eye-r-iris', 'brow-l', 'brow-r', 'mouth-in', 'lip-u', 'lip-l']) {
+          await writeFile(join(layersDir, `${uuid}.png`), png1x1);
+        }
+        const listItem = (await editExpr.execute({ action: 'list_expressions' }, signal)).contentItems[0];
+        assert.equal(listItem.type, 'inputText');
+        const listed = JSON.parse(listItem.text);
+        assert.equal(listed.expressions.length, 0);
+        // 物理输出不能写入表情预设。
+        const deniedPhys = await editExpr.execute({
+          action: 'set_expression',
+          revision: listed.revision,
+          ref: { id: 'bad-phys', name: '违规物理' },
+          parameters: [{ Id: 'ParamEyeSparklePhys', Value: 1, Blend: 'Add' }],
+        }, signal);
+        assert.equal(deniedPhys.success, false);
+        // 头部转角等非五官参数不能在基础表情步骤写入。
+        const deniedHead = await editExpr.execute({
+          action: 'set_expression',
+          revision: listed.revision,
+          ref: { id: 'bad-head', name: '违规头部' },
+          parameters: [{ Id: 'ParamAngleX', Value: 15, Blend: 'Add' }],
+        }, signal);
+        assert.equal(deniedHead.success, false);
+        const saved = await editExpr.execute({
+          action: 'set_expression',
+          revision: listed.revision,
+          ref: { id: 'smile', name: '微笑' },
+          fadeInTime: 0.35,
+          fadeOutTime: 0.35,
+          parameters: [
+            { Id: 'ParamMouthForm', Value: 0.5, Blend: 'Add' },
+            { Id: 'ParamEyeLSmile', Value: 0.4, Blend: 'Add' },
+          ],
+        }, signal);
+        assert.equal(saved.success, true);
+        const afterFirst = JSON.parse((saved.contentItems[0] as { text: string }).text);
+        // 验证增量 merge：新增一条规则而不丢弃原有规则。
+        const merged = await editExpr.execute({
+          action: 'set_expression',
+          revision: afterFirst.revision,
+          merge: true,
+          ref: { id: 'smile', name: '微笑' },
+          parameters: [{ Id: 'ParamBrowLY', Value: 0.25, Blend: 'Add' }],
+        }, signal);
+        assert.equal(merged.success, true);
+        throw Error('模拟基础表情步骤中途中断');
+      }
+      await writeFile(join(task, exprStep, 'notes.md'), '基础表情已制作并验收。\n');
+      return { text: '{"error":null}', harness: 'claude', threadId: 'step09-fixture' } as AgentResult;
+    },
+  };
+  await assert.rejects(
+    runWorkflow({ name: 'demo', dir: root, step: 'step09_expressions' }, { agents: exprAgents }),
+    /模拟基础表情步骤中途中断/,
+  );
+  await runWorkflow({ name: 'demo', dir: root, step: 'step09_expressions', resume: true }, { agents: exprAgents });
+  await stat(join(task, exprStep, '.completed'));
+  const finalExprIndex = JSON.parse(await readFile(join(task, exprStep, 'expressions.json'), 'utf8'));
+  assert.equal(finalExprIndex.expressions.length, 1);
+  assert.equal(finalExprIndex.expressions[0].id, 'smile');
+  const smileExp3 = JSON.parse(await readFile(join(task, exprStep, 'expressions/smile.exp3.json'), 'utf8'));
+  assert.equal(smileExp3.Type, 'Live2D Expression');
+  assert.equal(smileExp3.Parameters.length, 3);
+  assert.ok(smileExp3.Parameters.some((p: { Id: string }) => p.Id === 'ParamBrowLY'));
+  // 继承 step08_facial-vtube 的 vtube.json 不丢失。
+  const inheritedVtube = JSON.parse(await readFile(join(task, exprStep, 'vtube.json'), 'utf8'));
+  assert.equal(inheritedVtube.ParameterSettings.length, 3);
+  assert.equal(shadowBindingsPath(task, exprStep), 'facial-rig/step05_eye-detail/shadows.json');
 });
