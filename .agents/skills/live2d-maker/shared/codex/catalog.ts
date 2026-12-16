@@ -5,7 +5,7 @@ import { isAbsolute, join, relative } from 'node:path';
 import { promisify } from 'node:util';
 import type { CodexOptions } from '@openai/codex-sdk';
 import { agentCallError } from '../harness/diagnostics.ts';
-import { codexAuthenticationSource, codexSessionEnvironment, productionCodexConfig } from './session-data.ts';
+import { codexAuthenticationSource, codexSessionEnvironment, isAppSetting, productionCodexConfig } from './session-data.ts';
 
 export const sharedCatalogVariable = 'ASTRA_LAYERING_RUN_CATALOG';
 export type SharedCatalog = { path: string; signature: string };
@@ -23,7 +23,8 @@ export function catalogConfigArgs(options: CodexOptions): string[] {
   const connection = Object.entries(flattenConfig(options.config ?? {}))
     .filter(([key]) => key === 'model_provider' || key === 'openai_base_url' || key.startsWith('model_providers.'))
     .map(([key, value]) => `${key}=${JSON.stringify(value)}`);
-  return ['features.code_mode=false', 'features.code_mode_only=false', ...options.configOverrides ?? [], ...connection,
+  const overrides = (options.configOverrides ?? []).filter(arg => !isAppSetting(arg.split('=', 1)[0]));
+  return ['features.code_mode=false', 'features.code_mode_only=false', ...overrides, ...connection,
     ...Object.entries(productionCodexConfig).map(([key, value]) => `${key}=${JSON.stringify(value)}`)].flatMap(config => ['-c', config]);
 }
 export async function catalogSignature(executable: Executable, options: CodexOptions): Promise<{ signature: string; dynamic: boolean }> {

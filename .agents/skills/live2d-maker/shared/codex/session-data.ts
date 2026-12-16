@@ -12,13 +12,26 @@ export const productionCodexConfig = {
   project_root_markers: ['.astra-layering-workspace-root'],
   'skills.include_instructions': false,
   'skills.bundled.enabled': false,
-  'features.apps': false,
+  // Video reading is available independently of the workflow's dynamic tools.
+  'features.apps': true,
+  'apps._default.enabled': false,
+  'apps.connector_openai_video_tool.enabled': true,
+  // With Code Mode off, show the two allowed tools before the first turn.
+  'apps.connector_openai_video_tool.omit_tools_from': ['deferred'],
+  'apps.connector_openai_video_tool.default_tools_enabled': false,
+  'apps.connector_openai_video_tool.tools.get_metadata.enabled': true,
+  'apps.connector_openai_video_tool.tools.video_view.enabled': true,
   'features.plugins': false,
   'features.hooks': false,
   'features.codex_hooks': false,
   'features.memories': false,
   'features.goals': false,
 };
+
+// Exclude explicit app grants from caller overrides as well as profile imports.
+export function isAppSetting(key: string) {
+  return /^(?:apps(?:\.|$)|features\.apps$)/.test(key.replace(/['"\s]/g, ''));
+}
 
 export async function prepareCodexWorkspace(workspace: string): Promise<void> {
   // Stop native project-config discovery at the production workspace instead

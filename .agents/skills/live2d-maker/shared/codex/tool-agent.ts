@@ -19,7 +19,7 @@ import { fromTaskPath, imagePath, toTaskPath, toTaskPathReal } from '../task-pat
 import { validateImageSelection } from '../agents/images.ts';
 import { agentImageGeneration } from '../agent-knowledge.ts';
 import { readSessions, rememberSession, resolveSession, type StoredSession } from '../agents/session-data.ts';
-import { codexSessionEnvironment, prepareCodexWorkspace, productionCodexConfig, verifyCodexSubscriptionProvider } from './session-data.ts';
+import { codexSessionEnvironment, isAppSetting, prepareCodexWorkspace, productionCodexConfig, verifyCodexSubscriptionProvider } from './session-data.ts';
 import { installedManagedPython, managedPythonEnvironment } from '../python.ts';
 import { catalogConfigArgs, resolveCatalog, flattenConfig } from './catalog.ts';
 
@@ -441,14 +441,15 @@ export function createFunctionToolSession(options: AgentOptions, resumeThreadId?
       const timeoutMs = task.timeoutMs;
       const signal = AbortSignal.any([closing.signal, ...(externalSignal ? [externalSignal]
         : timeoutMs === undefined ? [] : [AbortSignal.timeout(timeoutMs)])]);
+      const overrides = Object.fromEntries(Object.entries(flattenConfig(options.config ?? {})).filter(([key]) => !isAppSetting(key)));
       const threadOptions = {
         // No sandbox for now: paths are managed by the prompt and tools, not by write limits.
         model: selectedModel.model, cwd, sandbox: 'danger-full-access', approvalPolicy: 'never',
         // Normalize user dotted/nested keys before applying workflow overrides;
         // otherwise a dotted features.image_generation=true may win by key order.
-        config: flattenConfig({ ...flattenConfig(options.config ?? {}), ...productionCodexConfig, model_reasoning_effort: selectedModel.effort, web_search: 'disabled',
+        config: flattenConfig({ ...overrides, ...productionCodexConfig, model_reasoning_effort: selectedModel.effort, web_search: 'disabled',
           ...(options.baseUrl ? { openai_base_url: options.baseUrl } : {}),
-          features: { image_generation: imageGeneration, shell_tool: shell, unified_exec: shell, multi_agent: false, memories: false, goals: false, apps: false, hooks: false, codex_hooks: false } }),
+          features: { image_generation: imageGeneration, shell_tool: shell, unified_exec: shell, multi_agent: false } }),
         dynamicTools: definitions,
       };
       const input: Record<string, unknown>[] = [{ type: 'text', text: workspacePrompt(task.prompt, paths), text_elements: [] }];
