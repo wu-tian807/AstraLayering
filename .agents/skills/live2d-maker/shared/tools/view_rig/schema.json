@@ -28,6 +28,13 @@
             "additionalProperties": {
               "type": "number"
             }
+          },
+          "expressions": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
           }
         },
         "oneOf": [

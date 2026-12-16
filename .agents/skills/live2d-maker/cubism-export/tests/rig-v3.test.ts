@@ -95,6 +95,12 @@ test('completed v3 KRA, group masking, native parameters and physics reach the C
     { id: 'wave', source: 'wave', role: 'trigger', name: 'Wave' },
   ] };
   driven.animations = new Map([['breath', motion('ParamBodyPosY', 4)], ['glance', motion('ParamAngleX', 2)], ['wave', wave]]);
+  const angryExp = { Type: 'Live2D Expression' as const, FadeInTime: 0.25, FadeOutTime: 0.25,
+    Parameters: [{ Id: 'ParamAngleX', Value: -5, Blend: 'Add' as const }] };
+  driven.expressions = { version: 1, kind: 'expressions', expressions: [
+    { id: 'angry', source: 'angry', name: 'Angry' },
+  ] };
+  driven.expressionDocs = new Map([['angry', angryExp]]);
   await saveStepSnapshot(root, step, driven);
   const sources = await readCubismSources(root, {
     version: 1, from: 'part-layering', to: 'nine-axis', status: 'completed', standard: false, jobs: 1,
@@ -169,11 +175,19 @@ test('completed v3 KRA, group masking, native parameters and physics reach the C
   assert.deepEqual(json('physics.model3.json').FileReferences.Motions, {
     Idle: [{ File: idleFile }], Tap: [{ File: waveFile }],
   });
+  const angryFile = 'expressions/angry.exp3.json';
+  assert.deepEqual(json(angryFile), angryExp);
+  assert.deepEqual(json('physics.model3.json').FileReferences.Expressions, [
+    { Name: 'Angry', File: angryFile },
+  ]);
   const vts = json('physics.vtube.json');
   assert.equal(vts.FileReferences.IdleAnimation, 'idle.motion3.json');
   assert.deepEqual(vts.Hotkeys[0], existing);
   assert.equal(vts.Hotkeys[1].Action, 'TriggerAnimation');
   assert.equal(vts.Hotkeys[1].File, 'wave.motion3.json');
+  assert.equal(vts.Hotkeys[2].Action, 'ToggleExpression');
+  assert.equal(vts.Hotkeys[2].File, 'angry.exp3.json');
+  assert.equal(vts.Hotkeys[2].Name, 'Angry');
   const previous = { ...vts.Hotkeys[1], File: waveFile, Name: 'Existing shortcut' };
   const updated = runtimeVtube('physics', { ...ir.vtube!, Hotkeys: [existing, previous] }, true,
     { triggers: [{ file: waveFile, name: 'Wave' }] });

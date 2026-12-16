@@ -140,6 +140,7 @@ export function lowerModelForMoc3V5(model: Awaited<ReturnType<typeof buildCubism
 
 type RuntimeIR = Awaited<ReturnType<typeof buildCubismIR>>;
 type RuntimeMotions = { idle?: string; triggers: { file: string; name: string }[] };
+type RuntimeExpressions = { file: string; name: string }[];
 
 function packageMotions(ir: RuntimeIR, files: Record<string, Uint8Array>): RuntimeMotions {
   const entries = ir.motions ?? [];
@@ -163,17 +164,37 @@ function packageMotions(ir: RuntimeIR, files: Record<string, Uint8Array>): Runti
   return result;
 }
 
+function packageExpressions(ir: RuntimeIR, files: Record<string, Uint8Array>): RuntimeExpressions {
+  const entries = ir.expressions ?? [];
+  const result: RuntimeExpressions = [];
+  const used = new Set<string>();
+  for (const { ref, doc } of entries) {
+    const file = 'expressions/' + ref.id + '.exp3.json';
+    if (used.has(file.toLowerCase())) throw Error('导出表情文件名冲突：' + file);
+    used.add(file.toLowerCase());
+    files[file] = Buffer.from(JSON.stringify(doc, null, 2));
+    result.push({ file, name: ref.name || ref.id });
+  }
+  return result;
+}
+
 // Package references belong to the export. Tracking and host movement belong to the final snapshot.
 export function runtimeVtube(name: string, vtube: VTubeDocument, hasPhysics: boolean,
-  motions: RuntimeMotions = { triggers: [] }) {
+  motions: RuntimeMotions = { triggers: [] }, expressions: RuntimeExpressions = []) {
   const hotkeys = Array.isArray(vtube.Hotkeys) ? vtube.Hotkeys.map(key =>
-    key?.Action === 'TriggerAnimation' && typeof key.File === 'string'
+    (key?.Action === 'TriggerAnimation' || key?.Action === 'ToggleExpression') && typeof key.File === 'string'
       ? { ...key, File: basename(key.File) } : key) : [];
   for (const trigger of motions.triggers) {
     const file = basename(trigger.file);
     if (hotkeys.some(key => key?.Action === 'TriggerAnimation' && key.File === file)) continue;
     hotkeys.push({ HotkeyID: createHash('md5').update(name + '/' + trigger.file).digest('hex'),
       Name: trigger.name, Action: 'TriggerAnimation', File: file, Folder: '', AutoCreated: true, IsActive: true });
+  }
+  for (const expression of expressions) {
+    const file = basename(expression.file);
+    if (hotkeys.some(key => key?.Action === 'ToggleExpression' && key.File === file)) continue;
+    hotkeys.push({ HotkeyID: createHash('md5').update(name + '/' + expression.file).digest('hex'),
+      Name: expression.name, Action: 'ToggleExpression', File: file, Folder: '', AutoCreated: true, IsActive: true });
   }
   return {
     Version: 1, ModelID: createHash('md5').update(name).digest('hex'),
@@ -232,6 +253,7 @@ export function packageRuntime(name: string, ir: RuntimeIR, result: Awaited<Retu
   files[references.DisplayInfo] = Buffer.from(JSON.stringify(cdi, null, 2));
   if (ir.physics) files[references.Physics] = Buffer.from(JSON.stringify(ir.physics, null, 2));
   const motions = packageMotions(ir, files);
+  const expressions = packageExpressions(ir, files);
   if (ir.motions?.length) {
     references.Motions = {
       ...references.Motions,
@@ -239,8 +261,11 @@ export function packageRuntime(name: string, ir: RuntimeIR, result: Awaited<Retu
       ...(motions.triggers.length && { Tap: motions.triggers.map(({ file }) => ({ File: file })) }),
     };
   }
-  if (ir.vtube || ir.motions?.length) {
-    const vts = runtimeVtube(name, ir.vtube ?? { ParameterSettings: [] }, Boolean(ir.physics), motions);
+  if (expressions.length) {
+    references.Expressions = expressions.map(({ name: expName, file }) => ({ Name: expName, File: file }));
+  }
+  if (ir.vtube || ir.motions?.length || expressions.length) {
+    const vts = runtimeVtube(name, ir.vtube ?? { ParameterSettings: [] }, Boolean(ir.physics), motions, expressions);
     files[name + '.vtube.json'] = Buffer.from(JSON.stringify(vts, null, 2));
   }
   files[name + '.model3.json'] = Buffer.from(JSON.stringify(metadata, null, 2));

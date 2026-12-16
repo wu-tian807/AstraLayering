@@ -1007,19 +1007,27 @@ $("#close-document").onclick = () => {
   for (const key of ['preview', 'rigStep']) u.searchParams.delete(key);
   history.replaceState(null, "", u);
 };
-// A dropped motion is a local audition on the loaded rig. It never changes the snapshot.
+// A dropped motion or expression is a local audition on the loaded rig. It never changes the snapshot.
 window.addEventListener("dragover", (e) => e.preventDefault());
 window.addEventListener("drop", async e => {
   e.preventDefault();
   const file = e.dataTransfer?.files[0];
-  if (!file?.name.toLowerCase().endsWith('.motion3.json')) return;
+  const lower = file?.name.toLowerCase() ?? '';
+  const isMotion = lower.endsWith('.motion3.json');
+  const isExpression = lower.endsWith('.exp3.json');
+  if (!isMotion && !isExpression) return;
   if (!rigReady()) return toast('请先打开含模型参数的项目');
   const snapshot = rig.snapshot;
   try {
     const doc = JSON.parse(await file.text());
     if (snapshot !== rig.snapshot) return;
-    const count = rig.previewMotion(file.name, doc);
-    toast('临时预览 ' + file.name + ' · 匹配 ' + count + ' 条参数曲线');
+    if (isMotion) {
+      const count = rig.previewMotion(file.name, doc);
+      toast('临时预览 ' + file.name + ' · 匹配 ' + count + ' 条参数曲线');
+    } else {
+      const count = rig.previewExpression(file.name, doc);
+      toast('临时预览 ' + file.name + ' · 匹配 ' + count + ' 项参数叠加');
+    }
   } catch (error) { toast(error.message); }
 });
 async function openJianma() {

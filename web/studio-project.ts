@@ -21,7 +21,7 @@ export const studioPaths = new Set<string>([
   ...['normal.png', 'depth.png'].map(name => legacyNormalDepthDirectory + '/' + name),
 ]);
 
-const CUBISM_ARTIFACT_RE = /^(?:(?:nine-axis\/[\w.-]+(?:\/[\w.-]+)?|body-nine-axis\/[\w.-]+|facial-rig\/[\w.-]+)\/)?(?:deformers\.json|parameters\.json|physics\.json|vtube\.json|motions\.json|shadows\.json|animations\/[\p{L}\p{N}_.-]+\.motion3\.json|character\.kra|[\w.-]+\.kra|forms\/[\w.-]+\.json)$/u;
+const CUBISM_ARTIFACT_RE = /^(?:(?:nine-axis\/[\w.-]+(?:\/[\w.-]+)?|body-nine-axis\/[\w.-]+|facial-rig\/[\w.-]+)\/)?(?:deformers\.json|parameters\.json|physics\.json|vtube\.json|motions\.json|expressions\.json|shadows\.json|animations\/[\p{L}\p{N}_.-]+\.motion3\.json|expressions\/[\p{L}\p{N}_.-]+\.exp3\.json|character\.kra|[\w.-]+\.kra|forms\/[\w.-]+\.json)$/u;
 
 export const isStudioPath = (path: string) => {
   if (path.split(/[\\/]/).includes('..')) return false;
@@ -191,6 +191,7 @@ export async function studioProject(
   let rigDocument = false;
   let physics: Artifact = { path: '', available: false, version: null };
   let motions: Artifact = { path: '', available: false, version: null };
+  let expressions: Artifact = { path: '', available: false, version: null };
   let vtube: Artifact = { path: '', available: false, version: null };
 
   if (selectedStep) {
@@ -233,10 +234,11 @@ export async function studioProject(
           }
         }
       }
-      [physics, vtube, motions] = await Promise.all([
+      [physics, vtube, motions, expressions] = await Promise.all([
         file(posix.join(selectedStep, STEP_FILES.physics)),
         file(posix.join(selectedStep, STEP_FILES.vtube)),
         file(posix.join(selectedStep, STEP_FILES.motions)),
+        file(posix.join(selectedStep, STEP_FILES.expressions)),
       ]);
     } catch (error) {
       rig = { ...rig, available: false, status: 'error', error: (error as Error).message };
@@ -273,6 +275,7 @@ export async function studioProject(
     physics: describe(physics),
     vtube: describe(vtube),
     motions: describe(motions),
+    expressions: describe(expressions),
     previewMode: mode,
     previewModes: availableModes,
     maskStale,

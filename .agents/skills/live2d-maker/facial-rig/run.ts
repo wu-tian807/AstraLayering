@@ -36,7 +36,7 @@ import type { AgentStep, Harness } from '../shared/agents/models.ts';
 import { readStep } from '../shared/step-chain.ts';
 import { continuationPrefix, runContinuation } from '../shared/step-continuation.ts';
 import { acquireTaskLock } from '../workflow/state.ts';
-import { equalJson, equalMotions } from '../shared/deformer/mutate.js';
+import { equalExpressions, equalJson, equalMotions } from '../shared/deformer/mutate.js';
 import { createKritaTool } from '../shared/krita/tool.ts';
 import { withArtwork } from '../nine-axis/finishing-step.ts';
 import {
@@ -347,6 +347,7 @@ async function runFacialSection(task: string, root: string, sectionDir: string, 
       writableForms: writableFormIds,
       assertEdit(next: StepSnapshot): void {
         if (!equalMotions(upstream, next)) throw Error('本步不能修改上游动画');
+        if (!equalExpressions(upstream, next)) throw Error('本步不能修改上游表情');
         if (!equalJson(next.physics, upstream.physics) || !equalJson(next.vtube, upstream.vtube)) {
           throw Error('本步不能修改 physics 或 vtube 配置');
         }
@@ -523,8 +524,9 @@ async function runFacialSection(task: string, root: string, sectionDir: string, 
       async commit(round) {
         if (!multi) return;
         await saveStepSnapshot(task, checkpoint(round.id), accepted, {
-          writableForms: [...accepted.forms.keys()], writableAnimations: [],
+          writableForms: [...accepted.forms.keys()], writableAnimations: [], writableExpressions: [],
           writeMotions: await readStepTable(task, step, 'motions') !== undefined,
+          writeExpressions: await readStepTable(task, step, 'expressions') !== undefined,
         });
         // The checkpoint has the same parent as the step itself.
         const receipt = await readInheritance(task, step);
@@ -589,10 +591,10 @@ async function runFacialSection(task: string, root: string, sectionDir: string, 
           const paths = await prepareWorkspace({ cwd: sectionDir, outputDirectory: stepDirectory(id) }, sectionDir);
           const notesPath = join(stepDirectory(id), 'notes.md');
           const assertArtworkDeformers = (next: StepSnapshot) => {
-            if (!equalMotions(baseline, next) || !equalJson(next.parameters, baseline.parameters)
+            if (!equalMotions(baseline, next) || !equalExpressions(baseline, next) || !equalJson(next.parameters, baseline.parameters)
               || !equalJson(next.physics, baseline.physics)
               || !equalJson(next.vtube, baseline.vtube)) {
-              throw Error(`${title}不能改写上游参数、物理、动画或面捕映射表`);
+              throw Error(`${title}不能改写上游参数、物理、动画、表情或面捕映射表`);
             }
             const baseRest = { ...baseline.deformers, parents: undefined };
             const nextRest = { ...next.deformers, parents: undefined };
@@ -649,7 +651,7 @@ async function runFacialSection(task: string, root: string, sectionDir: string, 
                     const { snapshot: current } = await readFacialSnapshot(task, stepDir, source.document);
                     if (editsDeformers) {
                       assertArtworkDeformers(current);
-                    } else if (!equalMotions(baseline, current) || !equalJson(current.parameters, baseline.parameters)
+                    } else if (!equalMotions(baseline, current) || !equalExpressions(baseline, current) || !equalJson(current.parameters, baseline.parameters)
                       || !equalJson(current.deformers, baseline.deformers)
                       || !equalJson(current.physics, baseline.physics)
                       || !equalJson(current.vtube, baseline.vtube)) {

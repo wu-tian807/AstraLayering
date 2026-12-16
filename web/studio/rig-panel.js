@@ -4,7 +4,7 @@ import {
   nineAxisPresetEntries, pointerSignal, poseInput, smoothMouseValue,
 } from './nine-axis-follow.js';
 import { vtuberEditor } from './vtuber-panel.js';
-import { createMotionPlayer, validateMotion3Document, createVTubeMapper, evaluateVTubeMapping, createPaintEvaluator, validateDeformerTree, validateFormGroup, validateParameters } from './deformer/index.js';
+import { createExpressionPlayer, createMotionPlayer, validateExpression3Document, validateMotion3Document, createVTubeMapper, evaluateVTubeMapping, createPaintEvaluator, validateDeformerTree, validateFormGroup, validateParameters } from './deformer/index.js';
 import { createShadowVisibility } from './deformer/shadow-visibility.js';
 import { RigRenderer, createRigBitmap } from './rig-renderer.js';
 import { applyBaseLayersToSnapshot, normalizeLayerUuid } from './layer-model.js';
@@ -103,6 +103,7 @@ export class RigPanel {
     this.version = null;
     this.snapshot = null;
     this.configureMotions();
+    this.configureExpressions();
     this.catalog = null;
     this.setVTubeSource(null);
     this.loadError = null;
@@ -211,6 +212,7 @@ export class RigPanel {
     this.version = null;
     this.snapshot = null;
     this.configureMotions();
+    this.configureExpressions();
     this.catalog = null;
     this.setVTubeSource(null);
     this.loadError = null;
@@ -328,6 +330,8 @@ export class RigPanel {
         forms,
         motions: data.motions,
         animations: new Map(Object.entries(data.animations ?? {})),
+        expressions: data.expressions,
+        expressionDocs: new Map(Object.entries(data.expressionDocs ?? {})),
       };
       this.lastFrame = null;
       this.lastEvalEvaluator = null;
@@ -356,6 +360,7 @@ export class RigPanel {
       this.version = data.version;
       this.snapshot = snapshot;
       this.configureMotions();
+      this.configureExpressions();
       this.wantMaskGeometry = Object.values(deformers.layerOverrides ?? {}).some(o => o.clip)
         || snapshot.layers.some(layer => layer.nodeType === 'transparencymask');
       this.renderer.setTextures(snapshot.canvas, new Map(decoded), snapshot.layers);
@@ -1147,6 +1152,7 @@ export class RigPanel {
     if (!this.snapshot) return;
     this.pauseMouseFollow();
     this.trialSignals.clear();
+    this.resetExpressions();
     for (const spec of this.snapshot.parameters.parameters) {
       this.baseParams[spec.id] = spec.default;
     }
@@ -1218,8 +1224,66 @@ export class RigPanel {
     return tracks.length;
   }
 
+  configureExpressions() {
+    this.droppedExpressionPlayer = null;
+    const { expressions, expressionDocs } = this.snapshot ?? {};
+    this.expressionPlayer = expressions?.expressions.length
+      ? createExpressionPlayer(expressions, expressionDocs) : null;
+    this.expressionButtons = new Map();
+    const list = $('#rig-expression-toggles');
+    list.replaceChildren();
+    $('#rig-expressions').hidden = true;
+    for (const ref of expressions?.expressions ?? []) {
+      this.addExpressionToggle(ref.name || ref.id, this.expressionPlayer, ref.id, !!ref.defaultActive);
+    }
+  }
+
+  addExpressionToggle(name, player, id, pressed = false) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.textContent = name;
+    button.setAttribute('aria-pressed', String(pressed));
+    button.onclick = () => {
+      if (!this.animating) this.motionTime = undefined;
+      const active = player.toggle(id);
+      button.setAttribute('aria-pressed', String(active));
+      this.toolbarChanged?.();
+      this.requestDraw();
+    };
+    $('#rig-expression-toggles').append(button);
+    $('#rig-expressions').hidden = false;
+    this.expressionButtons.set(id, { button, player });
+    return button;
+  }
+
+  resetExpressions() {
+    this.expressionPlayer?.reset();
+    this.droppedExpressionPlayer?.setActive([], false);
+    for (const [id, { button, player }] of this.expressionButtons ?? []) {
+      button.setAttribute('aria-pressed', String(player.activeIds.includes(id)));
+    }
+  }
+
+  previewExpression(name, raw) {
+    const doc = validateExpression3Document(raw);
+    const params = doc.Parameters.filter(p => Object.hasOwn(this.motionDefaults, p.Id));
+    if (!params.length) throw Error('表情与当前模型没有同名参数');
+    const ref = { id: 'preview', name, source: 'preview' };
+    const preview = { ...doc, Parameters: params };
+    this.droppedExpressionPlayer = createExpressionPlayer(
+      { version: 1, kind: 'expressions', expressions: [ref] },
+      new Map([['preview', preview]]),
+    );
+    $('#rig-drop-expression')?.remove();
+    const button = this.addExpressionToggle(name, this.droppedExpressionPlayer, ref.id, false);
+    button.id = 'rig-drop-expression';
+    button.click();
+    return params.length;
+  }
+
   get animating() {
-    return this.player?.playing || this.droppedPlayer?.playing;
+    return this.player?.playing || this.droppedPlayer?.playing
+      || this.expressionPlayer?.fading || this.droppedExpressionPlayer?.fading;
   }
 
   tickMotions(now) {
@@ -1231,6 +1295,8 @@ export class RigPanel {
     this.motionTime = now;
     this.player?.step(dt);
     this.droppedPlayer?.step(dt);
+    this.expressionPlayer?.step(dt);
+    this.droppedExpressionPlayer?.step(dt);
     return true;
   }
 
@@ -1239,6 +1305,13 @@ export class RigPanel {
     const out = this.inputParams();
     this.player?.apply(out, this.motionDefaults);
     this.droppedPlayer?.apply(out, this.motionDefaults);
+    if (this.expressionPlayer || this.droppedExpressionPlayer) {
+      this.expressionPlayer?.apply(out, this.motionDefaults);
+      this.droppedExpressionPlayer?.apply(out, this.motionDefaults);
+      for (const spec of this.snapshot?.parameters.parameters ?? []) {
+        if (Object.hasOwn(out, spec.id)) out[spec.id] = clampParameter(spec, out[spec.id]);
+      }
+    }
     return this.headVisibility?.constrainPose(out) ?? out;
   }
 

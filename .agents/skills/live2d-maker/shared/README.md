@@ -30,6 +30,8 @@
 
 动画制作步骤在快照链声明 `writes: ['motions']`，并把 [edit_motion](../knowledge/shared/tools/edit_motion/description.md) 和本步的 `assertEdit` 一起接入。可用 `writableAnimations` 限定可写的本地文件。直接调用 `saveStepSnapshot` 首次发布空表时传入 `writeMotions: true`。未声明动画编辑的步骤沿用上游清单和曲线。
 
+表情预设步骤在快照链声明 `writes: ['expressions']`，并把 [edit_expression](../knowledge/shared/tools/edit_expression/description.md) 与本步的 `assertEdit` 一起接入。可用 `writableExpressions` 限定可写的本地 `.exp3.json` 文件，首次发布空表时传入 `writeExpressions: true`。未声明表情编辑的步骤沿用上游清单和文件。
+
 面捕映射步骤可通过通用工具 [edit_vtube](../knowledge/shared/tools/edit_vtube/description.md) 查询与批量维护 `vtube.json`，并用 `allowedOutputs` 与 `assertEdit` 保护上游映射与非目标参数，再通过 `view_rig` 的 `signals` 模式联合验证面捕读数、平滑与物理反馈。
 
 Studio 和连续 `view_rig` 共用 [motion.js](deformer/motion.js)。每帧先处理面捕或直接参数输入，再应用待机和已触发的参数曲线，最后进行物理求解和变形。动画以 `parameters.json` 中的参数 ID 为目标，`add` 叠加曲线值相对参数默认值的差。标准文件里的 `Model` 和 `PartOpacity` 曲线保留供导出，本地播放器只写入 `Parameter`。

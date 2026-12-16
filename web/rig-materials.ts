@@ -6,7 +6,7 @@ export { createKritaRigExporter, parseKraCatalog, RIG_CACHE_VERSION, type RigLay
 import { lstat, readFile } from 'node:fs/promises';
 import { posix } from 'node:path';
 import type { SectionKrita } from '../.agents/skills/live2d-maker/shared/krita/section-krita.ts';
-import { loadStepSnapshot, stepMotionFiles, stepFormSource, STEP_FILES } from '../.agents/skills/live2d-maker/shared/deformer/snapshot.js';
+import { loadStepSnapshot, stepExpressionFiles, stepMotionFiles, stepFormSource, STEP_FILES } from '../.agents/skills/live2d-maker/shared/deformer/snapshot.js';
 import type { StepSnapshot, Vec2 } from '../.agents/skills/live2d-maker/shared/deformer/index.js';
 import { safePath, webFilePath } from './files.ts';
 
@@ -28,6 +28,7 @@ export async function computeRigVersion(root: string, stepDir: string, kraPath: 
     posix.join(stepDir, STEP_FILES.physics),
     posix.join(stepDir, STEP_FILES.vtube),
     posix.join(stepDir, STEP_FILES.motions),
+    posix.join(stepDir, STEP_FILES.expressions),
     kraPath, shadowBindingsPath(root, stepDir),
   ]);
   try {
@@ -41,6 +42,11 @@ export async function computeRigVersion(root: string, stepDir: string, kraPath: 
   }
   try {
     for (const file of await stepMotionFiles(root, stepDir)) files.add(file);
+  } catch {
+    // Keep discovery available while the author is replacing an invalid manifest.
+  }
+  try {
+    for (const file of await stepExpressionFiles(root, stepDir)) files.add(file);
   } catch {
     // Keep discovery available while the author is replacing an invalid manifest.
   }

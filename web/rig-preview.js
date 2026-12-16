@@ -1,12 +1,14 @@
 import {
   createPhysicsRuntime,
   createMotionPlayer,
+  createExpressionPlayer,
   createPaintEvaluator,
   validateDeformerTree,
   validateFormGroup,
   validateParameters,
   validatePhysics,
 } from './studio/deformer/index.js';
+import { clampParameter } from './parameter-catalog.js';
 import { RigRenderer, createRigBitmap } from './studio/rig-renderer.js';
 import { followElapsedMs } from './head-motion.js';
 
@@ -229,7 +231,10 @@ export class RigPreview {
       this.applyHeadVisibility();
       this.motionPlayer = data.motions?.motions.some(ref => ref.role === 'idle')
         ? createMotionPlayer(data.motions, new Map(Object.entries(data.animations))) : null;
+      this.expressionPlayer = data.expressions?.expressions.some(ref => ref.defaultActive)
+        ? createExpressionPlayer(data.expressions, new Map(Object.entries(data.expressionDocs ?? {}))) : null;
       this.motionDefaults = Object.fromEntries(parameters.parameters.map(p => [p.id, p.default]));
+      this.paramSpecs = new Map(parameters.parameters.map(p => [p.id, p]));
       const physics = data.physics ? validatePhysics(data.physics, parameters) : null;
       this.physicsRuntime = physics ? createPhysicsRuntime(physics, parameters) : null;
       this.trackedParams = {};
@@ -327,7 +332,15 @@ export class RigPreview {
     this.followInput.tick(now);
     const overrides = this.snapshot.deformers.layerOverrides;
     this.motionPlayer?.step(dtSec);
-    const input = this.motionPlayer?.apply({ ...this.trackedParams }, this.motionDefaults) ?? this.trackedParams;
+    this.expressionPlayer?.step(dtSec);
+    const input = this.motionPlayer?.apply({ ...this.trackedParams }, this.motionDefaults) ?? { ...this.trackedParams };
+    if (this.expressionPlayer) {
+      this.expressionPlayer.apply(input, this.motionDefaults);
+      for (const id of Object.keys(input)) {
+        const spec = this.paramSpecs?.get(id);
+        if (spec) input[id] = clampParameter(spec, input[id]);
+      }
+    }
     const params = this.headVisibility?.constrainPose(input) ?? input;
     const frame = this.evaluator.evaluate(params, {
       dt: dtSec,

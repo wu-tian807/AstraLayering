@@ -1173,3 +1173,77 @@ test('Studio plays inherited idle, toggles it independently and triggers and aud
   assert.equal(await page.locator('#rig-drop-trigger').textContent(), 'external.motion3.json');
   assert.deepEqual(JSON.parse(await readFile(join(f.project, f.stepDir, 'motions.json'), 'utf8')), f.snapshot.motions);
 });
+
+test('Studio toggles inherited expressions in parallel with fade and auditions dropped exp3 without modifying task files', async t => {
+  const page = await openPage(t);
+  if (!page) return;
+  const f = await createCubismFixture(t, { withPhysics: true });
+  const owner = 'nine-axis/step00_exp';
+  const source = owner + '/expressions/blush.exp3.json';
+  const blushDoc = {
+    Type: 'Live2D Expression' as const,
+    FadeInTime: 0,
+    FadeOutTime: 0,
+    Parameters: [{ Id: 'ParamBlush', Value: 0.75, Blend: 'Add' as 'Add' | 'Overwrite' }],
+  };
+  const hideBadgeDoc = {
+    Type: 'Live2D Expression' as const,
+    FadeInTime: 0,
+    FadeOutTime: 0,
+    Parameters: [{ Id: 'ParamBadge', Value: 1, Blend: 'Overwrite' as 'Add' | 'Overwrite' }],
+  };
+  await mkdir(join(f.project, owner, 'expressions'), { recursive: true });
+  await writeFile(join(f.project, source), JSON.stringify(blushDoc));
+  f.snapshot.expressions = {
+    version: 1,
+    kind: 'expressions',
+    expressions: [
+      { id: 'blush', name: '害羞', source },
+      { id: 'hide_badge', name: '隐藏徽章', source: 'hide_badge' },
+    ],
+  };
+  f.snapshot.expressionDocs = new Map([[source, blushDoc], ['hide_badge', hideBadgeDoc]]);
+  await saveStepSnapshot(f.project, f.stepDir, f.snapshot);
+
+  const { url } = await startWorkbench(t, { defaultDir: f.dir, settingsPath: join(f.root, 'settings.json') });
+  await page.goto(url + '/studio?folder=' + encodeURIComponent(f.project) + '&workspace=rig');
+
+  // Toggle both expressions in parallel and verify combined effect.
+  const blushBtn = page.getByRole('button', { name: '害羞' });
+  const badgeBtn = page.getByRole('button', { name: '隐藏徽章' });
+  await blushBtn.click();
+  await badgeBtn.click();
+  await page.waitForFunction(() => {
+    const d = (window as any).studioDiagnostics?.();
+    return d?.rig.params.ParamBlush === 0.75 && d?.rig.params.ParamBadge === 1;
+  });
+  assert.equal(await blushBtn.getAttribute('aria-pressed'), 'true');
+  assert.equal(await badgeBtn.getAttribute('aria-pressed'), 'true');
+
+  // Toggle blush off while keeping hide_badge active.
+  await blushBtn.click();
+  await page.waitForFunction(() => {
+    const d = (window as any).studioDiagnostics?.();
+    return d?.rig.params.ParamBlush === 0 && d?.rig.params.ParamBadge === 1;
+  });
+
+  // Audition an external .exp3.json via drag-and-drop without mutating expressions.json on disk.
+  const external = {
+    Type: 'Live2D Expression',
+    FadeInTime: 0,
+    FadeOutTime: 0,
+    Parameters: [
+      { Id: 'ParamAngleX', Value: 12, Blend: 'Add' },
+      { Id: 'UnknownParam', Value: 1, Blend: 'Add' },
+    ],
+  };
+  await page.evaluate(doc => {
+    const dataTransfer = new DataTransfer();
+    dataTransfer.items.add(new File([JSON.stringify(doc)], 'external.exp3.json'));
+    window.dispatchEvent(new DragEvent('drop', { dataTransfer }));
+  }, external);
+  await page.waitForFunction(() => (window as any).studioDiagnostics?.().rig.params.ParamAngleX === 12);
+  assert.equal(await page.evaluate(() => 'UnknownParam' in (window as any).studioDiagnostics().rig.params), false);
+  assert.equal(await page.locator('#rig-drop-expression').textContent(), 'external.exp3.json');
+  assert.deepEqual(JSON.parse(await readFile(join(f.project, f.stepDir, 'expressions.json'), 'utf8')), f.snapshot.expressions);
+});

@@ -424,5 +424,8 @@ export async function buildCubismIR(
   pngs, physics: (rig?.physics ?? physics)?.wire, vtube: sources.rig?.vtube, diagnostics,
   ...(sources.rig?.motions?.motions.length && { motions: sources.rig.motions.motions.map(ref => ({
     ref, doc: sources.rig!.animations!.get(ref.source)!,
+  })) }),
+  ...(sources.rig?.expressions?.expressions.length && { expressions: sources.rig.expressions.expressions.map(ref => ({
+    ref, doc: sources.rig!.expressionDocs!.get(ref.source)!,
   })) }) };
 }

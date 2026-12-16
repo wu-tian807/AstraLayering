@@ -25,7 +25,7 @@ import { prepareFinishingStep, withArtwork } from './finishing-step.ts';
 import { writeHeadRoll } from './roll-step.ts';
 import { prepareHeadPhysics } from './physics-step.ts';
 import { createEditPhysicsTool } from '../shared/tools/edit_physics/index.ts';
-import { recoverMotionTable } from '../shared/deformer/snapshot-chain.ts';
+import { recoverExpressionTable, recoverMotionTable } from '../shared/deformer/snapshot-chain.ts';
 import { headPhysicsStep, headRollStep, finishingSteps, headAccessoriesStep, headJawStep, type FinishingStep, headHairStep, legacyHairStep, headModels, hairYawRounds, headMouseMappingStep, nativeNineAxisSteps, nineAxisSteps, nineAxisProgressSteps } from '../shared/nine-axis.ts';
 import { ensureFFmpeg, ffmpegEnvironment } from '../shared/ffmpeg.ts';
 import { createFrameTool } from '../shared/tools/extract_video_frame/index.ts';
@@ -475,7 +475,10 @@ export async function runWorkflow(options: NineAxisOptions, dependencies: NineAx
     },
     async step(step, status) {
       const model = headModels.ids.find(id => id === step.id);
-      if (!options.dryRun && model) await recoverMotionTable(task, headModels.stage(model));
+      if (!options.dryRun && model) {
+        await recoverMotionTable(task, headModels.stage(model));
+        await recoverExpressionTable(task, headModels.stage(model));
+      }
       if (status === 'completed') {
         if (step.id === headMouseMappingStep && !options.dryRun) await ensureMapping();
         if (step.id === 'step03_angles' && !options.dryRun) await checkCompletedAngleModel();
@@ -497,10 +500,12 @@ export async function runWorkflow(options: NineAxisOptions, dependencies: NineAx
   if (singleStep === headMouseMappingStep && !options.dryRun && await nativeHairSaved(directory) &&
       await hasFile(join(hairDirectory, STEP_FILES.parameters)) && await hasFile(join(hairDirectory, STEP_FILES.deformers))) {
     await recoverMotionTable(task, headModels.stage(headHairStep));
+    await recoverExpressionTable(task, headModels.stage(headHairStep));
     await prepareHair('resume');
     for (const id of finishingSteps) {
       if ((await readStep(join(directory, id))).status !== 'completed' || !await nativeHeadStep(directory, id)) break;
       await recoverMotionTable(task, headModels.stage(id));
+      await recoverExpressionTable(task, headModels.stage(id));
       await prepareFinishingStep(task, id, 'resume');
     }
   }
