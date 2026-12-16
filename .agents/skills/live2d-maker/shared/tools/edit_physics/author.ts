@@ -10,6 +10,7 @@ export interface PhysicsContext extends RigToolContext {
   source: string;
   drivers: Partial<Record<PhysicsInputDef['type'], string | readonly string[]>>;
   targets?: ReadonlySet<string>;
+  allowOpacity?: boolean;
 }
 
 export function physicsParts(context: PhysicsContext, shadows: unknown) {
@@ -78,10 +79,11 @@ export function physicsScope(context: PhysicsContext, shadows: unknown) {
       if (b.source !== source) continue;
       if (b.mode !== 'blend' || b.axes.some(a => !local.has(a.parameterId))) throw Error('物理关键形须绑定本地增量通道：' + b.id);
     }
+    const allowedFields = context.allowOpacity ? ['points', 'cols', 'rows', 'opacity'] : ['points', 'cols', 'rows'];
     for (const pose of Object.values(next.forms.get(source)?.poses ?? {})) {
       for (const [id, form] of Object.entries(pose)) {
-        if (!editable.has(id) || Object.keys(form).some(k => !['points', 'cols', 'rows'].includes(k))) {
-          throw Error('只能编辑候选图层的局部物理网格：' + id);
+        if (!editable.has(id) || Object.keys(form).some(k => !allowedFields.includes(k))) {
+          throw Error(context.allowOpacity ? '只能编辑候选图层的局部物理网格或透明度：' + id : '只能编辑候选图层的局部物理网格：' + id);
         }
       }
     }

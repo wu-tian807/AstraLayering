@@ -56,6 +56,8 @@ export const knowledgeSteps: readonly KnowledgeStep[] = [
   { section: 'facial-rig', step: 'step05_eye-detail', required: ['krita', 'imagegen', 'upscale_image', 'inspect_rig', 'edit_deformer', 'view_rig'] },
   { section: 'facial-rig', step: 'step06_eyes', mainContinuation: ['smile', 'gaze'],
     required: ['inspect_rig', 'edit_deformer', 'edit_parameter', 'edit_form', 'view_rig'] },
+  { section: 'facial-rig', step: 'step07_eye-physics', mainContinuation: ['inner'],
+    required: ['edit_physics', 'edit_parameter', 'edit_form', 'inspect_rig', 'inspect_paramaters', 'view_rig'] },
   { section: 'facial-rig', step: 'step92_legacy-eyes', mainContinuation: ['right', 'gaze'],
     required: ['inspect_rig', 'edit_deformer', 'edit_form', 'view_rig'] },
   { section: 'facial-rig', step: 'step94_legacy-smile', required: ['inspect_rig', 'edit_deformer', 'edit_form', 'view_rig'] },

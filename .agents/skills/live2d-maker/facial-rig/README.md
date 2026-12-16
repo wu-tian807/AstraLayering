@@ -25,6 +25,7 @@
 | `step04_brows` | 左右眉绑定，完成高度、角度与形状形变。 |
 | `step05_eye-detail` | 眼部晶体精修与细节分层（保持原画瞳色画风、分辨率对齐、新建层挂回同侧父变形器），为下游眼部几何与物理提供分层载体。 |
 | `step06_eyes` | 三轮眼部基础几何绑定：`initial`（原画二维定位与睁闭弧线）→ `smile`（笑眼二维）→ `gaze`（视线二维与分层微视差）。 |
+| `step07_eye-physics` | 眼部果冻与光效物理：基于眼部与头部输入制作上眼睑/真睫毛回弹、眼内晶体液体弹性与高光/星芒 `opacity` 明灭。 |
 
 *(旧版 `step91_legacy-preparation`、`step92_legacy-eyes`、`step94_legacy-smile`、`step95_legacy-verify` 仅作历史兼容保留。)*
 

@@ -46,7 +46,7 @@ export const modelSlots = [
   'part_groups', 'part_depth', 'raster_step01', 'raster_step02', 'raster_step01_review',
   'raster_step03', 'assembly', 'shadow', 'nine_axis_head', 'nine_axis_head_physics', 'body_nine_axis',
   'facial_rig_artwork', 'facial_rig_clean_overlays', 'facial_rig_mouth', 'facial_rig_brows',
-  'facial_rig_eye_detail', 'facial_rig_eyes',
+  'facial_rig_eye_detail', 'facial_rig_eyes', 'facial_rig_eye_physics',
 ] as const;
 export type ModelSlot = typeof modelSlots[number];
 export const modelSlotKey = (slot: ModelSlot) => `${slot}_agent_model`;
@@ -91,6 +91,7 @@ export const stepModelSlots = {
   facial_rig_clean_overlays: 'facial_rig_clean_overlays',
   facial_rig_eye_detail: 'facial_rig_eye_detail',
   facial_rig_eyes: 'facial_rig_eyes',
+  facial_rig_eye_physics: 'facial_rig_eye_physics',
   facial_rig_brows: 'facial_rig_brows',
   facial_rig_mouth: 'facial_rig_mouth',
   facial_rig_smile: 'nine_axis_head',
