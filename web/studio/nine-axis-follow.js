@@ -7,7 +7,7 @@ export function isTrackingPointer(event) {
   return event.pointerType !== 'touch' && !event.target?.closest?.('#rig-params-list [data-key]');
 }
 
-// Both the preset and an explicit X/Y binding use these signal units.
+// The production preview and explicitly bound Studio signals share these units.
 const pointerChannels = new Map([
   ['MousePositionX', ['x', 1]], ['MousePositionY', ['y', 1]],
   ['FaceAngleX', ['x', 30]], ['FaceAngleY', ['y', 30]],
@@ -16,10 +16,6 @@ const pointerChannels = new Map([
   ['EyeLeftY', ['y', 1]], ['EyeRightY', ['y', 1]],
   ['Horizontal', ['x', 1]], ['Vertical', ['y', 1]],
 ]);
-
-export function presetMouseAxis(input) {
-  return pointerChannels.get(input)?.[0];
-}
 
 export function pointerSignal(settings, axis, point, reverse = false) {
   const input = settings[0].Input;

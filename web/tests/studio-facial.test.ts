@@ -117,9 +117,13 @@ test('Studio model parameters combine editable face controls with the tracked he
     assert.equal(await face.locator(`[data-mouse-axis="${axis}"]`).count(), FACE_PARAM_IDS.size);
   }
 
-  // Move mouse over the stage to turn head via follow tracking, then verify facial edits keep head pose intact.
+  // Include gaze on both axes even though the fixture only maps EyeLeftX.
   const stageBox = (await page.locator('#stage').boundingBox())!;
   if (!(await page.isChecked('#effect-nine-axis'))) await page.click('#effect-nine-axis');
+  for (const axis of ['x', 'y']) {
+    const gaze = face.locator('[data-mouse-param="ParamEyeBall' + axis.toUpperCase() + '"][data-mouse-axis="' + axis + '"]');
+    assert.equal(await gaze.getAttribute('aria-pressed'), 'true');
+  }
   const x = Math.round(stageBox.x + stageBox.width * .15), y = Math.round(stageBox.y + stageBox.height * .35);
   const { width, height } = await page.evaluate(() => ({ width: innerWidth, height: innerHeight }));
   // Wait for the last of the three pointer events, not an intermediate nonzero angle.

@@ -295,16 +295,16 @@
             <section class="panel">
               <details id="rig-mouse-map-bar" class="rig-category">
                 <summary>鼠标 2DOF <span id="rig-mouse-summary" class="muted"></span></summary>
-                <p class="muted">点 X 或 Y 依次单独绑定、反向、取消。单独绑定优先，取消后恢复信号随动。</p>
+                <p class="muted">九轴预设用于组合调试。点 X 或 Y 依次绑定、反向、取消。直绑用模型范围且优先，面捕信号用 VTuber 设置。</p>
                 <div class="rig-mouse-actions">
-                  <button id="rig-mouse-preset-nine-axis" type="button" title="按当前面捕映射或可控轴启用九轴预设">九轴预设</button>
+                  <button id="rig-mouse-preset-nine-axis" type="button" title="直绑可用的头部、身体、视线和身体位置 X/Y，可逐项调整">九轴预设</button>
                   <button id="rig-mouse-clear" type="button" disabled>清空绑定</button>
                 </div>
                 <div id="rig-body-flips" class="rig-mouse-actions" hidden>
                   <button id="rig-body-x-flip" type="button" aria-pressed="false">身体 X 正绑</button>
                   <button id="rig-body-z-flip" type="button" aria-pressed="false">身体 Z 正绑</button>
                 </div>
-                <label class="driver-row">未映射平滑<input id="rig-mouse-smoothing" type="range" min="0" max="100" step="1" value="15"><output id="rig-mouse-smoothing-val">15</output></label>
+                <label class="driver-row">直绑平滑<input id="rig-mouse-smoothing" type="range" min="0" max="100" step="1" value="15"><output id="rig-mouse-smoothing-val">15</output></label>
                 <label class="driver-row">灵敏度<input id="rig-mouse-sensitivity" type="range" min="0.5" max="3" step="0.1" value="1"><output id="rig-mouse-sensitivity-val">1.0×</output></label>
               </details>
               <details id="rig-signals" class="rig-category" hidden>

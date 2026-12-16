@@ -13,8 +13,7 @@ import { projectionLayers, projectionOnlyEdit } from './projection-model.js';
 import { RigPanel } from './rig-panel.js';
 import { PhysicsPanel } from './physics-panel.js';
 import { CameraFocus, artworkFullBodyRect, artworkHalfBodyRect } from './camera-focus.js';
-import { createVTubeMapper, validateVTube } from './deformer/index.js';
-import { NineAxisFollow } from './nine-axis-follow.js';
+import { validateVTube } from './deformer/index.js';
 import { pickServerPath } from '../server-picker.js';
 import {
   defaults,
@@ -51,7 +50,6 @@ const state = {
   workspace: workspaces.includes(normalizedWorkspace) ? normalizedWorkspace : 'lighting',
   lightingEnabled: true,
   shadowsEnabled: true,
-  followHead: false,
 };
 let pageState = 'active';
 const pageLifetime = new AbortController();
@@ -291,7 +289,7 @@ function requestStudioDraw() {
 }
 function updateStudio(time) {
   studioFrame = undefined;
-  const posed = followInput.tick(time) || rig.tickCustomMouse(time);
+  const posed = rig.tickCustomMouse(time);
   if (resolvePresentation().backend !== plan.backend) sync();
   physics.syncEnabled();
   const moved = cameraFocus.tick(time);
@@ -301,22 +299,9 @@ function updateStudio(time) {
   if (posed || ((animated || simulated) && rig.inspecting && !$('#rig-workspace').hidden)) rig.syncControlValues();
   if (studioDirty || posed || moved || animated || simulated) stage.render();
   studioDirty = false;
-  if (followInput.pending || rig.customMousePending || cameraFocus.moving || physics.ticking || animated) wakeStudio();
+  if (rig.customMousePending || cameraFocus.moving || physics.ticking || animated) wakeStudio();
 }
 const cameraFocus = new CameraFocus(stage, $('#framing'), $('#fit'), requestStudioDraw);
-const followInput = new NineAxisFollow({
-  wake: wakeStudio,
-  apply: (params, inputs) => rig?.receiveFollowParams(params, inputs),
-  clearRoll: () => {
-    if (!rig?.mappedParams) return;
-    const { ParamAngleZ, ...other } = rig.mappedParams;
-    rig.receiveFollowParams(other);
-    rig.syncControlValues();
-    requestStudioDraw();
-  },
-  blocked: () => !!(pageState !== 'active' || state.busy || state.layerBusy || pointer || rig?.padDrag),
-  createVTubeMapper,
-});
 function overlay() {
   const active =
     plan.lightTool && plan.lit && state.tool === 'light' && !state.busy;
@@ -627,7 +612,6 @@ $("#drop-zone").addEventListener(
       schedule();
     } else {
       cameraFocus.interrupt(true);
-      followInput.stop();
       stage.zoom = Math.max(
         0.25,
         Math.min(40, stage.zoom * Math.exp(-e.deltaY * 0.001)),
@@ -699,7 +683,7 @@ function rigReady() {
 function meshCandidate() {
   if (!rigReady()) return null;
   if (['rig', 'vtube'].includes(state.workspace)
-    || state.workspace === 'physics' || state.followHead || rig.customMouseFollow || rig.animating || rig.hasPose || physics.wantsMesh) {
+    || state.workspace === 'physics' || rig.customMouseFollow || rig.animating || rig.hasPose || physics.wantsMesh) {
     return 'rig';
   }
   return null;
@@ -727,9 +711,7 @@ function syncMotionPreview() {
   $('#split-line').hidden = plan.channel !== 'split';
 
   const inPhysics = state.workspace === 'physics';
-  const following = !!(!inPhysics && !rig.customMouseFollow && state.followHead && ready && followInput.mapper);
-  rig.activate(['rig', 'vtube'].includes(state.workspace),
-    !!motionPreview, following);
+  rig.activate(['rig', 'vtube'].includes(state.workspace), !!motionPreview);
   physics.setPresentation(
     plan.backend === 'rig',
     inPhysics,
@@ -741,12 +723,11 @@ function syncMotionPreview() {
     half: () => artworkHalfBodyRect(stage.source, {}),
     full: () => artworkFullBodyRect(stage.source),
   } : {});
-  followInput.configure(rig.snapshot, following);
   const canFollow = !inPhysics && ready && (rig.mouseMap.size > 0 || rig.nineAxisPresetEntries().size > 0);
   $('#effect-nine-axis').disabled = !canFollow;
   $('#effect-nine-axis').title = inPhysics
     ? '物理页独立模拟 physics.json 输入，鼠标 2DOF 随动已禁用'
-    : '在模型参数中给面捕信号或单个参数绑定鼠标 X / Y，未指定时使用九轴预设';
+    : '启用当前鼠标绑定。未指定时，九轴预设会直绑多组模型参数用于组合调试';
   rig.syncMouseMapUI();
   if (previous.backend !== plan.backend || previous.colorLayers !== plan.colorLayers) {
     layers.onPreviewModeChanged();
@@ -782,7 +763,7 @@ function syncPreviewEffects() {
   layers.hiddenByEffect = hidden;
   const gpu = layers.gpu;
   $('#gpu-blends').textContent = gpu?.blendWarnings?.length ? 'GPU 以正常模式显示：' + gpu.blendWarnings.join('、') : '';
-  follow.checked = state.workspace !== 'physics' && (rig.customMouseFollow || state.followHead);
+  follow.checked = state.workspace !== 'physics' && rig.customMouseFollow;
   if (rig && !state.busy && !state.layerBusy && !surfaces?.active) void updateShadowPreview(suppressed);
 }
 function redrawStatic(images) {
@@ -862,22 +843,9 @@ rig = new RigPanel({
   headVisibility,
   toolbarChanged: () => sync(),
   requestDraw: requestStudioDraw,
-  manualPoseChanged: () => followInput.stop(),
 });
 const physics = new PhysicsPanel(rig, () => { sync(); requestStudioDraw(); });
 rig.physics = physics;
-rig.onMappingsChanged = doc => {
-  rig.mappedParams = null;
-  followInput.setVTube(doc, rig.snapshot.parameters);
-};
-rig.onCustomMouseFollow = mode => {
-  if (mode === 'nine-axis') {
-    state.followHead = true;
-  } else if (state.followHead) {
-    state.followHead = false;
-    followInput.setRollPreview(false);
-  }
-};
 $('#rig-open-physics').onclick = () => $('#physics-tab').click();
 const presentRig = () => rig.present();
 $('#effect-shadows').onchange = e => {
@@ -887,19 +855,8 @@ $('#effect-shadows').onchange = e => {
   layers.render();
 };
 $('#effect-nine-axis').onchange = e => {
-  if (e.target.checked) {
-    if (rig.mouseMap.size > 0) {
-      state.followHead = false;
-      rig.setCustomMouseFollow(true);
-    } else {
-      rig.applyNineAxisMousePreset();
-    }
-  } else {
-    state.followHead = false;
-    rig.setCustomMouseFollow(false);
-    followInput.setRollPreview(false);
-  }
-  sync();
+  if (e.target.checked && !rig.mouseMap.size) rig.applyNineAxisMousePreset();
+  else rig.setCustomMouseFollow(e.target.checked);
 };
 $('#effect-lighting').onchange = e => {
   state.lightingEnabled = e.target.checked;
@@ -981,12 +938,10 @@ function install(source, images, { reset = true, workspace = state.workspace } =
   if (reset) {
     if (source.project?.folder !== state.source?.project?.folder || !state.source) {
       state.shadowsEnabled = true;
-      state.followHead = false;
     }
     state.waitingProject = null;
     source.docId ??= Symbol("document");
     if (source.docId !== state.source?.docId) {
-      followInput.stop();
       appliedHeadVisibility = null;
       if (!source.project || source.project.folder !== state.source?.project?.folder) headVisibility.reset();
     }
@@ -1025,7 +980,6 @@ function install(source, images, { reset = true, workspace = state.workspace } =
 function closeDiscovery() {
   discovery.close();
   physics.clear();
-  followInput.setVTube(null);
   rig.clear();
 }
 $("#close-document").onclick = () => {
@@ -1039,7 +993,6 @@ $("#close-document").onclick = () => {
   state.projectOpening = false;
   state.source = null;
   state.shadowsEnabled = true;
-  state.followHead = false;
   baseImages = shadowPreview = shadowRequest = shadowFailure = null;
   state.waitingProject = null;
   $("#loading").hidden = true;
@@ -1106,10 +1059,7 @@ async function deliverModels(session, project) {
     const previous = rig.snapshot;
     await rig.load(project, docId, entry);
     if (!session.active) return;
-    if (previous !== rig.snapshot) {
-      physics.clear();
-      followInput.setVTube(null);
-    }
+    if (previous !== rig.snapshot) physics.clear();
     if (rig.loadError) throw rig.loadError;
   });
   if (!session.active) return;
@@ -1380,7 +1330,6 @@ window.addEventListener("pagehide", event => {
   cancelAnimationFrame(frame);
   if (frame) apply(true);
   frame = 0;
-  followInput.stop();
   pointer = null;
   spacePan = false;
   physics.preview.drag = null;
@@ -1397,7 +1346,6 @@ window.addEventListener("pagehide", event => {
   pageLifetime.abort();
   closeDiscovery();
   rig.dispose();
-  followInput.dispose();
   surfaces.clear();
   layers.clear(true);
   state.source = baseImages = shadowPreview = shadowFailure = null;
@@ -1421,7 +1369,7 @@ window.studioDiagnostics = () => ({
   camera: { mode: cameraFocus.mode, focused: cameraFocus.focused, moving: cameraFocus.moving, zoom: stage.zoom, pan: [...stage.pan] },
   viewScale: stage.viewScale(),
   physics: physics.diagnostics(),
-  vtube: { loaded: !!followInput.vtubeDoc },
+  vtube: { loaded: !!rig.catalog?.settings.length },
   surface: surfaces.diagnostics(),
   renderer: rendererVersion,
   document: state.source?.name,
@@ -1465,7 +1413,7 @@ window.studioDiagnostics = () => ({
   maps: { normal: !!state.source?.normal, depth: !!state.source?.depth },
   settings: { ...state.settings },
   lightingEnabled: state.lightingEnabled,
-  effects: { shadows: state.shadowsEnabled, follow: state.followHead, shadowOverlay: !!shadowPreview, posed: stage.posed },
+  effects: { shadows: state.shadowsEnabled, follow: state.workspace !== 'physics' && rig.customMouseFollow, shadowOverlay: !!shadowPreview, posed: stage.posed },
   view: plan.channel,
   tool: state.tool,
   busy: state.busy,

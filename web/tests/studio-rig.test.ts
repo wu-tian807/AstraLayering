@@ -485,9 +485,8 @@ test('Model Parameters combines signal simulation with per-target overrides, fil
       return p.ParamHeadInputX > 1 && p.ParamBodyInputX > 1;
     });
   };
-  for (const first of ['signal', 'target', 'preset']) {
-    if (first === 'preset') await page.click('#rig-mouse-preset-nine-axis');
-    else if (first === 'signal') await signalX.click();
+  for (const first of ['signal', 'target']) {
+    if (first === 'signal') await signalX.click();
     await headY.click();
     if (first === 'target') await signalX.click();
     await follow.check();
@@ -495,12 +494,33 @@ test('Model Parameters combines signal simulation with per-target overrides, fil
     await page.click('#rig-mouse-clear');
   }
 
+  const checkPreset = async () => {
+    assert.equal(await follow.isChecked(), true);
+    assert.equal(await page.locator('[data-mouse-signal][aria-pressed="true"], .chip-vtube[data-following]').count(), 0);
+    for (const axis of ['X', 'Y']) {
+      const active = page.locator('[data-mouse-param][aria-pressed="true"][data-mouse-axis="' + axis.toLowerCase() + '"]');
+      assert.deepEqual(await active.evaluateAll(nodes => nodes.map(el => el.getAttribute('data-mouse-param')).sort()),
+        ['ParamBodyInput' + axis, 'ParamBodyPosInput' + axis, 'ParamHeadInput' + axis]);
+    }
+  };
   await follow.check();
-  assert.equal(await signalX.getAttribute('aria-pressed'), 'true');
-  assert.equal(await page.getAttribute('[data-mouse-signal="FaceAngleY"][data-mouse-axis="y"]', 'aria-pressed'), 'true');
-  assert.equal(await page.getAttribute('[data-mouse-signal="FacePositionX"][data-mouse-axis="x"]', 'aria-pressed'), 'true');
-  assert.equal(await page.locator('[data-mouse-signal="FacePositionZ"][aria-pressed="true"]').count(), 0);
-  assert.equal(await page.locator('[data-mouse-param][aria-pressed="true"]').count(), 0);
+  await checkPreset();
+  await page.mouse.move(860, 540);
+  await page.waitForFunction(() => {
+    const p = (window as any).studioDiagnostics().rig.params;
+    return p.ParamHeadInputX > 1 && p.ParamBodyInputX > 1 && p.ParamBodyPosInputX > 1
+      && p.ParamHeadInputY < -1 && p.ParamBodyInputY < -1 && p.ParamBodyPosInputY < -1;
+  });
+  // Reassign one member of the preset without changing the other bindings.
+  await headY.click();
+  await page.mouse.move(860, 540);
+  await page.waitForFunction(() => {
+    const p = (window as any).studioDiagnostics().rig.params;
+    return p.ParamHeadInputX < -1 && p.ParamBodyInputX > 1 && p.ParamBodyPosInputX > 1;
+  });
+  await page.click('#rig-mouse-clear');
+  await signalX.click();
+  await follow.check();
   const bodySource = page.locator('[data-param-id="ParamBodyInputX"] .chip-vtube[data-following]');
 
   // The body flip reverses just the body route while the signal still follows X.
@@ -538,11 +558,10 @@ test('Model Parameters combines signal simulation with per-target overrides, fil
 
   await filter('inputs').click();
   assert.equal(await page.getAttribute('[data-mouse-param="ParamBodyInputX"][data-mouse-axis="x"]', 'data-sign'), '-1');
-  // Clicking 九轴预设 restores the vtube.json nine-axis preset and keeps left-sidebar 鼠标 2DOF 随动 active.
+  // Restore the same direct combination from an existing custom binding.
   await page.click('#rig-mouse-preset-nine-axis');
-  assert.equal(await page.isChecked('#effect-nine-axis'), true);
-  assert.equal(await signalX.getAttribute('aria-pressed'), 'true');
-  assert.equal(await page.locator('[data-mouse-param][aria-pressed="true"]').count(), 0);
+  await checkPreset();
+  assert.equal(await page.getAttribute('[data-mouse-param="ParamBodyInputX"][data-mouse-axis="x"]', 'data-sign'), '1');
   await page.click('#rig-mouse-clear');
   assert.equal(await page.isChecked('#effect-nine-axis'), false);
 
@@ -557,10 +576,16 @@ test('Model Parameters combines signal simulation with per-target overrides, fil
   assert.ok(await labels.evaluateAll(rows => rows.every(row => row.scrollWidth <= row.clientWidth)));
 });
 
-test('VTuber edits drive both preset and custom mouse without changing the snapshot', async t => {
+test('VTuber edits affect signal bindings and leave direct model bindings independent', async t => {
   const page = await openPage(t, { viewport: { width: 1280, height: 800 } });
   if (!page) return;
   const f = await createCubismFixture(t, { withVTube: true });
+  const settings = f.snapshot.vtube!.ParameterSettings;
+  settings.push({
+    ...settings[0], Name: 'Head Y', Input: 'FaceAngleY', OutputLive2D: 'ParamAngleY',
+    OutputRangeLower: -12, OutputRangeUpper: 12,
+  });
+  await saveStepSnapshot(f.project, f.stepDir, f.snapshot, { writableForms: [] });
   const path = join(f.project, f.stepDir, 'vtube.json');
   const original = await readFile(path, 'utf8');
   const { url } = await startWorkbench(t, { defaultDir: f.dir, settingsPath: join(f.root, 'settings.json') });
@@ -574,13 +599,13 @@ test('VTuber edits drive both preset and custom mouse without changing the snaps
   const field = (key: string) => page.locator(`[data-target="ParamAngleX"] [data-field="${key}"]`);
   await field('InputRangeLower').fill('-15');
   await field('InputRangeUpper').fill('-15');
-  assert.ok(await page.locator('.vtuber-error').isVisible());
+  assert.ok(await page.locator('[data-target="ParamAngleX"] .vtuber-error').isVisible());
   await field('InputRangeUpper').fill('15');
   await field('OutputRangeLower').fill('-9');
   await field('OutputRangeUpper').fill('9');
   await field('ClampInput').uncheck();
   await field('Smoothing').fill('10');
-  await page.locator('.vtuber-route button').click();
+  await page.locator('[data-target="ParamAngleX"] button').click();
   assert.equal(await field('OutputRangeLower').inputValue(), '9');
   await page.click('#rig-tab');
   await page.click('#rig-signals > summary');
@@ -592,19 +617,52 @@ test('VTuber edits drive both preset and custom mouse without changing the snaps
   const follow = page.locator('#effect-nine-axis');
   const pill = page.locator('[data-mouse-param="ParamAngleX"][data-mouse-axis="x"]');
   const signal = page.locator('[data-mouse-signal="FaceAngleX"][data-mouse-axis="x"]');
-  for (const mode of ['preset', 'signal', 'custom']) {
-    if (mode === 'signal') await signal.click();
-    if (mode === 'custom') await pill.click();
+  const expectAngles = async (x: number, y: number) => {
+    await page.waitForFunction(([x, y]) => {
+      const p = (window as any).studioDiagnostics().rig.params;
+      return Math.abs(p.ParamAngleX - x) < .02 && Math.abs(p.ParamAngleY - y) < .02;
+    }, [x, y]);
+  };
+  // The preset uses the full model range even with a reversed and clamped VTuber route.
+  const checkDirectPreset = async () => {
     await follow.check();
-    if (mode === 'custom') assert.equal(await pill.getAttribute('data-sign'), '-1');
-    else assert.equal(await signal.getAttribute('aria-pressed'), 'true');
-    // The signal is +7.5 degrees at a quarter of the horizontal range.
-    await page.mouse.move(792, 400);
-    await page.waitForFunction(() => Math.abs((window as any).studioDiagnostics().rig.params.ParamAngleX + 4.5) < .02);
-    await page.mouse.move(1096, 400);
-    await page.waitForFunction(() => Math.abs((window as any).studioDiagnostics().rig.params.ParamAngleX + 9) < .02);
-    await follow.uncheck();
-  }
+    assert.equal(await pill.getAttribute('aria-pressed'), 'true');
+    assert.equal(await page.getAttribute('[data-mouse-param="ParamAngleY"][data-mouse-axis="y"]', 'aria-pressed'), 'true');
+    assert.equal(await page.locator('[data-mouse-signal][aria-pressed="true"]').count(), 0);
+    await page.mouse.move(792, 216);
+    await expectAngles(7.5, 15);
+    await page.mouse.move(1096, 584);
+    await expectAngles(22.5, -15);
+  };
+  await checkDirectPreset();
+  await page.click('#rig-mouse-map-bar > summary');
+  await page.click('#rig-mouse-clear');
+
+  // The same pointer can instead send two signals with independent VTuber settings.
+  await signal.click();
+  await page.click('[data-mouse-signal="FaceAngleY"][data-mouse-axis="y"]');
+  await follow.check();
+  await page.mouse.move(792, 216);
+  await expectAngles(-4.5, 6);
+  await page.mouse.move(1096, 584);
+  await expectAngles(-9, -6);
+  await follow.uncheck();
+
+  // Overriding X keeps the signal mapping on Y. Removing it restores both routes.
+  await pill.click();
+  await follow.check();
+  assert.equal(await pill.getAttribute('data-sign'), '1');
+  await page.mouse.move(792, 216);
+  await expectAngles(7.5, 6);
+  await page.mouse.move(1096, 584);
+  await expectAngles(22.5, -6);
+  await pill.click();
+  await page.mouse.move(792, 216);
+  await expectAngles(-7.5, 6);
+  await pill.click();
+  await page.mouse.move(792, 216);
+  await expectAngles(-4.5, 6);
+  await follow.uncheck();
   await page.click('#vtube-tab');
   await page.click('#vtube-restore');
   assert.equal(await field('OutputRangeLower').inputValue(), '-30');
@@ -613,6 +671,14 @@ test('VTuber edits drive both preset and custom mouse without changing the snaps
   await openEditor();
   assert.equal(await field('Smoothing').inputValue(), '0');
   assert.equal(await readFile(path, 'utf8'), original);
+
+  // Removing only the mapping file leaves the same preset and pointer response.
+  await rm(path);
+  await page.reload();
+  await page.click('#rig-tab');
+  await pill.waitFor({ state: 'attached' });
+  assert.ok(await page.locator('#rig-signals').isHidden());
+  await checkDirectPreset();
 });
 
 test('Studio excludes inherited mappings to solver outputs and handles a snapshot without vtube.json', async t => {
@@ -637,9 +703,13 @@ test('Studio excludes inherited mappings to solver outputs and handles a snapsho
   await page.click('#rig-tab');
   assert.ok(await page.locator('#rig-signals').isHidden());
   await page.click('[data-mouse-param="ParamAngleX"][data-mouse-axis="x"]');
+  await page.click('[data-mouse-param="ParamAngleY"][data-mouse-axis="y"]');
   await page.locator('#effect-nine-axis').check();
-  await page.mouse.move(880, 320);
-  await page.waitForFunction(() => (window as any).studioDiagnostics().rig.params.ParamAngleX > 5);
+  await page.mouse.move(880, 180);
+  await page.waitForFunction(() => {
+    const { ParamAngleX, ParamAngleY } = (window as any).studioDiagnostics().rig.params;
+    return ParamAngleX > 5 && ParamAngleY > 5;
+  });
 });
 
 test('Web Studio loads unified Cubism v3 rig, shows step/linear chips, physics3, vtube follow, and parameter-driven layer badges', async t => {
