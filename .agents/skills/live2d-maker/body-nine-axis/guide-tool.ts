@@ -3,8 +3,9 @@ import sharp from 'sharp';
 import { readShadowBindings } from '../shared/deformer/materials.ts';
 import { rigGeometry } from '../shared/deformer/mutate.js';
 import type { Vec2 } from '../shared/deformer/types.js';
-import { readRig, rigTool, type RigToolContext } from '../shared/tools/rig-context.ts';
-import { labeledSheet, previewSize, project, readCrop, renderRigFrames, savePreview, selectedLayers,
+import { textResult } from '../shared/harness/function-tools.ts';
+import { readRig, rigResultTool, type RigToolContext } from '../shared/tools/rig-context.ts';
+import { labeledSheet, previewImage, previewSize, project, readCrop, renderRigFrames, savePreview, selectedLayers,
   svgOverlay, type Crop, type RenderFrame } from '../shared/tools/rig-preview.ts';
 
 type Landmark = { id: string; point: Vec2 };
@@ -30,7 +31,7 @@ function trace(points: Vec2[], color: string, dashed = false) {
 }
 
 export function createBodyGuideTool(context: RigToolContext, name: 'draw_body_axis' | 'draw_hip_line') {
-  return rigTool<Args>(name, async ({ axis, support = [], hipY, frames, crop: cropArg, size: sizeArg }, signal) => {
+  return rigResultTool<Args>(name, async ({ axis, support = [], hipY, frames, crop: cropArg, size: sizeArg }, signal) => {
     if (!Array.isArray(frames) || !frames.length || frames.length > 15 ||
       frames.some(f => !f?.params || typeof f.params !== 'object' || Array.isArray(f.params) ||
         !Object.values(f.params).every(Number.isFinite) || (f.label !== undefined && typeof f.label !== 'string'))) {
@@ -77,7 +78,10 @@ export function createBodyGuideTool(context: RigToolContext, name: 'draw_body_ax
     }
     const labels = sequence.map(f => f.label ?? Object.entries(f.params).map(([k, v]) => k + ' ' + v).join(' · '));
     const sheet = await labeledSheet(images, labels, size);
+    const image = await previewImage(sheet);
     const savedPath = await savePreview(context, sheet, undefined, name, signal);
-    return { revision: rig.revision, savedPath, crop, size };
+    const result = textResult({ revision: rig.revision, savedPath, crop, size });
+    result.contentItems.push(image);
+    return result;
   }, fileURLToPath(new URL('./tools/', import.meta.url)));
 }

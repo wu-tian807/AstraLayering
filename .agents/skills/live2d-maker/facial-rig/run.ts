@@ -472,16 +472,14 @@ async function runFacialSection(task: string, root: string, sectionDir: string, 
           taskRoot: task, stepDir: step, kraPath, krita: options.krita, upstream: accepted, ...scope,
           reviewEdit: checkContact ? (current, next) => rejectContactRegression(current, next, plans, editableLayers) : undefined,
         };
-        const observation = join(stepDirectory(id), 'observations');
         const faceIds = config.stage === 'smile' || config.stage === 'brows'
           ? new Set([...manifest.groups.brow, ...manifest.groups.eye,
             ...(config.stage === 'smile' ? manifest.groups.mouth : [])].map(layer => layer.uuid)) : undefined;
         const visual = freeStep ? undefined : createFacialReview(context, plans, editableLayers, round.id, faceIds);
         const provided = [
           createInspectRigTool(context), createEditDeformerTool(context),
-          ...(freeStep ? [createEditParameterTool(context)] : []),
+          ...(freeStep ? [createEditParameterTool(context), createBitmapTool(task, join(stepDirectory(id), 'observations'))] : []),
           createEditFormTool(context), createInspectParametersTool(context), createViewRigTool(context),
-          createBitmapTool(task, observation),
         ];
         const title = multi ? `${config.title} · ${round.id}` : config.title;
         const agentTask: AgentTask = {

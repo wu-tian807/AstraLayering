@@ -325,6 +325,7 @@ test('上游眼部变化时重新继承，眉毛和嘴形保留已制作结果',
     calls.push(agent.step!);
     if (agent.step === 'facial_rig_artwork' || agent.step === 'facial_rig_clean_overlays' || agent.step === 'facial_rig_eye_detail') {
       assert.ok(agent.tools!.some(tool => tool.name === 'krita'));
+      assert.ok(agent.tools!.some(tool => tool.name === 'view_bitmap'));
       const dir = agent.step === 'facial_rig_artwork'
         ? 'step01_artwork'
         : agent.step === 'facial_rig_eye_detail'
@@ -335,6 +336,7 @@ test('上游眼部变化时重新继承，眉毛和嘴形保留已制作结果',
     }
     assert.ok(agent.tools!.some(tool => tool.name === 'inspect_paramaters'));
     if (agent.step === 'facial_rig_eyes' && agent.outputDirectory?.endsWith('step06_eyes')) {
+      assert.ok(agent.tools!.some(tool => tool.name === 'view_bitmap'));
       const stepDir = 'facial-rig/step06_eyes';
       const { snapshot } = await readFacialSnapshot(task, stepDir, 'facial-rig/step05_eye-detail/character-facial.kra');
       const layer = snapshot.layers.find(item => item.uuid === 'eye-l-lid')!;
@@ -346,6 +348,7 @@ test('上游眼部变化时重新继承，眉毛和嘴形保留已制作结果',
       return { text: '{"error":null}' } as AgentResult;
     }
     const [step, stage] = stages[agent.step!];
+    assert.equal(agent.tools!.some(tool => tool.name === 'view_bitmap'), stage === 'mouth' || stage === 'brows');
     assert.ok(agent.prompt.includes(task));
     await makePoses(step, stage, stage === 'eyes' ? eyeCalls.shift() : undefined);
     return { text: '{"error":null}' } as AgentResult;

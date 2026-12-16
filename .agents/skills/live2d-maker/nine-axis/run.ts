@@ -213,7 +213,6 @@ export async function runWorkflow(options: NineAxisOptions, dependencies: NineAx
   };
   const crop = async () => JSON.parse(await readFile(join(videos, 'crop.json'), 'utf8')).box as Box;
   const framesTools = async (output: string): Promise<FunctionTool[]> => [
-    createBitmapTool(directory, join(output, 'observations', 'frames')),
     createFrameTool({ ffmpeg: ffmpeg!, taskRoot: task, directory: output,
       videos, names: turnViews, size: (await crop()).size,
       overlay: (frame, size) => frameOverlay(frame, task, size) }),
@@ -269,7 +268,6 @@ export async function runWorkflow(options: NineAxisOptions, dependencies: NineAx
       const observationDirectory = join(angleModel, 'observations');
       const formTools = (scope: RigToolContext) => [
         createInspectRigTool(scope), createEditParameterTool(scope), createEditFormTool(scope), createFitFormTool(scope), createInspectParametersTool(scope), createViewRigTool(scope),
-        createBitmapTool(directory, observationDirectory),
       ];
       await withStepSession(dependencies.angleAgent ?? agents(), directory, angleModelStep, runner => runContinuation({
         rounds: prompts, completed: saved.completed, signal: options.signal,
@@ -287,7 +285,7 @@ export async function runWorkflow(options: NineAxisOptions, dependencies: NineAx
           const scope: RigToolContext = { ...context, assertEdit: next => verifyAngleProtection(next, id, accepted) };
           await requireStepInputs(angleModelStep, frames, [id + '.png']);
           const { tools: contours, onImageSaved } = await contourTools(scope, 'nine_axis_head', id, snapshot.canvas);
-          const tools = [...formTools(scope), createEditDeformerTool(scope), ...contours];
+          const tools = [...formTools(scope), createBitmapTool(directory, observationDirectory), createEditDeformerTool(scope), ...contours];
           await runAgentTurn(runner, directory, angleModel, {
             ...turn, tools, onImageSaved,
             async verify() {

@@ -7,8 +7,7 @@
       "edit_physics",
       "inspect_rig",
       "inspect_paramaters",
-      "view_rig",
-      "view_bitmap"
+      "view_rig"
     ]
   }
 }

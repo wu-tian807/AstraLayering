@@ -315,7 +315,8 @@ test('native hair continues the same seven-round snapshot after interruption wit
         const result = await execute('view_rig', { frames, size: 128 });
         const item = result.contentItems[0];
         assert.ok(item.type === 'inputText');
-        await execute('view_bitmap', { path: JSON.parse(item.text).savedPath });
+        assert.equal(result.contentItems[1].type, 'inputImage');
+        assert.equal((await sharp(JSON.parse(item.text).savedPath).metadata()).format, 'png');
       }
       return { text: '{"error":null}', threadId: task.step, images: [], harness: 'codex' as const };
     } };
@@ -498,7 +499,7 @@ test('native hair continues the same seven-round snapshot after interruption wit
         assert.equal(result.contentItems[1].type, 'inputImage');
         const item = result.contentItems[0];
         assert.ok(item.type === 'inputText');
-        await call('view_bitmap', { path: JSON.parse(item.text).savedPath });
+        assert.equal((await sharp(JSON.parse(item.text).savedPath).metadata()).format, 'png');
       }
       const poseStep = async ([id, role, source, negative, positive, delta]: typeof poses[number], upstream = head) => {
         const path = join(taskRoot, 'body-nine-axis', id);
@@ -508,7 +509,8 @@ test('native hair continues the same seven-round snapshot after interruption wit
           assert.equal(task.outputDirectory, path);
           assert.doesNotMatch(task.prompt, /\{(?:uri|reference):/);
           const tools = new Map(task.tools!.map(tool => [tool.name, tool]));
-          for (const name of ['inspect_rig', 'view_rig', 'edit_form', 'view_bitmap']) assert.ok(tools.has(name));
+          for (const name of ['inspect_rig', 'view_rig', 'edit_form']) assert.ok(tools.has(name));
+          assert.ok(!tools.has('view_bitmap'));
           assert.ok(!tools.has('edit_physics'));
           assert.equal(tools.has('draw_body_axis'), id === bodyTurnStep || id === bodyTiltStep);
           assert.equal(tools.has('draw_hip_line'), id === bodyDistanceStep);
@@ -528,10 +530,14 @@ test('native hair continues the same seven-round snapshot after interruption wit
               };
               const result = await guide.execute({ ...marks, frames: [{ params: { [axes[0]]: 10 } }], size: 128 },
                 new AbortController().signal);
-              const item = result.contentItems[0];
+              const [item, preview] = result.contentItems;
+              assert.ok(preview.type === 'inputImage');
+              assert.match(preview.imageUrl, /^data:image\/png;base64,/);
               assert.ok(item.type === 'inputText');
               const { savedPath } = JSON.parse(item.text);
-              const image = await sharp(savedPath).removeAlpha().raw().toBuffer({ resolveWithObject: true });
+              const inline = Buffer.from(preview.imageUrl.split(',')[1], 'base64');
+              const image = await sharp(inline).removeAlpha().raw().toBuffer({ resolveWithObject: true });
+              assert.deepEqual(image.data, await sharp(savedPath).removeAlpha().raw().toBuffer());
               // The neutral reference and posed preview each carry the projected guide.
               const { width, height } = image.info;
               const cell = width / 2;
@@ -623,7 +629,7 @@ test('native hair continues the same seven-round snapshot after interruption wit
         assert.equal(task.step, 'body_nine_axis_shading');
         assert.equal(task.shell, true);
         const tools = new Map(task.tools!.map(tool => [tool.name, tool]));
-        for (const tool of ['krita', 'view_rig', 'edit_form', 'fit_form']) assert.ok(tools.has(tool));
+        for (const tool of ['krita', 'view_bitmap', 'view_rig', 'edit_form', 'fit_form']) assert.ok(tools.has(tool));
         assert.ok(!tools.has('edit_physics'));
         if (++shadeTurns === 1) {
           assert.deepEqual(await readFile(kra), edited);
@@ -713,6 +719,7 @@ test('native hair continues the same seven-round snapshot after interruption wit
       const finalStep = join(taskRoot, 'body-nine-axis', bodyVtubeStep);
       const end = { ...deps, agents: { async run(task: AgentTask) {
         assert.equal(task.step, 'body_nine_axis_vtube');
+        assert.ok(!task.tools!.some(tool => tool.name === 'view_bitmap'));
         const tool = task.tools!.find(t => t.name === 'edit_physics')!;
         await assert.rejects(tool.execute({ action: 'set' }, new AbortController().signal), /inspect/);
         const view = task.tools!.find(t => t.name === 'view_rig')!;

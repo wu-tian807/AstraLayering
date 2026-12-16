@@ -154,9 +154,9 @@ test('the single-axis videos and frame-selection stages run in sequence', async 
   const frameAgent = {
     async run({ step, tools, outputDirectory }: AgentTask) {
       assert.equal(step, 'nine_axis_view_frames');
-      assert.deepEqual(tools?.map(tool => tool.name), ['view_bitmap', 'extract_video_frame']);
+      assert.deepEqual(tools?.map(tool => tool.name), ['extract_video_frame']);
       dispatched.push(step);
-      const [bitmap, extract] = tools!;
+      const [extract] = tools!;
       const selected: Record<string, unknown> = {};
       for (const [index, view] of names.entries()) {
         const output = join(outputDirectory!, view + '.png'), overlay = join(outputDirectory!, 'overlays', view + '.png');
@@ -167,8 +167,7 @@ test('the single-axis videos and frame-selection stages run in sequence', async 
         if (item.type !== 'inputText') assert.fail('missing extraction result');
         const saved = JSON.parse(item.text);
         assert.equal(saved.overlay, overlay);
-        const preview = await bitmap.execute({ path: overlay }, signal);
-        assert.equal(preview.contentItems[1].type, 'inputImage');
+        assert.equal(result.contentItems.length, 1);
         assert.notDeepEqual(await readFile(overlay), await readFile(output));
         selected[view] = { video: saved.video, path: view + '.png', frameIndex, reason: 'Fixture frame' };
       }

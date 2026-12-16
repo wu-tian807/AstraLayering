@@ -2,7 +2,7 @@ import { mkdir, realpath } from 'node:fs/promises';
 import { isAbsolute, join, relative, resolve } from 'node:path';
 import lockfile from 'proper-lockfile';
 import { toolDefinition } from '../harness/tool-config.ts';
-import { textResult, type FunctionTool } from '../harness/function-tools.ts';
+import { textResult, type FunctionTool, type ToolResult } from '../harness/function-tools.ts';
 import { fromTaskPath, toTaskPath } from '../task-paths.ts';
 import { loadRigMaterials, sha256, type RigMaterialOptions } from '../deformer/materials.ts';
 import { loadStepSnapshot, saveStepSnapshot } from '../deformer/snapshot.js';
@@ -96,12 +96,17 @@ export function editRig<T extends object>(context: RigToolContext, revision: str
 
 export function rigTool<T>(name: string, execute: (args: T, signal: AbortSignal) => Promise<unknown>,
   overrides?: string): FunctionTool {
+  return rigResultTool<T>(name, async (args, signal) => textResult(await execute(args, signal)), overrides);
+}
+
+export function rigResultTool<T>(name: string, execute: (args: T, signal: AbortSignal) => Promise<ToolResult>,
+  overrides?: string): FunctionTool {
   return {
     ...toolDefinition(name, overrides),
     async execute(value, signal) {
       signal.throwIfAborted();
       if (!value || typeof value !== 'object' || Array.isArray(value)) throw Error('Expected a tool argument object');
-      return textResult(await execute(value as T, signal));
+      return execute(value as T, signal);
     },
   };
 }

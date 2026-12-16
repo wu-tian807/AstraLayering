@@ -17,8 +17,7 @@
       "view_rig",
       "draw_hip_line",
       "edit_form",
-      "edit_deformer",
-      "view_bitmap"
+      "edit_deformer"
     ]
   }
 }
