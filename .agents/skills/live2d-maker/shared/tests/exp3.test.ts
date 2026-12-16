@@ -188,7 +188,7 @@ test('expressions inherit by original owner across stages, support incremental o
     'section/step03_enhance/expressions/pout.exp3.json',
   ]);
   const required3 = await snapshotFiles(root, s3, true);
-  assert.ok(required3.some(p => p.endsWith('step03_enhance/expressions/pout.exp3.json')));
+  assert.ok(required3.some(p => p.replaceAll('\\', '/').endsWith('step03_enhance/expressions/pout.exp3.json')));
 
   // Legacy compatibility: saving a snapshot with no expressions never writes expressions.json unless requested.
   await mkdir(join(root, 'legacy'), { recursive: true });
