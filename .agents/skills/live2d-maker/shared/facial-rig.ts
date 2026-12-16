@@ -11,7 +11,7 @@ export const facialEyeRounds: Readonly<Record<string, readonly string[]>> = {
   gaze: ['eye-ball-x', 'eye-ball-y'],
 };
 
-/** 五官绑定的步骤顺序：画稿补全、隐藏非基础图案、嘴部（step03）、眉毛（step04）、眼部晶体精修（step05）、眼部几何（step06）、眼部物理（step07），其余旧步骤暂迁至 step91–step95。 */
+/** 五官绑定的步骤顺序：画稿补全、隐藏非基础图案、嘴部（step03）、眉毛（step04）、眼部晶体精修（step05）、眼部几何（step06）、眼部物理（step07）、五官面捕映射（step08），其余旧步骤暂迁至 step91–step95。 */
 export const facialRigSteps = [
   'step01_artwork',
   'step02_clean-overlays',
@@ -20,6 +20,7 @@ export const facialRigSteps = [
   'step05_eye-detail',
   'step06_eyes',
   'step07_eye-physics',
+  'step08_facial-vtube',
   'step91_legacy-preparation',
   'step92_legacy-eyes',
   'step94_legacy-smile',

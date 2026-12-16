@@ -116,7 +116,7 @@ test('template defaults resolve all role efforts and native images without extra
     raster_step01: 'gpt-6.3-astra-xhigh', raster_step01_review: 'gpt-6.3-astra-high', raster_step02: 'gpt-6.3-astra-medium',
     raster_step03: 'gpt-6.3-astra-medium', assembly: 'gpt-6.3-astra-high', shadow: 'gpt-6.3-astra-medium', nine_axis_head: 'gpt-6.2-sol-xhigh',
     nine_axis_head_physics: 'gpt-6.2-sol-medium', body_nine_axis: 'gpt-6.2-sol-medium',
-    facial_rig_artwork: 'gpt-6.3-astra-high', facial_rig_clean_overlays: 'gpt-6.3-astra-low', facial_rig_mouth: 'gpt-6.3-astra-medium', facial_rig_brows: 'gpt-6.3-astra-medium', facial_rig_eye_detail: 'gpt-6.3-astra-high', facial_rig_eyes: 'gpt-6.3-astra-medium', facial_rig_eye_physics: 'gpt-6.3-astra-high',
+    facial_rig_artwork: 'gpt-6.3-astra-high', facial_rig_clean_overlays: 'gpt-6.3-astra-low', facial_rig_mouth: 'gpt-6.3-astra-medium', facial_rig_brows: 'gpt-6.3-astra-medium', facial_rig_eye_detail: 'gpt-6.3-astra-high', facial_rig_eyes: 'gpt-6.3-astra-medium', facial_rig_eye_physics: 'gpt-6.3-astra-high', facial_rig_vtube: 'gpt-6.3-astra-medium',
   };
   for (const [step, role] of Object.entries(stepModelSlots)) {
     assert.deepEqual(settings.stepModels[step as keyof typeof stepModelSlots], parseAgentModel(expected[role], 'fixture'), step);

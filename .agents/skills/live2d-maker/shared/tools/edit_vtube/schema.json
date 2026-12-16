@@ -1,0 +1,46 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["action"],
+  "properties": {
+    "action": { "enum": ["list_mappings", "set_mappings", "remove_mappings"] },
+    "revision": { "type": "string", "minLength": 1 },
+    "mappings": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "Input",
+          "OutputLive2D",
+          "InputRangeLower",
+          "InputRangeUpper",
+          "OutputRangeLower",
+          "OutputRangeUpper"
+        ],
+        "properties": {
+          "Name": { "type": "string" },
+          "Folder": { "type": "string" },
+          "Input": { "type": "string", "minLength": 1 },
+          "OutputLive2D": { "type": "string", "minLength": 1 },
+          "InputRangeLower": { "type": "number" },
+          "InputRangeUpper": { "type": "number" },
+          "OutputRangeLower": { "type": "number" },
+          "OutputRangeUpper": { "type": "number" },
+          "ClampInput": { "type": "boolean" },
+          "ClampOutput": { "type": "boolean" },
+          "UseBlinking": { "type": "boolean" },
+          "UseBreathing": { "type": "boolean" },
+          "Smoothing": { "type": "number", "minimum": 0 },
+          "Minimized": { "type": "boolean" }
+        }
+      }
+    },
+    "targets": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "type": "string", "minLength": 1 }
+    }
+  }
+}

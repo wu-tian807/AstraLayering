@@ -218,6 +218,8 @@ test('Studio and rig tools select the same local shadows and refresh when only t
     assert.notEqual(after.rig.version, before.rig.version);
     assert.equal(after.baseFiles.bindings.path, 'shadow/step01_mask/shadows.json');
   }
+  assert.equal(isStudioPath('facial-rig/step05_eye-detail/shadows.json'), true);
+  assert.equal(isStudioPath('facial-rig/step01_artwork/shadows.json'), true);
 });
 
 test('Studio discovers the nested Step 03 model and loads it from the same completed upstream KRA', async t => {

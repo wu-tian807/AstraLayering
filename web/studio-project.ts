@@ -21,14 +21,13 @@ export const studioPaths = new Set<string>([
   ...['normal.png', 'depth.png'].map(name => legacyNormalDepthDirectory + '/' + name),
 ]);
 
-const CUBISM_ARTIFACT_RE = /^(?:(?:nine-axis\/[\w.-]+(?:\/[\w.-]+)?|body-nine-axis\/[\w.-]+|facial-rig\/[\w.-]+)\/)?(?:deformers\.json|parameters\.json|physics\.json|vtube\.json|motions\.json|animations\/[\p{L}\p{N}_.-]+\.motion3\.json|character\.kra|[\w.-]+\.kra|forms\/[\w.-]+\.json)$/u;
+const CUBISM_ARTIFACT_RE = /^(?:(?:nine-axis\/[\w.-]+(?:\/[\w.-]+)?|body-nine-axis\/[\w.-]+|facial-rig\/[\w.-]+)\/)?(?:deformers\.json|parameters\.json|physics\.json|vtube\.json|motions\.json|shadows\.json|animations\/[\p{L}\p{N}_.-]+\.motion3\.json|character\.kra|[\w.-]+\.kra|forms\/[\w.-]+\.json)$/u;
 
 export const isStudioPath = (path: string) => {
   if (path.split(/[\\/]/).includes('..')) return false;
   const clean = posix.normalize(path.replace(/\\/g, '/'));
   if (clean.startsWith('..') || clean.startsWith('/')) return false;
-  return studioPaths.has(clean) || CUBISM_ARTIFACT_RE.test(clean)
-    || shadowBindingsPath('.', posix.dirname(clean)) === clean;
+  return studioPaths.has(clean) || CUBISM_ARTIFACT_RE.test(clean);
 };
 
 export const artifactVersion = (info: { mtimeMs: number; size: number }) => `${info.mtimeMs}:${info.size}`;

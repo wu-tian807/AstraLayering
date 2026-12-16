@@ -1,7 +1,8 @@
 import { existsSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, posix } from 'node:path';
 import { headModels, legacyHairStage } from '../shared/nine-axis.ts';
 import { bodyStages } from '../body-nine-axis/physics-stage.ts';
+import { facialRigSteps } from '../shared/facial-rig.ts';
 import { kraTaskPaths } from '../shared/kra-paths.ts';
 import { shadowArtifacts } from '../shared/shadow.ts';
 import { toTaskPath } from '../shared/task-paths.ts';
@@ -30,15 +31,17 @@ export async function headModelArtwork(taskRoot: string, step: string) {
 export function shadowBindingsPath(root: string, step?: string) {
   const normalized = step && toTaskPath(root, step);
   if (normalized?.startsWith('facial-rig/')) {
-    const preEyeDetail = normalized === 'facial-rig/step01_artwork'
-      || normalized === 'facial-rig/step02_clean-overlays'
-      || normalized === 'facial-rig/step03_mouth'
-      || normalized === 'facial-rig/step04_brows';
-    const candidates = normalized === 'facial-rig/step01_artwork'
-      ? ['facial-rig/step01_artwork/shadows.json']
-      : preEyeDetail
-        ? ['facial-rig/step02_clean-overlays/shadows.json', 'facial-rig/step01_artwork/shadows.json']
-        : ['facial-rig/step05_eye-detail/shadows.json', 'facial-rig/step02_clean-overlays/shadows.json', 'facial-rig/step01_artwork/shadows.json'];
+    const stepId = posix.basename(normalized);
+    const index = (facialRigSteps as readonly string[]).indexOf(stepId);
+    const activeSteps = index >= 0
+      ? facialRigSteps.slice(0, index + 1).reverse()
+      : [stepId, 'step05_eye-detail', 'step02_clean-overlays', 'step01_artwork'];
+    const candidates = [
+      ...new Set(activeSteps.map(id => `facial-rig/${id}/shadows.json`)),
+      'body-nine-axis/step06_body-shading/shadows.json',
+      'nine-axis/step08_jaw-line/shadows.json',
+      'nine-axis/step06_head-accessories/shadows.json',
+    ];
     for (const candidate of candidates) {
       if (existsSync(join(root, candidate))) return candidate;
     }
