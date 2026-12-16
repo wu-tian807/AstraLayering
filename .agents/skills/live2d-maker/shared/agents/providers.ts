@@ -1,8 +1,10 @@
 import type { Harness } from './models.ts';
+import type { ConfigurationSources } from '../configuration-sources.ts';
 import { parseModelPatterns, modelPatternMatches } from './model-patterns.ts';
 
 export type HarnessProvider = {
   connection: 'unified' | 'legacy' | 'inherited' | 'vertex-adc';
+  issue?: string;
   apiKey?: string;
   baseUrl?: string;
   models?: string[];
@@ -31,49 +33,43 @@ export function parseProviderModels(value: string, name: string): string[] {
   return parseModelPatterns(value,name);
 }
 
-// Nonempty file settings win even when they use an old spelling. Within one
-// source, unified keys win over aliases. Empty values allow fallback.
-export function resolveHarnessProviders(file: NodeJS.ProcessEnv, shell: NodeJS.ProcessEnv,
-  effective: Record<string, string>, legacyCodex: boolean, defaults:NodeJS.ProcessEnv={}): HarnessProviders {
-  const read = (name: string, old: readonly string[]) => {
-    for (const source of [file, shell, defaults]) for (const key of [name, ...old]) {
-      const value = source[key]?.trim();
-      if (value) return { value, key };
-    }
-    return undefined;
-  };
+export function resolveHarnessProviders({ select, defaults }: ConfigurationSources,
+  effective: Record<string, string>, legacyCodex: boolean): HarnessProviders {
   const providers = {} as HarnessProviders;
   for (const harness of ['codex', 'claude', 'agv'] as const) {
     const prefix = `${harness}_`;
-    const protocol = harness === 'agv' ? read('agv_protocol', aliases.agv.protocol) : undefined;
+    const protocol = harness === 'agv' ? select(['agv_protocol', ...aliases.agv.protocol]) : undefined;
     const useAdc = protocol?.key === 'agv_protocol' && protocol.value === 'vertex';
-    const explicitUrl=[file,shell].map(source=>source[`${prefix}base_url`]?.trim()).find(Boolean);
-    const unifiedConnection = !useAdc && ([file,shell].some(source=>source[`${prefix}api_key`]?.trim()) || !!explicitUrl&&explicitUrl!==defaults[`${prefix}base_url`]);
-    const old = harness === 'codex' && !legacyCodex && !unifiedConnection
-      ? { api_key: [], base_url: [], models: [], protocol: [] } : aliases[harness];
-    const key = useAdc ? undefined : read(`${prefix}api_key`, old.api_key);
-    const url = key||unifiedConnection?read(`${prefix}base_url`, old.base_url):undefined;
-    const models = read(`${prefix}models`, old.models);
+    const keyName = `${prefix}api_key`, urlName = `${prefix}base_url`;
+    // A template URL on its own must not turn a subscription into a custom connection.
+    const explicitUrl = select([urlName]);
+    const unifiedConnection = !useAdc && (!!select([keyName]) ||
+      (!!explicitUrl && explicitUrl.value !== defaults[urlName]?.trim()));
+    const old = harness === 'codex' && !legacyCodex && !unifiedConnection ? undefined : aliases[harness];
+    const key = useAdc ? undefined : select([keyName, ...(old?.api_key ?? [])]);
+    const url = key || unifiedConnection ? select([urlName, ...(old?.base_url ?? [])]) : undefined;
+    const models = select([`${prefix}models`, ...aliases[harness].models]);
     const modelRules=[...new Set([...parseProviderModels(defaults[`${prefix}models`]||'',`${prefix}models`),...parseProviderModels(models?.value||'',models?.key||`${prefix}models`)])];
     if (url) validateApiUrl(url.value, url.key);
     if (protocol && !useAdc && !(agvProtocols as readonly string[]).includes(protocol.value)) {
       const choices = protocol.key === 'agv_protocol' ? [...agvProtocols, 'vertex'] : agvProtocols;
       throw new Error(`${protocol.key} 仅支持 ${choices.join(' / ')}。`);
     }
-    // Inherited native login variables retain their existing behavior. Explicit
-    // unified gateway connections must be usable before any model is started.
-    if (unifiedConnection || (harness === 'codex' && legacyCodex)) {
-      if (!key || (harness === 'agv' && !url) || (harness === 'codex' && legacyCodex && !unifiedConnection && !url)) {
-        throw new Error(harness === 'codex' && legacyCodex && !unifiedConnection
-          ? '启用自定义 provider 需要填写 provider_base_url 和 provider_api_key。'
-          : `${harness} 自定义网关缺少鉴权或地址；请填写 ${prefix}api_key${harness === 'agv' ? ` 和 ${prefix}base_url` : ''}，或清空统一连接配置以复用已有登录。`);
-      }
+    // Keep incomplete connections distinct from inherited login. Reject them
+    // when a selected step uses the harness, before any CLI request.
+    const legacy = harness === 'codex' && legacyCodex && !unifiedConnection;
+    let issue: string | undefined;
+    if (legacy && (!key || !url)) issue = '启用自定义 provider 需要填写 provider_base_url 和 provider_api_key。';
+    if (unifiedConnection) {
+      const missing = [!key && keyName, !url && urlName, harness === 'agv' && !protocol && 'agv_protocol'].filter(Boolean);
+      if (missing.length) issue = `${harness} 自定义网关缺少 ${missing.join('、')}。请补齐连接配置或清空连接字段以复用已有登录。`;
     }
     const baseUrl = url?.value;
-    const selectedProtocol = protocol?.value ?? (harness === 'codex' ? 'responses'
-      : unifiedConnection ? harness === 'claude' ? 'anthropic' : 'genai' : undefined);
+    const selectedProtocol = harness === 'agv' ? protocol?.value
+      : harness === 'codex' ? 'responses' : unifiedConnection ? 'anthropic' : undefined;
     const provider: HarnessProvider = {
       connection: useAdc ? 'vertex-adc' : unifiedConnection ? 'unified' : harness === 'codex' && legacyCodex ? 'legacy' : 'inherited',
+      ...(issue ? { issue } : {}),
       ...(key ? { apiKey: key.value } : {}), ...(baseUrl ? { baseUrl } : {}),
       ...(modelRules.length ? { models:modelRules } : {}),
       ...(selectedProtocol ? { protocol: selectedProtocol as HarnessProvider['protocol'] } : {}),
@@ -102,7 +98,9 @@ export function resolveHarnessProviders(file: NodeJS.ProcessEnv, shell: NodeJS.P
 
 export function validateProviderModel(providers: HarnessProviders | undefined,
   model: { model: string; harness: Harness }, step?: string): void {
-  const allowed = providers?.[model.harness].models;
+  const provider = providers?.[model.harness];
+  if (provider?.issue) throw new Error(provider.issue);
+  const allowed = provider?.models;
   if (allowed && !allowed.some(pattern=>modelPatternMatches(model.model,pattern))) {
     throw new Error(`${step ? `${step}：` : ''}模型 ${model.model} 不在 ${model.harness}_models 的可用列表中；请调整该步骤模型或模型列表。`);
   }

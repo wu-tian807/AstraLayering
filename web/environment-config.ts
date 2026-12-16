@@ -6,18 +6,19 @@ import { execFile } from 'node:child_process';
 import { cliExecutable } from '../.agents/skills/live2d-maker/shared/agents/cli.ts';
 import { workflowsDirectory } from '../.agents/skills/live2d-maker/shared/paths.ts';
 import { modelHarness, modelHarnesses, modelSlots, modelSlotKey, isModelSlotKey, defaultImageModelKey, imageModelKey, resolveModelDefaults, resolveImageDefaults, imageSteps, isPartOutlineImageStep, imageModelProviders, modelReasoningEfforts, reasoningEfforts, stepModelSlots, type AgentStep, type Harness, type ModelSlot } from '../.agents/skills/live2d-maker/shared/agents/models.ts';
-import { parseWorkflowEnvironment, type WorkflowEnvironment } from '../.agents/skills/live2d-maker/shared/harness/environment.ts';
+import { configuredDefaultImage, configuredModel, openAIImageConnection, parseWorkflowEnvironment, type WorkflowEnvironment } from '../.agents/skills/live2d-maker/shared/harness/environment.ts';
 import { validateImageSelection } from '../.agents/skills/live2d-maker/shared/agents/images.ts';
 import { validateProviderModel } from '../.agents/skills/live2d-maker/shared/agents/providers.ts';
+import { validateAgvBudget } from '../.agents/skills/live2d-maker/shared/agents/agv-gateway.ts';
 import { videoModels, videoProviders } from '../.agents/skills/live2d-maker/shared/video.ts';
 import { nativeAuthentication } from './environment-auth.ts';
 import { parseModelPatterns, modelPatternMatches } from '../.agents/skills/live2d-maker/shared/model-patterns.js';
-import { configurationSources } from '../.agents/skills/live2d-maker/shared/configuration-sources.ts';
+import { configurationSources, videoFields } from '../.agents/skills/live2d-maker/shared/configuration-sources.ts';
+import { readDefaultConfiguration } from '../.agents/skills/live2d-maker/shared/default-configuration.ts';
 
 const envValues = (source: string) => parseEnv(source) as Record<string,string>;
 const roles: Record<string,string> = { preparation:'主体判断与参考准备',part_draw:'分层 SVG 提取与修刻',part_groups:'部件分组与拆分',part_depth:'深度分析',raster_step01:'分层绘制与返修',raster_step01_review:'分层绘制审核',raster_step02:'边缘精修',raster_step03:'人物换装素体',assembly:'穿戴组装',shadow:'阴影制作',nine_axis_head:'头部九轴制作',nine_axis_head_physics:'头部物理制作',body_nine_axis:'身体九轴制作',facial_rig_artwork:'五官画稿补全',facial_rig_clean_overlays:'五官隐藏非基础图案',facial_rig_mouth:'五官嘴部绑定',facial_rig_brows:'五官眉毛绑定',facial_rig_eye_detail:'五官眼部晶体精修',facial_rig_eyes:'五官眼部几何绑定' };
 const images: Record<string,string> = { part_standardize:'主体融合与标准参考',part_simplify:'简化穿衣参考',part_base_subject:'人物素体参考',part_outline:'人物分层 SVG 提取',clothing_preparation:'纯衣服参考',clothing_outline:'衣服分层 SVG 提取',raster_step01:'人物分层绘制',raster_step01_review:'人物绘制审核',raster_step01_repair:'人物绘制返修',raster_step02:'人物边缘精修',raster_step03:'人物换装素体',clothing_raster_step01:'衣服分层绘制',clothing_raster_step01_review:'衣服绘制审核',clothing_raster_step01_repair:'衣服绘制返修',clothing_raster_step02:'衣服边缘精修',assembly:'穿戴组装',shadow_maps:'阴影法线与深度',nine_axis_head:'头部九轴脸部轮廓',nine_axis_head_hair:'头部九轴头发轮廓',nine_axis_head_accessories:'头部九轴头饰轮廓',facial_rig_artwork:'五官画稿补全',facial_rig_eye_detail:'五官眼部晶体精修' };
-const videoFields = ['video_provider','video_base_url','video_api_key','nine_axis_view_video_model'];
 export const secretKey = (key: string) => /(?:key|token|secret|password|credential|authorization)/i.test(key);
 const digest = (text: string, exists: boolean) => createHash('sha256').update(`${exists}\0${text}`).digest('hex');
 const queues = new Map<string,Promise<unknown>>();
@@ -26,20 +27,20 @@ export class EnvironmentConflict extends Error { }
 
 const scalarDescriptions: Record<string,{label?:string;hint:string}> = {
   agv_protocol:{label:'Antigravity 连接协议',hint:'Vertex ADC 使用本机 Google Cloud 凭据。GenAI 和 OpenAI 兼容协议使用网关地址及密钥，二者均留空时沿用 agy 登录及订阅。'},
-  codex_repair_sse:{label:'Codex SSE 分段错误兼容',hint:'仅在自定义 Responses 服务先报空 response.failed、再返回错误详情时开启。默认关闭，订阅直连时不生效。'},
-  agv_slow_response_redirect:{label:'Antigravity 延长响应头等待',hint:'GenAI 自定义网关可选。慢请求经本地同源重定向接续等待，默认关闭。'},
-  codex_home:{hint:'Codex 登录 profile 来源；复用 auth.json 和当前 provider（含 auth.command），留空使用 CODEX_HOME 或用户目录下的 .codex。'},
+  codex_repair_sse:{label:'Codex SSE 分段错误兼容',hint:'仅在自定义 Responses 服务先报空 response.failed、再返回错误详情时开启。订阅直连时不生效。'},
+  agv_slow_response_redirect:{label:'Antigravity 延长响应头等待',hint:'GenAI 自定义网关可选。慢请求经本地同源重定向接续等待。'},
+  codex_home:{hint:'Codex 登录 profile 来源；复用 auth.json 和当前 provider（含 auth.command），也可通过 CODEX_HOME 指定，未设置时使用用户目录下的 .codex。'},
   openai_image_base_url:{hint:'GPT 生图接口的基础地址，通常以 /v1 结尾；与语言模型服务分别配置。'},
   openai_image_api_key:{hint:'调用 GPT 生图服务的密钥，与语言模型密钥分别配置。'},
   google_image_base_url:{hint:'Nano 生图接口的基础地址；Gemini 格式通常以 /v1beta 结尾，OpenAI 格式通常以 /v1 结尾。'},
   google_image_api_key:{hint:'调用 Nano 生图服务的密钥，与语言模型密钥分别配置。'},
   google_image_protocol:{hint:'Gemini 和 OpenAI 兼容接口使用 API 密钥，Vertex 使用本机 Google Cloud ADC。'},
   image_compact_threshold:{label:'Codex 图片张数阈值（旧配置）',hint:'旧版图片张数阈值，Codex 专用阈值优先于此项。单位：张；填正整数，留空不启用此项。'},
-  krita_max_instances:{label:'Krita 同时运行上限',hint:'限制本机所有制作任务同时占用的 Krita 名额，满额时排队。填正整数，默认 4。'},
-  update_check:{hint:'定期提示新版本，不自动下载或更新。默认开启；保存后工作台即可读取。'},
+  krita_max_instances:{label:'Krita 同时运行上限',hint:'限制本机所有制作任务同时占用的 Krita 名额，满额时排队。填正整数，留空使用默认值。'},
+  update_check:{hint:'定期提示新版本，不自动下载或更新。保存后工作台即可读取。'},
   video_provider:{label:'视频服务类型',hint:'选择火山官方、OpenRouter、MiniMax 官方或 OpenAI 兼容接口（含 LiteLLM）。'},
-  openai_image_models:{label:'GPT 生图模型匹配规则',hint:'逗号分隔，支持 *；追加到默认规则 gpt-*。'},
-  google_image_models:{label:'Nano 生图模型匹配规则',hint:'逗号分隔，支持 *；追加到默认规则 gemini-*、nano-banana-*。'},
+  openai_image_models:{label:'GPT 生图模型匹配规则',hint:'逗号分隔，支持 *；追加到默认规则。'},
+  google_image_models:{label:'Nano 生图模型匹配规则',hint:'逗号分隔，支持 *；追加到默认规则。'},
   video_base_url:{label:'视频服务地址',hint:'火山地址通常以 /api/v3 结尾，OpenRouter 和兼容接口通常以 /v1 结尾，MiniMax 官方填写根地址。'},
   video_api_key:{label:'视频服务 API 密钥',hint:'调用参考视频服务的密钥，需与视频服务地址一起填写。'},
   nine_axis_view_video_model:{label:'头部九轴参考视频模型',hint:'将角色正面图生成为转头参考视频时使用的模型。'},
@@ -54,7 +55,7 @@ for (const [harness,label] of Object.entries({codex:'Codex',claude:'Claude Code'
   if(harness!=='codex')scalarDescriptions[`${harness}_path`]={label:`${label} 执行文件路径`,hint:'CLI 可执行文件的位置；留空从系统 PATH 查找，相对路径以 skill 目录为准。'};
   scalarDescriptions[`${harness}_image_compact_threshold`]={label:`${label} 图片张数阈值`,hint:'请求中的图片数达到此值时，先整理视觉上下文以减少图片数量。单位：张；填正整数，留空不按张数触发。'};
   scalarDescriptions[`${harness}_request_compact_mib`]={label:`${label} 请求大小阈值`,hint:'整个请求体（含文字与图片）达到此大小时，先整理上下文。单位：MiB；填正整数，留空不按大小触发。'};
-  if(harness!=='codex')scalarDescriptions[`${harness}_image_deduplicate`]={label:`${label} 重复图片去重`,hint:'移除内容及来源相同的重复图片，保留最新原图和全部文字记录；默认关闭。'};
+  if(harness!=='codex')scalarDescriptions[`${harness}_image_deduplicate`]={label:`${label} 重复图片去重`,hint:'移除内容及来源相同的重复图片，保留最新原图和全部文字记录。'};
 }
 scalarDescriptions.agv_api_key.hint='仅供 GenAI 或 OpenAI 兼容网关使用。切换到 Vertex ADC 时保留已填写的值。';
 scalarDescriptions.agv_base_url.hint='仅供 GenAI 或 OpenAI 兼容网关使用，需同时填写 API 密钥。';
@@ -83,10 +84,13 @@ function scalarFields(defaults: Record<string,string>): Field[] {
     const boolean = /deduplicate$|codex_repair_sse$|slow_response_redirect$|update_check$/.test(key);
     const type = key==='nine_axis_view_video_model'?'video':secretKey(key)?'secret':choices[key]?'select':boolean?'boolean':/compact_threshold$|compact_mib$|_max_instances$/.test(key)?'number':'text';
     const video=videoFields.includes(key);
-    result.push({ key,label:labels[key]??key.replaceAll('_',' '), section:video?(key==='nine_axis_view_video_model'?'video':'video-api'):connectionKeys.has(key)?'connection':key.includes('compact')||key.includes('deduplicate')?'budget':key.includes('_image_')?'image-api':'advanced',type,options:choices[key],...(optionLabels[key]?{optionLabels:optionLabels[key]}:{}),fallback:defaults[key],...(key==='video_api_key'?{hint:'填写视频服务的 API 密钥'}:{}) });
+    result.push({ key,label:labels[key]??key.replaceAll('_',' '), section:video?(key==='nine_axis_view_video_model'?'video':'video-api'):connectionKeys.has(key)?'connection':key.includes('compact')||key.includes('deduplicate')?'budget':key.includes('_image_')?'image-api':'advanced',type,options:choices[key],...(optionLabels[key]?{optionLabels:optionLabels[key]}:{}),...(key==='video_api_key'?{hint:'填写视频服务的 API 密钥'}:{}) });
   }
   for(const [key,label] of Object.entries({DISPLAY:'Linux 显示入口 DISPLAY',WAYLAND_DISPLAY:'Wayland 显示入口',QT_QPA_PLATFORM:'Qt 显示方式'})) if(!result.some(field=>field.key===key))result.push({key,label,section:'advanced',type:'text'});
-  for(const field of result)Object.assign(field,scalarDescriptions[field.key]);
+  for (const field of result) {
+    field.fallback = field.type === 'secret' ? undefined : defaults[field.key];
+    Object.assign(field,scalarDescriptions[field.key]);
+  }
   return [...result.filter(field=>!videoFields.includes(field.key)),...videoFields.flatMap(key=>result.filter(field=>field.key===key))];
 }
 
@@ -129,9 +133,9 @@ function redactedPreview(text: string) {
 }
 
 // Probe executable versions only. Never install CLIs or contact a model.
-export async function probeEnvironmentCli(harness: Harness, values: Record<string,string>, env: NodeJS.ProcessEnv, directory: string) {
+export async function probeEnvironmentCli(harness: Harness, env: NodeJS.ProcessEnv, directory: string) {
   if (harness === 'codex') return {available:true,detail:'使用固定版本的官方 Codex，启动任务时校验版本',path:''};
-  const explicit=values[`${harness}_path`]?.trim()||env[`${harness}_path`]?.trim();
+  const explicit=env[`${harness}_path`]?.trim();
   let path: string;
   try {
     path = await cliExecutable({ cliPaths: { [harness]: explicit ? resolve(directory, explicit) : undefined }, env: { PATH: env.PATH ?? '' } }, harness);
@@ -147,8 +151,8 @@ export async function probeEnvironmentCli(harness: Harness, values: Record<strin
 export function createEnvironmentConfig({directory=workflowsDirectory, env=process.env, probe=probeEnvironmentCli, authentication=nativeAuthentication}:{directory?:string;env?:NodeJS.ProcessEnv;probe?:typeof probeEnvironmentCli;authentication?:typeof nativeAuthentication}={}) {
   const file=join(directory,'.env');
   async function source() {try {const info=await lstat(file);if(!info.isFile())throw new Error('.env 需要是当前 skill 内的普通文件');return {text:await readFile(file,'utf8'),exists:true};}catch(error){if((error as NodeJS.ErrnoException).code==='ENOENT')return {text:'',exists:false};throw error;}}
-  async function schema() {
-    const template=await readFile(join(directory,'example.env'),'utf8'), defaults=envValues(template);
+  function schema() {
+    const defaults = readDefaultConfiguration(directory);
     const modelSlotDefaults=resolveModelDefaults(defaults), imageDefaults=resolveImageDefaults(defaults);
     const imageFields = new Map<string, Field>();
     for (const step of imageSteps()) {
@@ -158,45 +162,85 @@ export function createEnvironmentConfig({directory=workflowsDirectory, env=proce
         ...(standard ? { hint: '多视图融合、姿态调整和去背景共用；留空继承默认生图模型。' } : {}),
         ...(isPartOutlineImageStep(step) ? { hint: '留空继承默认生图模型。codex-native 要求 Codex + GPT 走 ChatGPT 订阅，agy-native 要求 Antigravity + Gemini 走订阅；API 版 Nano Banana 3 支持 Vertex ADC。' } : {}) });
     }
-    return {template,fields:[...Object.entries(modelSlotDefaults).map(([slot,fallback])=>({key:modelSlotKey(slot as ModelSlot),label:roles[slot],section:'llm',type:'model',fallback,...(slot==='nine_axis_head'?{hint:'脸部、头发、头饰与下颌颈部共用同一模型配置'}:slot==='body_nine_axis'?{hint:'身体 Y、X、Z、身体明暗、身体物理与前倾后仰共用同一模型配置'}:{})})),{key:defaultImageModelKey,label:'默认生图模型',section:'image',type:'image',fallback:imageDefaults.model},...imageFields.values(),...scalarFields(defaults)] as Field[]};
+    return {defaults,fields:[...Object.entries(modelSlotDefaults).map(([slot,fallback])=>({key:modelSlotKey(slot as ModelSlot),label:roles[slot],section:'llm',type:'model',fallback,...(slot==='nine_axis_head'?{hint:'脸部、头发、头饰与下颌颈部共用同一模型配置'}:slot==='body_nine_axis'?{hint:'身体 Y、X、Z、身体明暗、身体物理与前倾后仰共用同一模型配置'}:{})})),{key:defaultImageModelKey,label:'默认生图模型',section:'image',type:'image',fallback:imageDefaults.model},...imageFields.values(),...scalarFields(defaults)] as Field[]};
   }
   async function describe(text:string,exists:boolean,revision:string) {
-    const {fields}=await schema(),raw=envValues(text),sources=configurationSources(raw,env),values=sources.file,shell=sources.environment,issues:string[]=[];
+    const {fields,defaults}=schema(),sources=configurationSources(envValues(text),env),values=sources.file,issues:string[]=[];
+    const fieldIssues = new Map<string, string>();
     let settings:WorkflowEnvironment|undefined;
     try { settings=parseWorkflowEnvironment(text,env,directory); }catch(error) { issues.push((error as Error).message); }
-    const cli=Object.fromEntries(await Promise.all((['codex','claude','agv'] as const).map(async h=>[h,await probe(h,values,settings?.env??sources.effective,directory)])));
+    const cli=Object.fromEntries(await Promise.all((['codex','claude','agv'] as const).map(async h=>[h,await probe(h,settings?.env??sources.effective,directory)])));
     const connections=Object.fromEntries(await Promise.all((['codex','claude','agv'] as const).map(async harness=>{
       const provider=settings?.providers?.[harness];
-      if(!provider)return [harness,{mode:'invalid',configured:false}];
+      if(!provider || provider.issue)return [harness,{mode:'invalid',configured:false}];
       if(provider.connection==='vertex-adc')return [harness,{mode:'adc',configured:true}];
       if(provider.apiKey) {
         const sourceKey=provider.sources.apiKey!;
-        const source=values[sourceKey]?.trim()?'file':shell[sourceKey]?.trim()?'environment':'default';
+        const source=sources.select([sourceKey])?.source ?? 'default';
         return [harness,{mode:'api',configured:true,source,sourceKey}];
       }
       const auth=await authentication(harness,settings!.env??sources.effective);
-      const source=auth.sourceKey&&values[auth.sourceKey]?.trim()?'file':auth.sourceKey&&shell[auth.sourceKey]?.trim()?'environment':'cli';
-      return [harness,{mode:auth.kind==='api'?'cli-api':auth.kind==='unknown'?'cli':auth.kind,configured:auth.configured,source,sourceKey:auth.sourceKey}];
+      const source=auth.sourceKey ? sources.select([auth.sourceKey])?.source ?? 'cli' : 'cli';
+      return [harness,{mode:auth.kind==='api'?'cli-api':auth.kind==='unknown'?'cli':auth.kind,login:auth.kind,configured:auth.configured,source,sourceKey:auth.sourceKey}];
     })));
     const effective:Record<string,string>={},selectedSources:Record<string,string|undefined>={};
-    const configured=(keys:string[])=>sources.select(keys)?.key;
+    const openai = openAIImageConnection(sources);
+    selectedSources.openai_image_base_url = openai.baseUrl?.key;
+    selectedSources.openai_image_api_key = openai.apiKey?.key;
+    selectedSources.codex_home = sources.select(['codex_home', 'CODEX_HOME'])?.key;
     if(settings) {
-      const agvBudget=settings.imageBudgets?.agv;
-      if(connections.agv.mode==='adc'&&(agvBudget?.images||agvBudget?.bytes||agvBudget?.deduplicate))issues.push('AGV 图片容量保护需要自定义 GenAI 网关。使用 Vertex ADC 时，请在图片容量保护中清空 AGV 阈值并关闭去重。');
+      try { validateAgvBudget(settings.env, !!settings.agvAdc); }
+      catch (error) {
+        const issue = (error as Error).message;
+        issues.push(issue);
+        for (const key of ['agv_request_compact_mib','agv_image_compact_threshold','agv_image_deduplicate']) {
+          if (settings.env[key] && settings.env[key] !== 'false') fieldIssues.set(key, issue);
+        }
+      }
       for(const [step,slot] of Object.entries(stepModelSlots)) {
         const m=settings.stepModels[step as AgentStep],key=modelSlotKey(slot);effective[key]=`${m.model}-${m.effort}`;
-        selectedSources[key]=configured([key,['raster_step01','raster_step02','raster_step01_review'].includes(slot)?'high_model':'medium_model']);
+        selectedSources[key]=configuredModel(sources,slot)?.key;
       }
-      const globalImage=configured([defaultImageModelKey]),legacyImage=sources.effective.image_base_url?.trim()?configured(['image_model']):undefined;
-      effective[defaultImageModelKey]=(globalImage&&sources.effective[globalImage])||(legacyImage&&sources.effective[legacyImage])||fields.find(field=>field.key===defaultImageModelKey)?.fallback||'';
-      selectedSources[defaultImageModelKey]=globalImage||legacyImage;
+      const globalImage = configuredDefaultImage(sources, defaults.image_model);
+      effective[defaultImageModelKey] = globalImage?.value ?? defaults[defaultImageModelKey];
+      selectedSources[defaultImageModelKey] = globalImage?.key;
       for(const step of imageSteps()) {
         const key=imageModelKey(step);
         effective[key]=settings.stepImages[step]??'';
-        selectedSources[key]=configured([key])||(effective[key]?globalImage||legacyImage:undefined);
+        selectedSources[key]=sources.select([key])?.key ?? selectedSources[defaultImageModelKey];
       }
-      for(const step of imageSteps())try{validateImageSelection(settings,step);}catch(error){issues.push((error as Error).message);}
-      for(const slot of modelSlots){const step=Object.keys(stepModelSlots).find(s=>stepModelSlots[s as AgentStep]===slot)!;try{validateProviderModel(settings.providers,settings.stepModels[step as AgentStep],roles[slot]);}catch(error){issues.push((error as Error).message);}}
+      for (const step of imageSteps()) {
+        const agent = settings.stepModels[step];
+        try { validateImageSelection(settings, step, agent, connections[agent.harness].login); }
+        catch (error) {
+          const issue = (error as Error).message;
+          issues.push(issue);
+          fieldIssues.set(imageModelKey(step), issue);
+          if (settings.stepImages[step] === 'codex-native' || settings.stepImages[step] === 'agy-native') {
+            const role = modelSlotKey(stepModelSlots[step]);
+            fieldIssues.set(role, [fieldIssues.get(role), issue].filter(Boolean).join(' '));
+          }
+        }
+      }
+      for (const [harness, provider] of Object.entries(settings.providers ?? {})) {
+        if (!provider.issue) continue;
+        issues.push(provider.issue);
+        const field = provider.connection === 'vertex-adc' ? 'protocol' : provider.apiKey ? 'base_url' : 'api_key';
+        fieldIssues.set(`${harness}_${field}`, provider.issue);
+      }
+      for (const slot of modelSlots) {
+        const step = (Object.keys(stepModelSlots) as AgentStep[]).find(s => stepModelSlots[s] === slot)!;
+        const model = settings.stepModels[step];
+        try {
+          validateProviderModel(settings.providers, model, roles[slot]);
+          if (!cli[model.harness].available) throw new Error(cli[model.harness].detail);
+        } catch (error) {
+          const issue = (error as Error).message;
+          issues.push(issue);
+          const key = modelSlotKey(slot);
+          fieldIssues.set(key, [fieldIssues.get(key), issue].filter(Boolean).join(' '));
+        }
+      }
     }
     const modelIds=new Set([...Object.keys(modelHarnesses),...Object.values(settings?.providers??{}).flatMap(provider=>(provider.models??[]).filter(model=>!model.includes('*'))),...Object.values(settings?.stepModels??{}).map(selection=>selection.model)]);
     const models=[...modelIds].flatMap(id=>{try{const harness=modelHarness(id,settings?.providers);return [{id,harness,efforts:modelReasoningEfforts(id,harness),...cli[harness],allowed:!settings?.providers?.[harness].models||settings.providers[harness].models!.some(pattern=>modelPatternMatches(id,pattern))}];}catch{return [];}});
@@ -207,8 +251,9 @@ export function createEnvironmentConfig({directory=workflowsDirectory, env=proce
         const provider=match?settings?.providers?.[match[1] as Harness]:undefined;
         const property=match?.[2]==='api_key'?'apiKey':match?.[2]==='base_url'?'baseUrl':match?.[2];
         let sourceKey=provider&&property?provider.sources[property as keyof typeof provider.sources]:Object.hasOwn(selectedSources,field.key)?selectedSources[field.key]:field.key;
-        if(!sourceKey&&(shell[field.key]?.trim()||values[field.key]?.trim()))sourceKey=field.key;
-        let source=sourceKey&&values[sourceKey]?.trim()?'file':sourceKey&&shell[sourceKey]?.trim()?'environment':'default';
+        const selected = sources.select([sourceKey ?? field.key]);
+        sourceKey ??= selected?.key;
+        let source: string = selected?.source ?? 'default';
         const imageRules=field.key==='openai_image_models'?settings?.imageRules?.openai:field.key==='google_image_models'?settings?.imageRules?.google:undefined;
         const providerValue=imageRules??(provider&&property?(provider as unknown as Record<string,unknown>)[property]:undefined);
         const connection=match?connections[match[1]]:undefined;
@@ -217,8 +262,14 @@ export function createEnvironmentConfig({directory=workflowsDirectory, env=proce
           if(match[2]==='api_key'){source=connection.source;sourceKey=connection.sourceKey;}
           if(match[2]==='base_url')source='cli';
         }
-        const effectiveConfigured=inheritedCredential?!!connection?.configured:typeof providerValue==='string'?!!providerValue.trim():!!(values[field.key]||shell[field.key])?.trim();
-        return {...field,secret:field.type==='secret',value:field.type==='secret'?'':values[field.key]??'',configured:!!values[field.key],effectiveConfigured,effective:field.type==='secret'?undefined:effective[field.key]??(Array.isArray(providerValue)?providerValue.join(','):typeof providerValue==='string'?providerValue:undefined)??(values[field.key]?.trim()||shell[field.key]?.trim()||field.fallback||''),source,sourceKey,overridden:source==='environment',connectionMode:connection?.mode};
+        const effectiveConfigured=inheritedCredential?!!connection?.configured:typeof providerValue==='string'?!!providerValue.trim():!!selected || !!defaults[field.key]?.trim();
+        const secret = field.type === 'secret';
+        const resolved = Array.isArray(providerValue) ? providerValue.join(',') : typeof providerValue === 'string' ? providerValue : undefined;
+        return {
+          ...field, issue: fieldIssues.get(field.key), secret, value: secret ? '' : values[field.key] ?? '', configured: !!values[field.key], effectiveConfigured,
+          effective: secret ? undefined : effective[field.key] ?? resolved ?? selected?.value ?? field.fallback ?? '',
+          source, sourceKey, overridden: source === 'environment', connectionMode: connection?.mode,
+        };
       }),
       providers:settings?.providers&&Object.fromEntries(Object.entries(settings.providers).map(([h,p])=>[h,{...p,apiKey:undefined,configured:!!p.apiKey}])),
     };
@@ -240,16 +291,11 @@ export function createEnvironmentConfig({directory=workflowsDirectory, env=proce
   async function draft(value:{revision?:unknown;changes?:unknown}) {
     const current=await source(), revision=digest(current.text,current.exists);
     if(value.revision!==revision)throw new EnvironmentConflict('配置已被其他窗口或编辑器更新，请重新读取后再保存。');
-    const {fields,template}=await schema(), edits=changes(value.changes,fields);
-    const text=patchEnvironment(current.exists?current.text:template,edits);
+    const {fields}=schema(), edits=changes(value.changes,fields);
+    const text=patchEnvironment(current.text,edits);
     // Validate with the worker resolver, without modifying the live file.
     parseWorkflowEnvironment(text,env,directory);
-    const report=await describe(text,true,revision);
-    for(const [key,newValue] of Object.entries(edits)) if(isModelSlotKey(key)&&newValue&&newValue!==envValues(current.text)[key]) {
-      const model=report.models.find(m=>reasoningEfforts.some(e=>newValue===m.id+'-'+e));
-      if(model&&!model.available)throw new Error(model.detail);
-      if(model&&!model.allowed)throw new Error(`${model.id} 未包含在该 CLI 的可用模型列表中，请同时调整模型列表。`);
-    }
+    const report=await describe(text,current.exists || !!text,revision);
     return {current,revision,text,report};
   }
   return {
@@ -260,6 +306,7 @@ export function createEnvironmentConfig({directory=workflowsDirectory, env=proce
       const operation=previous.catch(()=>{}).then(async()=>{
         const next=await draft(value), current=await source();
         if(digest(current.text,current.exists)!==next.revision)throw new EnvironmentConflict('配置已更新，请重新读取后再保存。');
+        if(next.text===current.text)return next.report;
         const temporary=`${file}.${randomUUID()}.tmp`;
         try {await writeFile(temporary,next.text,{mode:0o600,flag:'wx'});await rename(temporary,file);}finally{await rm(temporary,{force:true});}
         return describe(next.text,true,digest(next.text,true));

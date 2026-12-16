@@ -92,12 +92,15 @@ type Settings = { directory: string; krita?: string; knowledge?: string };
 export async function createWorkbench({ settingsPath = join(root, '.web/settings.json'), defaultDir = runsDirectory,
   start = launch, environment = createEnvironmentConfig(), kritaCheck = workflowKrita,
   upscale = createUpscaleEnvironmentCheck(),
-  preflight = async (options: TaskOptions, video = true) => { await preflightKrita(options, kritaCheck); await preflightTaskInputs(options, undefined, { video }); },
+  preflight = async (options: TaskOptions, retry = false) => {
+    await preflightKrita(options, kritaCheck);
+    await preflightTaskInputs(options, undefined, { retryVideo: retry ? 'task' : undefined });
+  },
   kritaScan = createSoftwareScan('krita'),
   rigExporter,
   updates = createUpdateCheck({ cachePath: join(dirname(settingsPath), 'update-check.json') }) }: {
   settingsPath?: string; defaultDir?: string; start?: typeof launch; environment?: ReturnType<typeof createEnvironmentConfig>;
-  kritaCheck?: KritaCheck; preflight?: (options: TaskOptions, video?: boolean) => Promise<unknown>;
+  kritaCheck?: KritaCheck; preflight?: (options: TaskOptions, retry?: boolean) => Promise<unknown>;
   kritaScan?: ReturnType<typeof createSoftwareScan>;
   rigExporter?: RigLayerExporter;
   upscale?: UpscaleEnvironmentCheck;
@@ -307,6 +310,9 @@ export async function createWorkbench({ settingsPath = join(root, '.web/settings
             if (error.code !== 'ENOENT') throw error;
           });
           // Apply the targeted recovery under the task lock. Starting the next run is a separate request.
+          if (section === 'nine-axis' && step === 'step01_video' && value.action === 'retry') {
+            await preflightTaskInputs({ ...opts, from: section, to: section }, undefined, { retryVideo: 'step' });
+          }
           json({ message: await applyStepAction({ name: opts.name, dir: requestDir, section, step, action: value.action }) });
           return;
         }

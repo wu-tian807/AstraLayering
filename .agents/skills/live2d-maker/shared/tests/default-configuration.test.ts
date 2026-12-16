@@ -6,6 +6,9 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { loadWorkflowEnvironment } from '../harness/environment.ts';
 import { imageSteps, modelSlotKey, modelSlots, stepModelSlots } from '../agents/models.ts';
+import { validateImageSelection } from '../agents/images.ts';
+import { requireVideoApi } from '../video.ts';
+import { validateProviderModel } from '../agents/providers.ts';
 
 const templateUrl = new URL('../../example.env', import.meta.url);
 const replace = (text:string, key:string, value:string) => text.replace(new RegExp(`^${key}=.*$`, 'm'), `${key}=${value}`);
@@ -14,6 +17,80 @@ async function fixture(t:{after(fn:()=>Promise<unknown>):void}) {
   t.after(()=>rm(root,{recursive:true,force:true}));
   return root;
 }
+
+test('absent and blank settings use the subscription defaults without writing a local configuration', async t => {
+  const root = await fixture(t);
+  const local = join(root, '.env');
+  const initial = loadWorkflowEnvironment({}, root);
+  await assert.rejects(access(local), { code: 'ENOENT' });
+  const blank = "preparation_agent_model='   '\ndefault_image_model=\ncodex_api_key=\ncodex_base_url=\n";
+  await writeFile(local, blank);
+  const settings = loadWorkflowEnvironment({ preparation_agent_model: ' ', default_image_model: '', codex_api_key: ' ' }, root);
+  assert.deepEqual(settings.stepModels, initial.stepModels);
+  assert.deepEqual(settings.stepImages, initial.stepImages);
+  assert.equal(settings.providers!.codex.connection, 'inherited');
+  assert.deepEqual(settings.codex.config, {});
+  assert.deepEqual(settings.imageApis, {});
+  for (const model of Object.values(settings.stepModels)) assert.equal(model.harness, 'codex');
+  for (const step of imageSteps()) {
+    assert.equal(settings.stepImages[step], 'codex-native');
+    validateImageSelection(settings, step);
+  }
+  assert.equal(await readFile(local, 'utf8'), blank);
+});
+
+test('Claude and Gemini roles inherit CLI login without enabling a gateway or changing image services', async t => {
+  const root = await fixture(t);
+  await writeFile(join(root, '.env'), 'claude_api_key=\nclaude_base_url=\nagv_api_key=\nagv_base_url=\n');
+  const settings = loadWorkflowEnvironment({
+    part_groups_agent_model: 'claude-sonnet-5-5-high', part_draw_agent_model: 'gemini-4-argon-high',
+    part_outline_image_model: 'agy-native', openai_image_base_url: 'https://image.example/v1', google_image_api_key: 'fixture',
+  }, root);
+  assert.equal(settings.stepModels.part_initial_groups.harness, 'claude');
+  assert.equal(settings.stepModels.part_outline.harness, 'agv');
+  for (const harness of ['claude', 'agv'] as const) {
+    assert.equal(settings.providers![harness].connection, 'inherited');
+    assert.equal(settings.providers![harness].apiKey, undefined);
+  }
+  for (const key of ['ANTHROPIC_BASE_URL', 'ANTHROPIC_API_KEY', 'AGY_LLM_GATEWAY_URL', 'AGY_LLM_GATEWAY_API_KEY']) {
+    assert.equal(settings.env[key], undefined);
+  }
+  validateImageSelection(settings, 'part_initial_groups');
+  validateImageSelection(settings, 'part_outline');
+  assert.equal(settings.stepImages.part_simplify, 'codex-native');
+  validateImageSelection(settings, 'part_simplify');
+  settings.stepImages.part_simplify = 'gpt-image-2.5-flare';
+  assert.throws(() => validateImageSelection(settings, 'part_simplify'), /openai/);
+});
+
+test('blank connection defaults block only consumers of the corresponding service', async t => {
+  const root = await fixture(t);
+  let template = await readFile(templateUrl, 'utf8');
+  for (const key of ['codex_base_url', 'claude_base_url', 'agv_protocol', 'google_image_protocol']) {
+    template = replace(template, key, '');
+  }
+  await writeFile(join(root, 'example.env'), template);
+  const settings = loadWorkflowEnvironment({ claude_api_key: 'fixture', part_groups_agent_model: 'claude-sonnet-5-5-high',
+    agv_api_key: 'fixture', agv_base_url: 'https://example.invalid', part_depth_agent_model: 'gemini-4-argon-high',
+    part_simplify_image_model: 'gemini-nano-banana-2.1' }, root);
+  validateProviderModel(settings.providers, settings.stepModels.part_outline);
+  validateImageSelection(settings, 'part_outline');
+  assert.throws(() => validateProviderModel(settings.providers, settings.stepModels.part_children), /claude_base_url/);
+  assert.throws(() => validateProviderModel(settings.providers, settings.stepModels.part_occlusion), /agv_protocol/);
+  assert.throws(() => validateImageSelection(settings, 'part_simplify'), /google_image_protocol/);
+});
+
+test('blank video defaults have no code fallback and are required only when using the service', async t => {
+  const root = await fixture(t);
+  const template = replace(replace(await readFile(templateUrl, 'utf8'), 'video_provider', ''), 'nine_axis_view_video_model', '');
+  await writeFile(join(root, 'example.env'), template);
+  const connection = { video_base_url: 'https://video.example/v1', video_api_key: 'fixture' };
+  const settings = loadWorkflowEnvironment(connection, root);
+  assert.equal(settings.videoApi, undefined);
+  assert.throws(() => requireVideoApi(settings), /video_provider、nine_axis_view_video_model/);
+  await writeFile(join(root, '.env'), 'video_provider=openai\nnine_axis_view_video_model=custom-video\n');
+  assert.equal(requireVideoApi(loadWorkflowEnvironment(connection, root)).model, 'custom-video');
+});
 
 test('the skill template drives missing .env, missing role keys, legacy tiers and image defaults on each load', async t => {
   const root=await fixture(t);
@@ -37,7 +114,7 @@ test('the skill template drives missing .env, missing role keys, legacy tiers an
   assert.deepEqual(loadWorkflowEnvironment({},root).stepImages,first.stepImages);
   // Blank startup values do not replace nonempty local settings.
   const explicit=loadWorkflowEnvironment({preparation_agent_model:'gpt-6.1-sol-low',part_base_subject_image_model:''},root);
-  assert.equal(explicit.stepModels.part_standardize.model,'gpt-6-astra');
+  assert.equal(explicit.stepModels.part_standardize.model,'gpt-6.1-sol');
   assert.equal(explicit.stepImages.part_base_subject,'gemini-nano-banana-2.1');
   await writeFile(join(root,'.env'),'# partial config\nshadow_agent_model=gpt-6.1-sol-medium\n');
   template=replace(template,'preparation_agent_model','gpt-6.1-sol-xhigh');
@@ -70,7 +147,7 @@ test('all scalar runtime defaults come from the template and partial local setti
  assert.equal(actual.imageBudgets!.agv.images,12);assert.equal(actual.imageBudgets!.codex.bytes,4*1048576);assert.equal(actual.imageBudgets!.claude.deduplicate,true);
  assert.equal(actual.env.krita_max_instances,'7');
  await writeFile(join(root,'.env'),'agv_image_compact_threshold=8\nclaude_image_deduplicate=false\n');
- const local=loadWorkflowEnvironment({agv_image_compact_threshold:'9'},root);assert.equal(local.imageBudgets!.agv.images,8);assert.equal(local.imageBudgets!.claude.deduplicate,undefined);
+ const local=loadWorkflowEnvironment({agv_image_compact_threshold:'9'},root);assert.equal(local.imageBudgets!.agv.images,9);assert.equal(local.imageBudgets!.claude.deduplicate,undefined);
  await writeFile(join(root,'example.env'),template.replace(/^video_api_key=[^\r\n]*\r?\n/m,''));assert.throws(()=>loadWorkflowEnvironment({},root),Error);
 });
 

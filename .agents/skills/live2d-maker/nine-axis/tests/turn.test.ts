@@ -10,7 +10,7 @@ import sharp from 'sharp';
 import { zipSync, strToU8 } from 'fflate';
 import { cropUpperBody, ffmpegPath, generateVideo, produceCornerVideos, producePitchVideos, resolveTurnInput, frameOverlay, upperBodyBox } from '../turn.ts';
 import { createFrameTool } from '../../shared/tools/extract_video_frame/index.ts';
-import { viewFramesPrompt, needsNineAxisFFmpeg, runWorkflow, videoPrompt } from '../run.ts';
+import { viewFramesPrompt, needsNineAxisFFmpeg, selectsNineAxisVideo, runWorkflow, videoPrompt } from '../run.ts';
 import { applyStepAction } from '../../workflow/step-actions.ts';
 import { readStep } from '../../shared/step-chain.ts';
 import { loadWorkflowEnvironment } from '../../shared/harness/environment.ts';
@@ -97,7 +97,7 @@ test('阴影蒙版完成时用阴影角色图', async t => {
 test('转头提示词向左；生视频只用自己的接口，不读生图接口', async () => {
   assert.equal(loadWorkflowEnvironment({}).videoApi, undefined);
   assert.equal(loadWorkflowEnvironment({ openai_image_base_url: 'https://image.example/v1', openai_image_api_key: 'i' }).videoApi, undefined);
-  assert.throws(() => loadWorkflowEnvironment({ video_base_url: 'https://video.example/v1' }), Error);
+  assert.equal(loadWorkflowEnvironment({ video_base_url: 'https://video.example/v1' }).videoApi, undefined);
   assert.equal(loadWorkflowEnvironment({ layering_video_base_url: 'https://video.example/v1', layering_video_api_key: 'k' }).videoApi, undefined);
   assert.deepEqual(loadWorkflowEnvironment({ video_base_url: 'https://video.example/v1', video_api_key: 'k' }).videoApi,
     { provider:'minimax',baseUrl: 'https://video.example/v1', apiKey: 'k', model: 'MiniMax-H3' });
@@ -399,9 +399,19 @@ test('视频失败时 step01 不完成', async t => {
   await assert.rejects(access(join(task, 'nine-axis/step01_video/.completed')));
 });
 
-test('没有生视频接口时 step01 报错', async t => {
-  const { root } = await fixture(t);
-  await assert.rejects(runWithFFmpeg({ name: 'case', dir: root, step: 'step01_video' }, { environment: loadWorkflowEnvironment({}) }), Error);
+test('missing video credentials stop Step01 before preparing FFmpeg, reading artwork or marking the step', async t => {
+  const { root, task } = await fixture(t);
+  assert.equal(selectsNineAxisVideo({ dryRun: true }), false);
+  assert.equal(selectsNineAxisVideo({ selection: { fromStep: 'step02_frames' } }), false);
+  assert.equal(selectsNineAxisVideo({ selection: { toStep: 'step02_frames' } }), true);
+  for (const step of [undefined, 'step01_video']) {
+    await assert.rejects(runWorkflow({ name: 'case', dir: root, step }, {
+      environment: loadWorkflowEnvironment({ video_base_url: 'https://video.example/v1' }),
+      prepareFFmpeg: async () => assert.fail('no downloads'),
+      resolveInput: async () => assert.fail('no crop'),
+    }), /video_api_key/);
+    await assert.rejects(access(join(task, 'nine-axis/step01_video')), { code: 'ENOENT' });
+  }
 });
 
 test('only Step02 provisions FFmpeg', async t => {

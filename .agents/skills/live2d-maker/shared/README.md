@@ -1,6 +1,6 @@
 # 共享运行时与维护
 
-默认配置统一维护在 skill 根目录的 [example.env](../example.env)，由 `shared/default-configuration.ts` 读取。模型职责与生图默认值由共享模型模块校验、解析；运行时回退、首次生成 `.env` 与 WebUI 使用同一模板。WebUI 依赖 skill，独立 skill 包含完整配置与解析能力。
+默认配置统一维护在 skill 根目录的 [example.env](../example.env)，由 `shared/default-configuration.ts` 读取。管线和工作台按启动环境 → `.env` → `example.env` 逐项取非空配置。启动时不复制模板，工作台只保存改动项。WebUI 依赖 skill，独立 skill 包含完整配置与解析能力。
 
 日常执行见 [SKILL.md](../SKILL.md)。
 

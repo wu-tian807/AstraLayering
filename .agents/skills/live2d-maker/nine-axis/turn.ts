@@ -1,4 +1,6 @@
-import { readFile, rm, stat } from 'node:fs/promises';
+import { readFile, rm } from 'node:fs/promises';
+import { savedVideoBytes } from './video-inputs.ts';
+import { nineAxisAngleRounds } from '../shared/nine-axis.ts';
 import { setTimeout as delay } from 'node:timers/promises';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import sharp from 'sharp';
@@ -254,11 +256,11 @@ async function takeVideo(directory: string, video: string, prompt: string, image
     },
     write: job => writeAtomic(checkpointFile, JSON.stringify(job, null, 2) + '\n', atomicWriteOptions),
   };
-  const existing = await stat(mp4).catch(error => { if (error.code !== 'ENOENT') throw error; });
-  if (existing?.isFile() && existing.size > 0) {
+  const bytes = await savedVideoBytes(mp4);
+  if (bytes > 0) {
     progress?.(`${video}：沿用本步已产出的视频`);
     const job = await checkpoint.read();
-    return { ...previous, path: `${video}.mp4`, bytes: existing.size, first: previous?.first ?? first,
+    return { ...previous, path: `${video}.mp4`, bytes, first: previous?.first ?? first,
       prompt: previous?.prompt ?? prompt, ...(previous?.videoId ? {} : job ? {videoId:job.id} : {}) };
   }
   await rm(mp4, { force: true });
@@ -351,7 +353,7 @@ export async function produceCornerVideos(directory: string, pitch: string, gene
 
 // The reference frames are chosen by an agent from the left, up and down
 // videos and recorded in selected-frames.json; views.json is written from it.
-export const turnViews = ['left', ...viewsY] as const;
+export const turnViews = nineAxisAngleRounds;
 type TurnView = typeof turnViews[number];
 // An agent picks each frame once; frames already delivered are kept as is.
 export async function runFrameSelection(directory: string, names: readonly string[], select: () => Promise<void>, videoDirectory = directory) {

@@ -10,7 +10,7 @@ import { section as clothingPart } from '../clothing-part-layering/run.ts';
 import { runWorkflow as characterRaster, help as characterRasterHelp } from '../raster-layering/run.ts';
 import { runWorkflow as clothingRaster, help as clothingRasterHelp } from '../clothing-raster-layering/run.ts';
 import { runWorkflow as assemble, help as assemblyHelp } from '../character-assembly/run.ts';
-import { runWorkflow as nineAxis, help as nineAxisHelp } from '../nine-axis/run.ts';
+import { runWorkflow as nineAxis, help as nineAxisHelp, selectsNineAxisVideo } from '../nine-axis/run.ts';
 import { resolveInput, taskDirectory, type SectionId } from '../shared/paths.ts';
 import { taskOriginal, type TaskOptions, type TaskRun } from './state.ts';
 import { missingDeliveries, nativeHeadStep } from '../shared/step-deliveries.ts';
@@ -107,8 +107,9 @@ export const sections = {
     help: nineAxisHelp, dryRun: true, targetedSteps: true,
     async checkRecovery(options, action) {
       const environment = loadWorkflowEnvironment();
-      const retryVideo = action === 'retry' && (!options.step || options.step === 'step01_video');
-      await preflightTaskInputs({ ...options, from: 'nine-axis', to: 'nine-axis' }, environment, { video: retryVideo });
+      const retryVideo = action === 'retry' ? options.step ? 'step' : 'task' : undefined;
+      await preflightTaskInputs({ ...options, from: 'nine-axis', to: 'nine-axis' }, environment,
+        { video: selectsNineAxisVideo(options), retryVideo });
       const noKrita = ['step01_video', 'step02_frames', headMouseMappingStep, headVtubeStep, headPhysicsStep];
       if (options.krita && !noKrita.includes(options.step ?? '')) await checkKrita(resolveInput(options.name, options.krita, options.dir), environment.env);
     },

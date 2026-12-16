@@ -169,7 +169,10 @@ export async function main(args = process.argv.slice(2)): Promise<void> {
     return;
   }
   if (parsed.action) {
-    await preflightTaskInputs(options, undefined, { video: parsed.action.action === 'retry' });
+    const { action, section, step } = parsed.action;
+    const retryVideo = action !== 'retry' ? undefined : section === undefined ? 'task'
+      : section === 'nine-axis' && step === 'step01_video' ? 'step' : undefined;
+    await preflightTaskInputs(options, undefined, { retryVideo });
     // Complete startup checks before a recovery action changes any step.
     await preflightKrita(options);
     console.log(parsed.action.section === undefined ? await applyTaskAction({ ...options, action: parsed.action.action })

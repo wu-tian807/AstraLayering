@@ -14,12 +14,15 @@ export function configurationReport(env: NodeJS.ProcessEnv = process.env, direct
   const path = join(directory, '.env');
   try { file = parseEnv(readFileSync(path, 'utf8')); }
   catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error; }
-  const sources=configurationSources(file,env),keys=new Set([...Object.keys(readDefaultConfiguration(directory)),...Object.keys(file)]);
+  const sources = configurationSources(file, env);
+  const keys = new Set([...Object.keys(readDefaultConfiguration(directory)), ...Object.keys(file)]);
+  const fromEnvironment = [...keys].filter(key => sources.select([key])?.source === 'environment').sort();
   return {
     verification: 'configuration-only',
     skill: directory,
     configuration: path,
-    environmentFallbacks: Object.keys(sources.environment).filter(key=>keys.has(key)&&sources.environment[key]?.trim()&&!sources.file[key]?.trim()).sort(),
+    environmentOverrides: fromEnvironment.filter(key => sources.file[key]),
+    environmentFallbacks: fromEnvironment.filter(key => !sources.file[key]),
     codex: {
       executable: 'official Codex (pinned SDK)',
       repairSse: settings.env.codex_repair_sse === 'true',
@@ -39,7 +42,7 @@ export function configurationReport(env: NodeJS.ProcessEnv = process.env, direct
     })),
     cliPaths: settings.cliPaths,
     providers: Object.fromEntries(Object.entries(settings.providers ?? {}).map(([harness, provider]) => [harness, {
-      connection: provider.connection, credentialsConfigured: !!provider.apiKey || provider.connection === 'vertex-adc',
+      connection: provider.connection, issue: provider.issue, credentialsConfigured: !!provider.apiKey || !!(provider.connection === 'vertex-adc' && settings.agvAdc),
       baseUrl: provider.baseUrl ?? null, protocol: provider.protocol ?? null,
       models: provider.models ?? null, sources: provider.sources,
     }])),

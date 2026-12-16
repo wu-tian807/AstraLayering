@@ -42,7 +42,7 @@ test('model roles are shared by character/clothing, repairs use drawing roles, g
     assert.deepEqual(settings.stepModels[step], parseAgentModel('claude-sonnet-5-5-low', 'fixture'));
   }
   for (const step of ['part_initial_groups', 'part_children', 'clothing_initial_groups', 'clothing_children'] as const) {
-    assert.equal(settings.stepModels[step].model, 'gemini-4-argon');
+    assert.equal(settings.stepModels[step].model, 'claude-haiku-5-5');
   }
   assert.equal(settings.stepModels.part_occlusion.model, 'gpt-6.3-astra');
   assert.deepEqual(settings.stepModels.clothing_occlusion, settings.stepModels.part_occlusion);
@@ -95,10 +95,11 @@ test('image-capable agents validate their provider while grouping stays text-onl
   assert.throws(() => validateImageSelection(custom, 'part_simplify'), Error);
 });
 
-test('template and code defaults resolve all role efforts and native images without extra providers', async t => {
+test('template defaults resolve all role efforts and native images without extra providers', async t => {
   const contents = await readFile(new URL('../../example.env', import.meta.url), 'utf8');
   const variables = parseEnv(contents);
-  assert.equal(Object.keys(modelSlotDefaults).length, Object.keys(modelSlotDefaults).length);
+  assert.deepEqual(new Set(Object.keys(variables).filter(key => key.endsWith('_agent_model'))),
+    new Set(Object.keys(modelSlotDefaults).map(slot => modelSlotKey(slot as ModelSlot))));
   for (const role of Object.keys(modelSlotDefaults)) assert.ok(Object.hasOwn(variables, modelSlotKey(role as ModelSlot)));
   const imageKeys = new Set(imageSteps().map(imageModelKey));
   for (const key of imageKeys) assert.ok(Object.hasOwn(variables, key));
@@ -167,15 +168,15 @@ test('explicit Codex and Claude roles preserve shared routing and per-step image
   assert.deepEqual(settings.codex.config, {});
   const custom = loadWorkflowEnvironment({ part_groups_agent_model: 'claude-sonnet-5-5-xhigh', part_simplify_image_model: 'gpt-image-2.5-flare',
     openai_image_base_url: 'https://images.example/v1', openai_image_api_key: 'fixture' }, root);
-  assert.equal(custom.stepModels.part_children.model, 'gpt-6.2-sol');
+  assert.equal(custom.stepModels.part_children.model, 'claude-sonnet-5-5');
   assert.deepEqual(custom.stepModels.clothing_children, custom.stepModels.part_children);
-  assert.equal(custom.stepImages.part_simplify, 'gpt-image-2.5-sunburst');
+  assert.equal(custom.stepImages.part_simplify, 'gpt-image-2.5-flare');
   assert.equal(custom.stepImages.part_base_subject, 'gemini-nano-banana-2.1');
   assert.deepEqual(custom.stepModels.raster_step02, settings.stepModels.raster_step02);
   for (const step of imageSteps()) validateImageSelection(custom, step);
 });
 
-test('legacy tier overrides keep their historical roles and explicit roles and nonempty local values win', async t => {
+test('specific roles take precedence over legacy tiers and startup overrides the same local role', async t => {
   const root = await fixture(t);
   const file = 'medium_model=gpt-6.1-sol-low\nhigh_model=gpt-6-astra-high\n';
   await writeFile(join(root, '.env'), file);
@@ -189,7 +190,7 @@ test('legacy tier overrides keep their historical roles and explicit roles and n
   const explicit = loadWorkflowEnvironment({}, root);
   assert.equal(explicit.stepModels.clothing_raster_step02.harness, 'claude');
   const shell = loadWorkflowEnvironment({ raster_step02_agent_model: 'gemini-4-argon-high' }, root);
-  assert.equal(shell.stepModels.raster_step02.harness, 'claude');
+  assert.equal(shell.stepModels.raster_step02.harness, 'agv');
   assert.deepEqual(shell.stepModels.raster_step02, shell.stepModels.clothing_raster_step02);
   assert.equal(shell.stepModels.raster_step01.model, 'gpt-6-astra');
   assert.equal(await readFile(join(root, '.env'), 'utf8'), file + 'raster_step02_agent_model=claude-sonnet-5-5-medium\n');

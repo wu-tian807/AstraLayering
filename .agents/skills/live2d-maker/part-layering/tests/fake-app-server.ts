@@ -20,6 +20,7 @@ const behavior = ${JSON.stringify(behavior)};
 const finalText = behavior.finalText ?? '文件已保存，不返回 JSON。';
 const write = value => process.stdout.write(JSON.stringify(value) + '\\n');
 ${fakeDebug()}
+if (process.argv[2] === '--version') { console.log('codex-cli 1.2.3'); process.exit(0); }
 if (process.argv[2] === 'exec') {
   for await (const chunk of process.stdin) {}
   write({type:'thread.started',thread_id:'sdk-thread'});

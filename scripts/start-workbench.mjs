@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process';
-import { copyFile, mkdir, readFile, writeFile } from 'node:fs/promises';
+import { access, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { constants } from 'node:fs';
 import { createServer } from 'node:net';
 import { dirname, join } from 'node:path';
@@ -27,17 +27,6 @@ function run(executable, args, options = {}) {
     child.once('error', reject);
     child.once('exit', code => code === 0 ? resolve() : reject(new Error(`${executable} 退出，状态 ${code ?? '中断'}`)));
   });
-}
-
-export async function initializeConfiguration(directory) {
-  const skill = join(directory, '.agents/skills/live2d-maker');
-  try {
-    await copyFile(join(skill, 'example.env'), join(skill, '.env'), constants.COPYFILE_EXCL);
-    console.log('已创建默认模型配置。');
-  } catch (error) {
-    if (error.code !== 'EEXIST') throw error;
-    console.log('沿用已有模型配置。');
-  }
 }
 
 export async function healthy(url) {
@@ -79,11 +68,11 @@ export async function savedService(directory) {
 
 export async function main() {
   if (process.argv.includes('--help')) {
-    console.log('双击仓库根目录对应系统的 start-workbench 文件。准备默认配置和依赖后打开网页；不会启动制作任务。');
+    console.log('双击仓库根目录对应系统的 start-workbench 文件。准备依赖后打开网页，不会启动制作任务。');
     return;
   }
   if (!supportedNode(process.versions.node)) throw new Error('需要 Node.js 24.12 或更新版本。请从 https://nodejs.org/en/download 安装后重新双击。');
-  await initializeConfiguration(root);
+  await access(join(root, '.agents/skills/live2d-maker/example.env'), constants.R_OK);
   const existing = await savedService(root);
   if (existing) { console.log('复用这份仓库已有的工作台。'); openBrowser(existing); return; }
 

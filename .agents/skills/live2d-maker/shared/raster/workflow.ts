@@ -20,10 +20,9 @@ import { clearStepSession, readStepSession, writeStepSession, type StepSession }
 import { canonicalPath, fileInfo, rasterSteps, within } from './run-store.ts';
 import { taskRootOf } from '../task-paths.ts';
 import { discardReviewReports, nextReviewTask, previewReviewPrompt, runReviews } from './review.ts';
-import { modelHarness } from '../agents/models.ts';
+import { modelHarness, type AgentStep } from '../agents/models.ts';
 import { requireCurrentLayout } from '../../workflow/layout.ts';
-import { cliExecutable } from '../agents/cli.ts';
-import { validateImageSelection } from '../agents/images.ts';
+import { preflightAgentSteps } from '../agents/preflight.ts';
 import { SectionKrita, kritaRecordFile } from '../krita/section-krita.ts';
 import { createKritaTool } from '../krita/tool.ts';
 
@@ -128,17 +127,16 @@ export async function runWorkflow<Input>(section: KritaSection<Input>, options: 
             if (within(source, directory) || within(directory, source)) throw new Error('上游与本管线目录必须分开');
           }
           options.progress?.(`任务目录：${directory}；直接读取上游：${sources.join('、')}`);
+          const agents = new Set<AgentStep>();
           for (const selected of plan.selected) {
             if (plan.statuses.get(selected.id) === 'completed') continue;
             const step = byId.get(selected.id)!;
             const passthrough = await section.passthrough?.(join(directory, step.id), reference, step);
             if (passthrough) { passthroughs.set(step.id, passthrough); continue; }
-            if (!dependencies.agent) {
-              for (const key of [step.modelStep, step.review?.modelStep, step.review?.repairModelStep]) if (key) {
-                validateImageSelection(environment, key);
-                if (environment.stepModels[key].harness !== 'codex') await cliExecutable(environment, environment.stepModels[key].harness);
-              }
-            }
+            for (const key of [step.modelStep, step.review?.modelStep, step.review?.repairModelStep]) if (key) agents.add(key);
+          }
+          if (!dependencies.agent && !options.dryRun && agents.size) {
+            await preflightAgentSteps(environment, [...agents], { runsRoot: root, progress: options.progress });
           }
         }
         if (!options.krita?.trim()) throw new Error('必须提供 --krita <已安装的 Krita 可执行文件路径>。');

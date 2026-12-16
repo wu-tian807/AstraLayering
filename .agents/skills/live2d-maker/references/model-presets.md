@@ -1,6 +1,8 @@
 # 模型方案与配置
 
-配置保存在 skill 根目录 `.env`，对使用该安装的任务生效。双击启动器在 `.env` 不存在时按 `example.env` 创建；直接启动 Web 时先读取默认值，首次保存再创建。已有 `.env` 直接复用，用户要求切换或调整时才修改。
+用 ChatGPT 账号登录 Codex 后，默认语言模型与原生生图可走订阅，无需创建 `.env`。请确保没有生效的 API Key 或自定义网关，并确认账号具备相应模型权限。九轴生成参考视频需要单独配置视频服务。
+
+选择 Claude 或 Gemini 语言模型后，连接字段留空即可沿用 Claude Code 或 Antigravity 的已有订阅登录。生图配置独立。Gemini 订阅可显式选 `agy-native`，Claude Code 需要为使用生图的步骤选择 API 生图模型并配置相应服务。
 
 完整仓库可在网页 **“管线配置 → 环境与模型”** 中选择模型、预览并保存 `.env`；界面与工作流共用配置解析器。独立 skill 或批量配置可按本页的配置键编辑文件。
 
@@ -10,7 +12,7 @@
 
 ## 默认配置
 
-[example.env](../example.env) 是默认配置的唯一来源，维护在 skill 内。启动器以它创建 `.env`，运行时缺省值与 WebUI 默认展示也读取它；修改默认模型或力度时统一更新此文件。安装目录缺少模板、模板缺字段或必要默认值为空时，启动直接报错。已有 `.env` 继续保留用户配置。人物与衣服共用模型职责，返修沿用对应绘制模型。Preparation 包括主体、姿态与画风判断、标准化、简化、素体和纯衣服参考准备。
+[example.env](../example.env) 是默认配置的唯一来源，维护在 skill 内。管线和工作台每次读取配置时直接使用该文件。安装目录缺少模板或模板缺字段时，启动直接报错。按需使用的服务允许留空，执行前按本次任务检查必填项。已有 `.env` 继续保留用户配置。人物与衣服共用模型职责，返修沿用对应绘制模型。Preparation 包括主体、姿态与画风判断、标准化、简化、素体和纯衣服参考准备。
 
 | 职责 | 模型与力度 | `.env` 配置键 |
 | --- | --- | --- |
@@ -30,9 +32,25 @@
 
 模板设置 `default_image_model=codex-native`，步骤覆盖键默认留空。支持原生生图的步骤可继承宿主 Codex 内置工具，但必须实际走 ChatGPT 订阅路线。人物和服装的 `step09_outline` 同样可以继承全局配置或为步骤单独配置。逐步骤键与服务配置见下方[生图表](#生图模型与配置键)。图片数 compact 留空时关闭。
 
-新安装直接以 `example.env` 创建 `.env`。模板默认值更新不改写已有 `.env`；显式职责配置、兼容旧键和启动环境回退继续生效，优先级见[配置覆盖与旧键迁移](#配置覆盖与旧键迁移)。
+启动器不创建 `.env`，工作台首次保存也只写入修改项。升级后，未设置的项自动跟随新版模板。旧版若已复制整份模板，保留自定义项，删除或留空想跟随更新的项。详见[配置覆盖与旧键迁移](#配置覆盖与旧键迁移)。
 
 ## 生图模型与配置键
+
+### 语言模型连接与生图组合
+
+工作台在读取、预览和保存时标记配置冲突，可以分次修改。后端以任务启动时的有效配置为准，按计划执行的步骤检查。没有声明生图工具的步骤不检查生图登录或生图密钥。
+
+| 当前步骤实际使用的语言模型连接 | `codex-native` | `agy-native` | 独立生图 API |
+| --- | --- | --- | --- |
+| Codex + GPT，ChatGPT 账号登录 | 可用 | 拦截 | 可用 |
+| Antigravity + Gemini，账号登录 | 拦截 | 可用 | 可用 |
+| Claude Code，账号登录或 API | 拦截 | 拦截 | 可用 |
+| Codex 或 Antigravity，API Key 或自定义网关 | 拦截 | 拦截 | 可用 |
+| Antigravity，Vertex ADC | 拦截 | 拦截 | 可用 |
+
+独立生图 API 需要对应生图服务的凭据。仅填写 `openai_image_*` 或 `google_image_*` 不会改变语言模型的登录方式。混用多个 CLI 时，按步骤覆盖全局生图模型。切换语言模型不会自动换生图服务，也不会在原生生图不可用时改走付费接口。
+
+本地登录信息只能用于识别已知冲突。工作流启动时，Codex 通过 `account/read` 确认 ChatGPT 账号类型，Antigravity 通过 `agy login --status` 确认登录。实际生图会话仍检查隔离环境中的登录。这些检查无法确认套餐档位、模型授权或剩余额度。
 
 ### 可选模型与服务连接
 
@@ -41,7 +59,7 @@
 | 生图模型 | 配套 `.env` 配置与使用条件 |
 | --- | --- |
 | `codex-native` | Codex + GPT，实际走 ChatGPT 订阅登录；不接受 API Key 或生效的自定义 provider |
-| `agy-native` | Antigravity + Gemini，实际走 Antigravity 订阅登录；不接受网关或 ADC |
+| `agy-native` | Antigravity + Gemini，实际走 Antigravity 订阅登录，不接受 API Key、网关或 ADC |
 | `gpt-image-2.5-sunburst` | `openai_image_base_url`、`openai_image_api_key`；协议固定为 OpenAI Images |
 | `gpt-image-2.6-sunburst` | `openai_image_base_url`、`openai_image_api_key`；协议固定为 OpenAI Images |
 | `gpt-image-2.5-flare` | 与 Sunburst 共用上述 OpenAI 生图连接配置 |
@@ -100,7 +118,7 @@ raster_step01_repair_image_model=gpt-image-2.5-flare
 
 生图选 `codex-native` 的步骤必须使用 Codex + GPT 并走 ChatGPT 订阅。切换到 Antigravity + Gemini 并走订阅时可改选 `agy-native`；其他组合请选择 API 生图服务。按最终配置检查实际所需的 CLI、登录和 API；入口或凭据缺失时展示具体问题，并请用户选择安装、登录或调整模型的方案。
 
-新安装复制基础模板；已有配置只替换选定键，保持每个键唯一。API URL、协议与密钥使用用户确认的服务，密钥在本地填写，不写进提示词、报告或 Git。非空 `.env` 配置优先于启动环境中的同名变量；空值表示未单独配置，才回退到启动环境及默认值。检查生效配置时说明实际来源；不修改用户全局 CLI 配置。
+只在 skill 根目录的 `.env` 中写入需要自定义的项，保持每个键唯一。API URL、协议与密钥使用用户确认的服务，密钥在本地填写，不写进提示词、报告或 Git。检查生效配置时说明实际来源；不修改用户全局 CLI 配置。
 
 调整已有配置时，只替换选定的模型与生图键；用户只要求调整语言模型时保留全部生图键。图片压缩阈值、CLI 路径、API 和显示环境沿用已有值。修改后执行 `pnpm env:check` 核对[实际生效值](../workflow/README.md#生效配置核对)；套餐调整不撤销用户已开启的图片保护。
 
@@ -108,7 +126,7 @@ raster_step01_repair_image_model=gpt-image-2.5-flare
 
 | CLI | 内置模型预设 | 入口 |
 | --- | --- | --- |
-| Codex | `gpt-6.3-astra`、`gpt-6.2-sol`、`gpt-6.2-astra`、`gpt-6.1-sol`、`gpt-6.1-terra`、`gpt-6-astra` | 使用固定版本 SDK 的官方 CLI；`codex_home` 指定登录 profile 来源（留空取 shell 的 `CODEX_HOME`／`~/.codex`），复用 `auth.json` 与当前选中的 provider（含 `auth.command`）；会话历史和工作流配置保存在本管线 `agents/` 中 |
+| Codex | `gpt-6.3-astra`、`gpt-6.2-sol`、`gpt-6.2-astra`、`gpt-6.1-sol`、`gpt-6.1-terra`、`gpt-6-astra` | 使用固定版本 SDK 的官方 CLI；`codex_home` 或 `CODEX_HOME` 指定登录 profile 来源（均未配置时使用 `~/.codex`），复用 `auth.json` 与当前选中的 provider（含 `auth.command`）；会话历史和工作流配置保存在本管线 `agents/` 中 |
 | Claude Code | `claude-fable-5-2`、`claude-sonnet-5-5`、`claude-opus-5-5`、`claude-haiku-5-5` | `claude_path`，未填则找全局 `claude` |
 | Antigravity（agv） | `gemini-4-neon`、`gemini-4-carbon`、`gemini-4-argon`、`gemini-4-hydrogen` | `agv_path`，未填则从 PATH 查找原版 `agy` |
 
@@ -144,7 +162,7 @@ part_groups_agent_model=gemini-4-argon-high
 | Claude Code | `anthropic`（Messages） | key 必填；URL 留空为 `https://api.anthropic.com` | 每次请求的私有 settings 中生成 `modelPicker` |
 | AGV | `genai`、`openai` 或 `vertex` | 自定义网关填写 key 和 URL；`vertex` 使用本机 ADC；协议留空默认 `genai` | 网关连接映射到原生 `AGY_LLM_GATEWAY_MODELS` |
 
-`models` 是模型归属规则，按逗号分隔；自定义内容**追加到模板默认规则**，不会替换默认列表。默认 Codex 为 `gpt-*`、Claude 为 `claude-*`、AGV 为 `gemini-*`。先按非空 `.env` → 启动环境选择自定义列表，再与默认规则合并。选择模型仍使用职责键，列表不证明账号具有权限。
+`models` 是模型归属规则，按逗号分隔；自定义内容**追加到模板默认规则**，不会替换默认列表。默认 Codex 为 `gpt-*`、Claude 为 `claude-*`、AGV 为 `gemini-*`。先从启动环境和 `.env` 中按顺序取第一个非空的自定义列表，再与默认规则合并。选择模型仍使用职责键，列表不证明账号具有权限。
 
 只有 `*` 是通配符，可匹配零个或多个字符，`-` 按普通字符匹配。例如 `*seedance-*` 同时匹配 `doubao-seedance-2.0` 和 `seedance-2`；`*-seedance-*` 必须包含前一个连字符。允许 `gpt-*-image-*`；拒绝单独 `*`、`-*-*` 等纯符号规则及连续 `**`。Web、保存接口和管线启动共用 skill 的同一份校验。
 
@@ -161,7 +179,7 @@ default_image_model=my-image-v3
 
 Claude 的已有 Bedrock／Vertex／Foundry 路由在统一连接留空时继承；填写统一连接与已启用的云平台路由冲突时明确报错。AGV 的 `openai` 模式可以透传，但本项目的 AGV 工具／原图转发及图片容量保护依赖 `genai`；配置保护却选 `openai` 时不会静默忽略。
 
-连接字段按以下顺序读取非空值：`.env` 统一键 → `.env` 旧别名 → 启动环境统一键 → 启动环境旧别名 → CLI 已有认证。留空允许继续回退；CLI 认证可能是账号／订阅登录或其原有 API 配置。
+连接字段依次读取启动环境统一键 → 启动环境旧别名 → `.env` 统一键 → `.env` 旧别名 → `example.env`，跳过空值。未配置连接时沿用 CLI 已有的账号登录或 API 认证。
 
 | CLI | 兼容的旧配置 |
 | --- | --- |
@@ -205,6 +223,8 @@ Nano 后处理保持第一张生成图的尺寸和比例；工作流仍负责后
 
 Web 分别提供“视频模型”和“视频服务”。模型支持预设和手动输入。
 
+只有 Step01 需要生成或接续下载参考视频时，才要求四个视频字段都有值。启动检查会列出缺项，重试时先检查再清理旧产物。三个方向的非空 MP4 都能复用、仅运行后续步骤或预览时，可不填视频接口。
+
 | `video_provider` | 地址示例 | 首帧图生视频接口 |
 | --- | --- | --- |
 | `minimax`（默认） | `https://api.minimax.cn` 或 `https://api.minimax.io` | MiniMax 官方 V2 `/v2/video_generation` |
@@ -237,11 +257,13 @@ nine_axis_view_video_model=MiniMax-H3
 
 ## 配置覆盖与旧键迁移
 
-同名变量按非空 `.env` → 启动环境 → 默认值读取，空值表示未单独配置；此顺序同样用于模型、CLI 路径、服务连接、容量保护和图形环境。LLM 选择顺序为：统一职责键 `<职责>_agent_model`（preparation 为 `preparation_agent_model`）→ 同职责下取值一致的旧小步骤键 → 已填写的旧 medium／high 键 → `example.env` 默认值。生图选择顺序为：步骤生图键 → 全局默认生图键 → 旧生图 API 配置的兼容默认 → `example.env` 的生图默认值。修改全局默认时检查已有步骤覆盖，用 `pnpm env:check` 查看最终结果。
+同名变量按**启动环境 → `.env` → `example.env`** 逐项读取，跳过缺失、空字符串和纯空白值。模型、CLI 路径、服务连接、容量保护和图形环境都遵守这一顺序。
+
+LLM 依次使用职责键 `<职责>_agent_model`、已填写的旧 `medium_model`／`high_model` 和 `example.env` 对应职责默认值。生图依次使用步骤生图键 → 全局默认生图键 → 旧生图 API 配置的兼容默认 → `example.env` 的生图默认值。修改全局默认时检查已有步骤覆盖，用 `pnpm env:check` 查看最终结果。
 
 Web 为每个字段显示“本地 .env”“来自启动环境”或“使用默认值”。启动环境指启动工作台进程时继承的变量。密钥仅显示是否配置与来源；未配置 API 时，另外显示已有 CLI 账号认证、CLI API 认证或类型未确认。登录有效性与模型权限在 CLI 启动时确认。
 
-安装模板缺失、字段不全、必要默认值为空或模型规则非法会在发起模型请求前失败，并写入任务 `workflow.log`；恢复／重试先校验，再改动步骤产物。
+安装模板缺失、字段不全、任务所需配置为空或模型规则非法时，管线在发起模型请求前报错。已有任务会记录到 `workflow.log`。恢复或重试先校验，再改动步骤产物。
 
 配置不再读取旧 `layering_` 前缀：将 `layering_codex_api_key` 等字段改为去掉前缀的当前名称，`layering_agent_<职责>_model` 改为 `<职责>_agent_model`，`layering_<步骤>_image_model` 改为 `<步骤>_image_model`，`layering_default_image_model` 改为 `default_image_model`。旧 `layering_<小步骤>_model` 需按职责迁移到 `<职责>_agent_model`。已有旧值请在更新前迁移。
 

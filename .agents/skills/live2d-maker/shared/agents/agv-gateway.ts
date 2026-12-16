@@ -118,13 +118,19 @@ async function forwardResponse(response: Response, res: ServerResponse, trace: G
   await trace('completed', { status: response.status });
 }
 
+export function validateAgvBudget(env: NodeJS.ProcessEnv, adc = false) {
+  const budget = imageBudget(env, 'agv');
+  if ((budget.images || budget.bytes || budget.deduplicate) &&
+      (adc || !env.AGY_LLM_GATEWAY_URL || env.AGY_LLM_GATEWAY_WIRE_PROTOCOL !== 'genai')) {
+    throw new Error('AGV 图片容量保护需要自定义 GenAI 网关。使用订阅、Vertex ADC 或其他协议时请清空 AGV 阈值并关闭去重。');
+  }
+  return budget;
+}
+
 export async function genaiGateway(env: NodeJS.ProcessEnv, tools: readonly FunctionTool[], logsRoot: string, signal: AbortSignal,
   observe?: (event: GatewayEvent) => Promise<void>, context?: VisualContext, headerWait = defaultHeaderWait) {
-  const budget = imageBudget(env, 'agv');
-  if (!env.AGY_LLM_GATEWAY_URL || env.AGY_LLM_GATEWAY_WIRE_PROTOCOL !== 'genai') {
-    if (budget.images || budget.bytes || budget.deduplicate) throw new Error('AGV 图片容量保护需要已配置的 genai 网关；当前接口无法拦截实际请求，未静默忽略保护配置。');
-    return;
-  }
+  const budget = validateAgvBudget(env);
+  if (!env.AGY_LLM_GATEWAY_URL || env.AGY_LLM_GATEWAY_WIRE_PROTOCOL !== 'genai') return;
   const visual = context ?? new VisualContext({ directory: `${logsRoot}/visual-context`, protocol: 'genai', budget });
   const upstream = env.AGY_LLM_GATEWAY_URL.replace(/\/+$/, '');
   const continueSlowResponses = env.agv_slow_response_redirect === 'true';

@@ -8,6 +8,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { loadWorkflowEnvironment, prepareCodexRuntime } from '../harness/environment.ts';
+import { validateProviderModel } from '../agents/providers.ts';
+import { validateImageSelection } from '../agents/images.ts';
 import { formatAgentError } from '../harness/diagnostics.ts';
 import { runAgent } from '../raster/agent.ts';
 import { runWorkflow } from '../raster/workflow.ts';
@@ -24,7 +26,7 @@ async function fixture(t: { after(callback: () => Promise<unknown>): void }) {
   return root;
 }
 
-test('配置解析保留认证来源，.env 模型后缀是力度，.env 优先且不会改写进程环境', async t => {
+test('配置解析保留认证来源，.env 模型后缀是力度，启动环境优先且不会改写进程环境', async t => {
   const root = await fixture(t);
   const baseline = loadWorkflowEnvironment({ CODEX_HOME: '/existing/codex' }, root);
   assert.deepEqual(baseline.codex.config, {});
@@ -34,7 +36,7 @@ test('配置解析保留认证来源，.env 模型后缀是力度，.env 优先�
   assert.equal(baseline.imageCompactThreshold, undefined);
   await writeFile(join(root, '.env'), 'medium_model=gpt-6.1-sol-low\nhigh_model=gpt-6-astra-high\ncodex_path=bin/codex\n');
   const settings = loadWorkflowEnvironment({ medium_model: 'gpt-6.1-sol-medium' }, root);
-  assert.deepEqual(settings.models.medium, { model: 'gpt-6.1-sol', effort: 'low' });
+  assert.deepEqual(settings.models.medium, { model: 'gpt-6.1-sol', effort: 'medium' });
   assert.deepEqual(settings.models.high, { model: 'gpt-6-astra', effort: 'high' });
   assert.equal(settings.codex.codexPathOverride, undefined);
   assert.equal(settings.cliPaths.codex, undefined);
@@ -73,7 +75,8 @@ test('本机 Krita 并发上限来自 .env，默认取 example.env，非正整�
   assert.equal(loadWorkflowEnvironment({}, root).env.krita_max_instances, '4');
   await writeFile(join(root, '.env'), 'krita_max_instances=2\n');
   assert.equal(loadWorkflowEnvironment({}, root).env.krita_max_instances, '2');
-  assert.equal(loadWorkflowEnvironment({ krita_max_instances: '6' }, root).env.krita_max_instances, '2');
+  assert.equal(loadWorkflowEnvironment({ krita_max_instances: '6' }, root).env.krita_max_instances, '6');
+  assert.equal(loadWorkflowEnvironment({ krita_max_instances: '  ' }, root).env.krita_max_instances, '2');
   await writeFile(join(root, '.env'), 'krita_max_instances=0\n');
   assert.throws(() => loadWorkflowEnvironment({}, root), Error);
 });
@@ -112,8 +115,9 @@ test('主模型与生图分别鉴权；只填生图模型不启用，按需准�
   assert.equal(settings.imageBudgets?.codex.images, 49);
   assert.ok(!JSON.stringify(settings.codex.config).includes('secret'));
   await assert.rejects(prepareCodexRuntime(settings, settings.codex, undefined, async () => { throw new Error('fixture build failure'); }), Error);
-  assert.throws(() => loadWorkflowEnvironment({ custom_provider: 'true' }, root), Error);
-  assert.throws(() => loadWorkflowEnvironment({ image_api_key: 'secret' }, root), Error);
+  const partial = loadWorkflowEnvironment({ custom_provider: 'true', image_api_key: 'secret' }, root);
+  assert.throws(() => validateProviderModel(partial.providers, partial.stepModels.part_outline), /provider_api_key/);
+  assert.throws(() => validateImageSelection(partial, 'part_outline'), /image_base_url/);
   for (const invalid of ['0', '-1', '49.2', 'NaN']) assert.throws(() => loadWorkflowEnvironment({ image_compact_threshold: invalid }, root), Error);
   assert.throws(() => loadWorkflowEnvironment({ medium_model: 'model-invalid-effort' }, root), Error);
 });

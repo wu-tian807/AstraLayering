@@ -12,7 +12,7 @@ import { getPreparationDirectory, loadPreparedReferences } from '../preparation.
 import { parseSectionArguments as parseRunArguments } from '../../shared/section-options.ts';
 import { GroupStore } from '../../shared/part/groups.ts';
 import { seedPreparedReferences } from './preparation-fixture.ts';
-import { seedInitialGroups, seedGeometry, outlineApi, runFixture } from './layering-fixture.ts';
+import { seedInitialGroups, seedGeometry, runFixture } from './layering-fixture.ts';
 import { taskDirectory } from '../../shared/paths.ts';
 import { defaultKnowledgeDirectory } from '../../shared/knowledge.ts';
 
@@ -22,7 +22,7 @@ function runCli(args: string[], { knowledge = true } = {}) {
     '--import', new URL('./forbid-model-processes.ts', import.meta.url).href,
     fileURLToPath(new URL('../run.ts', import.meta.url)), ...args,
     ...(knowledge ? ['--knowledge', defaultKnowledgeDirectory] : []),
-  ], { timeout: 30000, env: { ...process.env, ...outlineApi, ASTRA_TEST_CODEX_EXECUTABLE: process.execPath, ASTRA_TEST_MANAGED_PYTHON: 'fixture' } });
+  ], { timeout: 30000, env: { ...process.env, part_outline_image_model: 'codex-native', ASTRA_TEST_CODEX_EXECUTABLE: process.execPath, ASTRA_TEST_MANAGED_PYTHON: 'fixture' } });
 }
 
 test('独立 section 每次启动都须提供 --knowledge；目录缺失文件时启动前即失败', async () => {
@@ -103,7 +103,7 @@ test('模拟步骤完成后实际入口复用完整事实且强制禁止模型�
   const first = await runCli(['--name', runName, '--from-step', 'step14', '-j', '2']);
   assert.match(await readFile(join(directory, 'preview.svg'), 'utf8'), /data-part-preview="1"/);
   await assert.rejects(readFile(join(directory, 'progress.json')), { code: 'ENOENT' });
-  const second = await runCli(['--name', runName]);
+  await runCli(['--name', runName]);
   const secondState = (await GroupStore.open(directory)).snapshot();
   assert.equal(secondState.groups.length, 1);
   assert.equal(secondState.groups[0].steps.outline.status, 'completed');
@@ -129,7 +129,7 @@ test('实际入口遇到组产物问题时报告组名和重试步骤，不显�
   await assert.rejects(runCli(['--name', runName]), error => {
     const failure = error as Error & { code: number; stderr: string };
     assert.equal(failure.code, 1);
-    assert.match(failure.stderr, /head_accessories/);
+    assert.match(failure.stderr, /head_accessories.*重试/);
     return true;
   });
 });
