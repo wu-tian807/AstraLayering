@@ -44,7 +44,6 @@ const agents: Record<AgentStep, { section: string; step: string; role?: Knowledg
   body_nine_axis_xpos: { section: 'body-nine-axis', step: bodyXposStep },
   body_nine_axis_shading: { section: 'body-nine-axis', step: 'step06_body-shading' },
   body_nine_axis_physics: { section: 'body-nine-axis', step: 'step07_body-physics' },
-  body_nine_axis_vtube: { section: 'body-nine-axis', step: 'step08_body-vtube' },
   facial_rig_artwork: { section: 'facial-rig', step: 'step01_artwork' },
   facial_rig_clean_overlays: { section: 'facial-rig', step: 'step02_clean-overlays' },
   facial_rig_mouth: { section: 'facial-rig', step: 'step03_mouth' },

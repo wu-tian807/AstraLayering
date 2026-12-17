@@ -35,7 +35,7 @@ import { initialAngleSnapshot, xyBinding, writeFrameSelection } from './head-fix
 import { hairRounds } from '../hair-progress.ts';
 import { runWorkflow as startHead } from '../run.ts';
 import { runWorkflow as startBody } from '../../body-nine-axis/run.ts';
-import { bodyXposStep, bodyVtubeStep, nativeBodyFiles, bodyShadingStep, bodyPhysicsStep, bodyVerticalStep, bodyTurnStep, bodyTiltStep } from '../../shared/body-nine-axis.ts';
+import { bodyXposStep, nativeBodyFiles, bodyShadingStep, bodyPhysicsStep, bodyVerticalStep, bodyTurnStep, bodyTiltStep } from '../../shared/body-nine-axis.ts';
 
 test('native hair continues the same seven-round snapshot after interruption without requiring legacy jaw or rewriting Step03', async t => {
   const root = await realpath(await mkdtemp(join(tmpdir(), 'astra-native-hair-')));
@@ -741,45 +741,8 @@ test('native hair continues the same seven-round snapshot after interruption wit
       const rig = await readRig({ taskRoot, stepDir: body, exporter: bodyExporter });
       assert.equal(rig.kraPath, shaded.kraPath);
       assert.equal(rig.snapshot.vtube, undefined);
-      let mappingTurns = 0;
       const archive = await exportFiles(run.root, { ...run.run, to: 'nine-axis' });
-      const finalStep = taskRoot;
-      const end = { ...deps, agents: { async run(task: AgentTask) {
-        assert.equal(task.step, 'body_nine_axis_vtube');
-        assert.ok(!task.tools!.some(tool => tool.name === 'view_bitmap'));
-        assert.ok(!task.tools!.some(tool => tool.name === 'edit_physics'));
-        const inspectPhysics = task.tools!.find(t => t.name === 'inspect_physics')!;
-        const inspected = await inspectPhysics.execute({ includeCandidates: true }, new AbortController().signal);
-        assert.equal(inspected.success, true);
-        const inspectedBody = JSON.parse((inspected.contentItems[0] as { text: string }).text);
-        assert.equal(inspectedBody.source, undefined);
-        assert.equal(inspectedBody.drivers, undefined);
-        assert.equal(inspectedBody.candidates, undefined);
-        const view = task.tools!.find(t => t.name === 'view_rig')!;
-        const preview = await view.execute({ size: 128, candidate: { reverseX: true, reverseZ: false, movement: 'model' },
-          frames: [{ signals: { FaceAngleX: 12 } }, { signals: { FaceAngleX: -12 } }] }, new AbortController().signal);
-        assert.equal(preview.contentItems[1].type, 'inputImage');
-        assert.equal((await readRig({ taskRoot, stepDir: finalStep, exporter: bodyExporter })).snapshot.vtube, undefined);
-        if (++mappingTurns === 1) throw Error('interrupt before publishing tracking');
-        return { text: '{"error":null,"reverseX":true,"reverseZ":false,"movement":"model"}',
-          threadId: task.step, images: [], harness: 'codex' as const };
-      } } };
-      const trackingInput = { ...input, step: bodyVtubeStep };
-      await assert.rejects(runBody(trackingInput, end), /interrupt before publishing tracking/);
-      assert.equal(await statusOf(bodyVtubeStep), 'running');
-      await assert.rejects(readFile(join(finalStep, 'vtube.json')), { code: 'ENOENT' });
       assert.equal(await discoverFacialUpstream(taskRoot), 'body-nine-axis/' + bodyPhysicsStep);
-      await runBody({ ...trackingInput, recovery: 'resume' }, end);
-      await runBody(trackingInput, end);
-      assert.equal(mappingTurns, 2);
-      assert.equal(await discoverFacialUpstream(taskRoot), 'body-nine-axis/' + bodyVtubeStep);
-      const tracked = await readRig({ taskRoot, stepDir: finalStep, exporter: bodyExporter });
-      const face = evaluateVTubeMapping(tracked.snapshot.vtube!, { FaceAngleX: 25, FaceAngleY: -18, FaceAngleZ: 12.5,
-        FacePositionX: 3.5, FacePositionY: -2.5, FacePositionZ: -3 });
-      assert.deepEqual([face.ParamHeadInputX, face.ParamHeadInputY, face.ParamHeadInputZ], [30, -25, 15]);
-      assert.deepEqual([face.ParamBodyInputX, face.ParamBodyInputY, face.ParamBodyInputZ], [-10, -6, 5]);
-      assert.equal(face.ParamBodyPosInputX, 10);
-      assert.deepEqual(tracked.snapshot.vtube!.ParameterSettings.filter(p => p.Input.startsWith('FacePosition')).map(p => p.Input), ['FacePositionX']);
       assert.ok(rig.snapshot.forms.has('head-physics'));
       assert.ok(rig.snapshot.forms.has('cloth-sway'));
       const { frames: motion } = planPreview(rig.snapshot, [{ time: 0, params: {} }, { time: .15, params: { ParamBodyInputX: 10 } }]);
@@ -789,14 +752,9 @@ test('native hair continues the same seven-round snapshot after interruption wit
       assert.ok(archive.entries.has('forms/cloth-sway.json'));
       for (const file of nativeBodyFiles[bodyShadingStep]) assert.ok(archive.entries.has(file));
       assert.ok(![...archive.entries.keys()].some(path => path === 'vtube.json'));
-      const published = await exportFiles(run.root, { ...run.run, to: 'nine-axis' });
-      assert.deepEqual([...published.entries.keys()].filter(path => path === 'vtube.json'),
-        ['vtube.json']);
-      assert.equal((await readRig({ taskRoot, stepDir: body, exporter: bodyExporter })).revision, tracked.revision);
       await runBody({ ...input, step: undefined }, deps);
       const final = await readCubismSources(taskRoot, { ...run.run, to: 'nine-axis' });
       assert.deepEqual(final.rig?.physics, rig.snapshot.physics);
-      assert.deepEqual(final.rig?.vtube, tracked.snapshot.vtube);
       assert.ok(final.rig?.animations?.has(animation));
       assert.ok(archive.entries.has('animations/nod.motion3.json'));
       assert.ok(final.rig?.forms.has('bodyPosX'));
@@ -806,7 +764,6 @@ test('native hair continues the same seven-round snapshot after interruption wit
       await assert.rejects(runBody(input, deps), /cloth-sway\.json/);
       turns = 0;
       await assert.rejects(runBody({ ...input, recovery: 'retry' }, deps), /interrupt body physics/);
-      assert.equal(await statusOf(bodyVtubeStep), 'absent');
       assert.deepEqual(await progressOf(bodyPhysicsStep), []);
       assert.equal((await readStep(join(taskRoot, 'body-nine-axis', bodyShadingStep))).status, 'completed');
 
@@ -815,10 +772,7 @@ test('native hair continues the same seven-round snapshot after interruption wit
       const fixed = { rig: { exporter }, agents: { async run(task: AgentTask) {
         assert.ok(task.step);
         steps.push(task.step);
-        const text = task.step === 'body_nine_axis_vtube'
-          ? JSON.stringify({ error: null, reverseX: false, reverseZ: false, movement: 'host' })
-          : JSON.stringify({ error: null });
-        return { text, threadId: task.step, images: [], harness: 'codex' as const };
+        return { text: JSON.stringify({ error: null }), threadId: task.step, images: [], harness: 'codex' as const };
       } } };
       await runBody({ ...input, step: 'step05', recovery: 'retry' }, fixed);
       assert.equal((await readStep(join(taskRoot, 'body-nine-axis', bodyTiltStep))).status, 'completed');
@@ -826,17 +780,12 @@ test('native hair continues the same seven-round snapshot after interruption wit
       assert.equal(await statusOf(bodyPhysicsStep), 'absent');
       await runBody({ ...input, step: undefined }, fixed);
       assert.deepEqual(steps, ['body_nine_axis_xpos', 'body_nine_axis_xpos', 'body_nine_axis_shading',
-        ...Array(4).fill('body_nine_axis_physics'), 'body_nine_axis_vtube']);
+        ...Array(4).fill('body_nine_axis_physics')]);
       assert.deepEqual(await progressOf(bodyPhysicsStep),
         ['initial', 'x', 'z', 'combined']);
       const fixedSources = await readCubismSources(taskRoot, { ...run.run, to: 'nine-axis' });
-      assert.ok(fixedSources.rig?.vtube);
-      assert.deepEqual(fixedSources.rig.vtube.ModelPositionMovement, {
-        Use: true, X: 2, Y: 0, Z: 0, SmoothingX: 18, SmoothingY: 18, SmoothingZ: 20,
-      });
-      assert.ok(!fixedSources.rig.parameters.parameters.some(p => p.id.startsWith('ParamBodyPos')));
-      assert.ok(!fixedSources.rig.parameters.bindings.some(b => b.id === 'bodyShadePosX'));
-      assert.ok(!fixedSources.rig.vtube.ParameterSettings.some(p => p.Input.startsWith('FacePosition')));
+      assert.ok(!fixedSources.rig?.parameters.parameters.some(p => p.id.startsWith('ParamBodyPos')));
+      assert.ok(!fixedSources.rig?.parameters.bindings.some(b => b.id === 'bodyShadePosX'));
     });
     await rm(join(stepDir, 'forms/head-physics.json'));
     assert.equal(await sectionDeliveryAvailable(taskRoot, 'nine-axis'), false);

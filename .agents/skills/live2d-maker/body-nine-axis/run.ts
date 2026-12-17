@@ -2,7 +2,6 @@ import { modelDeliveryOutputs, modelOutputs, snapshotFiles } from '../shared/def
 import { readStepTable } from '../shared/deformer/snapshot.js';
 import { validateParameters } from '../shared/deformer/validate.js';
 import { POSE_AXES } from '../shared/deformer/parameter-catalog.js';
-import { movementModes } from '../shared/deformer/tracking.ts';
 import { modelAction, modelSection } from '../workflow/model-section.ts';
 import { runModelTurn, modelWorkspace, completedRounds } from '../shared/agents/model-turn.ts';
 import { access } from 'node:fs/promises';
@@ -13,7 +12,7 @@ import { rangeSummary, runSection } from '../shared/step-section.ts';
 import { stepNumber } from '../shared/step-paths.js';
 import { resolveStepRange, type StepSelection } from '../shared/step-range.ts';
 import { loadWorkflowEnvironment, type WorkflowEnvironment } from '../shared/harness/environment.ts';
-import { AgentDispatcher, type AgentResult } from '../shared/agents/dispatcher.ts';
+import { AgentDispatcher } from '../shared/agents/dispatcher.ts';
 import { preflightAgentSteps } from '../shared/agents/preflight.ts';
 import { stepKnowledge } from '../shared/knowledge.ts';
 import { runContinuation } from '../shared/step-continuation.ts';
@@ -23,7 +22,7 @@ import { createFitFormTool, createInspectPhysicsTool, type RigToolContext } from
 import { prepareFinishingStep, withArtwork } from '../nine-axis/finishing-step.ts';
 import { createBitmapTool } from '../shared/tools/view_bitmap/index.ts';
 import {
-bodyShadingStep, bodyPhysicsStep, bodyVerticalStep, bodyTurnStep, bodyTiltStep, bodyXposStep, bodyVtubeStep,
+bodyShadingStep, bodyPhysicsStep, bodyVerticalStep, bodyTurnStep, bodyTiltStep, bodyXposStep,
 isNativeBodyStep, type NativeBodyStep
 } from '../shared/body-nine-axis.ts';
 import { createEditPhysicsTool } from '../shared/tools/edit_physics/index.ts';
@@ -48,20 +47,7 @@ step03_body-z：身体侧倾和承重。
 step05_xpos：按姿势条件选择是否让角色整体横移，复查转身和侧倾组合。
 step06_body-shading：姿态明暗与按需补画。
 step07_body-physics：头身联动与末梢惯性。
-step08_body-vtube：头身面捕映射。
 `;
-
-const directionSchema = { type: 'object', additionalProperties: false, properties: {
-  movement: { type: 'string', enum: movementModes }, reverseX: { type: 'boolean' }, reverseZ: { type: 'boolean' },
-}, required: ['reverseX', 'reverseZ', 'movement'] };
-
-function directions(result: AgentResult) {
-  const response = JSON.parse(result.text);
-  if (typeof response?.reverseX !== 'boolean' || typeof response.reverseZ !== 'boolean' || !movementModes.includes(response.movement)) {
-    throw Error('面捕方向需要 reverseX、reverseZ 和 movement');
-  }
-  return response;
-}
 
 export type BodyNineAxisOptions = {
   name: string;
@@ -136,7 +122,6 @@ export async function runWorkflow(options: BodyNineAxisOptions, dependencies: Bo
       [bodyVerticalStep]: ['body_nine_axis_vertical', '身体 Y'],
       [bodyTiltStep]: ['body_nine_axis_tilt', '身体 Z'],
       [bodyXposStep]: ['body_nine_axis_xpos', '角色横移'],
-      [bodyVtubeStep]: ['body_nine_axis_vtube', '头身面捕映射'],
       [bodyShadingStep]: ['body_nine_axis_shading', '身体明暗'],
       [bodyPhysicsStep]: ['body_nine_axis_physics', '身体物理'],
     } as const)[id];
@@ -153,19 +138,17 @@ export async function runWorkflow(options: BodyNineAxisOptions, dependencies: Bo
       const guides = id === bodyTurnStep || id === bodyTiltStep ? [createBodyGuideTool(context, 'draw_body_axis')]
         : id === bodyXposStep ? [createStepGuideTool(context)] : [];
       const tools = knowledge.tools('main', [...specific, ...guides, createInspectRigTool(context),
-        createInspectParametersTool(context), createViewRigTool(context, { bodyMapping: id === bodyVtubeStep,
-          editablePhysics: id === bodyPhysicsStep }),
-        ...(id === bodyPhysicsStep || id === bodyVtubeStep ? [] : [createEditParameterTool(context), createEditFormTool(context), createEditDeformerTool(context)]),
+        createInspectParametersTool(context), createViewRigTool(context, { editablePhysics: id === bodyPhysicsStep }),
+        ...(id === bodyPhysicsStep ? [] : [createEditParameterTool(context), createEditFormTool(context), createEditDeformerTool(context)]),
         ...(knowledge.toolNames('main').includes('view_bitmap') ? [createBitmapTool(directory, join(output, 'observations'))] : [])]);
       const runner = agents();
       await runContinuation({
         ...plan, signal: options.signal,
         async run(round, { first, last }) {
-          const chooseDirection = id === bodyVtubeStep;
           await runModelTurn(runner, { step: role, name: first ? name : name + ' · 自查', cwd: directory, outputDirectory: output,
-            ...(chooseDirection ? { outputSchema: directionSchema } : {}), tools, prompt: prompt(round), shell: id === bodyShadingStep,
+            tools, prompt: prompt(round), shell: id === bodyShadingStep,
             resumeContext: first ? undefined : prompt(plan.rounds[0]) },
-          result => verify(last, chooseDirection ? directions(result) : undefined), options.signal, round.id);
+          () => verify(last), options.signal, round.id);
         },
         async commit() {},
       });
@@ -185,7 +168,7 @@ export async function runWorkflow(options: BodyNineAxisOptions, dependencies: Bo
       });
       await author(context, verify, physics
         ? [createInspectPhysicsTool(physics.context), createEditPhysicsTool(physics.context), createEditParameterTool(context), createEditFormTool(context, physics.project)]
-        : id === bodyVtubeStep ? [createInspectPhysicsTool(context)] : []);
+        : []);
     }
     return done;
   };

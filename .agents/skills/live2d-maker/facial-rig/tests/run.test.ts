@@ -247,7 +247,7 @@ test('同一模型更新嘴部后保留已完成眉毛的关键形', async t => 
   assert.notDeepEqual(updated.snapshot.forms.get('facial-mouth'), output.snapshot.forms.get('facial-mouth'));
 });
 
-test('step01_artwork 支持补绘新建可见五官图层并用 edit_deformer 挂回上游父变形器', async t => {
+test('step01_artwork 拦截未挂入上游父变形器的新建可见五官图层，用 edit_deformer 挂回后放行', async t => {
   const root = await realpath(await mkdtemp(join(tmpdir(), 'facial-rig-attach-')));
   t.after(() => rm(root, { recursive: true, force: true }));
   const task = join(root, 'demo');
@@ -262,6 +262,7 @@ test('step01_artwork 支持补绘新建可见五官图层并用 edit_deformer �
   await saveStepSnapshot(task, '.', upSnap);
 
   let turns = 0;
+  let repairPrompt = '';
   const signal = new AbortController().signal;
   const summary = await runWorkflow({ name: 'demo', dir: root, step: 'step01_artwork' }, {
     agents: {
@@ -270,32 +271,37 @@ test('step01_artwork 支持补绘新建可见五官图层并用 edit_deformer �
         const inspectRig = agent.tools!.find(tool => tool.name === 'inspect_rig')!;
         const editDeformer = agent.tools!.find(tool => tool.name === 'edit_deformer')!;
         assert.ok(inspectRig && editDeformer);
-        const kraPath = join(task, 'character.kra');
-        const baseXml = `<layer uuid="{eye-l-lid}" name="face/eyes/eye_left/upper_eyelid" nodetype="paintlayer"/>`
-          + `<layer uuid="{eye-l-lash}" name="face/eyes/eye_left/upper_eyelashes" nodetype="paintlayer"/>`
-          + `<layer uuid="{eye-l-lash-new}" name="图层_99" nodetype="paintlayer"/>`
-          + `<layer uuid="{eye-l-sclera}" name="face/eyes/eye_left/sclera" nodetype="paintlayer"/>`
-          + `<layer uuid="{eye-l-iris}" name="face/eyes/eye_left/iris" nodetype="paintlayer"/>`
-          + `<layer uuid="{eye-r-lid}" name="face/eyes/eye_right/upper_eyelid" nodetype="paintlayer"/>`
-          + `<layer uuid="{eye-r-lash}" name="face/eyes/eye_right/upper_eyelashes" nodetype="paintlayer"/>`
-          + `<layer uuid="{eye-r-sclera}" name="face/eyes/eye_right/sclera" nodetype="paintlayer"/>`
-          + `<layer uuid="{eye-r-iris}" name="face/eyes/eye_right/iris" nodetype="paintlayer"/>`
-          + `<layer uuid="{brow-l}" name="face/eyebrows/eyebrow_left" nodetype="paintlayer"/>`
-          + `<layer uuid="{brow-r}" name="face/eyebrows/eyebrow_right" nodetype="paintlayer"/>`
-          + `<layer uuid="{mouth-in}" name="face/mouth/mouth_interior" nodetype="paintlayer"/>`
-          + `<layer uuid="{lip-u}" name="face/mouth/upper_lip" nodetype="paintlayer"/>`
-          + `<layer uuid="{lip-l}" name="face/mouth/lower_lip" nodetype="paintlayer"/>`;
-        await writeFile(kraPath, zipSync({ 'maindoc.xml': strToU8(`<DOC><IMAGE width="24" height="20"><layers>${baseXml}</layers></IMAGE></DOC>`) }));
-        const layersDir = join(task, 'layers');
-        await mkdir(layersDir, { recursive: true });
-        const png1x1 = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8/5+hHgAHggJ/PchI7wAAAABJRU5ErkJggg==', 'base64');
-        for (const uuid of [
-          'eye-l-lid', 'eye-l-lash', 'eye-l-lash-new', 'eye-l-sclera', 'eye-l-iris',
-          'eye-r-lid', 'eye-r-lash', 'eye-r-sclera', 'eye-r-iris',
-          'brow-l', 'brow-r', 'mouth-in', 'lip-u', 'lip-l',
-        ]) {
-          await writeFile(join(layersDir, `${uuid}.png`), png1x1);
+        if (turns === 1) {
+          // 模拟 Krita 新拆分出一条可见睫毛图层但尚未挂回上游父变形器。
+          const kraPath = join(task, 'character.kra');
+          const baseXml = `<layer uuid="{eye-l-lid}" name="face/eyes/eye_left/upper_eyelid" nodetype="paintlayer"/>`
+            + `<layer uuid="{eye-l-lash}" name="face/eyes/eye_left/upper_eyelashes" nodetype="paintlayer"/>`
+            + `<layer uuid="{eye-l-lash-new}" name="图层_99" nodetype="paintlayer"/>`
+            + `<layer uuid="{eye-l-sclera}" name="face/eyes/eye_left/sclera" nodetype="paintlayer"/>`
+            + `<layer uuid="{eye-l-iris}" name="face/eyes/eye_left/iris" nodetype="paintlayer"/>`
+            + `<layer uuid="{eye-r-lid}" name="face/eyes/eye_right/upper_eyelid" nodetype="paintlayer"/>`
+            + `<layer uuid="{eye-r-lash}" name="face/eyes/eye_right/upper_eyelashes" nodetype="paintlayer"/>`
+            + `<layer uuid="{eye-r-sclera}" name="face/eyes/eye_right/sclera" nodetype="paintlayer"/>`
+            + `<layer uuid="{eye-r-iris}" name="face/eyes/eye_right/iris" nodetype="paintlayer"/>`
+            + `<layer uuid="{brow-l}" name="face/eyebrows/eyebrow_left" nodetype="paintlayer"/>`
+            + `<layer uuid="{brow-r}" name="face/eyebrows/eyebrow_right" nodetype="paintlayer"/>`
+            + `<layer uuid="{mouth-in}" name="face/mouth/mouth_interior" nodetype="paintlayer"/>`
+            + `<layer uuid="{lip-u}" name="face/mouth/upper_lip" nodetype="paintlayer"/>`
+            + `<layer uuid="{lip-l}" name="face/mouth/lower_lip" nodetype="paintlayer"/>`;
+          await writeFile(kraPath, zipSync({ 'maindoc.xml': strToU8(`<DOC><IMAGE width="24" height="20"><layers>${baseXml}</layers></IMAGE></DOC>`) }));
+          const layersDir = join(task, 'layers');
+          await mkdir(layersDir, { recursive: true });
+          const png1x1 = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8/5+hHgAHggJ/PchI7wAAAABJRU5ErkJggg==', 'base64');
+          for (const uuid of [
+            'eye-l-lid', 'eye-l-lash', 'eye-l-lash-new', 'eye-l-sclera', 'eye-l-iris',
+            'eye-r-lid', 'eye-r-lash', 'eye-r-sclera', 'eye-r-iris',
+            'brow-l', 'brow-r', 'mouth-in', 'lip-u', 'lip-l',
+          ]) {
+            await writeFile(join(layersDir, `${uuid}.png`), png1x1);
+          }
+          return { text: '检查完成', harness: 'claude', threadId: 'attach-fixture' } as AgentResult;
         }
+        repairPrompt = agent.prompt;
         const inspectOut = await inspectRig.execute({}, signal);
         const textBlock = inspectOut.contentItems.find(item => item.type === 'inputText');
         assert.ok(textBlock && textBlock.type === 'inputText');
@@ -307,6 +313,7 @@ test('step01_artwork 支持补绘新建可见五官图层并用 edit_deformer �
         const { revision, head } = JSON.parse(answer.text);
         assert.equal(revision, inspected.revision);
         assert.ok(head.some((entry: { id: string }) => entry.id === 'ParamAngleX'));
+        // 为新建图层挂回上游父变形器。
         const reparented = await editDeformer.execute({
           revision: inspected.revision,
           operations: [{ op: 'reparent', targetId: 'eye-l-lash-new', parent: 'HeadFace', preserveWorld: false }],
@@ -317,7 +324,9 @@ test('step01_artwork 支持补绘新建可见五官图层并用 edit_deformer �
     },
   });
   assert.match(summary, /step01_artwork/);
-  assert.equal(turns, 1);
+  assert.equal(turns, 2);
+  assert.match(repairPrompt, /图层_99/);
+  assert.match(repairPrompt, /eye-l-lash-new/);
   const saved = JSON.parse(await readFile(join(task, 'deformers.json'), 'utf8'));
   assert.equal(saved.parents['eye-l-lash-new'], 'HeadFace');
   assert.equal(saved.parents['eye-l-lid'], 'HeadFace');
