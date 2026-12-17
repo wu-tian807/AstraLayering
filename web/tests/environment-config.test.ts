@@ -36,7 +36,6 @@ test('preview masks multiline and inherited credentials while exposing resolved 
   ['body_nine_axis_xpos_agent_model','角色横移','gpt-6.2-sol-medium'],
   ['body_nine_axis_shading_agent_model','身体阴影','gpt-6.2-sol-medium'],
   ['body_nine_axis_physics_agent_model','身体物理','gpt-6.2-sol-medium'],
-  ['body_nine_axis_vtube_agent_model','头身面捕映射','gpt-6.2-sol-medium'],
  ]);
  assert.deepEqual(data.fields.filter(f=>f.section==='image').map(f=>f.key), ['default_image_model', ...new Set(imageSteps().map(imageModelKey))]);
  for (const id of [

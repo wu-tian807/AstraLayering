@@ -33,7 +33,6 @@
 | 角色横移 | `gpt-6.2-sol-medium` | `body_nine_axis_xpos_agent_model` |
 | 身体阴影 | `gpt-6.2-sol-medium` | `body_nine_axis_shading_agent_model` |
 | 身体物理 | `gpt-6.2-sol-medium` | `body_nine_axis_physics_agent_model` |
-| 头身面捕映射 | `gpt-6.2-sol-medium` | `body_nine_axis_vtube_agent_model` |
 
 模板设置 `default_image_model=codex-native`，步骤覆盖键默认留空。支持原生生图的步骤可继承宿主 Codex 内置工具，但必须实际走 ChatGPT 订阅路线。人物和服装的 `step09_outline` 同样可以继承全局配置或为步骤单独配置。逐步骤键与服务配置见下方[生图表](#生图模型与配置键)。图片数 compact 留空时关闭。
 

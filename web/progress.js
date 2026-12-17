@@ -77,7 +77,6 @@ export const nativeBodySteps = [
   bodyStage('step05_xpos', '角色横移', 'bodyPosX', '按姿势条件选择是否让角色整体横移，复查转身和侧倾组合。'),
   bodyStage('step06_body-shading', '身体明暗', 'bodyShading', '姿态明暗和必要的画稿修补。'),
   bodyStage('step07_body-physics', '身体物理', 'body-physics', '头身联动与末梢惯性。'),
-  bodyStage('step08_body-vtube', '头身面捕映射', null, '头身方向、位置与平滑度。'),
 ];
 export const sectionSteps = [
   partSteps(false), rasterSteps(false), partSteps(true), rasterSteps(true),
@@ -182,7 +181,6 @@ stepArtifacts.push({
 });
 stepArtifacts.push(Object.fromEntries(nativeBodySteps.map(({ id, source }) => [id, modelArtifacts(source, [
   ...source === 'bodyShading' ? artwork : [], file('physics.json', '累计物理'),
-  ...id === 'step08_body-vtube' ? [file('vtube.json', '头身面捕映射')] : [],
 ])])));
 export function groupArtifacts(section, group, files = new Set()) {
   const svg = (path, label, draft) => [

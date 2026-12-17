@@ -25,7 +25,6 @@ test('native body X shows the inherited artwork and only its own progress', asyn
   assert.equal(firstBodyStage.previous?.path, 'nine-axis/step08_head-physics');
   for (const [i,id] of bodyModels.ids.entries()) {
     assert.ok(stepArtifacts[7][id].some(item => item.path === 'deformers.json'));
-    assert.equal(stepArtifacts[7][id].some(item => item.path === 'vtube.json'), id === 'step08_body-vtube');
     await recordStep(root, 'body-nine-axis/' + id, 'completed', {outputs});
     const progress = await bodyNineAxisProgress(root, new Set(await inventory(root)), errors);
     assert.equal(progress.status, i === bodyModels.ids.length-1 ? 'done' : 'available');

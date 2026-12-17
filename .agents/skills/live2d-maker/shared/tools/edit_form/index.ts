@@ -432,7 +432,7 @@ export function createEditFormTool(context: RigToolContext,
         afterPose?.(snapshot, item.source, item.pose, touched);
         const nodes = Array.from(touched, targetId => {
           const form = poseAt(snapshot, item.source, item.pose, targetId);
-          if (form) checkLattice(snapshot, targetId, form);
+          if (form) checkLattice(snapshot, targetId, form, context.latticeJacobianFloors?.get(targetId));
           if (form?.points) {
             const { points, ...properties } = form;
             return { targetId, form: properties, pointCount: (form.cols! + 1) * (form.rows! + 1) };
