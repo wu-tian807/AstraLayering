@@ -35,7 +35,7 @@ test('独立深度表覆盖全部终止节点，拒绝重复、非法深度、�
     (p: typeof plan) => { p.layers[1].id = p.layers[0].id; },
     (p: typeof plan) => { p.layers[0].id = 'head'; },
     (p: typeof plan) => { p.layers[0].level = 2; },
-    (p: typeof plan) => { p.layers[0].check.note = ''; },
+    (p: typeof plan) => { p.layers[0].note = ''; },
     (p: typeof plan) => { Object.assign(p, { version: 1 }); },
     (p: typeof plan) => { Object.assign(p.layers[0], { localOcclusions: [] }); },
     (p: typeof plan) => { Object.assign(p.layers[0], { occludedBy: [] }); },
@@ -86,32 +86,16 @@ test('深度待办或失败保留合并结果，恢复只派发深度会话', as
   assert.deepEqual(f.events.map(task => task.step), ['part_occlusion']);
 });
 
-test('真实适配器强制候选后逐件独显/叠加检查，修订清空检查，保留跨 group 层序', async t => {
+test('真实适配器先提案再发布，允许修订提案并保留跨 group 层序', async t => {
   const f = await prepared(t), ids = ['neck', 'head/face', 'head/eye'];
   const sourceBefore = await readFile(artifactPath(f.directory, ids[1], 'completion'));
   const result = await planPartOcclusion(f.context, { async run(task) {
     const tool = (name: string) => task.tools!.find(tool => tool.name === name)!;
-    const preview = tool('preview_svg'), propose = tool('propose_occlusion'), check = tool('check_occlusion_part'), submit = tool('submit_occlusion');
+    const propose = tool('propose_occlusion'), submit = tool('submit_occlusion');
     const layers = ids.map((id, level) => ({ id, level, note: '依原图确认整件固定深度' }));
-    await assert.rejects(propose.execute({ layers }, signal), Error);
-    await preview.execute({ path: f.context.preview.path, mode: 'blend' }, signal);
-    await propose.execute({ layers }, signal);
     await assert.rejects(submit.execute({}, signal), Error);
-    await assert.rejects(check.execute({ id: ids[0], note: 'checked' }, signal), Error);
-    const candidate = join(f.directory, 'step14_occlusion/workspace/candidate.svg');
-    await preview.execute({ path: candidate, mode: 'blend' }, signal);
-    for (const id of ids) {
-      await preview.execute({ path: artifactPath(f.directory, id, 'completion'), mode: 'svg' }, signal);
-      await preview.execute({ path: artifactPath(f.directory, id, 'completion'), mode: 'blend' }, signal);
-      await check.execute({ id, note: `${id} 的整体固定深度已核对` }, signal);
-    }
     await propose.execute({ layers }, signal);
-    await assert.rejects(submit.execute({}, signal), Error);
-    await preview.execute({ path: candidate, mode: 'blend' }, signal);
-    for (const id of ids) {
-      for (const mode of ['svg', 'blend']) await preview.execute({ path: artifactPath(f.directory, id, 'completion'), mode }, signal);
-      await check.execute({ id, note: '重新核对' }, signal);
-    }
+    await propose.execute({ layers }, signal);
     await submit.execute({}, signal);
     return { text: 'done', images: [] };
   } });
@@ -130,25 +114,16 @@ test('遮挡无法确认时由系统工具阻断，不再分配额外返修', as
   assert.equal(calls, 1);
 });
 
-test('多深度保留逻辑 part；必须检查全部区域，完成后可恢复而不重画 SVG', async t => {
+test('多深度保留逻辑 part，完成后可恢复而不重画 SVG', async t => {
   const f = await prepared(t), ids = ['head/face', 'head/eye', 'neck'];
   const before = await readFile(join(f.references.directory, 'groups.json'));
   const result = await planPartOcclusion(f.context, { async run(task) {
     const tool = (name: string) => task.tools!.find(tool => tool.name === name)!;
-    const preview = tool('preview_svg'), propose = tool('propose_occlusion'), check = tool('check_occlusion_part');
-    await preview.execute({ path: f.context.preview.path, mode: 'blend' }, signal);
-    const proposal = await propose.execute({ layers: [
+    const propose = tool('propose_occlusion');
+    await propose.execute({ layers: [
       { id: ids[0], note: '同一运动部件，局部穿插', levels: [{ level: 0, region: '后方区域' }, { level: 2, region: '前方区域，与后方连续' }] },
       { id: ids[1], note: '中间部件', level: 1 }, { id: ids[2], note: '最前方部件', level: 3 },
     ] }, signal);
-    await preview.execute({ path: join(f.directory, 'step14_occlusion/workspace/candidate.svg'), mode: 'blend' }, signal);
-    for (const id of ids) await preview.execute({ path: artifactPath(f.directory, id, 'completion'), mode: 'blend' }, signal);
-    await assert.rejects(check.execute({ id: ids[0], note: '只看整件' }, signal), Error);
-    await assert.rejects(check.execute({ id: ids[0], note: '漏检', regions: [{ level: 0, note: '已看后方' }] }, signal), Error);
-    await check.execute({ id: ids[0], note: '各区域连续，穿插有依据', regions: [
-      { level: 0, note: '该区域在中间部件后' }, { level: 2, note: '该区域在中间部件前' },
-    ] }, signal);
-    for (const id of ids.slice(1)) await check.execute({ id, note: '已对照原图确认深度' }, signal);
     await tool('submit_occlusion').execute({}, signal);
     return { text: 'done', images: [] };
   } });

@@ -114,12 +114,7 @@ test('逐层角色复用会话和已付费提取，补形与擦除交付遮挡�
   const turns: [string, string][] = [];
   const bake = async (task: AgentTask, id: string, paths: unknown, hidden = false) => {
     await call(task, 'edit_part_svg', { groupId: id, ...(paths as object), preview: 'svg' });
-    await call(task, 'edit_part_svg', { groupId: id, preview: 'blend' });
-    if (!hidden) {
-      await assert.rejects(call(task, 'submit_part_svg', { groupId: id }), /edge/);
-      await call(task, 'edit_part_svg', { groupId: id, preview: 'edge' });
-    }
-    if (id === 'body') await assert.rejects(call(task, 'submit_part_svg', { groupId: id, reuseExtraction: true }), /形体不同/);
+    await call(task, 'edit_part_svg', { groupId: id, preview: hidden ? 'blend' : 'edge' });
     await call(task, 'submit_part_svg', { groupId: id });
   };
   const agents: Pick<AgentDispatcher, 'createSession'> = {
@@ -166,12 +161,10 @@ test('逐层角色复用会话和已付费提取，补形与擦除交付遮挡�
         } else {
           assert.equal(task.resumeContext, undefined);
           assert.ok(!task.prompt.includes(shoulderBoard));
-          await call(task, 'copy_parent_region', { groupId: 'body/torso', directReason: 'straight boundary across the parent', keep: [box(0, 0, 68, 100)] });
+          await call(task, 'copy_parent_region', { groupId: 'body/torso', keep: [box(0, 0, 68, 100)] });
           await bake(task, 'body/torso', { erase: [box(32, 30, 2, 2)] });
-          await assert.rejects(call(task, 'edit_part_svg', { groupId: 'body/seam', preserve: [box(54, 57, 6, 2)] }), /directReason/);
-          await bake(task, 'body/seam', { directReason: 'short seam visible between straight edges',
+          await bake(task, 'body/seam', {
             preserve: [box(54, 57, 6, 2)], regenerate: [box(60, 57, 3, 2)] });
-          await assert.rejects(call(task, 'trace_part_alpha', { groupId: 'body/lining' }), /完全遮挡/);
           await bake(task, 'body/lining', { regenerate: [box(75, 42, 12, 20)] }, true);
         }
         return { images: [], text: '', threadId: id };
@@ -404,7 +397,7 @@ test('局部裁剪提取按 crop 自动回贴原画布，纯 erase 清理可复�
               assert.equal(data[44 * 100 + 44], 255); // preserved region inside crop remains opaque
               assert.equal(data[10 * 100 + 10], 0); // outside crop remains transparent
             } else {
-              await call(task, 'edit_part_svg', { groupId: id, preserve: [box(10, 10, 80, 80)], directReason: 'fixture', preview: 'svg' });
+              await call(task, 'edit_part_svg', { groupId: id, preserve: [box(10, 10, 80, 80)], preview: 'svg' });
               await call(task, 'edit_part_svg', { groupId: id, preview: 'edge' });
               await call(task, 'submit_part_svg', { groupId: id });
             }

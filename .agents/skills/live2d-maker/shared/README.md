@@ -67,7 +67,7 @@ Studio 和连续 `view_rig` 共用 [motion.js](deformer/motion.js)。每帧先�
 
 Raster 的 review 使用独立 thread 和自己的工具。Repair 续接 main 的绘制 thread 与工具，单独配置提示词。模型与服务协议见 [模型方案](../references/model-presets.md)。
 
-人物与衣服的 `step09_outline` 使用 `trace_part_alpha` 将提取 PNG 追踪并配准到原画布。用 `preview_svg` 的 `svg`、`blend` 检查独显与默认参考图叠加，按需用 `edge` 核对外缘。`crop` 只控制预览窗口。`submit_part_svg` 要求独显和叠加对应当前草稿，改稿后须重新查看。
+人物与衣服的 `step09_outline` 使用 `trace_part_alpha` 将提取 PNG 追踪并配准到原画布。用 `preview_svg` 的 `svg`、`blend`、`edge` 核对轮廓与原图叠加，`crop` 控制预览窗口；确认后调用 `submit_part_svg` 发布正式 SVG（按需附带配准后的提取 PNG）。
 
 读取与预览接受可读本地路径及符号链接，参考图沿用生图工具返回的位置。自定义生图工具 `imagegen` 的 `input_images` 与可选 `output_path` 只接受绝对路径，`output_path` 省略时使用默认生图目录；原生 Codex 生图保留自身保存位置并返回绝对 `savedPath`。两类生图返回或 agent 回复的相对 `savedPath` 直接报错，不按任何目录猜测。
 
