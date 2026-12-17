@@ -1,5 +1,6 @@
 import type { PhysicsDocument, PhysicsGroupDef, PhysicsVertexDef } from '../../deformer/types.js';
 import { editRig, readRig, rigTool } from '../rig-context.ts';
+import { describePhysicsGroup } from '../inspect_physics/index.ts';
 import { physicsParts, type PhysicsContext } from './author.ts';
 import { readShadowBindings } from '../../deformer/materials.ts';
 
@@ -11,14 +12,6 @@ type GroupEdit = Partial<Pick<PhysicsGroupDef, 'name' | 'inputs' | 'normalizatio
 };
 type Args = { action: 'inspect' | 'set'; revision: string; groups?: GroupEdit[];
   order?: string[]; remove?: string[]; fps?: number };
-
-// Keep editor numbering: node 1 is the first moving pendulum, 0 is the anchor.
-// Scale, normalization, reflection and mix weights use Physics3 units verbatim.
-function describe({ vertices, outputs, ...group }: PhysicsGroupDef): GroupEdit {
-  return { ...group, pendulum: vertices.slice(1).map(({ radius, mobility, delay, acceleration }) =>
-    ({ length: radius, mobility, delay, acceleration })),
-    outputs: outputs.map(({ type, ...output }) => output) };
-}
 
 function vertices(links: Link[]): PhysicsVertexDef[] {
   const result: PhysicsVertexDef[] = [{ position: [0, 0], radius: 0, mobility: 1, delay: 1, acceleration: 1 }];
@@ -65,7 +58,7 @@ export function createEditPhysicsTool(context: PhysicsContext, readOnly = false)
       const physics = snapshot.physics!;
       return { revision, canvas: snapshot.canvas, source: context.source, drivers: context.drivers,
         parameters: snapshot.parameters.parameters, candidates: physicsParts(context, shadows).candidates,
-        fps: physics.fps, groups: physics.groups.map(describe) };
+        fps: physics.fps, groups: physics.groups.map(group => describePhysicsGroup(group, undefined, 'full')) };
     }
     if (readOnly) throw Error('此步骤只允许 inspect');
     if (args.action !== 'set') throw Error('Expected inspect or set');

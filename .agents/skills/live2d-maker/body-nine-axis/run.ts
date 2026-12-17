@@ -20,7 +20,7 @@ import { stepKnowledge } from '../shared/knowledge.ts';
 import { runContinuation, saveContinuation, savedContinuation } from '../shared/step-continuation.ts';
 import { createKritaTool } from '../shared/krita/tool.ts';
 import type { FunctionTool } from '../shared/harness/function-tools.ts';
-import { createFitFormTool, type RigToolContext } from '../shared/tools/rig.ts';
+import { createFitFormTool, createInspectPhysicsTool, type RigToolContext } from '../shared/tools/rig.ts';
 import { prepareFinishingStep, withArtwork } from '../nine-axis/finishing-step.ts';
 import { seedBodyShading } from './body-poses.ts';
 import { createBitmapTool } from '../shared/tools/view_bitmap/index.ts';
@@ -217,8 +217,8 @@ export async function runWorkflow(options: BodyNineAxisOptions, dependencies: Bo
         krita: options.krita ?? environment.env.ASTRA_STUDIO_KRITA, ...dependencies.rig,
       });
       await author(context, verify, physics
-        ? [createEditPhysicsTool(context), createEditParameterTool(context), createEditFormTool(context, physics.project)]
-        : id === bodyVtubeStep ? [createEditPhysicsTool(context, true)] : []);
+        ? [createInspectPhysicsTool(context), createEditPhysicsTool(context), createEditParameterTool(context), createEditFormTool(context, physics.project)]
+        : id === bodyVtubeStep ? [createInspectPhysicsTool(context), createEditPhysicsTool(context, true)] : []);
     }
     return done;
   };

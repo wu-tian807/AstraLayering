@@ -125,9 +125,14 @@ test('只接受已登记且位于 main.then 末尾的可重复轮次',async t=>{
   const repeat=[{...originalRounds[0],repeat:false},{...originalRounds[1],repeat:true}];
   await write(repeat);
   assert.deepEqual(hair.rounds('main'),[{id:'initial',prompts:config.main.initial},...repeat]);
+  const multiRepeat=[{...originalRounds[0],repeat:true},{...originalRounds[1],repeat:true}];
+  await write(multiRepeat);
+  assert.deepEqual(hair.rounds('main'),[{id:'initial',prompts:config.main.initial},...multiRepeat]);
+  const leadingRepeat=[{...originalRounds[0],repeat:true},originalRounds[1]];
+  await write(leadingRepeat);
+  assert.deepEqual(hair.rounds('main'),[{id:'initial',prompts:config.main.initial},...leadingRepeat]);
 
   for (const then of [
-    [{...originalRounds[0],repeat:true},originalRounds[1]],
     [{...originalRounds[0],id:'unregistered',repeat:true}],
     [{...originalRounds[0],repeat:'true'}],
     [{...originalRounds[0],unexpected:true}],

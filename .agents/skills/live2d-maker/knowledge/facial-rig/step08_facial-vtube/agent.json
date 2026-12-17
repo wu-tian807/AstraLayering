@@ -1,6 +1,6 @@
 {
   "main": {
     "initial": ["prompts/五官面捕映射.md"],
-    "tools": ["inspect_rig", "inspect_paramaters", "edit_vtube", "view_rig", "view_bitmap"]
+    "tools": ["inspect_rig", "inspect_paramaters", "inspect_physics", "edit_vtube", "view_rig", "view_bitmap"]
   }
 }

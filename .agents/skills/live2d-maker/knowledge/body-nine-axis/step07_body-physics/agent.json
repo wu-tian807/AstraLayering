@@ -36,6 +36,7 @@
       }
     ],
     "tools": [
+      "inspect_physics",
       "edit_physics",
       "edit_parameter",
       "edit_form",

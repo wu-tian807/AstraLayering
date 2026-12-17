@@ -6,7 +6,7 @@ import { test, type TestContext } from 'node:test';
 import { strToU8, zipSync } from 'fflate';
 import { chromium } from 'playwright';
 import sharp from 'sharp';
-import { createEditParameterTool, createEditMotionTool, createEditExpressionTool, createEditVTubeTool, createEditDeformerTool, createEditFormTool, createFitFormTool, createInspectParametersTool, createInspectRigTool, createViewRigTool,
+import { createEditParameterTool, createEditMotionTool, createEditExpressionTool, createEditVTubeTool, createEditDeformerTool, createEditFormTool, createFitFormTool, createInspectParametersTool, createInspectPhysicsTool, createInspectRigTool, createViewRigTool,
   type RigToolContext } from '../tools/rig.ts';
 import { prepareRigPoses } from '../../cubism-export/rig-poses.ts';
 import { seedBodyDrives } from '../../body-nine-axis/body-drives.ts';
@@ -758,7 +758,7 @@ test('stale and concurrent writes, protected targets, parameters and forms, writ
   }), /read-only form/);
   assert.equal((await call(inspect, {})).revision, revision);
   const shared = new ToolCatalog();
-  for (const name of ['inspect_rig', 'edit_deformer', 'edit_motion', 'edit_expression', 'edit_vtube', 'edit_form', 'fit_form', 'inspect_paramaters', 'view_rig']) assert.ok(shared.names().includes(name));
+  for (const name of ['inspect_rig', 'inspect_physics', 'edit_deformer', 'edit_motion', 'edit_expression', 'edit_vtube', 'edit_form', 'fit_form', 'inspect_paramaters', 'view_rig']) assert.ok(shared.names().includes(name));
 });
 
 test('ArtMesh fits invert non-affine ancestors, anneal conflicts, and reject folds', async t => {
@@ -820,11 +820,11 @@ test('shared rig implementations sit beside registered tool schemas', async () =
   const catalog = new ToolCatalog();
   const entries = await readdir(toolsDirectory, { withFileTypes: true });
   assert.deepEqual(catalog.names(), entries.filter(entry => entry.isDirectory()).map(entry => entry.name).sort());
-  for (const name of ['inspect_rig', 'edit_deformer', 'edit_motion', 'edit_expression', 'edit_vtube', 'edit_form', 'fit_form', 'inspect_paramaters', 'view_rig']) {
+  for (const name of ['inspect_rig', 'inspect_physics', 'edit_deformer', 'edit_motion', 'edit_expression', 'edit_vtube', 'edit_form', 'fit_form', 'inspect_paramaters', 'view_rig']) {
     assert.ok((await readdir(join(toolsDirectory, name))).includes('index.ts'));
     assert.equal(catalog.get(name).inputSchema.type, 'object');
   }
-  for (const name of ['rig.ts', 'rig-context.ts', 'rig-form-state.ts', 'rig-preview.ts']) {
+  for (const name of ['rig.ts', 'rig-bindings.ts', 'rig-context.ts', 'rig-form-state.ts', 'rig-preview.ts']) {
     assert.ok(entries.some(entry => entry.isFile() && entry.name === name));
   }
 });
@@ -1461,4 +1461,186 @@ test('view_rig records motion3-driven visibility in the same WebGL frames as its
   assert.ok((await alphaAt(bytes, 36, 24 + 36))[0] > 220);
   const background = await alphaAt(bytes, 128 + 36, 24 + 36);
   assert.ok([135, 145, 163].every((channel, i) => Math.abs(channel - background[i]) < 8));
+});
+
+test('inspect_paramaters exposes L0 binding summaries, L1 parameterIds multi-axis drill-down, and edit_parameter returns affected binding receipts', async t => {
+  const { context, taskRoot, step } = await fixture(t);
+  const snapshot = await readSnapshot(context);
+  snapshot.parameters.parameters = [
+    { id: 'ParamAngleX', name: '角度 X', min: -30, max: 30, default: 0 },
+    { id: 'ParamAngleY', name: '角度 Y', min: -30, max: 30, default: 0 },
+    { id: 'ParamEyeLOpen', name: '左眼开合', min: 0, max: 1.25, default: 1 },
+    { id: 'ParamEyeLSmile', name: '左眼微笑', min: 0, max: 1, default: 0 },
+    { id: 'ParamGate', name: '权重门控', min: 0, max: 1, default: 1 },
+  ];
+  snapshot.parameters.bindings = [
+    {
+      id: 'headXY', mode: 'primary', source: 'head-xy',
+      axes: [axis('ParamAngleX', [-30, 0, 30]), axis('ParamAngleY', [-30, 0, 30])],
+      keyforms: {
+        '0,0': 'head-left', '1,0': 'rest', '2,0': 'head-right',
+        '0,1': 'head-left', '1,1': 'rest', '2,1': 'head-right',
+        '0,2': 'head-left', '1,2': 'rest', '2,2': 'head-right',
+      },
+    },
+    {
+      id: 'eye-l-2d', mode: 'blend', source: 'eye-left', baseKeyIndex: 1,
+      axes: [axis('ParamEyeLOpen', [0, 1, 1.25]), axis('ParamEyeLSmile', [0, 1])],
+      constraints: [{ parameterId: 'ParamGate', keys: [0, 1], weights: [0, 1] }],
+      keyforms: {
+        '0,0': 'l-closed', '1,0': 'l-base', '2,0': 'l-wide',
+        '0,1': 'l-laugh', '1,1': 'l-laugh', '2,1': 'l-wide',
+      },
+    },
+  ];
+  snapshot.forms.set('head-xy', createFormGroup('head-xy', {
+    'head-left': { left: { opacity: 0.9 } },
+    'head-right': { left: { opacity: 0.95 } },
+  }));
+  snapshot.forms.set('eye-left', createFormGroup('eye-left', {
+    'l-base': { left: { opacity: 1 } },
+    'l-closed': { left: { opacity: 0.5 } },
+    'l-laugh': { left: { opacity: 0.6 } },
+    'l-wide': { right: { opacity: 0.8 } },
+  }));
+  await saveStepSnapshot(taskRoot, step, snapshot);
+
+  const inspect = createInspectParametersTool(context);
+  // L0 catalog exposes compact binding pointers including constraints without inflating grid shape.
+  const catalog = await call(inspect, {});
+  const eyeOpen = catalog.face.find((p: { id: string }) => p.id === 'ParamEyeLOpen');
+  assert.deepEqual(eyeOpen.bindings, [{
+    id: 'eye-l-2d', mode: 'blend', axes: ['ParamEyeLOpen', 'ParamEyeLSmile'], shape: [3, 2], constraints: ['ParamGate'],
+  }]);
+  const gate = catalog.other.find((p: { id: string }) => p.id === 'ParamGate');
+  assert.deepEqual(gate.bindings, eyeOpen.bindings);
+  const angleX = catalog.head.find((p: { id: string }) => p.id === 'ParamAngleX');
+  assert.deepEqual(angleX.bindings, [{ id: 'headXY', mode: 'primary', axes: ['ParamAngleX', 'ParamAngleY'], shape: [3, 3] }]);
+
+  // L1 drill-down preserves baseKeyIndex, pulls partner + constraint specs, and reports shared target bindings.
+  const drill = await call(inspect, { parameterIds: ['ParamEyeLOpen'] });
+  assert.deepEqual(drill.parameters.map((p: { id: string }) => p.id), ['ParamEyeLOpen', 'ParamEyeLSmile', 'ParamGate']);
+  assert.equal(drill.bindings.length, 1);
+  assert.equal(drill.bindings[0].id, 'eye-l-2d');
+  assert.equal(drill.bindings[0].baseKeyIndex, 1);
+  const closedEntry = drill.bindings[0].keyforms.find((k: { slot: string }) => k.slot === '0,0');
+  assert.deepEqual(closedEntry.params, { ParamEyeLOpen: 0, ParamEyeLSmile: 0 });
+  assert.equal(closedEntry.pose, 'l-closed');
+  assert.deepEqual(closedEntry.targets, [{ id: 'left', path: 'face/eyes/left', otherBindings: ['headXY'] }]);
+  // Combining parameterIds with sources intersects both filters consistently.
+  const intersected = await call(inspect, { parameterIds: ['ParamAngleX', 'ParamEyeLOpen'], sources: ['eye-left'] });
+  assert.deepEqual(intersected.bindings.map((b: { id: string }) => b.id), ['eye-l-2d']);
+  assert.deepEqual(intersected.forms.map((f: { id: string }) => f.id), ['eye-left']);
+  await assert.rejects(call(inspect, { parameterIds: ['ParamDoesNotExist'] }), /Unknown parameter/);
+
+  // L2 edit_parameter receipt reports affected bindings for both axis and constraint parameters.
+  const editParam = createEditParameterTool(context);
+  const edited = await call(editParam, {
+    revision: drill.revision,
+    operations: [{ op: 'set_parameter', parameter: { id: 'ParamGate', name: '权重门控', min: 0, max: 1, default: 0.5 } }],
+  });
+  assert.deepEqual(edited.applied, ['set_parameter']);
+  assert.deepEqual(edited.bindings, [{
+    id: 'eye-l-2d', source: 'eye-left', mode: 'blend',
+    axes: ['ParamEyeLOpen', 'ParamEyeLSmile'], shape: [3, 2], constraints: ['ParamGate'], keyforms: 6,
+  }]);
+});
+
+test('inspect_physics exposes progressive summary-to-detail views, solver-ordered feedsGroups, constraints targets, and round-trip edit_physics', async t => {
+  const { context, taskRoot, step } = await fixture(t);
+  const base = await readSnapshot(context);
+  const emptyInspect = createInspectPhysicsTool(context);
+  const empty = await call(emptyInspect, {});
+  assert.equal(empty.groupCount, 0);
+  assert.deepEqual(empty.groups, []);
+
+  base.parameters.parameters = [param('ParamAngleX'), param('ParamBreath'), param('ParamMid'), param('ParamStrand'), param('ParamGate')];
+  base.parameters.bindings = [{
+    id: 'strand-blend', mode: 'blend', source: 'physics',
+    axes: [axis('ParamStrand', [-10, 0, 10])],
+    constraints: [{ parameterId: 'ParamGate', keys: [0, 1], weights: [0, 1] }],
+    keyforms: { 0: 'strand-l', 1: 'rest', 2: 'strand-r' },
+  }];
+  base.forms.set('physics', createFormGroup('physics', {
+    'strand-l': { left: { opacity: 0.9 } },
+    'strand-r': { left: { opacity: 0.9 } },
+  }));
+  const norm = { position: { minimum: -10, default: 0, maximum: 10 }, angle: { minimum: -10, default: 0, maximum: 10 } };
+  const link2 = [
+    { position: [0, 0] as Vec2, radius: 0, mobility: 1, delay: 1, acceleration: 1 },
+    { position: [0, 8] as Vec2, radius: 8, mobility: 0.9, delay: 0.9, acceleration: 1 },
+  ];
+  base.physics = {
+    version: 2, kind: 'physics3', fps: 60,
+    groups: [
+      {
+        id: 'early_reader', normalization: norm,
+        inputs: [{ param: 'ParamMid', type: 'x', weight: 100 }],
+        vertices: link2,
+        outputs: [{ param: 'ParamGate', type: 'angle', vertexIndex: 1, scale: 1, weight: 100 }],
+      },
+      {
+        id: 'driver_group', name: '驱动组', normalization: norm,
+        inputs: [{ param: 'ParamAngleX', type: 'x', weight: 100 }],
+        vertices: link2,
+        outputs: [{ param: 'ParamMid', type: 'angle', vertexIndex: 1, scale: 1, weight: 100 }],
+      },
+      {
+        id: 'strand_group', name: '发丝组', normalization: norm,
+        inputs: [{ param: 'ParamMid', type: 'x', weight: 85 }, { param: 'ParamBreath', type: 'y', weight: 15 }],
+        vertices: [
+          { position: [0, 0], radius: 0, mobility: 1, delay: 1, acceleration: 1 },
+          { position: [0, 6], radius: 6, mobility: 0.85, delay: 0.9, acceleration: 1 },
+          { position: [0, 14], radius: 8, mobility: 0.9, delay: 0.8, acceleration: 1 },
+        ],
+        outputs: [{ param: 'ParamStrand', type: 'angle', vertexIndex: 2, scale: 2, weight: 100 }],
+      },
+      {
+        id: 'overwrite_mid', normalization: norm,
+        inputs: [{ param: 'ParamAngleX', type: 'x', weight: 100 }],
+        vertices: link2,
+        outputs: [{ param: 'ParamMid', type: 'angle', vertexIndex: 1, scale: 1, weight: 100 }],
+      },
+      {
+        id: 'after_overwrite', normalization: norm,
+        inputs: [{ param: 'ParamMid', type: 'x', weight: 100 }],
+        vertices: link2,
+        outputs: [{ param: 'ParamStrand', type: 'angle', vertexIndex: 1, scale: 1, weight: 50 }],
+      },
+    ],
+  };
+  await saveStepSnapshot(taskRoot, step, base);
+
+  // L0 summary: solver-ordered feedsGroups excludes earlier readers and stops at 100% overwrite; constraint outputs resolve targets.
+  const summary = await call(emptyInspect, {});
+  assert.equal(summary.groupCount, 5);
+  assert.deepEqual(summary.groups[0].outputs[0].targets, [{ id: 'left', path: 'face/eyes/left' }]);
+  assert.equal(summary.groups[1].pendulumLinks, 1);
+  assert.equal(summary.groups[1].pendulum, undefined);
+  assert.deepEqual(summary.groups[1].outputs[0].feedsGroups, ['strand_group']);
+  assert.deepEqual(summary.groups[3].outputs[0].feedsGroups, ['after_overwrite']);
+  assert.equal(summary.groups[2].pendulumLinks, 2);
+  assert.deepEqual(summary.groups[2].outputs[0].targets, [{ id: 'left', path: 'face/eyes/left' }]);
+
+  // L1 filtered drill-downs auto-expand full pendulum & normalization.
+  const byInput = await call(emptyInspect, { inputParams: ['ParamBreath'] });
+  assert.deepEqual(byInput.groups.map((g: { id: string }) => g.id), ['strand_group']);
+  assert.equal(byInput.groups[0].pendulum.length, 2);
+  assert.deepEqual(byInput.groups[0].outputs[0].bindings, ['strand-blend']);
+
+  const byTarget = await call(emptyInspect, { targetIds: ['left'] });
+  assert.deepEqual(byTarget.groups.map((g: { id: string }) => g.id), ['early_reader', 'strand_group', 'after_overwrite']);
+
+  const byPrefix = await call(emptyInspect, { pathPrefix: 'face/eyes' });
+  assert.deepEqual(byPrefix.groups.map((g: { id: string }) => g.id), ['early_reader', 'strand_group', 'after_overwrite']);
+
+  await assert.rejects(call(emptyInspect, { groupIds: ['no_such_group'] }), /Unknown physics group/);
+
+  // With PhysicsContext, includeCandidates is opt-in; edit_physics(inspect) keeps round-trippable editable outputs.
+  const physContext = { ...context, base, source: 'physics', drivers: { x: 'ParamAngleX' } };
+  const withCandidates = await call(createInspectPhysicsTool(physContext), { includeCandidates: true });
+  assert.ok(Array.isArray(withCandidates.candidates) && withCandidates.candidates.length > 0);
+  const legacyInspect = await call(createEditPhysicsTool(physContext), { action: 'inspect' });
+  assert.equal(legacyInspect.groups[2].outputs[0].param, 'ParamStrand');
+  assert.equal(legacyInspect.groups[2].outputs[0].targets, undefined);
 });

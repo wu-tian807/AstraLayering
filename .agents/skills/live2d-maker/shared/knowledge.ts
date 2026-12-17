@@ -116,9 +116,8 @@ function parseAgent(path: string, declaration: KnowledgeStep): AgentConfig {
   if (mainRounds.some(round => !declaration.mainContinuation?.includes(round.id))) {
     throw new Error(`agent.json 中存在未登记的制作轮次：${path}`);
   }
-  if (mainRounds.slice(0, -1).some(round => round.repeat) ||
-      config.review?.repair.then?.some((round: PromptRound) => round.repeat)) {
-    throw new Error(`agent.json 仅允许在最后一个 main.then 轮次设置 repeat: true：${path}`);
+  if (config.review?.repair.then?.some((round: PromptRound) => round.repeat)) {
+    throw new Error(`agent.json 不允许在 review.repair.then 中设置 repeat: true：${path}`);
   }
   if (config.review && !declaration.review) throw new Error(`本步骤没有 review，agent.json 不能声明 review：${path}`);
   if (!config.review && declaration.review) throw new Error(`本步骤需要 review 与 repair：${path}`);
