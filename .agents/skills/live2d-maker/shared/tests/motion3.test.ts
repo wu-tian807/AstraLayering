@@ -374,4 +374,14 @@ test('repeat parameters enter physics and Multiply expressions consistently with
   };
   const c = planPreview(withMultiply, [{ time: 0, params: {} }, { time: 2, params: {} }]);
   near(c.frames[sampleIdx].params.spin, 0.5);
+
+  // Direct physics solver wraps value === max identically to evaluate.js (0 === 4 mod 4).
+  const solver = createPhysicsRuntime(baseRig.physics!, baseRig.parameters);
+  near(solver.stabilize({ spin: 4 }).out, solver.stabilize({ spin: 0 }).out);
+
+  // Huge additive sample counts reject before allocating sample sets.
+  assert.throws(() => mergeIdleMotions([
+    { ref: { id: 'a', source: 'a', role: 'idle', fadeIn: 0 }, doc: clip('x', 20.001, 1) },
+    { ref: { id: 'b', source: 'b', role: 'idle', fadeIn: 0, blend: 'add' }, doc: clip('x', 20.002, 1) },
+  ]), /Too many|too many/i);
 });

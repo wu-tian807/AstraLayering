@@ -247,11 +247,11 @@ export function mergeIdleMotions(entries, defaults = {}) {
     const neutral = defaults[first.Id] ?? 0, Segments = [];
     const frames = Math.ceil(Duration * Fps);
     const jumps = collectDiscontinuities(curves, Duration);
+    budget -= frames + 1 + jumps.size;
+    if (budget < 0) throw Error('Too many additive idle samples');
     const sampleSet = new Set(jumps);
     for (let i = 0; i <= frames; i++) sampleSet.add(Math.min(i / Fps, Duration));
     const sampleTimes = [...sampleSet].sort((a, b) => a - b);
-    budget -= sampleTimes.length + jumps.size;
-    if (budget < 0) throw Error('Too many additive idle samples');
     for (const t of sampleTimes) {
       let rightValue = neutral;
       for (const c of curves) rightValue += evaluateMotion3Curve(c, t, Duration, false, AreBeziersRestricted) - neutral;

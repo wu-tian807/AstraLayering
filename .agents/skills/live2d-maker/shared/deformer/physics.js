@@ -6,7 +6,7 @@ const MAX_SUBSTEPS = 1024;
 
 function normalizeRange(value, spec) {
   if (!spec.repeat) return Math.max(spec.min, Math.min(spec.max, value));
-  if (value >= spec.min && value <= spec.max) return value;
+  if (value >= spec.min && value < spec.max) return value;
   const span = spec.max - spec.min;
   if (!(span > 0)) return spec.min;
   let offset = value - spec.min;

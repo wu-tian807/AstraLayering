@@ -108,7 +108,9 @@ export async function prepareDefaultMotionPlan(
       throw Error(`当前步骤草稿对应上游 ${existingSource.upstream}，切换为 ${upstream} 请使用 --retry 重新规划。`);
     }
   } else {
-    upstream = existingSource?.upstream ?? await discoverDefaultMotionUpstream(taskRoot);
+    upstream = existingSource
+      ? await discoverDefaultMotionUpstream(taskRoot, existingSource.upstream)
+      : await discoverDefaultMotionUpstream(taskRoot);
   }
   const kraPath = toTaskPath(taskRoot, await resolveStepKraPath(taskRoot, upstream));
   const shadows = toTaskPath(taskRoot, shadowBindingsPath(taskRoot, upstream));
