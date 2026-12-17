@@ -396,14 +396,14 @@ test('native hair continues the same seven-round snapshot after interruption wit
         return JSON.parse(item.text);
       };
       const { revision, groups, source } = await call({ detail: 'full' }, 'inspect_physics');
-      assert.equal(source, 'physics');
+      assert.equal(source, 'head-physics');
       const inputs = [{ type: 'x', param: 'ParamAngleX', reflect: true, weight: 80 },
         { type: 'x', param: 'ParamAngleY', weight: 20 }];
       const link = { length: 6, delay: .9, mobility: .85, acceleration: 1 };
       const normalization = { position: { minimum: -2.5, default: 0, maximum: 2.5 }, angle: { minimum: -10, default: 0, maximum: 10 } };
       const drop = { id: 'drop', inputs, normalization, pendulum: [link],
         outputs: [{ param: 'ParamFringe', vertexIndex: 1, scale: 180 / Math.PI, weight: 100 }] };
-      const formPath = join(stepDir, 'forms/physics.json');
+      const formPath = join(stepDir, 'forms/head-physics.json');
       if (attempts === 1) {
         assert.deepEqual(groups, []);
         await assert.rejects(call({ revision, groups: [{ ...drop, primitives: [] }] }), /pendulum/);
@@ -487,9 +487,9 @@ test('native hair continues the same seven-round snapshot after interruption wit
     assert.equal(stream.outputs[0].scale, .7 * (180 / Math.PI));
     assert.equal(stream.outputs[0].reflect, true);
     assert.equal(stream.outputs[0].vertexIndex, 5);
-    assert.equal(dynamic.parameters.bindings.filter(b => b.source === 'physics').length, 3);
+    assert.equal(dynamic.parameters.bindings.filter(b => b.source === 'head-physics').length, 3);
     assert.throws(() => planPreview(dynamic, [{ params: { ParamFringe: 16 } }], {}, { isolate: true }), /static params/);
-    assert.throws(() => planPreview(dynamic, [{ signals: {} }], { editablePhysics: 'physics' }, { isolate: true }), /static params/);
+    assert.throws(() => planPreview(dynamic, [{ signals: {} }], { editablePhysics: 'head-physics' }, { isolate: true }), /static params/);
     const { frames } = planPreview(dynamic, [{ time: 0, params: {} },
       { time: .15, params: { ParamAngleX: 22 } }, { time: .3, params: { ParamAngleX: 0 } }]);
     const motion = [frames[0], frames[9], frames[18], frames.at(-1)!];
@@ -530,7 +530,7 @@ test('native hair continues the same seven-round snapshot after interruption wit
     const run = await exportFixture(t);
     await cp(nine, join(run.root, 'nine-axis'), { recursive: true });
     const { entries } = await exportFiles(run.root, { ...run.run, to: 'nine-axis' });
-    for (const file of ['physics.json', 'parameters.json', 'forms/physics.json']) {
+    for (const file of ['physics.json', 'parameters.json', 'forms/head-physics.json']) {
       assert.ok(entries.has('nine-axis/' + headPhysicsStep + '/' + file));
     }
     assert.ok(![...entries.keys()].some(path => path.includes('/workspace/physics/')));
@@ -782,7 +782,7 @@ test('native hair continues the same seven-round snapshot after interruption wit
         const { revision, groups, drivers, source } = await call({}, 'inspect_physics');
         assert.deepEqual(drivers, { x: 'ParamBodyAngleX', y: 'ParamBodyAngleY', angle: 'ParamBodyAngleZ' });
         if (turns === 1) {
-          assert.equal(source, 'forms/physics.json');
+          assert.equal(source, 'body-physics');
           assert.deepEqual(groups.slice(7).map((g: {id: string}) => g.id), dynamic.physics!.groups.map(g => g.id));
           const param = 'ParamCloth';
           const defined = await call({ revision, operations: [
@@ -863,8 +863,8 @@ test('native hair continues the same seven-round snapshot after interruption wit
       assert.deepEqual([face.ParamBodyInputX, face.ParamBodyInputY, face.ParamBodyInputZ], [-10, -6, 5]);
       assert.equal(face.ParamBodyPosInputX, 10);
       assert.deepEqual(tracked.snapshot.vtube!.ParameterSettings.filter(p => p.Input.startsWith('FacePosition')).map(p => p.Input), ['FacePositionX']);
-      assert.ok(rig.snapshot.forms.has('nine-axis/' + headPhysicsStep + '/forms/physics.json'));
-      assert.ok(rig.snapshot.forms.has('forms/physics.json'));
+      assert.ok(rig.snapshot.forms.has('nine-axis/' + headPhysicsStep + '/forms/head-physics.json'));
+      assert.ok(rig.snapshot.forms.has('body-physics'));
       const { frames: motion } = planPreview(rig.snapshot, [{ time: 0, params: {} }, { time: .15, params: { ParamBodyInputX: 10 } }]);
       assert.ok(Math.abs(motion[Math.round(.15 * fps)].params.ParamCloth) > .01);
       assert.equal((await readRig({ taskRoot, stepDir, exporter })).revision, before.revision);
@@ -887,8 +887,8 @@ test('native hair continues the same seven-round snapshot after interruption wit
       assert.ok(final.rig?.forms.has('body-nine-axis/' + bodyXposStep + '/forms/bodyPosX.json'));
       assert.equal(final.rig?.parameters.bindings.find(b => b.id === 'bodyPosX')?.source,
         'body-nine-axis/' + bodyXposStep + '/forms/bodyPosX.json');
-      await rm(join(body, 'forms/physics.json'));
-      await assert.rejects(runBody(input, deps), /physics.json/);
+      await rm(join(body, 'forms/body-physics.json'));
+      await assert.rejects(runBody(input, deps), /body-physics\.json/);
       turns = 0;
       await assert.rejects(runBody({ ...input, recovery: 'retry' }, deps), /interrupt body physics/);
       assert.equal((await readStep(finalStep)).status, 'absent');
@@ -922,9 +922,9 @@ test('native hair continues the same seven-round snapshot after interruption wit
       assert.ok(!fixedSources.rig.parameters.bindings.some(b => b.id === 'bodyShadePosX'));
       assert.ok(!fixedSources.rig.vtube.ParameterSettings.some(p => p.Input.startsWith('FacePosition')));
     });
-    await rm(join(stepDir, 'forms/physics.json'));
+    await rm(join(stepDir, 'forms/head-physics.json'));
     assert.equal(await sectionDeliveryAvailable(taskRoot, 'nine-axis'), false);
-    await assert.rejects(runWorkflow(physicsOptions, trial), /physics.json/);
+    await assert.rejects(runWorkflow(physicsOptions, trial), /head-physics\.json/);
     await rm(join(nine, jaw, 'shadows.json'));
     await assert.rejects(runWorkflow({ ...options, step: jaw }, deps), /shadows.json/);
     await applyStepAction({ ...options, step: accessories, section: 'nine-axis', action: 'retry' });

@@ -276,13 +276,14 @@ test('long pendulums and multiple independently driven groups can deform the sam
 
 test('physics groups survive a read-only stage and support scoped multi-driver edits in another section', async t => {
   const { taskRoot, step, kra, context } = await fixture(t);
-  const first = defineSnapshotChain('rig', [{ id: 'authoring', blendForm: 'physics', writes: ['physics'] }]).stage('authoring');
+  const first = defineSnapshotChain('rig', [{ id: 'authoring', blendForm: 'head-physics', writes: ['physics'] }]).stage('authoring');
+  assert.throws(() => defineSnapshotChain('next', [{ id: 'motion', blendForm: 'head-physics', writes: ['physics'] }], first), /Duplicate blend form/);
   const chain = defineSnapshotChain('next', [
-    { id: 'carry' }, { id: 'motion', blendForm: 'physics', writes: ['physics'] }, { id: 'end' },
+    { id: 'carry' }, { id: 'motion', blendForm: 'body-physics', writes: ['physics'] }, { id: 'end' },
   ], first);
   const base = await readSnapshot(context);
   base.parameters.parameters = ['X', 'Y', 'Z'].map(param);
-  const head: PhysicsContext = { ...context, source: 'physics', angleRange: 30, drivers: { y: 'Y' }, base };
+  const head: PhysicsContext = { ...context, source: 'head-physics', angleRange: 30, drivers: { y: 'Y' }, base };
   const group = (id: string) => ({ id,
     inputs: [{ type: 'x' as const, param: 'X', weight: 1 }, { type: 'y' as const, param: 'Y', weight: 1, scale: 2 },
       { type: 'angle' as const, param: 'Z', weight: .8 }],
@@ -307,8 +308,16 @@ test('physics groups survive a read-only stage and support scoped multi-driver e
   const seeded = await readSnapshot(child);
   const edit = createEditPhysicsTool(child);
   const inspect = () => call(createInspectPhysicsTool(child), { detail: 'full' });
-  const { revision, groups } = await inspect();
+  const { revision, groups, scope } = await inspect();
   assert.deepEqual(groups.slice(0, before.physics!.groups.length).map((g: { id: string }) => g.id), before.physics!.groups.map(g => g.id));
+  assert.equal(scope.writableForm, 'body-physics');
+  assert.deepEqual(scope.readOnlyForms, ['rig/authoring/forms/head-physics.json']);
+  assert.deepEqual(scope.existingGroupIds, before.physics!.groups.map(g => g.id));
+  assert.deepEqual(scope.localGroupIds, groups.slice(before.physics!.groups.length).map((g: { id: string }) => g.id));
+  const readOnlyInspected = await call(createInspectPhysicsTool({ taskRoot, stepDir: stage.path, kraPath: kra }), {});
+  assert.equal(readOnlyInspected.scope.readOnly, true);
+  assert.ok(readOnlyInspected.scope.readOnlyForms.includes('rig/authoring/forms/head-physics.json'));
+  assert.ok(readOnlyInspected.scope.readOnlyForms.includes('body-physics'));
   assert.ok(!await readdir(step).then(items => items.includes('workspace')));
   const patches = before.physics!.groups.filter(g => ['left', 'ParamLift_left_0'].includes(g.id)).map(g => {
     const y = g.inputs.find(i => i.param === 'Y')!;
@@ -373,7 +382,8 @@ test('physics groups survive a read-only stage and support scoped multi-driver e
   const last = chain.stage('end'), end = await openSnapshotStage(taskRoot, last, base);
   assert.deepEqual((await end.seed(end.base)).physics, current.physics);
   const files = await snapshotFiles(taskRoot, last, true);
-  for (const dir of [step, join(taskRoot, stage.path)]) assert.ok(files.includes(join(dir, 'forms/physics.json')));
+  assert.ok(files.includes(join(step, 'forms/head-physics.json')));
+  assert.ok(files.includes(join(taskRoot, stage.path, 'forms/body-physics.json')));
   assert.ok(!(await readdir(join(taskRoot, stage.path))).includes('workspace'));
 });
 

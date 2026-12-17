@@ -75,7 +75,7 @@ export const nativeBodySteps = [
   bodyStage('step03_body-z', '身体 Z', 'bodyZ', '侧倾、承重与肩颈衔接。'),
   bodyStage('step05_xpos', '角色横移', 'bodyPosX', '按姿势条件选择是否让角色整体横移，复查转身和侧倾组合。'),
   bodyStage('step06_body-shading', '身体明暗', 'bodyShading', '姿态明暗和必要的画稿修补。'),
-  bodyStage('step07_body-physics', '身体物理', 'physics', '头身联动与末梢惯性。'),
+  bodyStage('step07_body-physics', '身体物理', 'body-physics', '头身联动与末梢惯性。'),
   bodyStage('step08_body-vtube', '头身面捕映射', null, '头身方向、位置与平滑度。'),
 ];
 export const sectionSteps = [
@@ -182,7 +182,7 @@ stepArtifacts.push({
   'step05_head-accessories': [file('nine-axis/step05_head-accessories/shadows.json','投影关系'),file('nine-axis/step05_head-accessories/forms/accessories-xy.json','二维关键形'),file('nine-axis/step05_head-accessories/deformers.json','头部累计模型'),file('nine-axis/step05_head-accessories/character-nine-axis.kra','分层 KRA'),file('nine-axis/step05_head-accessories/notes.md','制作说明')],
   'step09_head-pitch': [file('nine-axis/step09_head-pitch/deformers.json','完整头部上下模型'),file('nine-axis/step09_head-pitch/notes.md','制作说明')],
   'step06_head-roll': [file('nine-axis/step06_head-roll/deformers.json','头部 Z 轴模型'), file('nine-axis/step06_head-roll/forms/head-z.json','歪头关键形')],
-  'step08_head-physics': [file('nine-axis/step08_head-physics/deformers.json','头部模型'), file('nine-axis/step08_head-physics/physics.json','头部物理配置'), file('nine-axis/step08_head-physics/forms/physics.json','物理关键形'), file('nine-axis/step08_head-physics/parameters.json','物理参数与绑定'), file('nine-axis/step08_head-physics/notes.md','制作说明')],
+  'step08_head-physics': [file('nine-axis/step08_head-physics/deformers.json','头部模型'), file('nine-axis/step08_head-physics/physics.json','头部物理配置'), file('nine-axis/step08_head-physics/forms/head-physics.json','物理关键形'), file('nine-axis/step08_head-physics/parameters.json','物理参数与绑定'), file('nine-axis/step08_head-physics/notes.md','制作说明')],
   'step10_head-angle-xy': [file('nine-axis/step10_head-angle-xy/deformers.json','完整头部斜角模型'),file('nine-axis/step10_head-angle-xy/head-xy.json','斜角作者模型'),file('nine-axis/step10_head-angle-xy/notes.md','制作说明')],
   ...Object.fromEntries(['up','down'].map(direction=>[`step09_head-pitch/${direction}`,[file(`nine-axis/step09_head-pitch/${direction}/deformers.json`,'本方向累计模型'),file(`nine-axis/step09_head-pitch/${direction}/notes.md`,'制作说明')]])),
 });

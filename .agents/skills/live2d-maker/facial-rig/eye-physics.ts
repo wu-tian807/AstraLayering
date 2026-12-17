@@ -1,7 +1,6 @@
 import { join, posix } from 'node:path';
 import { FACE_PARAM_GROUPS, POSE_AXES } from '../shared/deformer/parameter-catalog.js';
 import { loadRigMaterials, readShadowBindings, resolveStepKraPath } from '../shared/deformer/materials.ts';
-import { equalExpressions, equalJson, equalMotions } from '../shared/deformer/mutate.js';
 import { inheritStepSnapshot, loadStepSnapshot, readStepTable, saveStepSnapshot } from '../shared/deformer/snapshot.js';
 import type { StepSnapshot } from '../shared/deformer/types.js';
 import { facialFormGroups } from '../shared/facial-rig.ts';
@@ -10,6 +9,7 @@ import { toTaskPath } from '../shared/task-paths.ts';
 import { physicsScope, seedPhysics, type PhysicsContext } from '../shared/tools/edit_physics/author.ts';
 import { projectPhysicsShadows } from '../shared/tools/edit_physics/projection.ts';
 import { layerPaths } from '../shared/tools/rig-context.ts';
+import { classifyPhysicsGroups } from '../shared/tools/rig-scope.ts';
 import { writeAtomic } from '../shared/write-atomic.ts';
 import { readInheritance } from './inheritance.ts';
 import {
@@ -54,7 +54,6 @@ export async function prepareEyePhysics(
   ).map(layer => layer.uuid));
 
   const shadows = await readShadowBindings(taskRoot, stepDir);
-  const inheritedGroups = base.physics?.groups ?? [];
   const eyeInputIds = [
     ...faceGroupIds('eyes'),
     ...faceGroupIds('gaze'),
@@ -62,20 +61,15 @@ export async function prepareEyePhysics(
   ];
 
   function assertEdit(next: StepSnapshot, final = false) {
-    if (!equalMotions(base, next)) throw Error('眼部物理步骤不能修改上游动画');
-    if (!equalExpressions(base, next)) throw Error('眼部物理步骤不能修改上游表情');
-    if (!equalJson(next.vtube, base.vtube)) throw Error('眼部物理步骤不能修改面捕映射表');
-    if (!equalJson(next.deformers, base.deformers)) throw Error('眼部物理步骤不能修改模型结构');
     checkLocal(next, final);
-    const groups = next.physics!.groups;
-    if (!equalJson(groups.slice(0, inheritedGroups.length), inheritedGroups)) throw Error('上游物理已改变');
-    const available = new Set<string>([
-      ...eyeInputIds,
-      ...inheritedGroups.flatMap(g => g.outputs.map(o => o.param)),
-    ]);
-    for (const g of groups.slice(inheritedGroups.length)) {
-      for (const input of g.inputs) {
-        if (!available.has(input.param)) throw Error('输入须来自眼部/头部参数或前序摆链：' + input.param);
+    const groups = next.physics?.groups ?? [];
+    const localIds = new Set(classifyPhysicsGroups(next, source).localGroupIds);
+    const available = new Set<string>(eyeInputIds);
+    for (const g of groups) {
+      if (localIds.has(g.id)) {
+        for (const input of g.inputs) {
+          if (!available.has(input.param)) throw Error('输入须来自眼部/头部参数或前序摆链：' + input.param);
+        }
       }
       for (const { param } of g.outputs) available.add(param);
     }

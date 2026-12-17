@@ -1,7 +1,6 @@
 import { join, posix } from 'node:path';
 import { FACE_PARAM_IDS, physicsOutputIds } from '../shared/deformer/parameter-catalog.js';
 import { loadRigMaterials, resolveStepKraPath } from '../shared/deformer/materials.ts';
-import { equalExpressions, equalJson, equalMotions } from '../shared/deformer/mutate.js';
 import { inheritStepSnapshot, loadStepSnapshot, readStepTable, saveStepSnapshot } from '../shared/deformer/snapshot.js';
 import type { StepSnapshot } from '../shared/deformer/types.js';
 import { hasFile } from '../shared/step-section.ts';
@@ -46,29 +45,18 @@ export async function prepareFacialVtube(
       .map(spec => spec.id)
       .filter(id => !physOutputs.has(id) && (FACE_PARAM_IDS.has(id) || EXTRA_FACIAL_PARAM_RE.test(id))),
   );
-  const protectedUpstream = (base.vtube?.ParameterSettings ?? [])
-    .filter(setting => !allowedOutputs.has(setting.OutputLive2D));
 
   function assertEdit(next: StepSnapshot, final = false) {
-    if (!equalJson(next.deformers, base.deformers)) throw Error('五官面捕映射步骤不能修改模型结构');
-    if (!equalJson(next.parameters, base.parameters)) throw Error('五官面捕映射步骤不能修改参数定义与绑定');
-    if (!equalJson(next.physics, base.physics)) throw Error('五官面捕映射步骤不能修改物理配置');
-    if (!equalMotions(base, next)) throw Error('五官面捕映射步骤不能修改动画配置');
-    if (!equalExpressions(base, next)) throw Error('五官面捕映射步骤不能修改表情配置');
-
+    const outputs = physicsOutputIds(next.physics);
     const settings = next.vtube?.ParameterSettings ?? [];
-    const nonFacial = settings.filter(setting => !allowedOutputs.has(setting.OutputLive2D));
-    if (!equalJson(nonFacial, protectedUpstream)) {
-      throw Error('五官面捕映射步骤不能修改或删除上游非五官映射');
-    }
-    const facialSettings = settings.filter(setting => allowedOutputs.has(setting.OutputLive2D));
-    for (const setting of facialSettings) {
-      if (physOutputs.has(setting.OutputLive2D)) {
+    for (const setting of settings) {
+      if (outputs.has(setting.OutputLive2D)) {
         throw Error('不能将面捕信号直接绑定到物理输出参数：' + setting.OutputLive2D);
       }
     }
     if (!final) return;
     if (!next.vtube) throw Error('尚未写入五官面捕映射 vtube.json');
+    const facialSettings = settings.filter(setting => allowedOutputs.has(setting.OutputLive2D));
     if (allowedOutputs.size && !facialSettings.length) {
       throw Error('vtube.json 中尚未配置任何五官面捕映射');
     }

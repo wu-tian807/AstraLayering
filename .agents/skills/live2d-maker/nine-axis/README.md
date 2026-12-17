@@ -66,7 +66,7 @@ KRA 是画稿依据。`step01_video` 直接读取已完成的阴影 KRA，缺省
 | Step05 | 引用脸发关键形，新增本步绑定和 `forms/accessories-xy.json` | 制作前复制 Step04 画稿和对应的投影关系 |
 | Step06 | 在头饰完成后的颈部接点增加外层旋转变形器、`headZ` 绑定和 `forms/head-z.json` | 共用 Step05 的 KRA 和 `shadows.json` |
 | Step07 | 继承 XYZ，新增本步绑定和 `forms/jaw-xy.json` | 复制 Step06 沿用的画稿和投影关系，在独立副本上处理头颈衔接 |
-| Step08 | 引用 Step07 及之前的关键形，生成 `physics.json`、输出参数和 `forms/physics.json` | 沿用 Step07 画稿与投影关系 |
+| Step08 | 引用 Step07 及之前的关键形，生成 `physics.json`、输出参数和 `forms/head-physics.json` | 沿用 Step07 画稿与投影关系 |
 
 Step08 使用独立的 `nine_axis_head_physics_agent_model`，在工作台「管线配置 → 环境与模型 → 头部物理制作」设置，也可在 skill 目录的 `.env` 中设置。例如单独试用 `gpt-6.3-astra-medium`，无需改动脸部或头发制作的模型。
 

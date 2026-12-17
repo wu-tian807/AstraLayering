@@ -72,7 +72,7 @@ Krita 使用独立选择与扫描组件。扫描先检查 PATH 和常见安装�
 | 旧版完整头部上下 | `nine-axis/step09_head-pitch/{up,down}/head-{up,down}.json`、`deformers.json`、`notes.md`，父级 `deformers.json` 为合并结果 |
 | 旧版完整头部斜角 | `nine-axis/step10_head-angle-xy/head-xy.json`、`deformers.json`、`source.json`、`notes.md`；单会话完成四角 |
 | 头部 Z 轴 | `nine-axis/step06_head-roll/{deformers.json,parameters.json,forms/head-z.json}`。共用 Step05 画稿与投影关系。可在「模型参数」中直接调节 `ParamAngleZ`。
-| 头部物理 | `nine-axis/step08_head-physics/{deformers.json,parameters.json,forms/physics.json,physics.json}`。三轴与画稿沿用 Step07。Studio 使用同一份原生物理表。模型配置「头部物理制作」对应 `nine_axis_head_physics_agent_model`。 |
+| 头部物理 | `nine-axis/step08_head-physics/{deformers.json,parameters.json,forms/head-physics.json,physics.json}`。三轴与画稿沿用 Step07。Studio 使用同一份原生物理表。模型配置「头部物理制作」对应 `nine_axis_head_physics_agent_model`。 |
 | 头身面捕映射 | 身体物理完成后由 `body-nine-axis/step08_body-vtube/vtube.json` 统一交付。此前可在「模型参数」中拖动滑杆或绑定鼠标 X/Y |
 | 身体九轴 | [累计模型](../.agents/skills/live2d-maker/body-nine-axis/README.md)，Step03 直接交给 Step05 角色横移，Step06 继承画稿并补画，Step07 物理，Step08 生成头身映射 |
 

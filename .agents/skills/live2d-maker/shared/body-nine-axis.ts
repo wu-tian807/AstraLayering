@@ -16,7 +16,7 @@ export const nativeBodyFiles = {
   [bodyTiltStep]: [...bodyTables, 'forms/bodyZ.json'],
   [bodyXposStep]: [...bodyTables, 'forms/bodyPosX.json'],
   [bodyShadingStep]: [...bodyTables, 'forms/bodyShading.json', kraFileNames.characterNineAxis, 'shadows.json'],
-  [bodyPhysicsStep]: [...bodyTables, 'forms/physics.json'],
+  [bodyPhysicsStep]: [...bodyTables, 'forms/body-physics.json'],
   [bodyVtubeStep]: [...bodyTables, 'vtube.json'],
 } as const;
 export type NativeBodyStep = keyof typeof nativeBodyFiles;

@@ -70,18 +70,23 @@ export function defineSnapshotChain<const T extends readonly Declaration[]>(sect
     const groups = new Set(Object.values(forms));
     if (formGroup) {
       if (!/^[A-Za-z0-9_-]+$/.test(formGroup) || groups.has(formGroup)) throw Error('Invalid form group: ' + formGroup);
+      for (let parent = previous; parent; parent = parent.previous) {
+        if (parent.formGroup === formGroup || parent.blendForm === formGroup) {
+          throw Error('Duplicate form group: ' + formGroup);
+        }
+      }
       groups.add(formGroup);
     }
     if (blendForm) {
       if (!/^[A-Za-z0-9_-]+$/.test(blendForm) || groups.has(blendForm)) throw Error('Invalid blend form: ' + blendForm);
+      for (let parent = previous; parent; parent = parent.previous) {
+        if (parent.blendForm === blendForm || parent.formGroup === blendForm) {
+          throw Error('Duplicate blend form: ' + blendForm);
+        }
+      }
       groups.add(blendForm);
     }
-    // A bare ID is ambiguous once two stages publish forms with the same name.
-    let localBlend = blendForm;
-    for (let parent = previous; blendForm && parent; parent = parent.previous) {
-      if (parent.blendForm === blendForm) localBlend = 'forms/' + blendForm + '.json';
-    }
-    previous = { path, previous, formGroup, blendForm: localBlend, sources: new Map(sources),
+    previous = { path, previous, formGroup, blendForm, sources: new Map(sources),
       whenParameter: new Map(whenParameter), writableForms: [...groups],
       writes, required: [...required], shadowPath: shadows ? posix.join(path, 'shadows.json') : previous?.shadowPath,
       artwork: artwork ? posix.join(path, artwork) : previous?.artwork };
@@ -332,8 +337,6 @@ function assertInheritance(stage: SnapshotStage, base: StepSnapshot, next: StepS
     const forms = new Map(next.forms);
     for (const [source, group] of forms) {
       if (stepFormSource(stage.path, source) !== local) continue;
-      // An empty local group would mask an inherited group of the same name
-      // when the source is resolved by ID (e.g. head and body physics).
       if (!names.size) forms.delete(source);
       else forms.set(source, { ...group, poses: Object.fromEntries(Object.entries(group.poses).filter(([name]) => names.has(name))) });
     }
