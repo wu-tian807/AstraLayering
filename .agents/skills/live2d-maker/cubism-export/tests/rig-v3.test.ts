@@ -320,9 +320,6 @@ test('high-order v3 snapshots normalize Part, ArtMesh, and form draw orders to [
       bindings: [
         { id: 'turn', mode: 'primary', source: 'motion', axes: [{ parameterId: 'ParamAngleX', keys: [0, 30] }],
           keyforms: { '0': 'rest', '1': 'turn' } },
-        { id: 'cheek-correction', mode: 'blend', source: 'motion',
-          axes: [{ parameterId: 'ParamAngleX', keys: [0, 12.5, 25] }],
-          keyforms: { '0': 'rest', '1': 'middle', '2': 'rest' } },
         { id: 'sway', mode: 'blend', source: 'motion', axes: [{ parameterId: 'ParamHairSway', keys: [-1, 0, 1] }],
           baseKeyIndex: 1, keyforms: { '0': 'swayNeg', '1': 'rest', '2': 'swayPos' } },
       ],

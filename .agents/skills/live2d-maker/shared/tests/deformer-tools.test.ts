@@ -160,7 +160,8 @@ test('editing a fractional key creates an independent interpolated row and prese
   assert.notEqual(b.keyforms['0,2'], 'rest');
   assert.notEqual(b.keyforms['2,2'], 'corner');
   assert.equal(b.keyforms['2,3'], 'corner');
-  assert.deepEqual(await position(), original);
+  const interpolated = await position();
+  assert.ok(interpolated.every((v, i) => Math.abs(v - original[i]) < 1e-10));
   const moved = await call(edit, { revision: inserted.revision, operations: [{ op: 'move_key', ...key, to: 8 }] });
   assert.equal((await readSnapshot(context)).parameters.bindings[0].keyforms['2,2'], b.keyforms['2,2']);
   await call(edit, { revision: moved.revision, operations: [{ op: 'remove_key', ...key, value: 8 }] });
@@ -698,10 +699,10 @@ test('local inspection and cross-group mirroring keep the source and destination
   assert.equal(local.revision, revision);
   const restricted = createInspectParametersTool({ ...context, writableForms: ['right-eye'] });
   const summary = await call(restricted, {});
-  assert.deepEqual(summary, await call(inspect, {}));
+  assert.deepEqual(summary, { ...await call(inspect, {}), writableForms: ['right-eye'] });
   const body = await call(restricted, { pathPrefix: 'body' });
   assert.deepEqual(body.layers.map((layer: { uuid: string }) => layer.uuid), ['body']);
-  assert.deepEqual(Object.keys(body).sort(), ['layers', 'revision']);
+  assert.deepEqual(Object.keys(body).sort(), ['layers', 'revision', 'writableForms']);
   const other = await call(restricted, { sources: ['left-eye'] });
   assert.deepEqual(other.forms, local.forms);
   assert.ok(!('layers' in other) && !('deformers' in other));

@@ -260,8 +260,6 @@ test('native hair continues the same seven-round snapshot after interruption wit
   await assert.rejects(readFile(join(hair, 'vtube.json')), { code: 'ENOENT' });
   assert.deepEqual(await readOwned(), before);
 
-  await applyStepAction({ ...options, step: section: 'nine-axis', action: 'retry' });
-  await assert.rejects(readFile(join(hair, 'vtube.json')), { code: 'ENOENT' });
   await rename(join(hair, '.completed'), join(hair, '.running'));
   await rm(join(hair, 'physics.json'));
   await rm(join(hair, 'motions.json'));

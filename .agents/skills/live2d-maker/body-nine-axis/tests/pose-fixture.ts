@@ -14,7 +14,7 @@ const axes = {
 type PoseStep = keyof typeof axes;
 const axis = (parameterId: string) => ({ parameterId, keys: [-limit, 0, limit] });
 
-export function fixturePose(base: StepSnapshot, id: PoseStep, source: string): StepSnapshot {
+export function fixturePose(base: StepSnapshot, id: PoseStep, source: string, combined = true): StepSnapshot {
   const [driver, negative, positive] = axes[id];
   const parameters = [...base.parameters.parameters];
   if (!parameters.some(p => p.id === driver)) {
@@ -23,7 +23,7 @@ export function fixturePose(base: StepSnapshot, id: PoseStep, source: string): S
   const local: ParameterBinding[] = [
     { id: source, source, axes: [axis(driver)], mode: 'blend', keyforms: { '0': negative, '1': 'rest', '2': positive } },
   ];
-  if (id === bodyVerticalStep || id === bodyXposStep) {
+  if (combined && (id === bodyVerticalStep || id === bodyXposStep)) {
     const pitch = id === bodyVerticalStep;
     local.push({ id: pitch ? 'bodyXY' : 'bodyXPosX', source,
       axes: [axis(drivers.x), axis(driver)], mode: 'blend', keyforms: {

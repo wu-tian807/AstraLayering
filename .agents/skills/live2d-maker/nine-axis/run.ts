@@ -211,7 +211,10 @@ export async function runWorkflow(options: NineAxisOptions, dependencies: NineAx
     const generate: GenerateVideo = dependencies.generate ?? ((prompt, image, o) => generateVideo(requireVideoApi(environment), prompt, image, o));
     return { model: dependencies.generate ? 'injected' : environment.videoApi?.model, generate };
   };
-  const crop = async () => JSON.parse(await readFile(join(videos, 'crop.json'), 'utf8')).box as Box;
+  const crop = async () => {
+    await requireStepInputs(frameStep, videos, ['crop.json']);
+    return JSON.parse(await readFile(join(videos, 'crop.json'), 'utf8')).box as Box;
+  };
   const framesTools = async (output: string): Promise<FunctionTool[]> => [
     createFrameTool({ ffmpeg: ffmpeg!, taskRoot: task, directory: output,
       videos, names: turnViews, size: (await crop()).size,

@@ -51,7 +51,7 @@ function character(parts: string[], corner = false, xpos = true) {
     [bodyVerticalStep, 'bodyY', 'down', 'up', 0, 4],
     [bodyTiltStep, 'bodyZ', 'left', 'right', -2, 0],
   ] as const) {
-    const draft = fixturePose(snapshot, step, source);
+    const draft = fixturePose(snapshot, step, source, corner);
     const { poses } = draft.forms.get(source)!;
     for (const part of parts) {
       poses[a][part] = move(dx, dy);
@@ -60,7 +60,7 @@ function character(parts: string[], corner = false, xpos = true) {
     if (step === bodyVerticalStep && corner) poses.rightUp[parts[0]] = move(1, 0);
     snapshot = validateSnapshot(finishBodyPose(draft, step, source));
   }
-  const translated = fixturePose(snapshot, bodyXposStep, 'bodyPosX');
+  const translated = fixturePose(snapshot, bodyXposStep, 'bodyPosX', corner);
   const { poses } = translated.forms.get('bodyPosX')!;
   if (xpos) for (const part of parts) {
     poses.left[part] = move(-1, 0);

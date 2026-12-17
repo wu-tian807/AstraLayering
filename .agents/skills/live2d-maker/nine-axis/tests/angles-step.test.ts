@@ -100,9 +100,10 @@ test('Step 03 uses one agent session to author and repair the full headXY table'
             if (state.next === 'xy') {
               assert.deepEqual(task.tools?.map(tool => tool.name), ['inspect_rig', 'edit_parameter', 'edit_form', 'fit_form', 'inspect_paramaters', 'view_rig']);
               const missing = 'right-up';
-              const [x, y] = rig.bindings[0].axes.map((axis: { keys: number[] }) => axis.keys);
+              const { axes, keyforms } = rig.bindings[0];
+              const [x, y] = axes.map((axis: { keys: number[] }) => axis.keys);
               rig = await call(edit, formEdit(rig.revision, 'left', -1, 0));
-              for (const [slot, pose] of Object.entries(rig.bindings[0].keyforms) as [string, string][]) {
+              for (const [slot, pose] of Object.entries(keyforms) as [string, string][]) {
                 const [i, j] = slot.split(',').map(Number);
                 if (x[i] === 0 || y[j] === 0 || pose === missing) continue;
                 rig = await call(edit, formEdit(rig.revision, pose, x[i] / 10, -2 * Math.sign(y[j])));
