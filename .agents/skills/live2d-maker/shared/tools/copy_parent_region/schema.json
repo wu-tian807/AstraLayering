@@ -37,6 +37,10 @@
           }
         }
       }
+    },
+    "directReason": {
+      "type": "string",
+      "maxLength": 2000
     }
   }
 }

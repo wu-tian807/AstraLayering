@@ -44,16 +44,16 @@ test('历史字段在续跑和保存中原样保留，但不进入 agent 输入'
   assert.equal(saved.note, 'edited');
 });
 
-test('格式、画布、归属和非空检查保留', async t => {
-  const f = await fixture(t), child = join(f.directory, 'child.svg');
+test('描边父边界始终生效，格式、画布、归属和非空检查保留', async t => {
+  const f = await fixture(t), parent = join(f.directory, 'parent.svg'), child = join(f.directory, 'child.svg');
   const canvas = { width: 100, height: 100 }, id = 'face/iris';
-  await writeAtomic(child, shape(id));
-  await validateGroupSvg(child, id, canvas);
+  await writeAtomic(parent, shape('face', 40, 60)); await writeAtomic(child, shape(id));
+  await assert.rejects(validateGroupSvg(child, id, canvas, parent), Error);
   for (const [content, error] of [
     [shape('other'), /仅绑定当前组/], [shape(id, 10, 90, true), /没有可见/],
     [shape(id).replace('0 0 100 100', '0 0 50 50'), /viewBox/],
     [shape(id).replace('</g>', '<image href="reference.png"/></g>'), /可编辑矢量/],
-  ] as const) { await writeAtomic(child, content); await assert.rejects(validateGroupSvg(child, id, canvas), error); }
+  ] as const) { await writeAtomic(child, content); await assert.rejects(validateGroupSvg(child, id, canvas, parent), error); }
 });
 
 test('完全遮挡部件交付全部待补全区域，深度仍包含该件', async t => {

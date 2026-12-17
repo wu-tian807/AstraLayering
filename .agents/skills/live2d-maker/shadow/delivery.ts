@@ -60,12 +60,27 @@ export async function validateDelivery(output: string, input: ShadowInput, mode:
   const image = parseXml(kra.xml).getElementsByTagName('IMAGE')[0];
   if (Number(image?.getAttribute('width')) !== width || Number(image?.getAttribute('height')) !== height) throw new Error('阴影 KRA 画布尺寸改变');
   const layers = kraLayers(kra.xml), parts = new Set<string>();
+  const original = kraLayers(kraContents(await readFile(input.characterKra)).xml);
   for (const path of input.structureFiles.filter(path => path.endsWith('groups.json'))) {
     const namespace = path.endsWith('clothing-groups.json') ? 'clothing:' : 'character:';
     const visit = (nodes: any[]) => { for (const node of nodes) { parts.add(namespace + node.id); visit(node.groups ?? []); } };
     visit(JSON.parse(await readFile(path, 'utf8')).groups ?? []);
   }
   const bindings = JSON.parse(await readFile(join(output, 'shadows.json'), 'utf8'));
+  validateMaskStructure(layers, original, parts, bindings);
+}
+
+export function validateMaskStructure(layers: ReturnType<typeof kraLayers>, original: Map<string, Record<string,string>>, parts: Set<string>, bindings: any) {
+  for (const [id, node] of original) {
+    const retained = layers.get(id);
+    if (retained?.nodetype !== node.nodetype) throw new Error('原有部件或蒙版被删除或合并：' + node.name);
+    if (node.nodetype.endsWith('mask')) {
+      if (node.parent !== undefined && retained.parent !== node.parent) throw new Error('原有蒙版脱离原部件：' + node.name);
+      for (const key of ['visible', 'x', 'y', 'opacity', 'compositeop', 'channelflags', 'alphainherit']) {
+        if (node[key] !== undefined && retained[key] !== node[key]) throw new Error('原有蒙版状态改变（' + key + '）：' + node.name);
+      }
+    }
+  }
   validateProjectionLayers(layers, bindings, parts);
 }
 

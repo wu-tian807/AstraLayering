@@ -41,7 +41,7 @@ test('直属拆分拒绝无效结构，只生成当前父组的子 ID', () => {
     { name: 'back', kind: 'part', note: 'back', outOfParent: true },
   ];
   for (const children of [
-    ['not-an-object'], [valid[0], valid[0]], [{ ...valid[0], name: '../other' }],
+    ['not-an-object'], valid.slice(0, 1), [valid[0], valid[0]], [{ ...valid[0], name: '../other' }],
     [{ ...valid[0], kind: ['part'] }], [{ ...valid[0], outOfParent: 'yes' }],
   ]) assert.throws(() => decodeChildren('coat', { children, note: 'fixture' }));
   assert.throws(() => decodeChildren('coat', { children: valid, note: ['fixture'] }));
