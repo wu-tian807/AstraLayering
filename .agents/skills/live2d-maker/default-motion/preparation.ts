@@ -9,7 +9,6 @@ type DefaultMotionPlan,
 type DefaultMotionSource,
 } from '../shared/default-motion.ts';
 import { loadRigMaterials, parseKraCatalog } from '../shared/deformer/materials.ts';
-import { resolveGroup } from '../shared/deformer/mutate.js';
 import { FACE_PARAM_IDS, POSE_AXES } from '../shared/deformer/parameter-catalog.js';
 import { loadStepSnapshot, saveStepSnapshot } from '../shared/deformer/snapshot.js';
 import type { StepSnapshot } from '../shared/deformer/types.js';
@@ -99,22 +98,7 @@ export async function prepareDefaultMotionActiveIdle(taskRoot: string, _stepDir:
       }
     }
 
-    if (phase === 'edit') return;
-
-    const hasBreathOrActivePose = next.parameters.bindings.some(binding => {
-      if (!binding.axes.some(axis => axis.parameterId === defaultMotionBreathSpec.id || !TRACKING_MAIN_PARAM_IDS.has(axis.parameterId))) {
-        return false;
-      }
-      const poses = resolveGroup(next.forms, binding.source).poses;
-      return Object.values(binding.keyforms).some(name => Object.keys(poses[name] ?? {}).length > 0);
-    });
-    const hasBreathPhysics = (next.physics?.groups ?? []).some(group =>
-      group.inputs.some(input => input.param === defaultMotionBreathSpec.id && input.weight > 0));
-    if (!hasBreathOrActivePose && !hasBreathPhysics) {
-      throw Error('尚未写入任何有源物理或呼吸关键形改动，请先完成有源物理轮次');
-    }
-
-    if (phase === 'physics') return;
+    if (phase !== 'final') return;
 
     const idleRefs = (next.motions?.motions ?? []).filter(ref => ref.role === 'idle');
     if (!idleRefs.length) {

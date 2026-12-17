@@ -191,8 +191,8 @@ test('step02_active-idle enforces static blend/idle boundaries while keeping loc
   const removed = await tools.edit({ revision: added.revision, remove: ['hair', 'zipper_phys'] });
   assert.deepEqual(removed.groups, []);
 
-  // Round-1 check rejects when no active physics or breathing form has been authored yet.
-  await assert.rejects(prepared.verifyPhysicsRound(), /尚未写入任何有源物理/);
+  // Final check still requires an authored role="idle" motion driving ParamBreath.
+  await assert.rejects(prepared.verifyFinal(), /role="idle"/);
 
   // Partial/corrupted snapshot (deformers.json missing while physics.json exists) refuses to silently overwrite.
   await rm(join(task, stepDir, 'deformers.json'));
