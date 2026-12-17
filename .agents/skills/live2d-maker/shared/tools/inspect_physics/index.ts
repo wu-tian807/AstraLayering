@@ -2,6 +2,7 @@ import { readShadowBindings } from '../../deformer/materials.ts';
 import type { PhysicsGroupDef, StepSnapshot } from '../../deformer/types.js';
 import { matchesPath, readRig, rigTool, type RigToolContext } from '../rig-context.ts';
 import { bindingParameterIds, bindingTargetIds, targetPathMap } from '../rig-bindings.ts';
+import { classifyPhysicsGroups } from '../rig-scope.ts';
 import { physicsParts, type PhysicsContext } from '../edit_physics/author.ts';
 
 export type PhysicsInspectArgs = {
@@ -135,7 +136,9 @@ export function describePhysicsGroup(
 }
 
 function isPhysicsContext(context: RigToolContext | PhysicsContext): context is PhysicsContext {
-  return 'base' in context && typeof context.source === 'string' && context.source.length > 0 && 'drivers' in context;
+  return typeof (context as Partial<PhysicsContext>).source === 'string'
+    && (context as Partial<PhysicsContext>).source!.length > 0
+    && 'drivers' in context;
 }
 
 function physicsFormSources(snapshot: StepSnapshot, groups: readonly PhysicsGroupDef[]): string[] {
@@ -182,21 +185,20 @@ export function createInspectPhysicsTool(context: RigToolContext | PhysicsContex
       return [describePhysicsGroup(group, outputMap, detail, physics.groups, index)];
     });
 
-    const existingForms = physicsFormSources(snapshot, physics.groups);
     const editable = isPhysicsContext(context);
     const scope = editable
       ? (() => {
-        const baseGroupIds = new Set(context.base.physics?.groups.map(group => group.id) ?? []);
+        const { existingGroupIds, localGroupIds, readOnlyForms } = classifyPhysicsGroups(snapshot, context.source);
         return {
           writableForm: context.source,
-          readOnlyForms: existingForms.filter(source => source !== context.source),
-          inheritedGroupIds: physics.groups.filter(group => baseGroupIds.has(group.id)).map(group => group.id),
-          localGroupIds: physics.groups.filter(group => !baseGroupIds.has(group.id)).map(group => group.id),
+          readOnlyForms,
+          existingGroupIds,
+          localGroupIds,
         };
       })()
       : {
         readOnly: true,
-        readOnlyForms: existingForms,
+        readOnlyForms: physicsFormSources(snapshot, physics.groups),
       };
 
     const result: Record<string, unknown> = {

@@ -312,7 +312,7 @@ test('physics groups survive a read-only stage and support scoped multi-driver e
   assert.deepEqual(groups.slice(0, before.physics!.groups.length).map((g: { id: string }) => g.id), before.physics!.groups.map(g => g.id));
   assert.equal(scope.writableForm, 'body-physics');
   assert.deepEqual(scope.readOnlyForms, ['rig/authoring/forms/head-physics.json']);
-  assert.deepEqual(scope.inheritedGroupIds, before.physics!.groups.map(g => g.id));
+  assert.deepEqual(scope.existingGroupIds, before.physics!.groups.map(g => g.id));
   assert.deepEqual(scope.localGroupIds, groups.slice(before.physics!.groups.length).map((g: { id: string }) => g.id));
   const readOnlyInspected = await call(createInspectPhysicsTool({ taskRoot, stepDir: stage.path, kraPath: kra }), {});
   assert.equal(readOnlyInspected.scope.readOnly, true);
