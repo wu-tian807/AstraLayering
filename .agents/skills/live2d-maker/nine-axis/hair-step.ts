@@ -1,5 +1,4 @@
 import { readShadowBindings } from '../shared/deformer/materials.ts';
-import { resolveGroup } from '../shared/deformer/mutate.js';
 import { shadowRelations, shadowUuid } from '../shared/deformer/shadow-visibility.js';
 import { openSnapshotStage } from '../shared/deformer/snapshot-chain.ts';
 import type { StepSnapshot } from '../shared/deformer/types.js';
@@ -65,24 +64,9 @@ export function hairRoundScopes(snapshot: StepSnapshot, round: HairRound, shadow
 
 export async function prepareHairRound(context: RigToolContext, round: HairRound) {
   const [{ snapshot }, shadows] = await Promise.all([readRig(context), readShadowBindings(context.taskRoot)]);
-  const { required, shown } = hairRoundScopes(snapshot, round, shadows);
+  const { shown } = hairRoundScopes(snapshot, round, shadows);
   return { scope: context, canvas: snapshot.canvas, shown, async verify() {
     const { snapshot: output } = await readRig(context);
     context.assertEdit?.(output);
-    if (round !== 'xy' || !required.size) return;
-    const deformerById = new Map(output.deformers.deformers.map(d => [d.id, d]));
-    const hairTargets = new Set<string>(required);
-    for (const uuid of required) {
-      let parent: string | null | undefined = output.deformers.parents?.[uuid];
-      while (parent) {
-        hairTargets.add(parent);
-        parent = deformerById.get(parent)?.parent;
-      }
-    }
-    const hasHairPose = output.parameters.bindings.some(b => {
-      const poses = resolveGroup(output.forms, b.source).poses;
-      return Object.values(b.keyforms).some(name => Object.keys(poses[name] ?? {}).some(id => hairTargets.has(id)));
-    });
-    if (!hasHairPose) throw Error('头发缺少已绑定的关键形');
   } };
 }

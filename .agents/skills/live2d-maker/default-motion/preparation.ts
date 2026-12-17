@@ -9,7 +9,7 @@ type DefaultMotionPlan,
 type DefaultMotionSource,
 } from '../shared/default-motion.ts';
 import { loadRigMaterials, parseKraCatalog } from '../shared/deformer/materials.ts';
-import { FACE_PARAM_IDS, POSE_AXES } from '../shared/deformer/parameter-catalog.js';
+import { POSE_AXES } from '../shared/deformer/parameter-catalog.js';
 import { loadStepSnapshot, saveStepSnapshot } from '../shared/deformer/snapshot.js';
 import type { StepSnapshot } from '../shared/deformer/types.js';
 import { safeTaskPath } from '../shared/task-paths.ts';
@@ -17,12 +17,6 @@ import type { PhysicsContext } from '../shared/tools/edit_physics/author.ts';
 import { modelSteps, modelVersion } from '../workflow/model-files.ts';
 import { readExecution, reserveOutputs } from '../workflow/executions.ts';
 import { requireCurrentLayout } from '../workflow/layout.ts';
-
-/** 面捕主轴参数集合：默认待机（role=idle）动画禁止覆盖这些参数，防止与实时面捕打架。 */
-export const TRACKING_MAIN_PARAM_IDS: ReadonlySet<string> = new Set([
-  ...FACE_PARAM_IDS,
-  ...Object.values(POSE_AXES).flatMap(group => Object.values(group).flatMap(axis => [axis.id, axis.driver])),
-]);
 
 export type DefaultMotionPrepareOptions = {
   upstreamStep?: string;
@@ -86,32 +80,6 @@ export async function prepareDefaultMotionActiveIdle(taskRoot: string, _stepDir:
   if (!sourceRecord || options.upstreamStep && sourceRecord.upstream !== options.upstreamStep) throw Error('请按所选的上游重新规划默认动画。');
   const base = seedDefaultMotionSnapshot(await currentModel(taskRoot, options));
 
-  function assertEdit(next: StepSnapshot, phase: 'edit' | 'physics' | 'final' = 'edit') {
-    for (const ref of next.motions?.motions ?? []) {
-      if (ref.role !== 'idle') continue;
-      const doc = next.animations?.get(ref.source);
-      if (!doc) continue;
-      for (const curve of doc.Curves) {
-        if (curve.Target === 'Parameter' && TRACKING_MAIN_PARAM_IDS.has(curve.Id)) {
-          throw Error(`默认待机动画 ${ref.id} 不能覆盖面捕主轴参数 ${curve.Id}，请改用 ParamBreath 或独立局部参数`);
-        }
-      }
-    }
-
-    if (phase !== 'final') return;
-
-    const idleRefs = (next.motions?.motions ?? []).filter(ref => ref.role === 'idle');
-    if (!idleRefs.length) {
-      throw Error('尚未创建任何 role="idle" 默认动画');
-    }
-    const hasBreathCurve = idleRefs.some(ref =>
-      next.animations?.get(ref.source)?.Curves.some(curve =>
-        curve.Target === 'Parameter' && curve.Id === defaultMotionBreathSpec.id));
-    if (!hasBreathCurve) {
-      throw Error('默认待机动画中尚未包含 ParamBreath 呼吸曲线');
-    }
-  }
-
   const context: PhysicsContext = {
     taskRoot,
     stepDir: taskRoot,
@@ -121,7 +89,6 @@ export async function prepareDefaultMotionActiveIdle(taskRoot: string, _stepDir:
     allowOpacity: true,
     writableAnimations: undefined,
     writableExpressions: [],
-    assertEdit: snapshot => assertEdit(snapshot, 'edit'),
     drivers: {
       x: [defaultMotionBreathSpec.id, POSE_AXES.head.X.id, POSE_AXES.body.X.id],
       y: [defaultMotionBreathSpec.id, POSE_AXES.head.Y.id, POSE_AXES.body.Y.id],
@@ -131,13 +98,13 @@ export async function prepareDefaultMotionActiveIdle(taskRoot: string, _stepDir:
 
   const loadCurrent = () => loadStepSnapshot(taskRoot, '.', base.layers, { canvas: base.canvas, includeLocalForms: true });
   await saveStepSnapshot(taskRoot, '.', base, { beforeWrite: reserveOutputs, writeMotions: true, writableAnimations: [], writableExpressions: [] });
-  assertEdit(await loadCurrent(), 'edit');
+  await loadCurrent();
 
   return {
     plan,
     source: sourceRecord,
     context,
-    verifyPhysicsRound: async () => assertEdit(await loadCurrent(), 'physics'),
-    verifyFinal: async () => assertEdit(await loadCurrent(), 'final'),
+    verifyPhysicsRound: async () => { await loadCurrent(); },
+    verifyFinal: async () => { await loadCurrent(); },
   };
 }

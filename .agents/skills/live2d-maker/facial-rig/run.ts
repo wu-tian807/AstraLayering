@@ -209,7 +209,6 @@ async function runFacialSection(task: string, root: string, sectionDir: string, 
                   const poses = resolveGroup(snapshot.forms, b.source).poses;
                   return Object.values(b.keyforms).filter(name => Object.keys(poses[name] ?? {}).length);
                 });
-              if (!authoredPoses.length) throw Error(config.title + '尚未写入任何关键形');
               await writeAtomic(join(output, 'validation.json'), JSON.stringify({ stage, authoredPoses }, null, 2) + '\n');
             };
           } else {

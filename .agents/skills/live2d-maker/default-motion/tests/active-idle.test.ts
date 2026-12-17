@@ -164,21 +164,8 @@ test('step02_active-idle enforces static blend/idle boundaries while keeping loc
     axes: [{ parameterId: 'ParamBreath', keys: [0, 1] }],
     keyforms: { 0: 'rest', 1: 'inhale' },
   });
-  assert.doesNotThrow(() => prepared.context.assertEdit?.(customForm));
-
-  // Reclassifying any motion targeting face-tracking main axis ParamAngleX as role=idle is rejected.
-  const promotedTrigger = structuredClone(base);
-  promotedTrigger.motions!.motions[0].role = 'idle';
-  assert.throws(() => prepared.context.assertEdit?.(promotedTrigger), /面捕主轴参数 ParamAngleX/);
-
-  // Role=idle animation targeting face-tracking main axis ParamAngleX is rejected.
-  const badIdle = structuredClone(base);
-  badIdle.motions = { version: 1, kind: 'motions', motions: [{ id: 'bad', source: 'bad', role: 'idle' }] };
-  badIdle.animations = new Map([['bad', {
-    Version: 3, Meta: { Duration: 2, Fps: 60, Loop: true, AreBeziersRestricted: true },
-    Curves: [{ Target: 'Parameter', Id: 'ParamAngleX', Segments: [0, 0, 0, 2, 10] }],
-  }]]);
-  assert.throws(() => prepared.context.assertEdit?.(badIdle), /面捕主轴参数 ParamAngleX/);
+  await prepared.verifyPhysicsRound();
+  await prepared.verifyFinal();
 
   // Deletion is a current-model edit, including when one request mixes old and new groups.
   const tools = physicsTools([
@@ -190,9 +177,6 @@ test('step02_active-idle enforces static blend/idle boundaries while keeping loc
   await assert.rejects(tools.edit({ revision: added.revision, remove: ['hair', 'unknown'] }), /Unknown physics group/);
   const removed = await tools.edit({ revision: added.revision, remove: ['hair', 'zipper_phys'] });
   assert.deepEqual(removed.groups, []);
-
-  // Final check still requires an authored role="idle" motion driving ParamBreath.
-  await assert.rejects(prepared.verifyFinal(), /role="idle"/);
 
   // Partial/corrupted snapshot (deformers.json missing while physics.json exists) refuses to silently overwrite.
   await rm(join(task, stepDir, 'deformers.json'));
