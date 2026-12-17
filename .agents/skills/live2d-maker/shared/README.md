@@ -20,7 +20,7 @@
 
 原生变形模型按 [defineSnapshotChain](deformer/snapshot-chain.ts) 的声明顺序继承。每步只声明本步新增的绑定与关键形组 `forms`、负责写入的可选表 `writes`，以及需要独立编辑时的画稿文件名 `artwork`。省略画稿即沿用上一份。当前示例见 [headModels](nine-axis.ts)。
 
-- 每步交付完整的 `deformers.json`、`parameters.json`。`physics.json`、`vtube.json` 和 `motions.json` 自首次产生起逐步随模型保存。预览和导出按所选步骤读取本地表。头部 Step07 基于头饰完成时的颈部接点建立 Z 轴，Step08 继承三轴做头颈修补。Step09 完成头部无源物理并将快照交给身体 Step01。身体[累计快照链](../body-nine-axis/physics-stage.ts)依次编辑 X 转身、Y 俯仰、Z 侧倾和可选的角色横移。X 建立全身姿势结构，XY 叠加修形由 Y 写入本步的 `forms/bodyY.json`。Step06 编辑画稿和姿态明暗，Step07 编辑物理，Step08 首次写入头身面捕映射。此前可直接用模型参数或工作台鼠标 X/Y 绑定预览。
+- 每步交付完整的 `deformers.json`、`parameters.json`。`physics.json`、`vtube.json` 和 `motions.json` 自首次产生起逐步随模型保存。预览和导出按所选步骤读取本地表。头部 Step04 从 Step03 直接继承脸部关键形。Step05 完成头饰后，Step06 基于颈部接点建立 Z 轴，Step07 继承三轴做头颈修补。Step08 完成头部无源物理并将快照交给身体 Step01。身体[累计快照链](../body-nine-axis/physics-stage.ts)依次编辑 X 转身、Y 俯仰、Z 侧倾和可选的角色横移。X 建立全身姿势结构，XY 叠加修形由 Y 写入本步的 `forms/bodyY.json`。Step06 编辑画稿和姿态明暗，Step07 编辑物理，Step08 首次写入头身面捕映射。此前可直接用模型参数或工作台鼠标 X/Y 绑定预览。
 - `forms/*.json` 只由创建它的步骤写入。跨步时，绑定的 `source` 和内存中的关键形索引一同改为相对任务根目录的路径。连续继承仍引用最初的文件。
 - `motions.json` 列出待机与触发动画。旧快照缺少清单时按空表读取。本步的 `source` 可以是动画 ID 或 `animations/<id>.motion3.json`，后继步骤统一引用原作者步骤在任务中的完整相对路径。续跑只补缺失的清单，导出同时收集被引用的文件。
 - 后继步骤用 `openSnapshotStage` 读取已完成的直接上游，从 `base` 构造初始模型并调用 `seed`。续跑先核对已存成果，只有缺失项可补齐。关键形工具只开放 `writableForms`，编辑和完成前均用 `check` 检查继承内容。修复旧表时 `repairTables` 禁止写入任何关键形。
@@ -188,3 +188,9 @@ Raster reviewer 每次新建独立会话。配置切换 harness 时，新会话�
 跨流程调用 `defineSnapshotChain` 时可传入前一段的末步作为第三个参数。只读步骤复制物理表，沿用上游关键形引用。物理编辑步骤声明 `writes: ['physics']` 和 `blendForm`，将解析后的 `stage.blendForm` 传给工具作为 source。工具直接编辑当前快照的原生组，继承的物理同样可以调整。只改输入时沿用原有关键形。
 
 制作时的权重取值 0–1，原生表中的权重取值 0–100。发布文件是 `physics.json`（版本 2，`kind: physics3`）、`parameters.json` 和对应的本地关键形。续作、预览和导出都直接使用这些文件。工作台和工具均用 [deformer/physics.js](deformer/physics.js) 推进模拟。摆链和关键形可以各自调整数量与细节。旧版链条的拟合只在显式迁移脚本中执行。
+
+### 参数定义与关键形
+
+参数目录统一提供标准 ID、分组、用途和建议起点。实际范围、默认值、说明与绑定键位由 parameters.json 保存。物理输出根据当前物理组推导，未归类的自定义参数列入其他。工作台与 inspect_paramaters 使用同一份目录，view_rig 只接收当前有效输入并渲染。
+
+快照声明中的 formGroup 指定本步可写的姿势文件，绑定名称、轴和键位由制作者决定。下游通过原步骤相对路径引用姿势。插键从当前插值生成独立姿势，多轴绑定同步补齐相交位置。工作台单轴标记取实际键值并集，二维标记仅取共同绑定中的交点。导出按受影响目标保留主形和修形的键。

@@ -1,3 +1,4 @@
+import { fixturePose } from './pose-fixture.ts';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { prepareRigPoses } from '../../cubism-export/rig-poses.ts';
@@ -9,7 +10,7 @@ import { validateSnapshot } from '../../shared/deformer/mutate.js';
 import type { NodePoseForm, PhysicsGroupDef, StepSnapshot } from '../../shared/deformer/types.js';
 import type { PhysicsPrimitive } from '../../shared/physics.js';
 import { authorPhysics } from '../../shared/tests/physics-fixture.ts';
-import { drivers, finishBodyPose, seedBodyPose, seedBodyShading } from '../body-poses.ts';
+import { drivers, finishBodyPose, seedBodyShading } from '../body-poses.ts';
 import { createVTubeMapper } from '../../shared/deformer/vtube.js';
 import { createPhysicsRuntime } from '../../shared/deformer/physics.js';
 import { fps, planPreview, type Key } from '../../shared/tools/view_rig/motion.ts';
@@ -50,7 +51,7 @@ function character(parts: string[], corner = false, xpos = true) {
     [bodyVerticalStep, 'bodyY', 'down', 'up', 0, 4],
     [bodyTiltStep, 'bodyZ', 'left', 'right', -2, 0],
   ] as const) {
-    const draft = seedBodyPose(snapshot, step, source);
+    const draft = fixturePose(snapshot, step, source);
     const { poses } = draft.forms.get(source)!;
     for (const part of parts) {
       poses[a][part] = move(dx, dy);
@@ -59,7 +60,7 @@ function character(parts: string[], corner = false, xpos = true) {
     if (step === bodyVerticalStep && corner) poses.rightUp[parts[0]] = move(1, 0);
     snapshot = validateSnapshot(finishBodyPose(draft, step, source));
   }
-  const translated = seedBodyPose(snapshot, bodyXposStep, 'bodyPosX');
+  const translated = fixturePose(snapshot, bodyXposStep, 'bodyPosX');
   const { poses } = translated.forms.get('bodyPosX')!;
   if (xpos) for (const part of parts) {
     poses.left[part] = move(-1, 0);
@@ -170,7 +171,7 @@ test('absolute axes compose once, optional XY correction vanishes on each axis',
 
 test('a held lateral position interpolates grounded stances, including between the guide samples', () => {
   const base = character(['leftFoot', 'rightFoot', 'torso'], false, false);
-  const draft = seedBodyPose(base, bodyXposStep, 'bodyPosX');
+  const draft = fixturePose(base, bodyXposStep, 'bodyPosX');
   const { poses } = draft.forms.get('bodyPosX')!;
   assert.deepEqual(draft.parameters.bindings.filter(b => b.source === 'bodyPosX').map(b => b.id), ['bodyPosX', 'bodyXPosX']);
   poses.left = { leftFoot: move(-4, 0), torso: move(-2, 0) };
@@ -211,9 +212,27 @@ test('skipping a shift leaves no binding, shading, driver or tracking target', (
     checkBodyTracking(s.parameters, trackingMap(s.parameters, { ...options, movement }));
   }
   assert.throws(() => trackingMap(s.parameters, { ...options, movement: 'model' }), /ParamBodyPosInputX/);
-  const draft = seedBodyPose(s, bodyXposStep, 'bodyPosX');
+  const draft = fixturePose(s, bodyXposStep, 'bodyPosX');
   draft.forms.get('bodyPosX')!.poses.right.seat = move(1, 0);
-  assert.throws(() => finishBodyPose(draft, bodyXposStep, 'bodyPosX'), /left/);
+  assert.equal(finishBodyPose(draft, bodyXposStep, 'bodyPosX'), draft);
+});
+
+test('non-centred angle and shift ranges retain the original rest key through tracking and drives', () => {
+  const base = character(['leg']);
+  const targets = ['ParamAngleX', 'ParamBodyAngleX', 'ParamBodyPosX'];
+  base.parameters.parameters = base.parameters.parameters.filter(p => !p.id.includes('Input'));
+  base.physics!.groups = base.physics!.groups.filter(g => !g.id.includes('Drive'));
+  for (const id of targets) Object.assign(base.parameters.parameters.find(p => p.id === id)!, { min: -14, max: 26, default: 2 });
+  const driven = seedBodyDrives(base);
+  for (const reverseX of [false, true]) {
+    const doc = trackingMap(driven.parameters, { reverseX, reverseZ: false, movement: 'model' });
+    const neutral = evaluateVTubeMapping(doc, { FaceAngleX: 0, FacePositionX: 0 });
+    for (const id of ['ParamHeadInputX', 'ParamBodyInputX', 'ParamBodyPosInputX']) assert.ok(Math.abs(neutral[id] - 2) < 1e-6);
+    for (const id of targets) {
+      const drive = driven.physics!.groups.find(g => g.outputs.some(o => o.param === id))!;
+      assert.deepEqual(drive.normalization.angle, { minimum: -14, maximum: 26, default: 6 });
+    }
+  }
 });
 
 test('tracking reverses either body input independently of head, static poses and physics', () => {

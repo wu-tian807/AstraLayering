@@ -569,7 +569,8 @@ export function insertKeyform(snapshot, id, axisIndex, keyValue, { posePrefix = 
     b.constraints?.some(c => c.weights.some(w => w < 1)));
   let serial = 0;
   function synthesize(left, right) {
-    if (t === 0) return left;
+    // Even a constant interval needs a separately editable pose after insertion.
+    const copy = t === 0 || left === right;
     const a = own(group.poses, left) ?? {}, c = own(group.poses, right) ?? {};
     // Blend hides use each individual corner weight >= 0.5. Subdivision can
     // cross that threshold even between two copies of the very same pose.
@@ -580,10 +581,9 @@ export function insertKeyform(snapshot, id, axisIndex, keyValue, { posePrefix = 
         }
       }
     }
-    if (left === right) return left;
     let name;
     do { name = posePrefix + '_' + (++serial); } while (Object.hasOwn(poses, name));
-    poses[name] = Object.fromEntries(Array.from(new Set([...Object.keys(a), ...Object.keys(c)]), node =>
+    poses[name] = copy ? structuredClone(a) : Object.fromEntries(Array.from(new Set([...Object.keys(a), ...Object.keys(c)]), node =>
       [node, interpolatePose(snapshot, node, own(a, node) ?? {}, own(c, node) ?? {}, t, b, meshDensity, own(base, node))]));
     return name;
   }

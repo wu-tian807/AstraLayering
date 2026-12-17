@@ -1,12 +1,15 @@
-import { buildParameterCatalog, PARAMETER_GROUPS, standardParameterIds, type CatalogEntry } from '../../deformer/parameter-catalog.js';
+import { standardParameter } from '../../deformer/parameter-defaults.ts';
+import type { ParameterSpec } from '../../deformer/types.js';
+import { parameterDescription, buildParameterCatalog, PARAMETER_GROUPS, standardParameterIds, type CatalogEntry } from '../../deformer/parameter-catalog.js';
 import { readRig, rigTool, type RigToolContext } from '../rig-context.ts';
 import { describeBindings, parameterBindingSummaries, type BindingQuery, type ParameterBindingSummary } from './bindings.ts';
 
 type Args = BindingQuery & { group?: keyof typeof PARAMETER_GROUPS; includeReadOnly?: boolean };
 
-function describe({ spec, role, physicsInput, mappings, reason }: CatalogEntry, bindings?: ParameterBindingSummary[]) {
+function describe({ spec, role, keys, physicsInput, mappings, reason }: CatalogEntry, bindings?: ParameterBindingSummary[]) {
   return {
-    id: spec.id, name: spec.name, range: [spec.min, spec.max], default: spec.default, role,
+    id: spec.id, name: spec.name, description: parameterDescription(spec), range: [spec.min, spec.max], default: spec.default, role,
+    keys: keys.size ? [...keys.keys()].sort((a, b) => a - b) : undefined,
     physicsInput: physicsInput ? true : undefined,
     vtube: mappings.length ? mappings.map(m => m.Input) : undefined, readOnly: reason,
     bindings: bindings?.length ? bindings : undefined,
@@ -16,15 +19,31 @@ function describe({ spec, role, physicsInput, mappings, reason }: CatalogEntry, 
 export function createInspectParametersTool(context: RigToolContext, lockedIds: readonly string[] = []) {
   return rigTool<Args>('inspect_paramaters', async ({ group, includeReadOnly, ...query }) => {
     const { snapshot, revision } = await readRig(context);
+    const { parameters } = snapshot.parameters;
+    const describeSpec = (spec: ParameterSpec) => ({ ...spec, description: parameterDescription(spec) });
+    const standard = standardParameterIds(group);
+    const suggestions = (ids: string[]) => ids.filter(id => !parameters.some(p => p.id === id))
+      .flatMap(id => {
+        const spec = standardParameter(id, parameters);
+        return spec ? [describeSpec(spec)] : [];
+      });
+    const scope = { writableForms: context.writableForms, editableParameters: context.editableParameters };
     if (query.include || query.sources || query.targetIds || query.parameterIds || query.pathPrefix || query.bindingStatus) {
       const details = describeBindings(snapshot, query);
-      if (details.parameters && !query.parameterIds?.length) details.standard = standardParameterIds(group);
-      return { revision, ...details };
+      if (Array.isArray(details.parameters)) {
+        details.parameters = details.parameters.map(describeSpec);
+        if (!query.parameterIds?.length) details.standard = standard;
+        details.suggestions = suggestions(query.parameterIds ?? Object.values(standard).flat());
+      }
+      return { revision, ...scope, ...details };
     }
     const { views, signals, inactive } = buildParameterCatalog(snapshot, lockedIds);
     const bindingMap = parameterBindingSummaries(snapshot);
-    const result: Record<string, unknown> = { revision };
-    if (group !== 'vtube') result.standard = standardParameterIds(group);
+    const result: Record<string, unknown> = { revision, ...scope };
+    if (group !== 'vtube') {
+      result.standard = standard;
+      result.suggestions = suggestions(Object.values(standard).flat());
+    }
     if (group && group !== 'vtube') result[group] = [];
     for (const { key, items } of views[includeReadOnly ? 'all' : 'inputs'].groups) {
       if (!group || group === key) result[key] = items.map(item => describe(item, bindingMap.get(item.spec.id)));

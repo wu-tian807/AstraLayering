@@ -16,6 +16,7 @@
       "inspect_paramaters",
       "view_rig",
       "draw_step_guide",
+      "edit_parameter",
       "edit_form",
       "edit_deformer"
     ]

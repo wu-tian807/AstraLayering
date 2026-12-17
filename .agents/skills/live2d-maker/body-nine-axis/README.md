@@ -2,10 +2,10 @@
 
 ## 累计模型流程
 
-从已完成的头部 `nine-axis/step09_head-physics` 接续。工作目录为本 skill 根目录。
+从已完成的头部 `nine-axis/step08_head-physics` 接续。工作目录为本 skill 根目录。
 
 ```sh
-pnpm nine-axis --name <任务名> --dir <绝对运行根目录> --step step09_head-physics
+pnpm nine-axis --name <任务名> --dir <绝对运行根目录> --step step08_head-physics
 pnpm body-nine-axis --name <任务名> --dir <绝对运行根目录> --krita <可执行文件> --from-step step01 --to-step step08
 ```
 
@@ -18,7 +18,7 @@ pnpm body-nine-axis --name <任务名> --dir <绝对运行根目录> --krita <�
 | 步骤 | 交付 | 验收重点 |
 | --- | --- | --- |
 | `step01_body-x` | bodyX | 原地转身、近远肩臂与腰胯透视，头颈和支撑连贯 |
-| `step02_body-y` | bodyY | 从领口、肩背与手臂读出俯仰，头颈整体随动，露颈变化由头部 Y 负责。保持当前 X 的腰胯与腿脚支撑，按需补 bodyXY 四角差异 |
+| `step02_body-y` | bodyY | 从领口、肩背与手臂读出俯仰，头颈整体随动，露颈变化由头部 Y 负责。保持当前 X 的腰胯与腿脚支撑，按需补转身与俯仰的交点差异 |
 | `step03_body-z` | bodyZ | 侧倾、承重和肩颈衔接 |
 | `step05_xpos` | bodyPosX | 固定画幅看角色整体移位，站姿向移动侧迈开一步。依托固定支撑、无法挪位时可留空 |
 | `step06_body-shading` | bodyShading、KRA 和投影副本 | 修补运动露底，按实际姿态调整明暗和投影 |
@@ -27,13 +27,13 @@ pnpm body-nine-axis --name <任务名> --dir <绝对运行根目录> --krita <�
 
 Step03 直接交给 Step05。前倾的制作资料保存在 [step94_body-distance](../knowledge/body-nine-axis/step94_body-distance)，留给后续独立快捷键动作设计。它不参加调度、快照继承或导出。
 
-身体 X 先组织可以独立随动的部位。Y 和 Z 沿用已有层级，各自在本步叠加姿势。Y 的四角只记录 X 和 Y 同时生效时需要的差异，未使用时移除 `bodyXY` 绑定。
+身体 X 先组织可以独立随动的部位。Y 和 Z 沿用已有层级，各自在本步叠加姿势。各步按实际姿势选择范围、默认值与键位，联合修形按需建立，只记录组合时需要的差异。
 
 视觉验收由制作 agent 负责。姿势与阴影须看当前模型实际渲染的连续帧或视频，观察原位、半程、端点、叠加、加速换向、急停和回正。物理每轮以真实输入按时间求解并观察渲染帧。改动后重新查看。数值仅辅助诊断。
 
 ### 输入、姿势与物理
 
-身体姿势范围均为 -10 到 10。`ParamBodyAngleX/Y/Z` 正值依次表示右转、胸肩微仰、右倾。可选的 `ParamBodyPosX` 正值向右。它改变角色在画面中的整体位置。全身站姿朝移动侧迈开一步，另一只脚留在原处支撑，头肩和腰胯随步子移过去。单独横移时朝向和肩线稳定，叠加转身和侧倾时保留各自的姿态。`bodyXPosX` 只记录转身与横移同时生效的局部差异。留空的组合绑定在收尾时移除。
+身体姿势范围保存在当前参数表。`ParamBodyAngleX/Y/Z` 正值依次表示右转、胸肩微仰、右倾。可选的 `ParamBodyPosX` 正值向右。它改变角色在画面中的整体位置。全身站姿朝移动侧迈开一步，另一只脚留在原处支撑，头肩和腰胯随步子移过去。单独横移时朝向和肩线稳定，叠加转身和侧倾时保留各自的姿态。转身与横移的组合 只记录转身与横移同时生效的局部差异。留空的组合绑定在收尾时移除。
 
 Step05 的 [draw_step_guide](../knowledge/body-nine-axis/step05_xpos/tools/draw_step_guide/description.md) 用同一画幅对照中位和移动中的髋、膝与脚掌落点。原站距、腿根位置、衣着和角色气质共同决定步幅。
 

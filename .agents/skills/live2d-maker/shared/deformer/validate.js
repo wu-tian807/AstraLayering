@@ -263,7 +263,7 @@ export function validateFormGroup(doc) {
   return result;
 }
 
-const parameter = shape({ id, min: finite, max: finite, default: finite }, { name: text, repeat: bool });
+const parameter = shape({ id, min: finite, max: finite, default: finite }, { name: text, description: text, repeat: bool });
 function parameterSpec(value, path) {
   const spec = parameter(value, path);
   positive(spec.max - spec.min, path + '.max');

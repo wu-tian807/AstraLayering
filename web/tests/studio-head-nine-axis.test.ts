@@ -67,11 +67,11 @@ test('head visibility matches top-level components and excludes the neck from ev
   assert.equal(visibility.select('face-hair-accessories'), true);
   assert.equal(visibility.visibilityMap()?.get('clip'), true);
   visibility.reset();
-  visibility.update(layers, 'nine-axis/step06_head-accessories');
+  visibility.update(layers, 'nine-axis/step05_head-accessories');
   assert.equal(visibility.visibilityMap()?.get('neck'), false);
-  visibility.update(layers, 'nine-axis/step08_jaw-line');
+  visibility.update(layers, 'nine-axis/step07_jaw-line');
   assert.equal(visibility.visibilityMap(), null);
-  visibility.update(layers, 'nine-axis/step07_head-roll');
+  visibility.update(layers, 'nine-axis/step06_head-roll');
   assert.equal(visibility.visibilityMap(), null);
 });
 
@@ -91,13 +91,13 @@ test('hair preview unlocks Y only when the four corners and both pitch poses are
     forms: new Map([['hair-xy', { version: 1, kind: 'form-group', id: 'hair-xy', poses }]]),
     deformers: { version: 3, kind: 'deformer-tree', deformers: [] },
   };
-  controller.update(layers, 'nine-axis/step05_hair', snapshot);
+  controller.update(layers, 'nine-axis/step04_hair', snapshot);
   assert.equal(controller.locksParameter('ParamAngleY'), true);
   controller.select('face');
   assert.equal(controller.locksParameter('ParamAngleY'), false);
   controller.select('face-hair');
   poses['right-down'] = { hair: {} };
-  controller.update(layers, 'nine-axis/step05_hair', { ...snapshot });
+  controller.update(layers, 'nine-axis/step04_hair', { ...snapshot });
   assert.equal(controller.locksParameter('ParamAngleY'), false);
   assert.equal(controller.constrainPose({ ParamAngleY: 20 }).ParamAngleY, 20);
 });
@@ -343,7 +343,7 @@ test('workflow and Studio use the same automatic head visibility as new rig step
   await studioPage.locator('#refresh-project').click();
   assert.equal(await studio.locator(active).getAttribute('data-head-visibility'), 'face-hair-accessories');
 
-  const hairStep = join(f.project, 'nine-axis', 'step05_hair');
+  const hairStep = join(f.project, 'nine-axis', 'step04_hair');
   const pendingStep = join(f.root, 'pending-hair');
   await cp(f.rigStep, pendingStep, { recursive: true, preserveTimestamps: true });
   await rename(join(pendingStep, 'character.kra'), join(pendingStep, 'character-nine-axis.kra'));
@@ -358,15 +358,15 @@ test('workflow and Studio use the same automatic head visibility as new rig step
   await writeFile(join(pendingStep, 'forms', 'hair-x.json'), JSON.stringify({ version: 1, kind: 'form-group', id: 'hair-x',
     poses: { left: { 'hair-1': hairForm }, right: { 'hair-1': hairForm } } }));
   const hairSnapshot = page.waitForResponse(response => response.url().includes('/api/studio/rig/snapshot?') &&
-    new URL(response.url()).searchParams.get('step') === 'nine-axis/step05_hair');
+    new URL(response.url()).searchParams.get('step') === 'nine-axis/step04_hair');
   await rename(pendingStep, hairStep);
   const response = await hairSnapshot;
   assert.ok(response.ok(), await response.text());
-  await Promise.all([flow.locator('[data-head-status]').filter({ hasText: 'step05_hair' }).waitFor(),
+  await Promise.all([flow.locator('[data-head-status]').filter({ hasText: 'step04_hair' }).waitFor(),
     studio.locator('[data-head-visibility="face-hair"][aria-pressed="true"]').waitFor()]);
   assert.equal(await flow.locator(active).getAttribute('data-head-visibility'), 'face-hair');
   const status = await (await studioPage.request.get(`${url}/api/studio/project?folder=${encodeURIComponent(f.project)}`)).json();
-  assert.equal(status.rigStepVTube['nine-axis/step05_hair'].available, false);
+  assert.equal(status.rigStepVTube['nine-axis/step04_hair'].available, false);
   assert.equal(status.rigStepVTube['nine-axis/step03_angles/model'].available, false);
   assert.equal(status.vtube.available, false);
   await studioPage.locator('[data-workspace="rig"]').click();
@@ -384,7 +384,7 @@ test('workflow and Studio use the same automatic head visibility as new rig step
   await flow.locator('[data-head-visibility="face"]').click();
   const href = await flow.locator('[data-head-studio]').getAttribute('href');
   assert.equal(new URL(href!, url).searchParams.get('headVisibility'), 'face');
-  assert.equal(new URL(href!, url).searchParams.get('rigStep'), 'nine-axis/step05_hair');
+  assert.equal(new URL(href!, url).searchParams.get('rigStep'), 'nine-axis/step04_hair');
   await flow.locator('[data-head-studio]').click();
   await page.locator('#head-visibility-controls [data-head-visibility="face"][aria-pressed="true"]').waitFor();
 });
@@ -402,10 +402,10 @@ test('flow follows the mouse without vtube and opens the displayed head snapshot
     form.poses[pose]['face-1'].points = [[dx, dy], [32 + dx, dy], [dx, 32 + dy], [32 + dx, 32 + dy]];
   }
   await writeFile(formPath, JSON.stringify(form));
-  const head = 'nine-axis/step09_head-physics';
+  const head = 'nine-axis/step08_head-physics';
   const body = 'body-nine-axis/step01_body-x';
-  await mkdir(join(f.project, 'nine-axis/step08_jaw-line'), { recursive: true });
-  await cp(join(f.rigStep, 'character.kra'), join(f.project, 'nine-axis/step08_jaw-line/character-nine-axis.kra'));
+  await mkdir(join(f.project, 'nine-axis/step07_jaw-line'), { recursive: true });
+  await cp(join(f.rigStep, 'character.kra'), join(f.project, 'nine-axis/step07_jaw-line/character-nine-axis.kra'));
   for (const step of [head, body]) await cp(f.rigStep, join(f.project, step), { recursive: true });
 
   const { url } = await startWorkbench(t, { defaultDir: f.dir, settingsPath: join(f.root, 'settings.json') });

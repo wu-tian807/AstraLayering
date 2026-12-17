@@ -8,8 +8,7 @@ import sharp from 'sharp';
 import { openPage } from './browser-page.ts';
 import { startWorkbench } from './workbench-server.ts';
 import { isStudioPath, studioProject } from '../studio-project.ts';
-import { initialAngleSnapshot } from '../../.agents/skills/live2d-maker/nine-axis/angles-step.ts';
-import { writeHeadMouseMapping } from '../../.agents/skills/live2d-maker/nine-axis/mouse-mapping.ts';
+import { initialAngleSnapshot } from '../../.agents/skills/live2d-maker/nine-axis/tests/head-fixture.ts';
 import { createViewRigTool } from '../../.agents/skills/live2d-maker/shared/tools/view_rig/index.ts';
 import { buildParameterCatalog } from '../../.agents/skills/live2d-maker/shared/deformer/parameter-catalog.js';
 import { trackingMap } from '../../.agents/skills/live2d-maker/shared/deformer/tracking.ts';
@@ -199,7 +198,7 @@ test('RigMaterials discovers Cubism v3 5-file snapshots, parses native alphaInhe
 
 test('Studio and rig tools select the same local shadows and refresh when only the bindings change', async t => {
   const f = await createCubismFixture(t);
-  for (const id of ['step06_head-accessories', 'step08_jaw-line']) {
+  for (const id of ['step05_head-accessories', 'step07_jaw-line']) {
     const step = 'nine-axis/' + id, local = step + '/shadows.json';
     await saveStepSnapshot(f.project, step, initialAngleSnapshot([24, 20], []));
     await copyFile(contourKra, join(f.project, step, 'character-nine-axis.kra'));
@@ -249,13 +248,12 @@ test('Studio discovers the nested Step 03 model and loads it from the same compl
   assert.equal(built.snapshot.parameters.bindings[0].id, 'headXY');
   assert.equal(evaluateRig(built.snapshot, { ParamAngleX: 0, ParamAngleY: 0 }).drawables.length, 1);
   await writeFile(join(f.project, step, '.completed'), '');
-  await writeHeadMouseMapping(join(f.project, 'nine-axis'));
   const original = await studioProject(f.project, 'demo', f.dir, undefined, step);
   assert.equal(original.rig.version, after.rig.version);
   assert.equal(original.vtube.available, false);
   assert.equal(original.rigStepVTube[step].path, step + '/vtube.json');
   const mapped = await studioProject(f.project, 'demo', f.dir);
-  assert.equal(mapped.rig.stepDir, 'nine-axis/step04_mouse-mapping');
+  assert.equal(mapped.rig.stepDir, step);
   assert.equal(mapped.files.document.path, kraTaskPaths.characterShadowed);
   assert.ok(mapped.rig.version?.includes(step + '/forms/head-xy.json'));
   assert.equal(mapped.vtube.available, false);
@@ -331,6 +329,46 @@ test('applyBaseLayersToSnapshot projects base KRA eye/opacity edits into evaluat
   const snapped = evaluateRig(nextSnap, { ParamBlush: 1, ParamBadge: 1 });
   assert.equal(snapped.drawables.find(d => d.id === 'badge-1')!.visible, false);
   assert.ok(Math.abs(snapped.drawables.find(d => d.id === 'blush-1')!.opacity - 1) < 1e-6);
+});
+
+test('parameter panel restores fractional author keys and linked intersections from the snapshot', async t => {
+  const page = await openPage(t, { viewport: { width: 1280, height: 800 } });
+  if (!page) return;
+  const f = await createCubismFixture(t);
+  const { snapshot } = f;
+  Object.assign(snapshot.parameters.parameters[1], { min: -14, max: 21, default: 2 });
+  snapshot.parameters.bindings.push({ id: 'jawTransition', source: 'head', mode: 'blend',
+    axes: [{ parameterId: 'ParamAngleY', keys: [2, 7.25, 21] }, { parameterId: 'ParamAngleX', keys: [0, 30] }],
+    keyforms: { '0,0': 'rest', '0,1': 'rest', '1,0': 'rest', '1,1': 'right', '2,0': 'rest', '2,1': 'rest' } });
+  await saveStepSnapshot(f.project, f.stepDir, snapshot, { writableForms: [] });
+  const { url } = await startWorkbench(t, { defaultDir: f.dir, settingsPath: join(f.root, 'settings.json') });
+  await page.goto(url + '/studio?folder=' + encodeURIComponent(f.project) + '&workspace=rig');
+  const values = () => page.evaluate(() => (window as any).studioDiagnostics().rig.params);
+  const row = page.locator('[data-param-id="ParamAngleY"]');
+  const follow = page.locator('#effect-nine-axis');
+  const expectFollow = async () => {
+    assert.ok(await follow.isChecked());
+    await page.mouse.move(440, 610);
+    await page.waitForFunction(() => {
+      const p = (window as any).studioDiagnostics().rig.params;
+      return p.ParamAngleX < 0 && p.ParamAngleY < 0;
+    }, null, { timeout: 6000 });
+  };
+  await follow.check();
+  await row.locator('button[data-key="7.25"]').click();
+  assert.equal((await values()).ParamAngleY, 7.25);
+  await expectFollow();
+  assert.ok(await row.locator('button.rest[data-key="2"]').isVisible());
+  await page.locator('.rig-link-btn[data-pair="ParamAngleX|ParamAngleY"]').click();
+  const keys = page.locator('.rig-pad-key');
+  assert.equal(await keys.count(), 6);
+  assert.equal(await page.locator('.rig-pad-key[data-key="-30,7.25"]').count(), 0);
+  await page.reload();
+  await follow.check();
+  await page.locator('.rig-pad-key[data-key="30,7.25"]').click();
+  assert.equal((await values()).ParamAngleX, 30);
+  assert.equal((await values()).ParamAngleY, 7.25);
+  await expectFollow();
 });
 
 test('Model Parameters combines signal simulation with per-target overrides, filters and linked pads', async t => {

@@ -5,7 +5,7 @@ export const BREATH_PARAM_SPEC: ParameterSpec & { name: string };
 export const FACE_PARAM_GROUPS: { id: string; label: string; ids: string[] }[];
 export const FACE_PARAM_IDS: ReadonlySet<string>;
 export const STANDARD_PARAM_IDS: ReadonlySet<string>;
-interface Axis { id: string; driver: string; label: string }
+interface Axis { id: string; driver: string; label: string; description: string }
 export const POSE_AXES: {
   head: Record<'X' | 'Y' | 'Z', Axis>;
   body: Record<'X' | 'Y' | 'Z', Axis>;
@@ -14,8 +14,12 @@ export const POSE_AXES: {
 export type ParameterGroup = 'face' | 'head' | 'body' | 'position' | 'other';
 export function standardParameterIds(group?: ParameterGroup | 'vtube'): Partial<Record<ParameterGroup, string[]>>;
 export const PARAMETER_GROUPS: Record<ParameterGroup | 'vtube', string>;
+export function parameterDescription(spec: ParameterSpec): string | undefined;
 export interface CatalogEntry {
+  description?: string;
   spec: ParameterSpec;
+  bindings: StepSnapshot['parameters']['bindings'];
+  keys: Map<number, string[]>;
   group: ParameterGroup;
   driver?: string;
   role?: string;

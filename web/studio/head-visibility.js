@@ -22,10 +22,11 @@ const COMPONENT_SET = new Set(HEAD_VISIBILITY_COMPONENTS);
 const presetIndex = id => HEAD_VISIBILITY_PRESETS.findIndex(preset => preset.id === id);
 
 function authoredHair(snapshot) {
-  const binding = snapshot?.parameters.bindings.find(item => item.id === 'hairXY' || item.id === 'hairX');
-  if (!binding) return null;
-  const group = snapshot.forms.get(binding.source);
-  const targets = new Set(Object.values(group?.poses ?? {}).flatMap(pose => Object.keys(pose)));
+  const bindings = snapshot?.parameters.bindings.filter(b => b.source === 'hair-xy' ||
+    b.source.endsWith('/forms/hair-xy.json') || b.source === 'hair-x' || b.source.endsWith('/forms/hair-x.json'));
+  if (!bindings?.length) return null;
+  const targets = new Set(bindings.flatMap(b => Object.values(b.keyforms)
+    .flatMap(name => Object.keys(snapshot.forms.get(b.source)?.poses[name] ?? {}))));
   const parents = new Map(snapshot.deformers.deformers.map(deformer => [deformer.id, deformer.parent]));
   const ids = new Set(snapshot.layers.filter(layer => {
     for (let id = layer.uuid; id; id = parents.get(id) ?? snapshot.deformers.parents?.[id]) {
@@ -33,11 +34,14 @@ function authoredHair(snapshot) {
     }
     return false;
   }).map(layer => normalizeLayerUuid(layer.uuid)));
-  const fullTurn = binding.axes.some(axis => axis.parameterId === 'ParamAngleY')
-    && ['left', 'right', 'up', 'down', 'left-up', 'right-up', 'left-down', 'right-down']
-      .every(pose => Object.keys(group?.poses?.[pose] ?? {}).length > 0);
-  const pitch = fullTurn ? undefined
-    : snapshot.parameters.parameters.find(spec => spec.id === 'ParamAngleY')?.default;
+  const rest = snapshot.parameters.parameters.find(spec => spec.id === 'ParamAngleY')?.default;
+  const fullTurn = bindings.some(b => {
+    const index = b.axes.findIndex(axis => axis.parameterId === 'ParamAngleY');
+    return index >= 0 && Object.entries(b.keyforms).some(([slot, name]) =>
+      b.axes[index].keys[Number(slot.split(',')[index])] !== rest &&
+      Object.keys(snapshot.forms.get(b.source)?.poses[name] ?? {}).length);
+  });
+  const pitch = fullTurn ? undefined : rest;
   return { ids, pitch };
 }
 
@@ -75,7 +79,7 @@ export class HeadVisibility {
     const step = Number(/^nine-axis\/step(\d\d)_/.exec(stepDir)?.[1]);
     // Historical step05_angle-xy and step07_hair share numbers with unrelated new stages.
     // The jaw pass needs the neck, collar and their shadows in the default view.
-    const limit = /\/(step07_head-roll|step08_jaw-line|step09_head-physics)$/.test(stepDir) ? -1 : /\/step\d{2}_hair$/.test(stepDir) ? 1
+    const limit = /\/(step06_head-roll|step07_jaw-line|step08_head-physics)$/.test(stepDir) ? -1 : /\/step\d{2}_hair$/.test(stepDir) ? 1
       : /\/step\d{2}_head-accessories$/.test(stepDir) || step >= 8
         ? 2 : step >= 3 ? 0 : -1;
     const latest = this.presets.findLast((preset, index) => preset.available && index <= limit)?.id ?? null;

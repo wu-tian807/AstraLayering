@@ -7,10 +7,10 @@ import { resolveGroup, validateSnapshot } from '../../shared/deformer/mutate.js'
 import { parseKraCatalog } from '../../shared/deformer/materials.ts';
 import { saveStepSnapshot } from '../../shared/deformer/snapshot.js';
 import { contourKra } from '../../shared/tests/contour-fixture.ts';
-import { initialAngleSnapshot } from '../../nine-axis/angles-step.ts';
+import { initialAngleSnapshot } from '../../nine-axis/tests/head-fixture.ts';
 import type { DeformerTreeDocument, KraLayerSnapshot, NodePoseForm, StepSnapshot, Vec2 } from '../../shared/deformer/types.js';
 import {
-  facialBindingsForStage, seedFacialBrows, seedFacialEyes, seedFacialMouth,
+  seedFacialBrows, seedFacialEyes, seedFacialMouth,
 } from '../../shared/facial-rig.ts';
 import { facialCandidates } from '../preparation.ts';
 import { inheritSnapshot } from '../run.ts';
@@ -51,28 +51,20 @@ function mesh(bbox: [number, number, number, number], corner: Partial<Record<'tl
   return { cols: 1, rows: 1, points: points.flat() };
 }
 
-test('嘴部 4×4 十六格按中性开合铺设且幂等', () => {
-  const closedRest = seedFacialMouth(baseSnapshot(), 0);
-  const [mouth0] = facialBindingsForStage('mouth', 0);
-  assert.equal(mouth0.poses.length, 15);
-  assert.equal(mouth0.keyforms['0,2'], 'rest');
-  assert.deepEqual(seedFacialMouth(closedRest), closedRest);
-  assert.deepEqual(closedRest.parameters.parameters.map(spec => spec.id), ['ParamMouthOpenY', 'ParamMouthForm']);
-
-  const partedRest = seedFacialMouth(baseSnapshot(), 0.25);
-  const [mouthParted] = facialBindingsForStage('mouth', 0.25);
-  assert.equal(mouthParted.keyforms['1,2'], 'rest');
-  assert.equal(mouthParted.keyforms['0,2'], 'mouth-closed-neutral');
-  assert.deepEqual(seedFacialMouth(partedRest), partedRest);
-  assert.equal(partedRest.parameters.parameters.find(spec => spec.id === 'ParamMouthOpenY')?.default, 0.25);
+test('嘴部只初始化参数与姿势组，保留作者选择的范围和原画默认值', () => {
+  const mouth = seedFacialMouth(baseSnapshot());
+  assert.deepEqual(mouth.parameters.bindings, []);
+  assert.deepEqual(mouth.parameters.parameters.map(spec => spec.id), ['ParamMouthOpenY', 'ParamMouthForm']);
+  Object.assign(mouth.parameters.parameters[0], { max: 2, default: 1.25 });
+  assert.deepEqual(seedFacialMouth(mouth), mouth);
 });
 
 test('眉毛六轴与眼部六参种子函数幂等且互不干扰', () => {
-  const withMouth = seedFacialMouth(baseSnapshot(), 0);
+  const withMouth = seedFacialMouth(baseSnapshot());
   const withBrows = seedFacialBrows(withMouth);
   assert.deepEqual(seedFacialBrows(withBrows), withBrows);
   assert.equal(withBrows.parameters.parameters.filter(spec => spec.id.startsWith('ParamBrow')).length, 6);
-  assert.equal(withBrows.parameters.bindings.some(binding => binding.id === 'mouth-shape'), true);
+  assert.deepEqual(withBrows.parameters.bindings, []);
   assert.equal(withBrows.forms.has('facial-brow-left'), true);
   assert.equal(withBrows.forms.has('facial-brow-right'), true);
 
@@ -139,6 +131,9 @@ test('上游步骤重跑后，下游继承快照会刷新', async t => {
     version: 1, step: upstream, document: `${upstream}/character.kra`, canvas, preparedAt: '',
   }));
   const seeded = seedFacialMouth(base);
+  seeded.parameters.bindings.push({ id: 'smile', source: 'facial-mouth', mode: 'blend',
+    axes: [{ parameterId: 'ParamMouthForm', keys: [0, 1] }], keyforms: { '0': 'rest', '1': 'mouth-closed-smile' } });
+  seeded.forms.get('facial-mouth')!.poses['mouth-closed-smile'] = {};
   await saveStepSnapshot(task, 'facial-rig/step03_mouth', seeded);
   await saveStepSnapshot(task, 'facial-rig/step04_brows', seeded);
 

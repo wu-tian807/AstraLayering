@@ -17,6 +17,8 @@ type Declaration = {
   whenParameter?: Record<string, string>;
   /** A local group of dynamically authored additive bindings. */
   blendForm?: string;
+  /** Agent-authored bindings share this local form group. */
+  formGroup?: string;
   writes?: readonly OptionalTable[];
   /** File name of a new working copy. Omit to keep the last artwork. */
   artwork?: string;
@@ -28,6 +30,8 @@ export type SnapshotStage = {
   path: string;
   previous?: SnapshotStage;
   blendForm?: string;
+  /** Agent-authored bindings share this local form group. */
+  formGroup?: string;
   sources: ReadonlyMap<string, string>;
   whenParameter?: ReadonlyMap<string, string>;
   writableForms: readonly string[];
@@ -46,7 +50,7 @@ export function defineSnapshotChain<const T extends readonly Declaration[]>(sect
   const whenParameter = new Map(predecessor?.whenParameter);
   let previous = predecessor;
   const rules: readonly Declaration[] = declarations;
-  for (const { id, forms = {}, whenParameter: ruleConditions, blendForm, writes = [], artwork, shadows } of rules) {
+  for (const { id, forms = {}, whenParameter: ruleConditions, blendForm, formGroup, writes = [], artwork, shadows } of rules) {
     if ([section, id, ...(artwork ? [artwork] : [])].some(value => value.includes('\\') ||
         value.split('/').some(part => !part || part === '.' || part === '..' || part.includes(':')))) {
       throw Error('Invalid snapshot path: ' + id);
@@ -64,6 +68,10 @@ export function defineSnapshotChain<const T extends readonly Declaration[]>(sect
     }
     for (const key of writes) required.add(key);
     const groups = new Set(Object.values(forms));
+    if (formGroup) {
+      if (!/^[A-Za-z0-9_-]+$/.test(formGroup) || groups.has(formGroup)) throw Error('Invalid form group: ' + formGroup);
+      groups.add(formGroup);
+    }
     if (blendForm) {
       if (!/^[A-Za-z0-9_-]+$/.test(blendForm) || groups.has(blendForm)) throw Error('Invalid blend form: ' + blendForm);
       groups.add(blendForm);
@@ -73,7 +81,7 @@ export function defineSnapshotChain<const T extends readonly Declaration[]>(sect
     for (let parent = previous; blendForm && parent; parent = parent.previous) {
       if (parent.blendForm === blendForm) localBlend = 'forms/' + blendForm + '.json';
     }
-    previous = { path, previous, blendForm: localBlend, sources: new Map(sources),
+    previous = { path, previous, formGroup, blendForm: localBlend, sources: new Map(sources),
       whenParameter: new Map(whenParameter), writableForms: [...groups],
       writes, required: [...required], shadowPath: shadows ? posix.join(path, 'shadows.json') : previous?.shadowPath,
       artwork: artwork ? posix.join(path, artwork) : previous?.artwork };
@@ -110,7 +118,13 @@ function checkSources(stage: SnapshotStage, parameters: ParameterDocument) {
       throw Error(`${stage.path} 的 ${id} 应引用 ${file}，请核对模型或续跑该步骤。`);
     }
   }
+  const groups = new Set<string>();
+  if (stage.formGroup) groups.add(stage.formGroup);
+  for (let parent = stage.previous; parent; parent = parent.previous) {
+    if (parent.formGroup) groups.add(stepFormSource(parent.path, parent.formGroup));
+  }
   for (const { id, source, mode } of parameters.bindings) {
+    if (groups.has(source)) continue;
     if (mode === 'blend' && (stage.blendForm === source || inherited.has(source))) continue;
     if (!stage.sources.has(id)) throw Error(stage.path + ' 未声明关键形归属：' + id);
   }
@@ -163,6 +177,9 @@ export async function snapshotFiles(root: string, stage: SnapshotStage, strict =
   const dir = join(root, stage.path), params = join(dir, STEP_FILES.parameters);
   const files = new Set([join(dir, STEP_FILES.deformers), params]);
   for (const source of stage.sources.values()) files.add(join(root, source));
+  for (let owner: SnapshotStage | undefined = stage; owner; owner = owner.previous) {
+    if (owner.formGroup) files.add(join(root, stepFormSource(owner.path, owner.formGroup)));
+  }
   if (stage.blendForm) files.add(join(root, stepFormSource(stage.path, stage.blendForm)));
   const inherited = inheritedBlends(stage);
   if (inherited.size && await present(params)) {
@@ -282,6 +299,12 @@ function assertInheritance(stage: SnapshotStage, base: StepSnapshot, next: StepS
   const active = new Map(next.parameters.bindings.map(b => [b.id, b]));
   const retained = base.parameters.bindings.filter(b => !writable || b.mode !== 'blend' || !sources.has(b.source) ||
     !b.axes.every(a => outputs.has(a.parameterId)) || (active.has(b.id) && active.get(b.id)!.source !== stage.blendForm));
+  for (const b of active.values()) {
+    if (!base.parameters.bindings.some(old => old.id === b.id) &&
+        !stage.writableForms.includes(b.source) && b.source !== stage.blendForm) {
+      throw Error('不能向上游关键形组添加绑定：' + b.source);
+    }
+  }
   const used = new Set(retained.map(b => b.source));
   const protectedForms = new Map([...base.forms].filter(([source]) => !sources.has(source) || used.has(source)));
   const fixed = new Set(retained.flatMap(b => b.axes.map(a => a.parameterId)));
@@ -299,11 +322,15 @@ function assertInheritance(stage: SnapshotStage, base: StepSnapshot, next: StepS
     for (const pose of Object.values(group.poses)) for (const id of Object.keys(pose)) targets.add(id);
   }
   // Compare protected geometry without the stage's additive motion.
-  const inherited = stage.blendForm ? { ...next,
-    parameters: { ...next.parameters, bindings: next.parameters.bindings.filter(b => b.source !== stage.blendForm) },
-    // Unbound local files load by bare ID, bound ones may use forms/<id>.json.
-    forms: new Map([...next.forms].filter(([source]) =>
-      stepFormSource(stage.path, source) !== stepFormSource(stage.path, stage.blendForm!))),
+  const additive = stage.blendForm ?? stage.formGroup;
+  const inherited = additive ? { ...next,
+    parameters: { ...next.parameters, bindings: next.parameters.bindings.filter(b => b.source !== additive || b.mode !== 'blend') },
+    forms: new Map([...next.forms].map(([source, group]) => {
+      if (stepFormSource(stage.path, source) !== stepFormSource(stage.path, additive)) return [source, group] as const;
+      const names = new Set(next.parameters.bindings.filter(b => b.source === source && b.mode === 'primary')
+        .flatMap(b => Object.values(b.keyforms)));
+      return [source, { ...group, poses: Object.fromEntries(Object.entries(group.poses).filter(([name]) => names.has(name))) }] as const;
+    })),
   } : next;
   const upstream = { ...base, parameters: { ...base.parameters, bindings: retained }, forms: protectedForms };
   assertStepPolicy(upstream, inherited, { protectedBindingIds: retained.map(binding => binding.id),

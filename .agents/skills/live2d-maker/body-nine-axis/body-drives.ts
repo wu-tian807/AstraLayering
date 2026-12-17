@@ -1,9 +1,16 @@
-import { BODY_AXIS_LIMIT as limit } from '../shared/body-nine-axis-model.js';
 import { POSE_AXES } from '../shared/deformer/parameter-catalog.js';
-import type { PhysicsGroupDef, StepSnapshot } from '../shared/deformer/types.js';
+import type { ParameterSpec, PhysicsGroupDef, StepSnapshot } from '../shared/deformer/types.js';
 
 const axes = ['X', 'Y', 'Z'] as const;
 const range = (maximum: number) => ({ minimum: -maximum, default: 0, maximum });
+// Cubism normalizes about the range midpoint, even when the rest key is elsewhere.
+// Keep the angle inside a single turn and undo the conversion on the output.
+function driveScale({ min, max }: ParameterSpec) {
+  const factor = Math.max(1, Math.abs(min) / 90, Math.abs(max) / 90);
+  const minimum = min / factor, maximum = max / factor;
+  return { angle: { minimum, maximum, default: (minimum + maximum) / 2 }, scale: factor * 180 / Math.PI };
+}
+
 // Pose drives precede all existing consumers. Each pose has one
 // output. Translation moves its suspension point without changing the rest angle.
 export function seedBodyDrives(base: StepSnapshot): StepSnapshot {
@@ -12,16 +19,18 @@ export function seedBodyDrives(base: StepSnapshot): StepSnapshot {
   const { id: target, driver: param } = POSE_AXES.position.PosX;
   const position = parameters.find(p => p.id === target);
   if (position) {
-    parameters.push({ ...position, id: param });
+    const { min, max, default: rest } = position;
+    parameters.push({ id: param, min, max, default: rest });
+    const { angle, scale } = driveScale(position);
     groups.push({
       id: 'BodyDrivePosX',
-      normalization: { position: range(1), angle: range(limit) },
+      normalization: { position: range(1), angle },
       inputs: [{ param, type: 'angle', weight: 100 }, { param, type: 'x', weight: 36 }],
       vertices: [
         { position: [0, 0], mobility: 1, delay: 1, acceleration: 1, radius: 0 },
         { position: [0, 7], mobility: 0.77, delay: 1, acceleration: 1, radius: 7 },
       ],
-      outputs: [{ param: target, type: 'angle', vertexIndex: 1, scale: 180 / Math.PI, weight: 100 }],
+      outputs: [{ param: target, type: 'angle', vertexIndex: 1, scale, weight: 100 }],
     });
   }
   for (const part of ['Head', 'Body']) {
@@ -31,7 +40,9 @@ export function seedBodyDrives(base: StepSnapshot): StepSnapshot {
       const { id: target, driver: param } = POSE_AXES[body ? 'body' : 'head'][axis];
       const spec = parameters.find(p => p.id === target);
       if (!spec) throw Error('缺少头身姿势参数 ' + target);
-      parameters.push({ ...spec, id: param });
+      const { min, max, default: rest } = spec;
+      parameters.push({ id: param, min, max, default: rest });
+      const { angle, scale } = driveScale(spec);
       // Keep cross-axis impulses above the particle solver's near-zero snap
       // threshold, including at small tracking angles. The position range
       // sets their travel independently of the steady angle.
@@ -44,14 +55,14 @@ export function seedBodyDrives(base: StepSnapshot): StepSnapshot {
       }
       groups.push({
         id: part + 'Drive' + axis,
-        normalization: { position: range(travel), angle: range(spec.max) },
+        normalization: { position: range(travel), angle },
         inputs,
         vertices: [
           { position: [0, 0], mobility: 1, delay: 1, acceleration: 1, radius: 0 },
           { position: [0, radius], mobility: cross ? 0.7 : body ? 0.77 : 0.4,
             delay: 1, acceleration: cross ? 2.2 : body ? 1 : 2, radius },
         ],
-        outputs: [{ param: target, type: 'angle', vertexIndex: 1, scale: 180 / Math.PI, weight: 100 }],
+        outputs: [{ param: target, type: 'angle', vertexIndex: 1, scale, weight: 100 }],
       });
     }
   }

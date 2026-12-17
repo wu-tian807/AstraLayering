@@ -1,3 +1,4 @@
+import { fixturePose } from '../../body-nine-axis/tests/pose-fixture.ts';
 import '../../shared/tests/ignore-local-env.ts';
 import assert from 'node:assert/strict';
 import { cp, mkdir, mkdtemp, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
@@ -26,10 +27,11 @@ import { kraTaskPaths } from '../../shared/kra-paths.ts';
 import { planPreview, fps } from '../../shared/tools/view_rig/motion.ts';
 import { discoverRigSteps } from '../../shared/deformer/kra-catalog.ts';
 import { discoverFacialUpstream } from '../../facial-rig/preparation.ts';
-import { headPhysicsStep, headRollStep, headHairStep, headMouseMappingStep, nineAxisModelRounds } from '../../shared/nine-axis.ts';
+import { headPhysicsStep, headRollStep, headHairStep, nineAxisModelRounds } from '../../shared/nine-axis.ts';
 import { readStep } from '../../shared/step-chain.ts';
 import { readRig } from '../../shared/tools/rig-context.ts';
-import { angleModelStep, initialAngleSnapshot } from '../angles-step.ts';
+import { angleModelStep } from '../angles-step.ts';
+import { initialAngleSnapshot, xyBinding, writeFrameSelection } from './head-fixture.ts';
 import { readHairProgress } from '../hair-progress.ts';
 import { runWorkflow } from '../run.ts';
 import { runWorkflow as runBody } from '../../body-nine-axis/run.ts';
@@ -72,13 +74,13 @@ test('native hair continues the same seven-round snapshot after interruption wit
     await mkdir(join(nine, step), { recursive: true });
     await writeFile(join(nine, step, '.completed'), '');
   }
-  for (const view of ['left', 'up', 'down']) await writeFile(join(nine, 'step02_frames', view + '.png'), png);
+  await writeFrameSelection(nine, png);
   const xBefore = await readFile(join(model, 'forms/head-xy.json'), 'utf8');
   const called: string[] = [];
   let interrupt = true;
   const runner = async (task: AgentTask) => {
     assert.equal(task.step, 'nine_axis_head_hair');
-    assert.equal((await readStep(join(nine, headMouseMappingStep))).status, 'completed');
+    assert.equal((await readStep(model)).status, 'completed');
     const state = await readHairProgress(hair);
     const yaw = state.completed.length < 4;
     assert.equal(task.tools?.some(tool => tool.name === 'edit_deformer'), yaw);
@@ -103,6 +105,12 @@ test('native hair continues the same seven-round snapshot after interruption wit
     const edit = task.tools?.find(tool => tool.name === 'edit_form');
     assert.ok(edit);
     const signal = new AbortController().signal;
+    if (!(await readRig(scope)).snapshot.parameters.bindings.some(b => b.source === 'hair-xy')) {
+      const result = await task.tools!.find(t => t.name === 'edit_parameter')!.execute({
+        revision: (await readRig(scope)).revision, operations: [{ op: 'set_binding', binding: xyBinding('hairXY','hair-xy') }],
+      }, signal);
+      assert.equal(result.success, true);
+    }
     const query = task.tools!.find(tool => tool.name === 'inspect_paramaters')!;
     const [answer] = (await query.execute({ group: 'head' }, signal)).contentItems;
     assert.equal(answer.type, 'inputText');
@@ -134,11 +142,6 @@ test('native hair continues the same seven-round snapshot after interruption wit
     }
     const poses = yaw ? ['left', 'right'] : state.next === 'xy'
       ? ['left-up', 'left-down', 'right-up', 'right-down'] : [state.next];
-    if (!yaw) {
-      const { revision } = await readRig(scope);
-      await assert.rejects(edit.execute({ revision, source: 'hair-xy', pose: 'left',
-        operations: [{ op: 'transform', targetId: ids[1], translate: [3, 0] }] }, signal), /本轮不能修改/);
-    }
     for (const pose of poses) {
       const x = pose.includes('left') ? -2 : pose.includes('right') ? 2 : 0;
       const y = pose.includes('up') ? -2 : pose.includes('down') ? 2 : 0;
@@ -166,10 +169,9 @@ test('native hair continues the same seven-round snapshot after interruption wit
   assert.equal((await readStep(hair)).status, 'completed');
   assert.deepEqual((await readHairProgress(hair)).completed, ['front', 'side', 'back', 'remaining', 'up', 'down', 'xy']);
   assert.equal(called.length, 7);
-  const mapped = join(nine, headMouseMappingStep);
-  assert.deepEqual(JSON.parse(await readFile(join(mapped, 'physics.json'), 'utf8')), physics);
+  assert.deepEqual(JSON.parse(await readFile(join(model, 'physics.json'), 'utf8')), physics);
   const source = 'nine-axis/step03_angles/model/forms/head-xy.json';
-  await assert.rejects(readFile(join(mapped, 'vtube.json')), { code: 'ENOENT' });
+  await assert.rejects(readFile(join(model, 'vtube.json')), { code: 'ENOENT' });
   const paramsPath = join(hair, 'parameters.json'), localHead = join(hair, 'forms/head-xy.json');
   const params = JSON.parse(await readFile(paramsPath, 'utf8'));
   assert.equal(params.bindings[0].source, source);
@@ -187,7 +189,7 @@ test('native hair continues the same seven-round snapshot after interruption wit
   assert.deepEqual(exported.rig!.vtube, undefined);
   assert.ok(exported.rig!.animations?.has(animation));
   assert.equal(await readFile(join(model, 'forms/head-xy.json'), 'utf8'), xBefore);
-  assert.equal((await readStep(join(nine, 'step08_jaw-line'))).status, 'absent');
+  assert.equal((await readStep(join(nine, 'step07_jaw-line'))).status, 'absent');
   await runWorkflow(options, dependencies);
   assert.equal(called.length, 7);
   // A completed horizontal task must continue in the saved thread. Reading it,
@@ -238,13 +240,11 @@ test('native hair continues the same seven-round snapshot after interruption wit
   const readOwned = () => Promise.all(owned.map(file => readFile(file)));
   const before = await readOwned();
 
-  // Recreate the mapping-only Step04 and the original copied Step07 layout.
-  for (const file of ['parameters.json', 'deformers.json']) await rm(join(mapped, file));
+  // A local face copy must match its original source before it can be reattached.
   params.bindings[0].source = 'head-xy';
   await writeFile(paramsPath, JSON.stringify(params));
   await writeFile(localHead, JSON.stringify({ ...JSON.parse(xBefore), id: 'changed' }));
   await runWorkflow({ ...options, dryRun: true }, dependencies);
-  await assert.rejects(readFile(join(mapped, 'parameters.json')), { code: 'ENOENT' });
   await assert.rejects(runWorkflow(options, dependencies), /head-xy.json.*不一致/);
   assert.equal(JSON.parse(await readFile(localHead, 'utf8')).id, 'changed');
   assert.equal(JSON.parse(await readFile(paramsPath, 'utf8')).bindings[0].source, 'head-xy');
@@ -260,8 +260,7 @@ test('native hair continues the same seven-round snapshot after interruption wit
   await assert.rejects(readFile(join(hair, 'vtube.json')), { code: 'ENOENT' });
   assert.deepEqual(await readOwned(), before);
 
-  await applyStepAction({ ...options, step: headMouseMappingStep, section: 'nine-axis', action: 'retry' });
-  await runWorkflow({ ...options, step: headMouseMappingStep }, dependencies);
+  await applyStepAction({ ...options, step: section: 'nine-axis', action: 'retry' });
   await assert.rejects(readFile(join(hair, 'vtube.json')), { code: 'ENOENT' });
   await rename(join(hair, '.completed'), join(hair, '.running'));
   await rm(join(hair, 'physics.json'));
@@ -274,7 +273,7 @@ test('native hair continues the same seven-round snapshot after interruption wit
   assert.equal(called.length, 10);
   assert.equal(JSON.parse(await readFile(join(hair, 'motions.json'), 'utf8')).motions[0].source, animation);
   await t.test('accessories and jaw inherit separate artwork and shadow copies before dispatch and keep interrupted edits', async headTest => {
-    const accessories = 'step06_head-accessories', jaw = 'step08_jaw-line';
+    const accessories = 'step05_head-accessories', jaw = 'step07_jaw-line';
     const masks = join(taskRoot, 'shadow/step01_mask');
     await mkdir(masks, { recursive: true });
     const document = (label: string) => JSON.stringify({ version: 2, shadows: [], excluded: [label] });
@@ -305,7 +304,12 @@ test('native hair continues the same seven-round snapshot after interruption wit
           'nine-axis/' + headRollStep + '/forms/head-z.json');
         assert.ok(snapshot.deformers.deformers.some(node => node.id === 'HeadRoll'));
         if (calls === 2) {
-          const refined = insertKeyform(snapshot, 'jawXY', 1, 9);
+          const made = await task.tools!.find(t => t.name === 'edit_parameter')!.execute({
+            revision: (await readRig({ taskRoot, stepDir: dir, exporter })).revision,
+            operations: [{ op: 'set_binding', binding: xyBinding('jawXY','jaw-xy') }],
+          }, new AbortController().signal);
+          assert.equal(made.success, true);
+          const refined = insertKeyform((await readRig({ taskRoot, stepDir: dir, exporter })).snapshot, 'jawXY', 1, 9);
           await saveStepSnapshot(taskRoot, dir, refined, { writableForms: ['jaw-xy'] });
           throw Error('interrupted jaw');
         }
@@ -578,6 +582,13 @@ test('native hair continues the same seven-round snapshot after interruption wit
           assert.equal(tools.has('draw_body_axis'), id === bodyTurnStep || id === bodyTiltStep);
           assert.equal(tools.has('draw_step_guide'), id === bodyXposStep);
           assert.equal(tools.has('draw_hip_line'), false);
+          if (!calls) {
+            const before = await readRig({ taskRoot, stepDir: path, exporter });
+            const local = fixturePose(before.snapshot, id, source).parameters.bindings.filter(b => b.source === source);
+            const result = await tools.get('edit_parameter')!.execute({ revision: before.revision,
+              operations: local.map(binding => ({ op: 'set_binding', binding })) }, new AbortController().signal);
+            assert.notEqual(result.success, false, JSON.stringify(result.contentItems));
+          }
           const { snapshot, revision } = await readRig({ taskRoot, stepDir: path, exporter: stageDeps.rig.exporter });
           const axes = snapshot.parameters.bindings.filter(b => b.source === source).map(b => b.axes[0].parameterId);
           const pose = ++calls === 1 ? negative : positive;
@@ -720,6 +731,12 @@ test('native hair continues the same seven-round snapshot after interruption wit
           assert.equal(await readFile(shadows, 'utf8'), document('jaw'));
           await writeFile(kra, painted);
           await writeFile(shadows, document('body'));
+          const before = await readRig({ taskRoot, stepDir: shade, exporter: bodyExporter });
+          const binding = { id: 'stepShade', source: 'bodyShading', mode: 'blend',
+            axes: [{ parameterId: 'ParamBodyPosX', keys: [-10, 0, 10] }],
+            keyforms: { '0': 'shiftLeft', '1': 'rest', '2': 'rest' } };
+          await tools.get('edit_parameter')!.execute({ revision: before.revision,
+            operations: [{ op: 'set_binding', binding }] }, new AbortController().signal);
           const { revision } = await readRig({ taskRoot, stepDir: shade, exporter: bodyExporter });
           await tools.get('edit_form')!.execute({ revision, source: 'bodyShading', pose: 'shiftLeft',
             operations: [{ op: 'set_appearance', targetId: shadowId, appearance: { opacity: .8 } },
@@ -919,12 +936,12 @@ test('native hair continues the same seven-round snapshot after interruption wit
   });
   const group = join(hair, 'forms/hair-xy.json');
   const broken = structuredClone(original);
-  broken.poses['left-up'] = {};
+  delete broken.poses['left-up'];
   await writeFile(group, JSON.stringify(broken));
   await assert.rejects(runWorkflow(options, dependencies), /left-up/);
   await writeFile(group, JSON.stringify(original));
   await rm(join(taskRoot, source));
-  for (const step of [headHairStep, headMouseMappingStep]) {
+  for (const step of [headHairStep, angleModelStep]) {
     assert.deepEqual(await missingDeliveries(nine, 'nine-axis', step), [join(taskRoot, source)]);
   }
   await assert.rejects(runWorkflow(options, dependencies), /head-xy\.json/);

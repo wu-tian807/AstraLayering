@@ -1,20 +1,20 @@
 // 标准参数只定义身份和展示顺序。实际范围、物理角色和面捕关系以当前快照为准。
 // 保持五官制作时的写入顺序，工作台按 section 展示。
 const face = [
-  { section: 'eyes', id: 'ParamEyeLOpen', name: '左眼开合', min: 0, max: 1, default: 1 },
-  { section: 'eyes', id: 'ParamEyeROpen', name: '右眼开合', min: 0, max: 1, default: 1 },
-  { section: 'gaze', id: 'ParamEyeBallX', name: '视线 X', min: -1, max: 1, default: 0 },
-  { section: 'gaze', id: 'ParamEyeBallY', name: '视线 Y', min: -1, max: 1, default: 0 },
-  { section: 'brows', id: 'ParamBrowLY', name: '左眉高度', min: -1, max: 1, default: 0 },
-  { section: 'brows', id: 'ParamBrowRY', name: '右眉高度', min: -1, max: 1, default: 0 },
-  { section: 'brows', id: 'ParamBrowLAngle', name: '左眉角度', min: -1, max: 1, default: 0 },
-  { section: 'brows', id: 'ParamBrowRAngle', name: '右眉角度', min: -1, max: 1, default: 0 },
-  { section: 'brows', id: 'ParamBrowLForm', name: '左眉形状', min: -1, max: 1, default: 0 },
-  { section: 'brows', id: 'ParamBrowRForm', name: '右眉形状', min: -1, max: 1, default: 0 },
-  { section: 'mouth', id: 'ParamMouthOpenY', name: '嘴部开合', min: 0, max: 1, default: 0 },
-  { section: 'mouth', id: 'ParamMouthForm', name: '嘴部形状', min: -1, max: 1, default: 0 },
-  { section: 'eyes', id: 'ParamEyeLSmile', name: '左眼微笑', min: 0, max: 1, default: 0 },
-  { section: 'eyes', id: 'ParamEyeRSmile', name: '右眼微笑', min: 0, max: 1, default: 0 },
+  { section: 'eyes', id: 'ParamEyeLOpen', name: '左眼开合', description: '左眼由闭合到睁开的程度。', min: 0, max: 1, default: 1 },
+  { section: 'eyes', id: 'ParamEyeROpen', name: '右眼开合', description: '右眼由闭合到睁开的程度。', min: 0, max: 1, default: 1 },
+  { section: 'gaze', id: 'ParamEyeBallX', name: '视线 X', description: '双眼视线的水平偏转。', min: -1, max: 1, default: 0 },
+  { section: 'gaze', id: 'ParamEyeBallY', name: '视线 Y', description: '双眼视线的垂直偏转。', min: -1, max: 1, default: 0 },
+  { section: 'brows', id: 'ParamBrowLY', name: '左眉高度', description: '左眉整体高度。', min: -1, max: 1, default: 0 },
+  { section: 'brows', id: 'ParamBrowRY', name: '右眉高度', description: '右眉整体高度。', min: -1, max: 1, default: 0 },
+  { section: 'brows', id: 'ParamBrowLAngle', name: '左眉角度', description: '左眉眉头与眉尾的相对高低。', min: -1, max: 1, default: 0 },
+  { section: 'brows', id: 'ParamBrowRAngle', name: '右眉角度', description: '右眉眉头与眉尾的相对高低。', min: -1, max: 1, default: 0 },
+  { section: 'brows', id: 'ParamBrowLForm', name: '左眉形状', description: '左眉弧度与局部表情形态。', min: -1, max: 1, default: 0 },
+  { section: 'brows', id: 'ParamBrowRForm', name: '右眉形状', description: '右眉弧度与局部表情形态。', min: -1, max: 1, default: 0 },
+  { section: 'mouth', id: 'ParamMouthOpenY', name: '嘴部开合', description: '上下唇的开合程度。', min: 0, max: 1, default: 0 },
+  { section: 'mouth', id: 'ParamMouthForm', name: '嘴部形状', description: '嘴角与唇弧的表情变化。', min: -1, max: 1, default: 0 },
+  { section: 'eyes', id: 'ParamEyeLSmile', name: '左眼微笑', description: '左眼微笑时眼睑和眼角的变化。', min: 0, max: 1, default: 0 },
+  { section: 'eyes', id: 'ParamEyeRSmile', name: '右眼微笑', description: '右眼微笑时眼睑和眼角的变化。', min: 0, max: 1, default: 0 },
 ];
 export const facialParameterSpecs = face.map(({ section, ...spec }) => spec);
 export const FACE_PARAM_GROUPS = Object.entries({ eyes: '眼部', gaze: '视线', brows: '眉毛', mouth: '嘴部' })
@@ -24,17 +24,17 @@ export const FACE_PARAM_IDS = new Set(FACE_PARAM_GROUPS.flatMap(group => group.i
 // 姿势与驱动是一对标准 ID。驱动是否已经存在、姿势是否变成输出，分别查快照。
 export const POSE_AXES = {
   head: {
-    X: { id: 'ParamAngleX', driver: 'ParamHeadInputX', label: 'X 转头' },
-    Y: { id: 'ParamAngleY', driver: 'ParamHeadInputY', label: 'Y 俯仰' },
-    Z: { id: 'ParamAngleZ', driver: 'ParamHeadInputZ', label: 'Z 歪头' },
+    X: { id: 'ParamAngleX', driver: 'ParamHeadInputX', label: 'X 转头', description: '左右转头，负值朝画面左侧，正值朝右侧。' },
+    Y: { id: 'ParamAngleY', driver: 'ParamHeadInputY', label: 'Y 俯仰', description: '头部俯仰，负值低头，正值抬头。' },
+    Z: { id: 'ParamAngleZ', driver: 'ParamHeadInputZ', label: 'Z 歪头', description: '头部绕颈部支点左右歪头。' },
   },
   body: {
-    X: { id: 'ParamBodyAngleX', driver: 'ParamBodyInputX', label: 'X 转身' },
-    Y: { id: 'ParamBodyAngleY', driver: 'ParamBodyInputY', label: 'Y 俯仰' },
-    Z: { id: 'ParamBodyAngleZ', driver: 'ParamBodyInputZ', label: 'Z 侧倾' },
+    X: { id: 'ParamBodyAngleX', driver: 'ParamBodyInputX', label: 'X 转身', description: '身体绕竖轴左右转身。' },
+    Y: { id: 'ParamBodyAngleY', driver: 'ParamBodyInputY', label: 'Y 俯仰', description: '胸肩与领口随躯干前后俯仰。' },
+    Z: { id: 'ParamBodyAngleZ', driver: 'ParamBodyInputZ', label: 'Z 侧倾', description: '身体向左右侧倾。' },
   },
   position: {
-    PosX: { id: 'ParamBodyPosX', driver: 'ParamBodyPosInputX', label: 'X 角色横移' },
+    PosX: { id: 'ParamBodyPosX', driver: 'ParamBodyPosInputX', label: 'X 角色横移', description: '角色整体在画面中左右挪动。' },
   },
 };
 
@@ -43,15 +43,19 @@ export const PARAMETER_GROUPS = {
 };
 export const BREATH_PARAM_SPEC = { id: 'ParamBreath', name: '呼吸', min: 0, max: 1, default: 0 };
 const definitions = new Map();
-for (const id of FACE_PARAM_IDS) definitions.set(id, { group: 'face' });
+for (const { id, description } of face) definitions.set(id, { group: 'face', description });
 for (const [group, axes] of Object.entries(POSE_AXES)) {
-  for (const { id, driver } of Object.values(axes)) definitions.set(id, { group, driver });
-  for (const { driver } of Object.values(axes)) {
+  for (const { id, driver, description } of Object.values(axes)) definitions.set(id, { group, driver, description });
+  for (const { driver, id, label } of Object.values(axes)) {
     const role = group === 'position' ? '平移输入' : '九轴输入';
-    definitions.set(driver, { group, role });
+    definitions.set(driver, { group, role, description: label + " 的物理驱动输入，对应 " + id + "。" });
   }
 }
-definitions.set(BREATH_PARAM_SPEC.id, { group: 'body' });
+definitions.set(BREATH_PARAM_SPEC.id, { group: 'body', description: '独立的呼吸起伏。' });
+
+export function parameterDescription(spec) {
+  return spec.description ?? definitions.get(spec.id)?.description;
+}
 export const STANDARD_PARAM_IDS = new Set(definitions.keys());
 
 // The registry is searchable before a model uses any of its parameters.
@@ -97,9 +101,20 @@ export function buildParameterCatalog({ parameters, physics, vtube }, lockedIds 
     const id = spec.id;
     const reason = outputs.has(id) ? '物理输出' : locked.has(id) ? '本轮锁定' : undefined;
     byId.set(id, {
-      spec, ...(definitions.get(id) ?? { group: 'other' }), reason,
+      spec, ...(definitions.get(id) ?? { group: 'other' }), description: parameterDescription(spec), reason, keys: new Map(), bindings: [],
       physicsInput: !reason ? inputTypes.get(id) : undefined, mappings: [],
     });
+  }
+  for (const binding of parameters.bindings ?? []) {
+    for (const axis of binding.axes) {
+      const entry = byId.get(axis.parameterId);
+      if (!entry) continue;
+      entry.bindings.push(binding);
+      for (const key of axis.keys) {
+        if (!entry.keys.has(key)) entry.keys.set(key, []);
+        entry.keys.get(key).push(binding.id);
+      }
+    }
   }
   // 已知参数按枚举顺序，其他参数保留模型中的顺序。
   const entries = [];

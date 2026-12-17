@@ -8,6 +8,7 @@
       "view_bitmap",
       "inspect_rig",
       "edit_deformer",
+      "edit_parameter",
       "edit_form",
       "fit_form",
       "inspect_paramaters",

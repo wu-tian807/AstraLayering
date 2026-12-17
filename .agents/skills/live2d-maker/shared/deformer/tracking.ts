@@ -13,6 +13,13 @@ export function trackingMap(parameters: ParameterDocument, body: BodyDirections)
     Smoothing: number, reverse = false) {
     const spec = parameters.parameters.find(p => p.id === OutputLive2D);
     if (!spec) throw Error('面捕映射缺少参数 ' + OutputLive2D);
+    // Keep neutral tracking on the authored rest key for off-centre poses.
+    if (spec.min + spec.max !== 2 * spec.default) {
+      const span = InputRangeUpper - InputRangeLower;
+      const lower = reverse ? spec.max - spec.default : spec.default - spec.min;
+      InputRangeLower = -span * lower / (spec.max - spec.min);
+      InputRangeUpper = span + InputRangeLower;
+    }
     ParameterSettings.push({ Input, OutputLive2D, InputRangeLower, InputRangeUpper,
       OutputRangeLower: reverse ? spec.max : spec.min, OutputRangeUpper: reverse ? spec.min : spec.max,
       ClampOutput: true, Smoothing });

@@ -330,7 +330,7 @@ test('Studio rejects legacy mesh writes and honors revision-checked reads', asyn
 
 test('Studio discovers the motion table, serves inherited clips and tracks owner revisions', async t => {
   const f = await fixture(t);
-  const step = 'nine-axis/step05_hair';
+  const step = 'nine-axis/step04_hair';
   const source = 'nine-axis/step03_angles/model/animations/eye-sparkle.motion3.json';
   const manifest = { version: 1, kind: 'motions', motions: [{ id: 'sparkle', source, role: 'idle' }] };
   await f.put(kraTaskPaths.nineAxisHair);

@@ -1,3 +1,4 @@
+import { frameSelection } from '../../nine-axis/tests/head-fixture.ts';
 import { linkDirectory, linkFile } from '../../shared/tests/link-fixture.ts';
 import assert from 'node:assert/strict';
 import { readFile, readdir, rm } from 'node:fs/promises';
@@ -9,14 +10,13 @@ import { completeRun, exportCompletedRun } from '../export.ts';
 import { parseExportArguments } from '../export-run.ts';
 import { configureRun, acquireTaskLock } from '../state.ts';
 import { exportFixture } from './export-fixture.ts';
-import { initialAngleSnapshot } from '../../nine-axis/angles-step.ts';
-import { writeHeadMouseMapping } from '../../nine-axis/mouse-mapping.ts';
+import { initialAngleSnapshot } from '../../nine-axis/tests/head-fixture.ts';
 import { loadStepSnapshot, saveStepSnapshot } from '../../shared/deformer/snapshot.js';
 import { kraTaskPaths } from '../../shared/kra-paths.ts';
 import { contourKra } from '../../shared/tests/contour-fixture.ts';
 import { groupStepId } from '../../shared/part/part-steps.ts';
 import { stepDeliveries } from '../../shared/step-deliveries.ts';
-import { headMouseMappingStep, nineAxisSteps, nineAxisLegacyCornerSteps } from '../../shared/nine-axis.ts';
+import { nineAxisSteps, nineAxisLegacyCornerSteps } from '../../shared/nine-axis.ts';
 import { relative } from 'node:path';
 
 test('configured simulation publishes its maps alongside the mandatory mask in the export', async t => {
@@ -173,7 +173,7 @@ test('records naming the task through a symlinked runs root still export task-re
 
 test('a standalone native handoff exports its authored form and rejects broken dependencies', async t => {
   const f = await exportFixture(t);
-  const model = 'nine-axis/step03_angles/model', step = 'nine-axis/' + headMouseMappingStep;
+  const model = 'nine-axis/step03_angles/model';
   await f.put(kraTaskPaths.characterShadowed, await readFile(contourKra));
   await saveStepSnapshot(f.root, model, { ...initialAngleSnapshot([24, 20], []),
     motions: { version: 1, kind: 'motions', motions: [{ id: 'turn', source: 'turn', role: 'idle' }] },
@@ -183,30 +183,28 @@ test('a standalone native handoff exports its authored form and rejects broken d
   });
   await f.put(model + '/.completed', '');
   await f.put('nine-axis/step03_angles/.completed', '');
-  await writeHeadMouseMapping(join(f.root, 'nine-axis'));
-  await f.put(step + '/.completed', '');
-  const output = join(f.base, 'mapped');
+  await f.put(model + '/angle-progress.json', '{}');
+  await f.put(model + '/notes.md', 'authored');
+  const output = join(f.base, 'face');
   await exportCompletedRun({ name: f.name, dir: f.dir, output });
-  const snapshot = await loadStepSnapshot(output, step, []);
-  assert.ok(snapshot.forms.has(model + '/forms/head-xy.json'));
-  assert.ok(snapshot.animations?.has(model + '/animations/turn.motion3.json'));
-  await assert.rejects(readFile(join(output, step, 'animations/turn.motion3.json')), { code: 'ENOENT' });
+  const snapshot = await loadStepSnapshot(output, model, []);
+  assert.ok(snapshot.forms.has('head-xy'));
+  assert.ok(snapshot.animations?.has('turn'));
   assert.equal(snapshot.vtube, undefined);
-  await assert.rejects(readFile(join(output, step, 'forms/head-xy.json')), { code: 'ENOENT' });
   await rm(join(f.root, model, 'forms/head-xy.json'));
   await assert.rejects(exportCompletedRun({ name: f.name, dir: f.dir, output: join(f.base, 'broken') }), /head-xy\.json/);
 });
 
 for (const legacy of [false, true]) test(`a completed ${legacy ? 'legacy' : 'current'} nine-axis route exports the original model paths`, async t => {
-  const jaw = legacy ? 'step06_jaw-line' : 'step08_jaw-line';
+  const jaw = legacy ? 'step06_jaw-line' : 'step07_jaw-line';
   const f = await exportFixture(t), nine = join(f.root, 'nine-axis');
+  await f.put('nine-axis/step02_frames/selected-frames.json', frameSelection);
   for (const step of ['step03_angles/model', 'step03_angles/model/merged', ...['left','up','down'].map(g => 'step03_angles/model/' + g), 'step05_angle-xy', jaw]) {
     await f.put(`nine-axis/${step}/deformers.json`, JSON.stringify({ parts: [{ texture: 'layers/face.png' }] }));
   }
-  const steps = legacy ? [...nineAxisSteps.slice(0, 4), 'step06_jaw-line', 'step07_hair', 'step08_head-accessories',
+  const steps = legacy ? [...nineAxisSteps.slice(0, 3), 'step06_jaw-line', 'step07_hair', 'step08_head-accessories',
     'step09_head-pitch', 'step10_head-angle-xy', 'step11_head-roll', 'step12_head-physics'] : nineAxisSteps;
   for (const id of [...steps, ...nineAxisLegacyCornerSteps]) {
-    if (id === headMouseMappingStep) continue; // Legacy models predate the native handoff snapshot.
     for (const path of await stepDeliveries(nine, 'nine-axis', id)) {
       try { await readFile(path); } catch { await f.put(relative(f.root, path), path.endsWith('.kra') ? f.kra : path.endsWith('.png') ? f.png : path.endsWith('.json') ? '{}' : 'delivery'); }
     }
@@ -230,7 +228,7 @@ for (const legacy of [false, true]) test(`a completed ${legacy ? 'legacy' : 'cur
     'nine-axis/step02_frames/left.png',
     'nine-axis/step04_frames/left-up.png',
     'nine-axis/step03_angles/video/left-up.mp4',
-    legacy ? 'nine-axis/step12_head-physics/physics.json' : 'nine-axis/step09_head-physics/physics.json',
+    legacy ? 'nine-axis/step12_head-physics/physics.json' : 'nine-axis/step08_head-physics/physics.json',
     'shadow/selection.json',
     'shadow/step01_normal-depth/normal.png',
     'shadow/step01_normal-depth/depth.png',
@@ -318,12 +316,12 @@ test('a live route needs a completed nine-axis section and its final deliveries'
   run.sections['nine-axis']!.status = 'completed';
   await f.put('run.json', JSON.stringify(run));
   await f.put('nine-axis/step01_video/.completed', '');
-  await assert.rejects(tryExport(), /step09_head-physics\/\.completed/);
-  await f.put('nine-axis/step09_head-physics/.completed', '');
-  await assert.rejects(tryExport(), /step09_head-physics\/physics\.json/);
-  await f.put('nine-axis/step09_head-physics/physics.json', '{}');
-  await f.put('nine-axis/step09_head-physics/notes.md', 'physics');
-  await f.put('nine-axis/step09_head-physics/source.json', '{}');
+  await assert.rejects(tryExport(), /step08_head-physics\/\.completed/);
+  await f.put('nine-axis/step08_head-physics/.completed', '');
+  await assert.rejects(tryExport(), /step08_head-physics\/physics\.json/);
+  await f.put('nine-axis/step08_head-physics/physics.json', '{}');
+  await f.put('nine-axis/step08_head-physics/notes.md', 'physics');
+  await f.put('nine-axis/step08_head-physics/source.json', '{}');
   await tryExport();
   assert.equal((await readdir(f.base)).includes('live-result'), true);
 });
@@ -335,17 +333,17 @@ test('a static route keeps its endpoint and exports only completed optional step
   await f.put('run.json', JSON.stringify(run));
 
   await f.put('nine-axis/step01_video/.completed', '');
-  await f.put('nine-axis/step08_jaw-line/.completed', '');
-  await f.put('nine-axis/step08_jaw-line/deformers.json', '{}');
-  await f.put('nine-axis/step05_hair/.running', '');
-  await f.put('nine-axis/step05_hair/deformers.json', '{}');
-  await f.put('nine-axis/step05_hair/character-nine-axis.kra', f.kra);
+  await f.put('nine-axis/step07_jaw-line/.completed', '');
+  await f.put('nine-axis/step07_jaw-line/deformers.json', '{}');
+  await f.put('nine-axis/step04_hair/.running', '');
+  await f.put('nine-axis/step04_hair/deformers.json', '{}');
+  await f.put('nine-axis/step04_hair/character-nine-axis.kra', f.kra);
   await f.put('body-nine-axis/step01_body-x/.running', '');
 
   await exportCompletedRun({ name: f.name, dir: f.dir, output });
   const manifest = JSON.parse(await readFile(join(output, 'manifest.json'), 'utf8'));
-  assert.ok(manifest.files['nine-axis/step08_jaw-line/deformers.json']);
-  assert.ok(Object.keys(manifest.files).every(path => !path.startsWith('nine-axis/step05_hair/')
+  assert.ok(manifest.files['nine-axis/step07_jaw-line/deformers.json']);
+  assert.ok(Object.keys(manifest.files).every(path => !path.startsWith('nine-axis/step04_hair/')
     && !path.startsWith('body-nine-axis/')));
   const archived = JSON.parse(await readFile(join(output, 'run.json'), 'utf8'));
   assert.equal(archived.to, 'shadow');

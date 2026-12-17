@@ -104,7 +104,8 @@ test('parameter registry is visible before use and custom IDs require explicit c
   assert.equal(first.head, undefined);
   assert.deepEqual((await call(inspect, { include: ['parameters'] })).standard, first.standard);
   assert.deepEqual((await readSnapshot(context)).parameters.parameters, []);
-  const custom = 'ParamFringe', create = { op: 'create_parameter', parameter: param(custom) };
+  assert.ok(first.suggestions.find((p: { id: string }) => p.id === 'ParamAngleY')?.description);
+  const custom = 'ParamFringe', create = { op: 'create_parameter', parameter: { ...param(custom), description: 'fringe offset' } };
   const bind = (id: string) => ({ op: 'set_binding', binding: { id, source, mode: 'blend',
     axes: [axis(id, [-10, 0, 10])], keyforms: { 0: id + 'Left', 1: 'rest', 2: id + 'Right' } } });
   const rejected = async (revision: string, ...operations: object[]) => {
@@ -124,12 +125,49 @@ test('parameter registry is visible before use and custom IDs require explicit c
   assert.deepEqual(again.standard, first.standard);
   assert.deepEqual(again.head.map((p: { id: string }) => p.id), ['ParamAngleY']);
   assert.deepEqual(again.other[0].range, [-30, 45]);
+  assert.equal(again.other[0].description, 'fringe offset');
+  assert.deepEqual(again.other[0].keys, [-10, 0, 10]);
   assert.equal((await readSnapshot(context)).parameters.parameters.length, 2);
   const restricted = createEditParameterTool({ ...context, assertEdit() { throw Error('locked'); } });
   assert.equal((await restricted.execute({ revision: saved.revision, operations: [
     { op: 'create_parameter', parameter: param('ParamOther') },
   ] }, signal)).success, false);
   assert.equal((await readRig(context)).revision, saved.revision);
+});
+
+test('editing a fractional key creates an independent interpolated row and preserves other slots', async t => {
+  const { context } = await fixture(t);
+  const inspect = createInspectParametersTool(context), edit = createEditParameterTool(context);
+  const binding = { id: 'cheek', source, mode: 'primary',
+    axes: [axis('ParamAngleX', [-10, 2, 12]), axis('ParamAngleY', [-8, 0, 20])],
+    keyforms: { '0,0': 'rest', '1,0': 'rest', '2,0': 'rest', '0,1': 'rest', '1,1': 'rest', '2,1': 'side',
+      '0,2': 'rest', '1,2': 'rest', '2,2': 'corner' } };
+  const start = await call(edit, { revision: (await call(inspect, {})).revision, operations: [
+    { op: 'set_parameter', parameter: { id: 'ParamAngleX', min: -10, default: 2, max: 12 } },
+    { op: 'set_binding', binding },
+  ] });
+  const authored = await call(createEditFormTool(context), { revision: start.revision, source,
+    poses: ['side', 'corner'].map((pose, i) => ({ pose, operations: [
+      { op: 'transform', targetId: 'left', translate: [2, i * 4] },
+    ] })) });
+  const position = async () => rigGeometry(await readSnapshot(context), { ParamAngleX: 12, ParamAngleY: 7.5 }).point('left', [20, 20]);
+  const original = await position();
+  const key = { id: binding.id, parameterId: 'ParamAngleY', value: 7.5 };
+  const inserted = await call(edit, { revision: authored.revision, operations: [{ op: 'insert_key', ...key }] });
+  const current = await readSnapshot(context);
+  const b = current.parameters.bindings[0];
+  assert.deepEqual(b.axes[1].keys, [-8, 0, 7.5, 20]);
+  assert.notEqual(b.keyforms['0,2'], 'rest');
+  assert.notEqual(b.keyforms['2,2'], 'corner');
+  assert.equal(b.keyforms['2,3'], 'corner');
+  assert.deepEqual(await position(), original);
+  const moved = await call(edit, { revision: inserted.revision, operations: [{ op: 'move_key', ...key, to: 8 }] });
+  assert.equal((await readSnapshot(context)).parameters.bindings[0].keyforms['2,2'], b.keyforms['2,2']);
+  await call(edit, { revision: moved.revision, operations: [{ op: 'remove_key', ...key, value: 8 }] });
+  const restored = await readSnapshot(context);
+  assert.deepEqual(restored.parameters.bindings[0].keyforms, binding.keyforms);
+  assert.deepEqual(Object.keys(restored.forms.get(source)!.poses).sort(), ['corner', 'side']);
+  assert.deepEqual(await position(), original);
 });
 
 test('inspect_paramaters reads current files after edits and distinguishes direct inputs, physics drivers and final tracking', async t => {

@@ -169,7 +169,11 @@ test('the single-axis videos and frame-selection stages run in sequence', async 
         assert.equal(saved.overlay, overlay);
         assert.equal(result.contentItems.length, 1);
         assert.notDeepEqual(await readFile(overlay), await readFile(output));
-        selected[view] = { video: saved.video, path: view + '.png', frameIndex, reason: 'Fixture frame' };
+        const path = 'references/' + view + '/transition.png';
+        const extra = await extract.execute({ video: view, frameIndex: 5, output: join(outputDirectory!, path) }, signal);
+        assert.notEqual(extra.success, false);
+        selected[view] = { video: saved.video, path: view + '.png', frameIndex, reason: 'Fixture frame',
+          references: [{ video: saved.video, path: join(outputDirectory!, path), frameIndex: 5, reason: 'transition' }] };
       }
       await writeFile(join(outputDirectory!, 'selected-frames.json'), JSON.stringify({ version: 1, frames: selected }));
       return { text: '{"error":null}', images: [] };
@@ -190,6 +194,17 @@ test('the single-axis videos and frame-selection stages run in sequence', async 
   }
   assert.equal(generated, 3);
   assert.deepEqual(dispatched, ['nine_axis_view_frames']);
+  const folder = join(nine, 'step02_frames');
+  const manifest = JSON.parse(await readFile(join(folder, 'views.json'), 'utf8'));
+  for (const name of names) {
+    const [{ path }] = manifest[name].references;
+    assert.equal(path, 'references/' + name + '/transition.png');
+    assert.ok((await readFile(join(folder, 'frames', path))).length);
+  }
+  const list = JSON.parse(await readFile(join(folder, 'selected-frames.json'), 'utf8'));
+  assert.equal(list.frames.left.references[0].video, '../step01_video/left.mp4');
+  await rm(join(folder, 'references/left/transition.png'));
+  await assert.rejects(runWorkflow({ ...options, step: 'step02_frames' }, deps), /transition\.png/);
 });
 
 test('frame tool applies only explicit offsets, preserves raw video pixels and generates the registered overlay', async t => {
@@ -416,7 +431,7 @@ test('missing video credentials stop Step01 before preparing FFmpeg, reading art
 
 test('only Step02 provisions FFmpeg', async t => {
   const { root, task } = await fixture(t);
-  for (const step of ['step01_video', 'step03_angles', 'step04_mouse-mapping', 'step05_hair']) {
+  for (const step of ['step01_video', 'step03_angles', 'step04_hair']) {
     assert.equal(needsNineAxisFFmpeg({ step }), false, step);
   }
   for (const step of ['step02_frames']) {

@@ -1,4 +1,4 @@
-import { basename, dirname, isAbsolute, join, relative, sep } from 'node:path';
+import { dirname, isAbsolute, join, relative, sep } from 'node:path';
 import { toolDefinition } from '../../harness/tool-config.ts';
 import { textResult, type FunctionTool } from '../../harness/function-tools.ts';
 import { fromTaskPath } from '../../task-paths.ts';
@@ -37,8 +37,9 @@ export function createFrameTool(options: { ffmpeg: string; taskRoot: string; dir
         || (index !== undefined && (typeof index !== 'number' || !Number.isSafeInteger(index) || index < 0))
         || (time !== undefined && (typeof time !== 'number' || !Number.isFinite(time) || time < 0))) throw new Error('提供非负 frameIndex 或 timeSeconds，两者只选一个');
       signal.throwIfAborted();
-      const video = join(options.videos, `${args.video}.mp4`), rawFrame = join(options.directory, 'frames', basename(output));
+      const video = join(options.videos, `${args.video}.mp4`), rawFrame = join(options.directory, 'frames', relative(options.directory, output));
       const position = index !== undefined ? { frameIndex: index as number } : { timeSeconds: time as number };
+      await mkdir(dirname(rawFrame), { recursive: true });
       await extractVideoFrame(options.ffmpeg, video, rawFrame, position, signal);
       const bytes = await translateFrame(await normalizeView(rawFrame, options.size), offsetX, offsetY);
       const comparison = overlay ? await options.overlay?.(bytes, options.size) : undefined;

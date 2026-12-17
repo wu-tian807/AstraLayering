@@ -8,7 +8,7 @@ import { headHairStep, headPhysicsStep, headRollStep } from './nine-axis.ts';
 
 export const preparedHeadAliases: Readonly<Record<string, string>> = {
   step01_video: 'step02_video', step02_frames: 'step03_frames', step03_angles: 'step04_angles',
-  [headHairStep]: 'step08_hair', 'step06_head-accessories': 'step09_head-accessories',
+  [headHairStep]: 'step08_hair', 'step05_head-accessories': 'step09_head-accessories',
   'step09_head-pitch': 'step10_head-pitch', 'step10_head-angle-xy': 'step11_head-angle-xy',
   [headRollStep]: 'step12_head-roll', [headPhysicsStep]: 'step13_head-physics',
 };

@@ -29,7 +29,7 @@ test('native body X shows the inherited artwork and only its own progress', asyn
   assert.deepEqual(errors, []);
   assert.equal(section.status, 'available');
   assert.deepEqual(nativeBodySteps.map(step => step.id), bodyModels.ids);
-  assert.equal(firstBodyStage.previous?.path, 'nine-axis/step09_head-physics');
+  assert.equal(firstBodyStage.previous?.path, 'nine-axis/step08_head-physics');
   assert.deepEqual(nativeBodySteps.flatMap(({ id }) => stepArtifacts[7][id]
     .filter(item => item.path.endsWith('/vtube.json')).map(item => item.path)), ['body-nine-axis/step08_body-vtube/vtube.json']);
   assert.deepEqual(Object.values(section.states), ['done', ...Array(bodyModels.ids.length - 1).fill('pending')]);

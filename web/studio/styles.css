@@ -1347,3 +1347,12 @@ dialog select {
 .vtuber-flags { display: flex; flex-wrap: wrap; gap: 6px 12px; }
 .vtuber-error { color: #ffbc7a; }
 .vtuber-error:empty { display: none; }
+
+.rig-key-ticks { position: relative; height: 6px; margin: -4px 7px 0; }
+.rig-key-ticks span { position: absolute; width: 5px; height: 5px; background: #a7b9e8; border-radius: 50%; transform: translateX(-50%); }
+.rig-key-ticks .rest { border-radius: 0; background: #f3cb88; transform: translateX(-50%) rotate(45deg); }
+.rig-param-row .nine-keys button.rest { color: #f3cb88; }
+.rig-pad .rig-pad-key { position: absolute; transform: translate(-50%, -50%); border-radius: 50%; width: 10px; height: 10px; min-width: 0; min-height: 0; padding: 0; background: #a7b9e8; border: 1px solid #233555; }
+.rig-pad .rig-pad-key:hover, .rig-pad .rig-pad-key.active { background: #f3cb88; outline: 1px solid #fff; }
+.rig-pad .rig-pad-handle { z-index: 1; }
+.rig-key-target { font-size: 11px; text-align: left; }

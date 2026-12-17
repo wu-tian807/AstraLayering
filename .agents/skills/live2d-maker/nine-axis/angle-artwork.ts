@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join, posix } from 'node:path';
-import { headModels, legacyHairStage } from '../shared/nine-axis.ts';
+import { headModels, headAccessoriesStep, headJawStep, legacyHairStage } from '../shared/nine-axis.ts';
 import { bodyStages } from '../body-nine-axis/physics-stage.ts';
 import { facialRigSteps } from '../shared/facial-rig.ts';
 import { kraTaskPaths } from '../shared/kra-paths.ts';
@@ -28,6 +28,12 @@ export async function headModelArtwork(taskRoot: string, step: string) {
   if (stage) return stage.artwork ?? angleArtwork(taskRoot);
 }
 
+const poseShadowPaths = [
+  'body-nine-axis/step06_body-shading/shadows.json',
+  headModels.stage(headJawStep).shadowPath!,
+  headModels.stage(headAccessoriesStep).shadowPath!,
+];
+
 export function shadowBindingsPath(root: string, step?: string): string {
   const normalized = step && toTaskPath(root, step);
   if (normalized?.startsWith('default-motion/')) {
@@ -44,9 +50,7 @@ export function shadowBindingsPath(root: string, step?: string): string {
       'facial-rig/step05_eye-detail/shadows.json',
       'facial-rig/step02_clean-overlays/shadows.json',
       'facial-rig/step01_artwork/shadows.json',
-      'body-nine-axis/step06_body-shading/shadows.json',
-      'nine-axis/step08_jaw-line/shadows.json',
-      'nine-axis/step06_head-accessories/shadows.json',
+      ...poseShadowPaths,
     ];
     for (const candidate of candidates) {
       if (existsSync(join(root, candidate))) return candidate;
@@ -60,9 +64,7 @@ export function shadowBindingsPath(root: string, step?: string): string {
       : [stepId, 'step05_eye-detail', 'step02_clean-overlays', 'step01_artwork'];
     const candidates = [
       ...new Set(activeSteps.map(id => `facial-rig/${id}/shadows.json`)),
-      'body-nine-axis/step06_body-shading/shadows.json',
-      'nine-axis/step08_jaw-line/shadows.json',
-      'nine-axis/step06_head-accessories/shadows.json',
+      ...poseShadowPaths,
     ];
     for (const candidate of candidates) {
       if (existsSync(join(root, candidate))) return candidate;
