@@ -1,0 +1,20 @@
+{
+  "main": {
+    "initial": ["prompts/有源物理.md"],
+    "then": [
+      { "id": "motions", "prompts": ["prompts/默认动画.md"] }
+    ],
+    "tools": [
+      "inspect_rig",
+      "inspect_paramaters",
+      "inspect_physics",
+      "edit_deformer",
+      "edit_parameter",
+      "edit_form",
+      "edit_physics",
+      "edit_motion",
+      "view_rig",
+      "view_bitmap"
+    ]
+  }
+}

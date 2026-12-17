@@ -49,7 +49,7 @@ export const modelSlots = [
   'body_nine_axis_shading', 'body_nine_axis_physics', 'body_nine_axis_vtube',
   'facial_rig_artwork', 'facial_rig_clean_overlays', 'facial_rig_mouth', 'facial_rig_brows',
   'facial_rig_eye_detail', 'facial_rig_eyes', 'facial_rig_eye_physics', 'facial_rig_vtube', 'facial_rig_expressions',
-  'default_motion_plan',
+  'default_motion_plan', 'default_motion_active_idle',
 ] as const;
 export type ModelSlot = typeof modelSlots[number];
 export const modelSlotKey = (slot: ModelSlot) => `${slot}_agent_model`;
@@ -99,6 +99,7 @@ export const stepModelSlots = {
   facial_rig_brows: 'facial_rig_brows',
   facial_rig_mouth: 'facial_rig_mouth',
   default_motion_plan: 'default_motion_plan',
+  default_motion_active_idle: 'default_motion_active_idle',
 } as const satisfies Record<string, ModelSlot>;
 export type AgentStep = keyof typeof stepModelSlots;
 export const isPartOutlineImageStep = (step?: AgentStep) => step === 'part_outline' || step === 'clothing_outline';

@@ -3,6 +3,7 @@ import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
+import { zipSync, strToU8 } from 'fflate';
 import { shadowBindingsPath } from '../../nine-axis/angle-artwork.ts';
 import type { AgentTask } from '../../shared/agents/dispatcher.ts';
 import { validateDefaultMotionPlan } from '../../shared/default-motion.ts';
@@ -80,7 +81,9 @@ test('step01_plan discovers facial-rig upstream, keeps previews local, and runs 
   const exprDir = join(task, 'facial-rig/step09_expressions');
   await mkdir(artDir, { recursive: true });
   await mkdir(exprDir, { recursive: true });
-  await writeFile(join(artDir, 'character-facial.kra'), 'kra-placeholder');
+  await writeFile(join(artDir, 'character-facial.kra'), Buffer.from(zipSync({
+    'maindoc.xml': strToU8('<?xml version="1.0" encoding="UTF-8"?><DOC xmlns="http://www.calligra.org/DTD/krita"><IMAGE width="512" height="512" name="demo" colorspacename="RGBA"><layers /></IMAGE></DOC>'),
+  })));
   await writeFile(join(artDir, 'shadows.json'), JSON.stringify({ shadows: [] }));
   await writeFile(join(artDir, 'source.json'), JSON.stringify({ document: 'facial-rig/step05_eye-detail/character-facial.kra' }));
   await saveStepSnapshot(task, 'facial-rig/step09_expressions', minimalSnapshot());
@@ -124,6 +127,7 @@ test('step01_plan discovers facial-rig upstream, keeps previews local, and runs 
   const summary = await runWorkflow({
     name: 'demo',
     dir: root,
+    step: 'step01_plan',
   }, {
     agents: {
       async run(agentTask) {
