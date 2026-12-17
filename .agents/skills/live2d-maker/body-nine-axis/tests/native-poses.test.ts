@@ -3,14 +3,14 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { prepareRigPoses } from '../../cubism-export/rig-poses.ts';
 import { bodyZposStep, bodyXposStep, bodyTiltStep, bodyTurnStep, bodyVerticalStep } from '../../shared/body-nine-axis.ts';
-import { checkBodyTracking, trackingMap } from '../../shared/deformer/tracking.ts';
-import { checkBodyDrives, seedBodyDrives } from '../body-drives.ts';
+import { trackingMap } from '../../shared/deformer/tracking.ts';
+import { seedBodyDrives } from '../body-drives.ts';
 import { createRigEvaluator, evaluateVTubeMapping } from '../../shared/deformer/index.js';
 import { validateSnapshot } from '../../shared/deformer/mutate.js';
 import type { NodePoseForm, PhysicsGroupDef, StepSnapshot } from '../../shared/deformer/types.js';
 import type { PhysicsPrimitive } from '../../shared/physics.js';
 import { authorPhysics } from '../../shared/tests/physics-fixture.ts';
-import { drivers, finishBodyPose, seedBodyShading } from '../body-poses.ts';
+import { drivers, finishBodyPose } from '../body-poses.ts';
 import { createVTubeMapper } from '../../shared/deformer/vtube.js';
 import { createPhysicsRuntime } from '../../shared/deformer/physics.js';
 import { fps, planPreview, type Key } from '../../shared/tools/view_rig/motion.ts';
@@ -58,13 +58,13 @@ function character(parts: string[], corner = false, xpos = true) {
       poses[b][part] = move(-dx, -dy);
     }
     if (step === bodyVerticalStep && corner) poses.rightUp[parts[0]] = move(1, 0);
-    snapshot = validateSnapshot(finishBodyPose(draft, step, source));
+    snapshot = validateSnapshot(finishBodyPose(draft, step));
   }
   const depth = fixturePose(snapshot, bodyZposStep, 'bodyPosZ');
   const depthPoses = depth.forms.get('bodyPosZ')!.poses;
   depthPoses.near[parts[0]] = move(0, 4);
   depthPoses.far[parts[0]] = move(0, -1);
-  snapshot = validateSnapshot(finishBodyPose(depth, bodyZposStep, 'bodyPosZ'));
+  snapshot = validateSnapshot(finishBodyPose(depth, bodyZposStep));
   const translated = fixturePose(snapshot, bodyXposStep, 'bodyPosX', corner);
   const { poses } = translated.forms.get('bodyPosX')!;
   if (xpos) for (const part of parts) {
@@ -72,7 +72,7 @@ function character(parts: string[], corner = false, xpos = true) {
     poses.right[part] = move(1, 0);
   }
   if (corner && xpos) poses.rightShiftLeft[parts[0]] = move(0, 2);
-  const driven = validateSnapshot(seedBodyDrives(finishBodyPose(translated, bodyXposStep, 'bodyPosX')));
+  const driven = validateSnapshot(seedBodyDrives(finishBodyPose(translated, bodyXposStep)));
   assert.deepEqual(driven.vtube, snapshot.vtube);
   return { ...driven, vtube: trackingMap(driven.parameters, { reverseX: false, reverseZ: false, movement: xpos ? 'model' : 'off' }) };
 }
@@ -196,7 +196,7 @@ test('a held lateral position interpolates grounded stances, including between t
   assert.deepEqual(draft.parameters.bindings.filter(b => b.source === 'bodyPosX').map(b => b.id), ['bodyPosX', 'bodyXPosX']);
   poses.left = { leftFoot: move(-4, 0), torso: move(-2, 0) };
   poses.right = { rightFoot: move(4, 0), torso: move(2, 0) };
-  const ev = createRigEvaluator(validateSnapshot(finishBodyPose(draft, bodyXposStep, 'bodyPosX')));
+  const ev = createRigEvaluator(validateSnapshot(finishBodyPose(draft, bodyXposStep)));
   for (const shift of [-10, -5, -2.5, 0, 2.5, 5, 10]) {
     const { drawables } = ev.evaluate({ ParamBodyPosX: shift }, { applyPhysics: false });
     const point = (id: string) => Array.from(drawables.find(d => d.id === id)!.positions.slice(0, 2));
@@ -210,31 +210,25 @@ test('lateral tracking chooses model, host or neither, never both', () => {
   const base = character(['leg']);
   for (const movement of ['off', 'model', 'host'] as const) {
     const map = trackingMap(base.parameters, { reverseX: false, reverseZ: false, movement });
-    checkBodyTracking(base.parameters, map);
     assert.deepEqual(map.ModelPositionMovement, { Use: movement === 'host', X: movement === 'host' ? 2 : 0, Y: 0, Z: 0,
       SmoothingX: 18, SmoothingY: 18, SmoothingZ: 20 });
     assert.deepEqual(evaluateVTubeMapping(map, { FacePositionX: 3.5, FacePositionY: -2.5, FacePositionZ: -3 }),
       movement === 'model' ? { ParamBodyPosInputX: 10 } : {});
   }
-  const double = structuredClone(base.vtube);
-  Object.assign(double.ModelPositionMovement!, { Use: true, X: 2 });
-  assert.throws(() => checkBodyTracking(base.parameters, double));
 });
 
 test('skipping a shift leaves no binding, shading, driver or tracking target', () => {
   const s = character(['seat'], false, false);
   assert.deepEqual(s.parameters.parameters.filter(p => p.id.startsWith('ParamBodyPos')).map(p => p.id), ['ParamBodyPosZ']);
   assert.ok(!s.physics!.groups.some(g => g.id === 'BodyDrivePosX'));
-  checkBodyDrives(s, s);
-  assert.ok(!seedBodyShading(s).parameters.bindings.some(b => b.id === 'bodyShadePosX'));
   const options = { reverseX: false, reverseZ: false };
   for (const movement of ['host', 'off'] as const) {
-    checkBodyTracking(s.parameters, trackingMap(s.parameters, { ...options, movement }));
+    assert.ok(trackingMap(s.parameters, { ...options, movement }).ParameterSettings.length > 0);
   }
   assert.throws(() => trackingMap(s.parameters, { ...options, movement: 'model' }), /ParamBodyPosInputX/);
   const draft = fixturePose(s, bodyXposStep, 'bodyPosX');
   draft.forms.get('bodyPosX')!.poses.right.seat = move(1, 0);
-  assert.equal(finishBodyPose(draft, bodyXposStep, 'bodyPosX'), draft);
+  assert.equal(finishBodyPose(draft, bodyXposStep), draft);
 });
 
 test('non-centred angle and shift ranges retain the original rest key through tracking and drives', () => {
@@ -339,9 +333,6 @@ test('pitch and lateral shift have independent mapping, drivers, corners and exp
   const wire = prepareRigPoses(s, [], 'bake').physics!.wire.PhysicsSettings;
   const pos = wire.find(g => g.Output[0].Destination.Id === 'ParamBodyPosX')!;
   assert.deepEqual([...new Set(pos.Input.map(v => v.Source.Id))], ['ParamBodyPosInputX']);
-  const broken = structuredClone(s);
-  broken.physics!.groups.find(g => g.id === 'BodyDrivePosX')!.inputs = [{ param: 'ParamAngleY', type: 'x', weight: 1 }];
-  assert.throws(() => checkBodyDrives(s, broken), /BodyDrivePosX/);
 });
 
 for (const primitive of [
@@ -360,7 +351,6 @@ for (const primitive of [
       pendulum: [{ length: 6, mobility: .78, delay: .94, acceleration: 1.6 }],
       primitives: [primitive] }],
     { shadows: [{ shadowLayerUuid: 'shade', casterLayerUuids: ['leg'] }] }));
-  checkBodyDrives(base, s);
   const ev = createRigEvaluator(s);
   const mesh = (params: Record<string, number>, id: string) =>
     ev.evaluate(params, { applyPhysics: false }).drawables.find(d => d.id === id)!.positions;

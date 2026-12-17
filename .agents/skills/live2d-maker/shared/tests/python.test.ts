@@ -412,13 +412,23 @@ test('Windows install creates python.exe + python3.exe and managedPythonEnvironm
   assert.equal('PYTHONPATH' in posixEnv, false);
 });
 
-test('Codex, Claude, and AGV child processes receive managed Python env while Krita does not', { skip: process.platform === 'win32' }, async t => {
+test('Codex, Claude and AGY shells receive managed Git and Python while Krita does not', { skip: process.platform === 'win32' }, async t => {
   const root = await tempRoot(t, 'python-agents-');
   const pythonDir = join(root, 'managed-py', 'bin');
   await mkdir(pythonDir, { recursive: true });
   const fakePython = join(pythonDir, 'python3');
   await writeFile(fakePython, '#!/bin/sh\nexit 0\n', { mode: 0o755 });
 
+  const gitRoot = join(root, 'portable Git');
+  const gitBin = join(gitRoot, 'bin');
+  await mkdir(gitBin, { recursive: true });
+  await writeFile(join(gitBin, 'git'), '#!/bin/sh\nprintenv GIT_EXEC_PATH\n', { mode: 0o755 });
+  const previousGit = process.env.ASTRA_TEST_GIT;
+  process.env.ASTRA_TEST_GIT = gitRoot;
+  t.after(() => {
+    if (previousGit === undefined) delete process.env.ASTRA_TEST_GIT;
+    else process.env.ASTRA_TEST_GIT = previousGit;
+  });
   const previous = process.env.ASTRA_TEST_MANAGED_PYTHON;
   process.env.ASTRA_TEST_MANAGED_PYTHON = fakePython;
   t.after(() => {
@@ -431,6 +441,7 @@ test('Codex, Claude, and AGV child processes receive managed Python env while Kr
   const fakeCodex = join(root, 'fake-codex.mjs');
   await writeFile(fakeCodex, `#!${process.execPath}
 import { writeFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
 import { createInterface } from 'node:readline';
 if (process.argv[2] === 'debug' && process.argv[3] === 'models') {
   console.log(${JSON.stringify(JSON.stringify(fakeModelCatalog))});
@@ -438,6 +449,7 @@ if (process.argv[2] === 'debug' && process.argv[3] === 'models') {
 }
 writeFileSync(${JSON.stringify(codexEnvFile)}, JSON.stringify({
   PATH: process.env.PATH,
+  git: execFileSync('/bin/bash', ['-c', 'git --exec-path'], { encoding: 'utf8' }).trim(),
   PYTHONUTF8: process.env.PYTHONUTF8,
   PYTHONIOENCODING: process.env.PYTHONIOENCODING,
   PYTHONNOUSERSITE: process.env.PYTHONNOUSERSITE,
@@ -476,6 +488,7 @@ for await (const line of rl) {
   }
   const codexEnv = JSON.parse(await readFile(codexEnvFile, 'utf8'));
   assert.equal(codexEnv.PATH.split(delimiter)[0], pythonDir);
+  assert.equal(codexEnv.git, join(gitRoot, 'libexec/git-core'));
   assert.equal(codexEnv.PYTHONUTF8, '1');
   assert.equal(codexEnv.PYTHONIOENCODING, 'utf-8');
   assert.equal(codexEnv.PYTHONNOUSERSITE, '1');
@@ -486,9 +499,11 @@ for await (const line of rl) {
   const cliScript = join(root, 'fake-cli.mjs');
   await writeFile(cliScript, `#!${process.execPath}
 import { writeFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
 writeFileSync(join(process.cwd(), 'cli-env.json'), JSON.stringify({
   PATH: process.env.PATH,
+  git: execFileSync('/bin/bash', ['-c', 'git --exec-path'], { encoding: 'utf8' }).trim(),
   PYTHONUTF8: process.env.PYTHONUTF8,
   PYTHONIOENCODING: process.env.PYTHONIOENCODING,
   PYTHONNOUSERSITE: process.env.PYTHONNOUSERSITE,
@@ -515,6 +530,7 @@ if (isAgv) {
     assert.equal(result.text, 'ok');
     const captured = JSON.parse(await readFile(join(codexCwd, 'workspace', 'cli-env.json'), 'utf8'));
     assert.equal(captured.PATH.split(delimiter)[0], pythonDir);
+    assert.equal(captured.git, join(gitRoot, 'libexec/git-core'));
     assert.equal(captured.PYTHONUTF8, '1');
     assert.equal(captured.PYTHONIOENCODING, 'utf-8');
     assert.equal(captured.PYTHONNOUSERSITE, '1');
@@ -558,6 +574,7 @@ setTimeout(() => {}, 30000);
   }
   const kritaEnv = JSON.parse(await readFile(kritaEnvFile, 'utf8'));
   assert.ok(!kritaEnv.PATH.split(delimiter).includes(pythonDir));
+  assert.ok(!kritaEnv.PATH.split(delimiter).includes(gitBin));
   assert.equal(kritaEnv.PYTHONHOME, undefined);
   assert.equal(kritaEnv.PYTHONPATH, undefined);
   assert.equal(kritaEnv.PYTHONUTF8, undefined);

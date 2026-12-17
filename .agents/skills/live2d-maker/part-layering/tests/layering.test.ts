@@ -67,7 +67,7 @@ test('范围与递归限制逐层收尾，已完成层续跑时不消耗本轮�
   assert.equal(second.status, 'completed');
   assert.deepEqual(events.map(turn => turn.step), ['part_outline', 'part_children', 'part_occlusion']);
   assert.equal(layerInputs(events[0]).depth, 1);
-  assert.ok(!events[0].resumeContext && events[1].resumeContext);
+  assert.ok(!events[0].resumeContext && !events[1].resumeContext);
   assert.deepEqual(layerInputs(events[1]).groups.map(group => group.id), ['head/face']);
   await runFixture(f, noTurn);
 });
@@ -99,7 +99,7 @@ test('历史未知进度键被忽略，根 groups.json 中的伪造进度不算�
     outline: { status: 'completed', output }, review: ['opaque'], completion: 42, reduction: null,
   } };
   assert.deepEqual(Object.keys(normalizeGroups([archived])[0].steps), ['outline', 'children']);
-  const groups = join(f.directory, 'groups.json');
+  const groups = join(f.references.directory, 'groups.json');
   await writeAtomic(groups, JSON.stringify({ groups: [archived] }));
   const snapshot = (await GroupStore.open(f.directory)).snapshot();
   assert.equal(snapshot.groups[0].note, '保留的说明');
@@ -118,6 +118,8 @@ test('完成标记要求有效的正式 SVG，缺失或组绑定错误时报告�
   await writeAtomic(path, shape('neck'));
   await assert.rejects(runFixture(f, noTurn), /head.*分层产物.*重试/);
   assert.equal((await readStep(groupStep(f.directory, 'neck', 'outline').directory)).status, 'absent');
+  await writeAtomic(path, shape('head'));
+  await runFixture(f, undefined, { range: { from: 9, to: 9 } });
   await rm(path);
   await assert.rejects(runFixture(f, noTurn), /head.*分层产物.*重试/);
 });

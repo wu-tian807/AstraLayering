@@ -27,7 +27,7 @@ for (const { knowledge, initialFiles, continuation, initialGroups, layerGroups, 
     continuation: '5-下层续做.md',
     initialGroups: ['face', 'body'], layerGroups: fingerGroups, initialPriors: ['face', 'arms-body'], layerPriors: ['fingers'],
     initialBoards: ['face/complete-faces.png', 'shoulder/arm-body-joint.png'], layerBoards: ['fingers/complete-fingers.png'],
-    assets: ['part-layering/parts/arms/arm_left/hand/palm.svg', 'part-layering/parts/arms/arm_right/hand/palm.svg'],
+    assets: ['parts/character/arms/arm_left/hand/palm.svg', 'parts/character/arms/arm_right/hand/palm.svg'],
   },
   {
     knowledge: children, initialFiles: ['10-直属结构拆分.md', '10-拆分操作约定.md'],
@@ -58,7 +58,7 @@ for (const { knowledge, initialFiles, continuation, initialGroups, layerGroups, 
     assert.ok(prompt.includes(values.width));
     assert.ok(prompt.includes(values.height));
     assert.ok(prompt.includes(`depth${depth}`));
-    assert.ok(prompt.includes(join(taskRoot, 'part-layering/references/base-subject.png')));
+    assert.ok(prompt.includes(join(taskRoot, 'base-subject.png')));
     for (const board of new Set([...initialBoards, ...layerBoards])) {
       assert.equal(prompt.split(knowledge.reference(board)).length - 1, Number(boards.includes(board)), board);
     }
@@ -88,8 +88,8 @@ test('衣服的初始与续轮均注入纯衣服与穿衣参考', () => {
       assert.ok(prompt.includes('1448'));
       assert.ok(prompt.includes('depth01'));
       for (const path of [
-        join(taskRoot, 'clothing-part-layering/references/clothing.png'),
-        join(taskRoot, 'part-layering/references/simplified-subject.png'),
+        join(taskRoot, 'clothing.png'),
+        join(taskRoot, 'simplified-subject.png'),
       ]) assert.ok(prompt.includes(path), path);
       assert.doesNotMatch(prompt, /\{(?:uri:|reference:|[a-z_]+\})/);
     }

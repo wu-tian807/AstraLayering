@@ -14,6 +14,7 @@ export function runtimeStepsForPlatform(platform = `${process.platform}-${proces
   const steps = [
     { tool: 'python', script: 'build:python' },
     { tool: 'ffmpeg', script: 'build:ffmpeg' },
+    { tool: 'git', script: 'build:git' },
   ];
   if (platform.startsWith('darwin-') || platform === 'win32-x64') {
     steps.push({ tool: 'upscayl', script: 'build:upscayl' });
@@ -76,7 +77,7 @@ if (import.meta.main) {
     },
   });
   if (values.help) {
-    console.log('用法：node scripts/prepare-full-runtime.mjs [--platform <platform>]\n按顺序准备当前平台完整版发布包所需的运行环境（python、ffmpeg，以及 macOS/Windows 上的 upscayl）。');
+    console.log('用法：node scripts/prepare-full-runtime.mjs [--platform <platform>]\n按顺序准备当前平台完整版发布包所需的运行环境（python、ffmpeg、Git，以及 macOS/Windows 上的 upscayl）。');
   } else {
     prepareFullRuntime({ platform: values.platform });
   }

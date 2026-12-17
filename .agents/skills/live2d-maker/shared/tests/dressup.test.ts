@@ -1,3 +1,4 @@
+import { managedTask } from './managed-task.ts';
 import assert from 'node:assert/strict';
 import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -26,29 +27,33 @@ test('换装判断在素体步骤完成后才生效，按记录读取', async t 
   await assert.rejects(readDressup(f.task), Error);
 });
 
-test('旧任务没有判断记录时，按素体参考是否与简化参考像素一致推断', async t => {
-  const f = await fixture(t), references = join(f.task, 'part-layering', 'references');
+test('没有判断记录时不按像素推断换装', async t => {
+  const f = await fixture(t), references = f.task;
   await markBaseStep(f.task);
   assert.equal(await readDressup(f.task), undefined);
   await mkdir(references, { recursive: true });
   await writeFile(join(references, 'simplified-subject.png'), await png(200));
   await writeFile(join(references, 'base-subject.png'), await png(200));
-  assert.equal(await readDressup(f.task), false);
+  assert.equal(await readDressup(f.task), undefined);
   await writeFile(join(references, 'base-subject.png'), await png(10));
-  assert.equal(await readDressup(f.task), true);
+  assert.equal(await readDressup(f.task), undefined);
 });
 
-test('未换装时阴影只读取人物结构；旧任务已有衣服结构则继续沿用', async t => {
+test('未换装时阴影只读取人物结构；换装后读取两组结构', async t => {
   const f = await fixture(t);
-  for (const path of ['character-assembly/step01/character-assembled.kra', 'character-assembly/step01/character-assembled.png',
-    'part-layering/references/simplified-subject.png', 'part-layering/groups.json', 'part-layering/occlusion.json']) {
+  for (const path of ['character.kra', 'character.png',
+    'simplified-subject.png', 'groups.json', 'occlusion.json']) {
     await mkdir(join(f.task, path, '..'), { recursive: true }); await writeFile(join(f.task, path), 'x');
   }
   await markBaseStep(f.task, false);
-  const files = async () => (await resolveShadowInput('case', f.root)).structureFiles.map(path => relative(f.task, path));
-  assert.deepEqual(await files(), [join('part-layering', 'groups.json'), join('part-layering', 'occlusion.json')]);
+  const manager = await managedTask(f.task);
+  await manager.seed('character-assembly', ['character.kra', 'character.png'], 'step01');
+  const files = () => manager.run(async () => (await resolveShadowInput('case', f.root)).structureFiles.map(path => relative(f.task, path)));
+  assert.deepEqual(await files(), ['groups.json', 'occlusion.json']);
   for (const name of ['groups.json', 'occlusion.json']) {
-    await mkdir(join(f.task, 'clothing-part-layering'), { recursive: true }); await writeFile(join(f.task, 'clothing-part-layering', name), 'x');
+    await mkdir(join(f.task, 'clothing-part-layering'), { recursive: true }); await writeFile(join(f.task, 'clothing-' + name), 'x');
   }
+  assert.equal((await files()).length, 2);
+  await markBaseStep(f.task, true);
   assert.equal((await files()).length, 4);
 });

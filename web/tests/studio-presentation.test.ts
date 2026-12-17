@@ -175,8 +175,19 @@ test('Krita surface extraction uses the requested shadow visibility inside an is
       assert.deepEqual(await raw(await asset(packet.color, packet.variant)), reference);
       const island = packet.layers.find((l: { sourceLayerUuids: string[] }) => l.sourceLayerUuids.includes(hidden[0]));
       assert.ok(island?.composited);
+      // The same isolated group also contains the visible base and calibration layers.
+      // Ask Krita for this group alone with and without bangs, at the surface's own bounds.
+      const otherGroup = document.layers.find((l: { name: string }) => l.name === 'Soft group').id;
+      const { x: left, y: top, width, height } = island.bounds;
+      const groupPixels = async (hidden: string[]) => {
+        const response = await post('preview', { hidden: [...hidden, otherGroup] });
+        assert.ok(response.ok, response.statusText);
+        return sharp(Buffer.from(await response.arrayBuffer())).extract({ left, top, width, height })
+          .ensureAlpha().raw().toBuffer();
+      };
       const hiddenIsland = await raw(await asset(island.masked, packet.variant));
-      assert.ok(hiddenIsland.every((v, i) => i % 4 !== 3 || v === 0));
+      assert.deepEqual(hiddenIsland, await groupPixels(hidden));
+      assert.notDeepEqual(hiddenIsland, await groupPixels([]));
       assert.deepEqual(await raw(await post('preview', { hidden: [] })), before);
     } finally {
       await post('close');

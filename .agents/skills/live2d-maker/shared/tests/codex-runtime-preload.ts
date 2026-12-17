@@ -6,6 +6,7 @@ const build = new URL('../codex/runtime.ts', import.meta.url).href;
 const marker = 'export async function ensureOfficialCodex(progress: (message: string) => void = console.warn): Promise<string> {';
 const upscale = new URL('../upscayl.ts', import.meta.url).href;
 const upscaleMarker = '}: InstallServices = {}): Promise<string> {';
+const git = new URL('../git.ts', import.meta.url).href;
 const ffmpeg = new URL('../ffmpeg.ts', import.meta.url).href;
 const ffmpegMarker = '}: FFmpegInstallServices = {}): Promise<string> {';
 const upscaleEnvironment = new URL('../upscale-environment.ts', import.meta.url).href;
@@ -16,8 +17,21 @@ const pythonInstalledMarker = 'export async function installedManagedPython(serv
 registerHooks({
   load(url, context, nextLoad) {
     const result = nextLoad(url, context);
-    if (url !== build && url !== upscale && url !== ffmpeg && url !== upscaleEnvironment && url !== python) return result;
+    if (url !== git && url !== build && url !== upscale && url !== ffmpeg && url !== upscaleEnvironment && url !== python) return result;
     const source = typeof result.source === 'string' ? result.source : Buffer.from(result.source as Uint8Array).toString('utf8');
+    if (url === git) {
+      const signature = '}: Services = {}): Promise<GitInstallation> {';
+      if (!source.includes(signature)) throw Error('Git test installer signature changed');
+      return { ...result, source: source.replace(signature, signature + `
+  if (process.env.ASTRA_TEST_GIT && root === join(workflowsDirectory, 'data', 'git')) {
+    if (process.env.ASTRA_TEST_GIT !== 'fixture') return gitInstallation(process.env.ASTRA_TEST_GIT);
+    const { env } = gitInstallation(root);
+    delete env.GIT_EXEC_PATH;
+    delete env.GIT_TEMPLATE_DIR;
+    env.PATH = process.env.PATH;
+    return { executable: 'git', env };
+  }`) };
+    }
     if (url === python) {
       if (!source.includes(pythonEnsureMarker) || !source.includes(pythonInstalledMarker)) {
         throw new Error('Python test installer signature changed');

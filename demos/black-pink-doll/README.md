@@ -1,6 +1,6 @@
 # Black Pink Doll 九轴完全体与基础五官（Step01–Step03）
 
-在角色工作台打开 `demos/black-pink-doll`，默认读取完整 6DOF 身体九轴（`body-nine-axis/step08_body-vtube`）与前 3 步基础五官（`facial-rig/step03_mouth`，4×4 精细二维嘴形）。本目录以导出打包格式归档，已移除所有 agent 中间会话与缓存记录。
+在支持 v1 任务格式的旧版角色工作台打开 `demos/black-pink-doll`，默认读取完整 6DOF 身体九轴（`body-nine-axis/step08_body-vtube`）与前 3 步基础五官（`facial-rig/step03_mouth`，4×4 精细二维嘴形）。本目录以导出打包格式归档，已移除所有 agent 中间会话与缓存记录。
 
 - **模型参数 & 二维矩阵**：在「模型参数」中可调节头部九轴、6DOF 身体九轴（转向 X、起落 Y、侧倾 Z、前倾 Distance、平移 PosX/PosY）及嘴部二维矩阵（`ParamMouthOpenY × ParamMouthForm`）。点击相邻参数间的 `🔗` 可就地合并为二维拖动板。
 - 在「模型参数」中将可控输入绑定到鼠标 X/Y，勾选「鼠标 2DOF 随动」直接预览。身体 Step08 及后续快照可在「VTuber 参数」中临时试调面捕映射。

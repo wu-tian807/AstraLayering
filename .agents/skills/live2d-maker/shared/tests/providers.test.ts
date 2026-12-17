@@ -242,7 +242,7 @@ test('AGV exposes tools once when a session switches from OpenAI to GenAI to Ver
       assert.equal(meta.env.ANTIGRAVITY_APP_DATA_DIR, data);
     }
     assert.deepEqual(meta.loading, protocol === 'genai' ? {} :
-      { layering: { tools: { fixture_echo: { eager: true }, video_view: { eager: true } } } }, protocol);
+      { layering: { tools: { fixture_echo: { eager: true }, video_view: { eager: true }, report_blocker: { eager: true } } } }, protocol);
     if (protocol === 'vertex') {
       assert.equal(meta.env.AGY_ADC_AUTH, 'true');
       assert.equal(meta.env.AGY_LLM_GATEWAY_URL, undefined);
@@ -269,7 +269,7 @@ test('AGV inherits host ADC quota settings with and without explicit Vertex sele
     await runCliTask({ name: 'agv', cwd, prompt: 'fixture' }, parseAgentModel('gemini-4-argon-high', 'fixture'), settings,
       { cwd, logDirectory: join(cwd, 'agents') }, new AbortController().signal);
     const { env, loading } = JSON.parse(await readFile(join(cwd, 'workspace', 'fixture.json'), 'utf8'));
-    assert.deepEqual(loading, { layering: { tools: { video_view: { eager: true } } } });
+    assert.deepEqual(loading, { layering: { tools: { video_view: { eager: true }, report_blocker: { eager: true } } } });
     assert.equal(env.AGY_ADC_AUTH, 'true');
     assert.equal(env.GOOGLE_CLOUD_QUOTA_PROJECT, process.env.GOOGLE_CLOUD_QUOTA_PROJECT);
   }

@@ -6,9 +6,7 @@
     "tools": [
       "preview_svg",
       "propose_occlusion",
-      "check_occlusion_part",
-      "submit_occlusion",
-      "report_occlusion_problem"
+      "submit_occlusion"
     ]
   }
 }

@@ -4,17 +4,16 @@ import { defineSnapshotChain } from '../shared/deformer/snapshot-chain.ts';
 import { headModels, headPhysicsStep } from '../shared/nine-axis.ts';
 
 const rotations = [
-  { id: bodyTurnStep, formGroup: 'bodyX' },
-  { id: bodyVerticalStep, formGroup: 'bodyY' },
-  { id: bodyTiltStep, formGroup: 'bodyZ' },
+  { id: bodyTurnStep },
+  { id: bodyVerticalStep },
+  { id: bodyTiltStep },
 ] as const;
 export const bodyModels = defineSnapshotChain('body-nine-axis', [
   ...rotations,
-  { id: bodyZposStep, formGroup: 'bodyPosZ' },
-  { id: bodyXposStep, formGroup: 'bodyPosX' },
-  { id: bodyShadingStep, artwork: kraFileNames.characterNineAxis, shadows: true,
-    formGroup: 'bodyShading' },
-  { id: bodyPhysicsStep, blendForm: 'body-physics', writes: ['physics'] },
+  { id: bodyZposStep },
+  { id: bodyXposStep },
+  { id: bodyShadingStep, artwork: kraFileNames.characterNineAxis, shadows: true },
+  { id: bodyPhysicsStep, writes: ['physics'] },
   { id: bodyVtubeStep, writes: ['vtube'] },
 ], headModels.stage(headPhysicsStep));
 

@@ -1,14 +1,15 @@
+import { modelVersion } from '../.agents/skills/live2d-maker/workflow/model-files.ts';
 import { shadowBindingsPath } from '../.agents/skills/live2d-maker/nine-axis/angle-artwork.ts';
-import { discoverRigSteps, isCubismStep, resolveStepKraPath } from '../.agents/skills/live2d-maker/shared/deformer/kra-catalog.ts';
+import { isCubismStep, resolveStepKraPath } from '../.agents/skills/live2d-maker/shared/deformer/kra-catalog.ts';
 import { createKritaRigExporter, loadRigMaterials, normalizeUuid, sha256, type RigLayerExporter } from '../.agents/skills/live2d-maker/shared/deformer/materials.ts';
-export { discoverRigSteps, resolveStepKraPath } from '../.agents/skills/live2d-maker/shared/deformer/kra-catalog.ts';
-export { createKritaRigExporter, parseKraCatalog, RIG_CACHE_VERSION, type RigLayerExporter, type RigTextureExport } from '../.agents/skills/live2d-maker/shared/deformer/materials.ts';
 import { lstat, readFile } from 'node:fs/promises';
 import { posix } from 'node:path';
 import type { SectionKrita } from '../.agents/skills/live2d-maker/shared/krita/section-krita.ts';
 import { loadStepSnapshot, stepExpressionFiles, stepMotionFiles, stepFormSource, STEP_FILES } from '../.agents/skills/live2d-maker/shared/deformer/snapshot.js';
 import type { StepSnapshot, Vec2 } from '../.agents/skills/live2d-maker/shared/deformer/index.js';
 import { safePath, webFilePath } from './files.ts';
+export { discoverRigSteps, resolveStepKraPath } from '../.agents/skills/live2d-maker/shared/deformer/kra-catalog.ts';
+export { createKritaRigExporter, parseKraCatalog, RIG_CACHE_VERSION, type RigLayerExporter, type RigTextureExport } from '../.agents/skills/live2d-maker/shared/deformer/materials.ts';
 
 export interface BuiltRigSnapshot {
   key: string;
@@ -89,19 +90,19 @@ export class RigMaterials {
     if (this.closed) throw Error('模型预览服务已关闭');
     const normalizedStep = posix.normalize(stepDir.replace(/\\/g, '/')).replace(/^\/+|\/+$/g, '') || '.';
     if (normalizedStep.startsWith('..') || normalizedStep.includes('/../')) throw Error('非法的步骤路径');
-    await safePath(root, normalizedStep);
+    const versionRoot = await modelVersion(root, normalizedStep);
     if (!await isCubismStep(root, normalizedStep)) throw Error('目标步骤缺少有效的 Cubism v3 模型数据');
 
-    const kraRel = await resolveStepKraPath(root, normalizedStep);
-    const kraAbs = await safePath(root, kraRel);
-    const version = await computeRigVersion(root, normalizedStep, kraRel);
-    const { kraHash, canvas, layers, textures } = await loadRigMaterials(root, normalizedStep, {
+    const kraRel = await resolveStepKraPath(versionRoot, '.');
+    const kraAbs = await safePath(versionRoot, kraRel);
+    const version = await computeRigVersion(versionRoot, '.', kraRel);
+    const { kraHash, canvas, layers, textures } = await loadRigMaterials(versionRoot, '.', {
       kraPath: kraAbs,
       exporter: this.customExporter ?? createKritaRigExporter(root, this.executable, instance => { this.active = instance; }),
     });
 
-    const snapshot = await loadStepSnapshot(root, normalizedStep, layers, { canvas });
-    if (await computeRigVersion(root, normalizedStep, kraRel) !== version) {
+    const snapshot = await loadStepSnapshot(versionRoot, '.', layers, { canvas });
+    if (await computeRigVersion(versionRoot, '.', kraRel) !== version) {
       throw Object.assign(Error('模型或 KRA 在读取期间已更新'), { status: 409 });
     }
 

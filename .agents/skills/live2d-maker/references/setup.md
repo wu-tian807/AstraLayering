@@ -4,7 +4,8 @@
 
 | 软件 | 何时需要 |
 | --- | --- |
-| Node.js 24.12+、Git | 工作台和制作管线 |
+| Node.js 24.12+ | 工作台和制作管线 |
+| Git | 任务历史使用 `data/git/<平台>-<架构>/<版本>/` 里的独立运行包，任务首次启动时自动准备。源码仓库操作仍使用开发环境的 Git |
 | Python 3.12（含 Pillow、numpy） | 制作管线图像与几何辅助脚本；任务启动时自动准备到 `data/python/` |
 | Krita | 人物／衣服绘制、组装、阴影和九轴 |
 | Codex 登录认证或 API 配置 | 官方 CLI 随固定版本 SDK 安装 |
@@ -23,7 +24,7 @@ Claude、Gemini、GPT Image 和 Nano Banana 的配置见[模型方案](model-pre
 
 正式发布提供两类压缩包：
 
-- **完整版（按平台）**：`AstraLayering-vX.Y.Z-full-<platform>.zip`（如 `darwin-arm64`、`win32-x64`、`linux-x64`），预带当前平台的 Python、FFmpeg 及 Upscayl（macOS / Windows）运行环境。
+- **完整版（按平台）**：`AstraLayering-vX.Y.Z-full-<platform>.zip`（如 `darwin-arm64`、`win32-x64`、`linux-x64`），预带当前平台的 Git、Python、FFmpeg 及 Upscayl（macOS / Windows）运行环境。
 - **便携版（跨平台轻量）**：`AstraLayering-vX.Y.Z-portable.zip`，体积轻量、不含预构建二进制，首次运行时由管线按需自动安装所需运行环境。
 
 发布包解压后，双击系统对应的 `start-workbench` 文件。启动器会准备 pnpm 10.33.0 和项目依赖（macOS 上同时自动清理内置运行环境的隔离属性），并打开工作台。启动器不会创建或改写 `.env`。

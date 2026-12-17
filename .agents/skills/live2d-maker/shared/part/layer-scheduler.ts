@@ -1,24 +1,27 @@
-import { realpath } from 'node:fs/promises';
+import { acceptRecoveredOutput } from '../agents/work.ts';
 import { join, resolve } from 'node:path';
 import sharp from 'sharp';
 import type { AgentDispatcher } from '../agents/dispatcher.ts';
 import { defaultAgentConcurrency } from '../agents/runtime.ts';
 import type { WorkflowEnvironment } from '../harness/environment.ts';
 import type { ImageProcessingOptions } from '../image-processing.ts';
-import { beginStep, checkStep, completeStep } from '../step-chain.ts';
-import { partSteps } from '../step-paths.js';
+import { readStep } from '../step-chain.ts';
+import { runSection } from '../step-section.ts';
+import { partFiles, layerItem, partSteps, stepNumber } from '../step-paths.js';
+import { taskRootOf, toTaskPath } from '../task-paths.ts';
+import { stepDraft } from '../../workflow/executions.ts';
 import { createStepLoop, includesStep, type StepRange } from '../step-range.ts';
-import { artifactPath, publishSvg, readJson, readSvg } from './artifact-facts.ts';
-import { publishDepthPreview, depthPreviewPath } from './depth-preview.ts';
+import { partPath, publishSvg, readSvg } from './artifact-facts.ts';
+import { publishDepthPreview } from './depth-preview.ts';
 import { GroupStore, groupCompleted, normalizeGroups, walkGroups, writeAtomic } from './groups.ts';
 import { recognizeInitialGroups } from './initial-groups.ts';
 import type { GroupInput, InitialContext, LayeringResult, SvgMerger } from './layering-types.ts';
 import { mergePartSvgs } from './merge-svg.ts';
 import { planPartOcclusion } from './occlusion-agent.ts';
-import { occlusionPath, occlusionSourceHash, restoreOcclusionPlan, validateOcclusionDocument, validateOcclusionPlan } from './occlusion-plan.ts';
-import { groupStep, readChildren, readInitialGroups, reconcileLayer } from './part-steps.ts';
+import { occlusionPath, occlusionSourceHash, restoreOcclusionPlan, validateOcclusionPlan } from './occlusion-plan.ts';
+import { readInitialGroups, reconcileLayer } from './part-steps.ts';
 import { drawSessionScope, openRoleSession, type PartRoleSession } from './role-session.ts';
-import { drawSvgLayer, groupSvgLayer, saveSvgChildren, type PendingOutline } from './svg-layer-agents.ts';
+import { drawSvgLayer, groupSvgLayer, type PendingOutline } from './svg-layer-agents.ts';
 
 type LayerInput = InitialContext & {
   groups: GroupInput | GroupInput[] | null; mergeSvg?: SvgMerger;
@@ -63,23 +66,36 @@ export async function runSvgLayering(input: LayerInput, agents: Pick<AgentDispat
   let stoppedAt: string = partSteps.initial;
   let preview: string | undefined;
   signal?.throwIfAborted();
-  const initial = join(directory, partSteps.initial);
-  const check = await checkStep(initial);
-  if (check.status !== 'completed' && allows(partSteps.initial) && input.groups === null) {
-    await beginStep(initial, check.status);
-    if (!await readInitialGroups(directory)) {
-      const role = await openRoleSession(directory, agents, 'initial');
+  const files = partFiles(input.profile.id), root = taskRootOf(directory);
+  const reference = resolve(directory, input.references.baseSubject);
+  const image = toTaskPath(root, reference);
+
+  async function stage(id: string, inputs: string[], outputs: string[], run: () => Promise<boolean | void>,
+    depth?: number, optionalOutputs?: string[]) {
+    stoppedAt = id;
+    let completed = true;
+    await runSection({ directory, signal,
+      steps: [{ number: stepNumber(id)!, id, inputs, outputs, optionalOutputs,
+        ...(depth === undefined ? {} : { occurrence: layerItem(depth) }) }],
+      async step(_step, status) {
+        if (status === 'completed') return;
+        return async () => { completed = await run() !== false;
+          if (completed) await acceptRecoveredOutput(); };
+      },
+      async finished() { return completed; },
+    });
+    return completed;
+  }
+
+  if (allows(partSteps.initial) && input.groups === null) {
+    await stage(partSteps.initial, [image], [files.groups], async () => {
+      if (await readInitialGroups(directory)) return;
+      const role = await openRoleSession(agents, 'initial');
       try { await recognizeInitialGroups(input, role.session); }
       finally { await role.close(); }
-    }
-    await completeStep(initial);
+    });
   }
-  let store = await GroupStore.open(directory);
-  await store.update(() => {});
-  const refresh = async () => {
-    store = await GroupStore.open(directory);
-    await store.update(() => {});
-  };
+  const store = await GroupStore.open(directory);
   const pending = (): LayeringResult => ({
     status: 'pending', stoppedAt, statePath: directory, groupsPath: store.path,
     groups: store.snapshot().groups, ...(preview && { output: preview }),
@@ -105,174 +121,120 @@ export async function runSvgLayering(input: LayerInput, agents: Pick<AgentDispat
   }
   const inScope = (id: string) => !selected || selected.some(root => id === root || id.startsWith(root + '/'));
   const layerAt = (depth: number) => walkGroups(store.snapshot().groups).filter(entry => entry.depth === depth);
-  let drawing: PartRoleSession | undefined, structure: PartRoleSession | undefined;
-  try {
-    const reference = await realpath(resolve(directory, input.references.baseSubject));
-    const { autoOrient } = await sharp(reference).metadata();
-    const canvas = { width: autoOrient.width, height: autoOrient.height };
-    const context = (roleSession: PartRoleSession) => ({
-      directory, profile: input.profile, canvas, reference, store, roleSession, signal, progress: input.progress,
-    });
-    for (let depth = firstDepth; (mayDraw || mayGroup) && depth < limit; depth++) {
-      signal?.throwIfAborted();
-      let layer = layerAt(depth);
-      if (!layer.length) break;
-      let scoped = layer.filter(({ group }) => inScope(group.id));
-      const waiting: PendingOutline[] = [];
-      if (mayDraw) {
-        let promoted = false;
+  const { autoOrient } = await sharp(reference).metadata();
+  const canvas = { width: autoOrient.width, height: autoOrient.height };
+  const context = (roleSession: PartRoleSession) => ({
+    directory, profile: input.profile, canvas, reference, store, roleSession, signal, progress: input.progress,
+  });
+  const svg = (id: string) => files.parts + '/' + id + '.svg';
+  for (let depth = firstDepth; (mayDraw || mayGroup) && depth < limit; depth++) {
+    signal?.throwIfAborted();
+    const layer = layerAt(depth);
+    if (!layer.length) break;
+    const scoped = layer.filter(({ group }) => inScope(group.id));
+    if (!scoped.length) break;
+    const complete = scoped.every(({ group }) => groupCompleted(group));
+    const nextLayer = (complete || loop.enter(depth).canLoop) && depth + 1 < limit;
+    const shapes = layer.map(({ group }) => svg(group.id));
+    const sources = [...new Set(scoped.flatMap(({ parent }) => parent ? [svg(parent.id)] : []))];
+    const state = (id: string) => readStep(join(directory, id, layerItem(depth))).then(info => info.status);
+    const outline = await state(partSteps.outline);
+    if (mayDraw && outline === 'completed') {
+      for (const { group } of scoped) await reconcileLayer(directory, group.id, canvas);
+    }
+    if (mayDraw && (!complete || outline === 'running')) {
+      const done = await stage(partSteps.outline, [image, files.groups, ...sources], [files.groups, ...shapes], async () => {
+        const waiting: PendingOutline[] = [];
         for (const entry of scoped) {
           const { status, complete } = await reconcileLayer(directory, entry.group.id, canvas);
           if (!complete) waiting.push({ entry, status });
-          else if (status !== 'completed') promoted = true;
         }
-        if (promoted) {
-          await refresh();
-          layer = layerAt(depth);
-          scoped = layer.filter(({ group }) => inScope(group.id));
-        }
-      }
-      if (scoped.every(({ group }) => groupCompleted(group))) continue;
-      const nextLayer = loop.enter(depth).canLoop && depth + 1 < limit;
-      if (mayDraw) {
-        stoppedAt = partSteps.outline;
         if (waiting.length) {
-          if (depth === 0) {
-            drawing ??= await openRoleSession(directory, agents, 'draw');
-            await drawSvgLayer(context(drawing), layer, waiting, depth, environment, normalization);
-          } else {
-            // Scope identities depend on the whole layer, even when resuming just one root.
-            const rootOf = (id: string) => id.split('/')[0];
-            const totalRoots = new Set(layer.map(entry => rootOf(entry.group.id))).size;
-            const parents = Map.groupBy(layer, entry => entry.parent!.id);
-            const byRoot = Map.groupBy(waiting, item => rootOf(item.entry.group.id));
-            await drawRoots(byRoot, agentConcurrency, async (rootId, rootWaiting) => {
-              signal?.throwIfAborted();
-              const scope = drawSessionScope(depth, totalRoots > 1 ? rootId : undefined);
-              const depthSession = await openRoleSession(directory, agents, 'draw', scope);
-              try {
-                // A root shares one thread; its parent batches must remain sequential.
-                const byParent = Map.groupBy(rootWaiting, item => item.entry.parent!.id);
-                for (const [parentId, batchWaiting] of byParent) {
-                  signal?.throwIfAborted();
-                  await drawSvgLayer(context(depthSession), parents.get(parentId)!, batchWaiting, depth, environment, normalization,
-                    parents.size > 1 ? parentId : undefined);
-                }
-              } finally {
-                await depthSession.close();
+          const rootOf = (id: string) => id.split('/')[0];
+          const totalRoots = new Set(layer.map(entry => rootOf(entry.group.id))).size;
+          const parents = Map.groupBy(layer, entry => entry.parent?.id);
+          const byRoot = Map.groupBy(waiting, item => depth ? rootOf(item.entry.group.id) : '');
+          await drawRoots(byRoot, agentConcurrency, async (rootId, rootWaiting) => {
+            signal?.throwIfAborted();
+            const scope = depth ? drawSessionScope(depth, totalRoots > 1 ? rootId : undefined) : undefined;
+            const role = await openRoleSession(agents, 'draw', scope);
+            try {
+              for (const [parentId, batch] of Map.groupBy(rootWaiting, item => item.entry.parent?.id)) {
+                signal?.throwIfAborted();
+                await drawSvgLayer(context(role), parents.get(parentId)!, batch, depth, environment, normalization,
+                  parents.size > 1 ? parentId : undefined);
               }
-            });
-          }
-          // All note edits must share the same GroupStore write queue until the layer joins.
-          await refresh();
-          scoped = layerAt(depth).filter(({ group }) => inScope(group.id));
+            } finally { await role.close(); }
+          });
         }
-      }
-      if (!mayGroup) break;
-      if (scoped.some(({ group }) => group.steps.outline.status !== 'completed')) {
-        throw new Error('本层仍有未完成的 SVG，须先完成轮廓和补形。');
-      }
-      stoppedAt = partSteps.children;
-      const split = [];
-      for (const entry of scoped) {
-        const { group } = entry;
-        if (group.steps.children.status === 'completed') continue;
-        const step = groupStep(directory, group.id, 'children').directory;
-        const { status } = await checkStep(step);
-        const saved = await readChildren(directory, group.id);
-        if (saved) {
-          if (group.kind === 'part' && saved.groups.length) throw new Error(`${group.id} 是终止 part，不能包含子组。`);
-          await beginStep(step, status);
-          await completeStep(step);
-        } else if (status === 'completed') throw new Error(`${group.id} 缺少 children.json，请对该步骤重试。`);
-        else if (group.kind === 'part') await saveSvgChildren(directory, group.id, [], '终止 part');
-        else {
-          await beginStep(step, status);
-          split.push(entry);
-        }
-      }
-      if (split.length) {
-        structure ??= await openRoleSession(directory, agents, 'groups');
-        await groupSvgLayer(context(structure), split, depth);
-      }
-      await refresh();
-      if (!nextLayer) break;
+        return layerAt(depth).every(({ group }) => group.steps.outline.status === 'completed');
+      }, depth, layer.map(({ group }) => files.parts + '/' + group.id + '.png'));
+      if (!done && !selected) break;
     }
-  } finally {
-    await Promise.allSettled([structure?.close(), drawing?.close()]);
+    if (complete && await state(partSteps.children) !== 'running') continue;
+    if (!mayGroup) break;
+    const done = await stage(partSteps.children, [image, files.groups, ...scoped.map(({ group }) => svg(group.id))], [files.groups], async () => {
+      const split = layerAt(depth).filter(({ group }) => inScope(group.id) && group.steps.children.status !== 'completed');
+      if (split.length) {
+        const role = await openRoleSession(agents, 'groups');
+        try { await groupSvgLayer(context(role), split, depth); }
+        finally { await role.close(); }
+      }
+      return layerAt(depth).every(({ group }) => group.steps.children.status === 'completed');
+    }, depth);
+    if (!done || !nextLayer) break;
   }
 
   const { groups } = store.snapshot();
   const entries = walkGroups(groups);
   if (!entries.every(({ group }) => groupCompleted(group))) return pending();
-  const previewPath = join(directory, 'preview.svg');
-  const mergeStep = join(directory, partSteps.merge);
-  const merge = await checkStep(mergeStep);
-  signal?.throwIfAborted();
+  const previewPath = partPath(directory, 'preview');
+  const parts = entries.filter(({ group }) => !group.groups.length)
+    .map(({ group }) => ({ groupId: group.id, svg: group.steps.outline.output! }));
+  const inputs = [files.groups, ...parts.map(part => svg(part.groupId))];
   if (allows(partSteps.merge)) {
-    stoppedAt = partSteps.merge;
-    if (merge.action !== 'keep') {
-      await beginStep(mergeStep, merge.status);
-      if (!await readSvg(previewPath)) {
-        const draft = join(directory, 'preview.draft.svg');
-        const parts = entries.filter(({ group }) => !group.groups.length)
-          .map(({ group }) => ({ groupId: group.id, svg: group.steps.outline.output! }));
-        input.progress?.('最终预览合并：开始');
-        const result = await (input.mergeSvg ?? mergePartSvgs)({ directory, outputPath: draft, groups, parts });
-        if (result.status === 'pending') {
-          input.progress?.(result.message);
-          return pending();
-        }
-        const candidate = resolve(directory, result.output.path);
-        if (candidate !== draft) {
-          const bytes = await readSvg(candidate);
-          if (!bytes) throw new Error(`合并未生成 SVG：${candidate}`);
-          await writeAtomic(draft, bytes);
-        }
-        await publishSvg(draft, previewPath);
+    const merged = await stage(partSteps.merge, inputs, [files.preview], async () => {
+      if (await readSvg(previewPath)) return;
+      const draft = join(await stepDraft(directory, partSteps.merge), 'preview.draft.svg');
+      input.progress?.('最终预览合并：开始');
+      const result = await (input.mergeSvg ?? mergePartSvgs)({ directory, outputPath: draft, groups, parts });
+      if (result.status === 'pending') {
+        input.progress?.(result.message);
+        return false;
       }
-      await completeStep(mergeStep);
-      input.progress?.(`最终预览合并：完成 ${previewPath}`);
-    }
-    if (!await readSvg(previewPath)) throw new Error(`合并预览缺失，请重试 ${partSteps.merge}：${previewPath}`);
+      const candidate = resolve(directory, result.output.path);
+      if (candidate !== draft) {
+        const bytes = await readSvg(candidate);
+        if (!bytes) throw new Error('合并未生成 SVG：' + candidate);
+        await writeAtomic(draft, bytes);
+      }
+      await publishSvg(draft, previewPath);
+      input.progress?.('最终预览合并：完成 ' + previewPath);
+    });
+    if (!merged) return pending();
     preview = previewPath;
   }
   if (!allows(partSteps.occlusion)) return pending();
-  if (!preview && (merge.action !== 'keep' || !await readSvg(previewPath))) {
-    throw new Error(`前置步骤 ${partSteps.merge} 尚未完成或交付缺失`);
-  }
   preview = previewPath;
-
-  signal?.throwIfAborted();
-  stoppedAt = partSteps.occlusion;
-  const depthStep = join(directory, partSteps.occlusion);
-  const depth = await checkStep(depthStep);
   const planPath = occlusionPath(directory);
-  if (depth.action === 'keep') {
-    const plan = validateOcclusionDocument(await readJson(planPath));
-    if (!await readSvg(depthPreviewPath(directory))) await publishDepthPreview(directory, groups, plan);
-  } else {
-    await beginStep(depthStep, depth.status);
+  const done = await stage(partSteps.occlusion, [image, files.preview, ...inputs], [files.occlusion, files.depth], async () => {
     const context = { ...input, groups, preview: { path: previewPath } };
     let plan = await restoreOcclusionPlan(context);
     if (!plan) {
       const sourceHash = await occlusionSourceHash(context);
       input.progress?.('遮挡层级规划：开始');
-      const role = await openRoleSession(directory, agents, 'occlusion');
+      const role = await openRoleSession(agents, 'occlusion');
       try {
         const result = await planPartOcclusion(context, role.session);
-        if (result.status === 'pending') {
-          input.progress?.(result.message);
-          return pending();
-        }
-        if (await occlusionSourceHash(context) !== sourceHash) throw new Error('层级规划期间输入发生变化');
         plan = validateOcclusionPlan(result.output, context, sourceHash);
-        await writeAtomic(planPath, JSON.stringify(plan, null, 2) + '\n');
       } finally { await role.close(); }
     }
     await publishDepthPreview(directory, groups, plan);
-    await completeStep(depthStep);
-    input.progress?.(`遮挡层级规划：完成 ${planPath}`);
+    input.progress?.('遮挡层级规划：完成 ' + planPath);
+  });
+  if (!done) return pending();
+  if (!await restoreOcclusionPlan({ ...input, groups, preview: { path: previewPath } })) {
+    throw new Error('缺少已交付的层级表，请重试遮挡步骤：' + planPath);
   }
   return { status: 'completed', statePath: directory, groupsPath: store.path, groups, output: previewPath, occlusionPath: planPath };
 }

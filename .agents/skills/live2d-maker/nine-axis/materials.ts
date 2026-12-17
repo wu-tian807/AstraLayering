@@ -69,10 +69,10 @@ export function selectHeadMaterials(layers: Map<string, Record<string, string>>,
 }
 
 export async function readHeadShadowRelations(document: string, taskRoot: string): Promise<any[]> {
-  const directory = resolve(taskRoot, 'shadow/step01_mask'), path = join(directory, 'shadows.json');
+  const directory = resolve(taskRoot), path = join(directory, 'shadows.json');
   const text = await readFile(path, 'utf8').catch(async error => {
     if (error.code !== 'ENOENT') throw error;
-    if (resolve(document) === join(directory, kraFileNames.characterShadowed) && (await readStep(directory)).status === 'completed') {
+    if (resolve(document) === join(directory, kraFileNames.characterShadowed) && (await readStep(join(directory, 'shadow/step01_mask'))).status === 'completed') {
       throw new Error(`头部九轴缺少上游投影关系：${path}`, { cause: error });
     }
   });

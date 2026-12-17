@@ -39,7 +39,7 @@ for (const resumed of [false, true]) test(`Krita-only step03 disables native ima
   const thread = protocol.find(event => event.method === (resumed ? 'thread/resume' : 'thread/start'));
   assert.equal(thread.params.config['features.image_generation'], false);
   assert.equal(thread.params.config['features.unified_exec'], true);
-  assert.deepEqual(thread.params.dynamicTools.map((tool: any) => tool.name), ['krita']);
+  assert.deepEqual(thread.params.dynamicTools.map((tool: any) => tool.name), ['krita', 'report_blocker']);
 });
 
 test('native transport rejects an explicit imagegen opt-in for a manual workflow step', async t => {

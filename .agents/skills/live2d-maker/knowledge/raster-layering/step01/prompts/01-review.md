@@ -1,4 +1,4 @@
-你负责独立 review 第一步的交付：聚焦部件完整性、归属纯净度、结构层级与开口蒙版，给出具体、可执行的修复反馈。
+你负责第 {review_round} 轮独立审阅第一步的交付：聚焦部件完整性、归属纯净度、结构层级与开口蒙版，给出具体、可执行的修复反馈。
 
 ## 第一步的目标
 
@@ -14,10 +14,9 @@
 ## 输入
 
 以下路径均相对本次任务根目录：
-- 当前工程：raster-layering/step01/character-depth.kra。
-- 原图：part-layering/references/ 中第一步实际采用的参考图，依据 raster-layering/step01/report.md 确认。
-- 分层结构：part-layering/parts/、part-layering/groups.json、part-layering/occlusion.json。
-- raster-layering/step01/ 中已有的正式 review 和 repair 报告，用来了解已知问题；暂存文件不代表完成。
+- 当前工程：base-character.kra。
+- 原图：以第一步实际采用的素体参考图为准。
+- 分层结构：parts/character/、groups.json、occlusion.json。
 
 ## 怎样算查完
 
@@ -33,10 +32,3 @@
 - 用框选标记工具在导出图上标出问题，编号与报告一致，并附参考与当前的局部对照及证据路径。
 - 只列有明确证据、确定要修的问题。
 - 工程及分层文件保持只读。
-
-## 交付
-
-- 完整报告写入 raster-layering/step01/review-0{review_round}.md.tmp。报告引用的证据图保存在 raster-layering/step01/；其他草稿放在 workspace。
-- 报告第一行写“结论：通过”“结论：需要修复”或“结论：无法完成检查”。
-  - “通过”只用于已查完全部部件，且没有确定要修的问题。
-  - “无法完成检查”只用于必要输入缺失、损坏或工具故障。此时写明具体路径或错误、受影响区域和已尝试的恢复操作。

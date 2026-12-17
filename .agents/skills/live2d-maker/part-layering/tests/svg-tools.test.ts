@@ -152,17 +152,16 @@ test('SVG 裁剪直接放大矢量，混合和边缘叠加与参考共用坐标�
   assert.deepEqual(await readFile(f.reference), reference);
 });
 
-test('子组的实际渲染形状必须在父范围内，尺寸、绑定、空图和嵌图均不能冒充完成', async t => {
+test('父范围诊断报告越界位置；尺寸、绑定、空图和嵌图校验保留', async t => {
   const f = await fixture(t);
   const parent = join(f.directory, 'parent.svg');
   await writeFile(parent, svg('face', '<rect x="10" y="10" width="80" height="80" fill="red"/>'));
-  await validateGroupSvg(f.path, 'face', canvas, parent);
+  await validateGroupSvg(f.path, 'face', canvas);
   assert.equal((await checkParentBounds(f.path, parent, canvas)).status, 'pass');
   await writeFile(f.path, svg('face', '<rect x="0" y="20" width="30" height="30" fill="red"/>'));
   const bounds = await checkParentBounds(f.path, parent, canvas);
   assert.equal(bounds.status, 'fail');
   assert.deepEqual(bounds.outsideBox, [0, 20, 10, 30]);
-  await assert.rejects(validateGroupSvg(f.path, 'face', canvas, parent), Error);
   for (const [content, error] of [
     [svg('other', '<rect width="20" height="20"/>'), /仅绑定当前组/],
     [svg('face', ''), /没有可见/],
@@ -231,7 +230,6 @@ test('原分辨率漏掉的四分之一像素越界被识别，报告位置和�
   assert.equal(bounds.outsideSamples, 120);
   assert.equal(bounds.outsidePixels, 7.5);
   assert.deepEqual(bounds.outsideBox, [80, 20, .25, 30]);
-  await assert.rejects(validateGroupSvg(f.path, 'face', canvas, parent), Error);
   const tool = createSvgPreviewTool({ ...f, canvas, parent });
   const preview = info(await tool.execute({ path: f.path, mode: 'edge', crop: [70, 10, 25, 50], scale: 2 }, signal));
   assert.deepEqual(preview.bounds, { ...bounds, parent }, '预览倍率和裁剪不改变父范围判断');
@@ -248,7 +246,7 @@ test('1K 非空校验复用子轮廓的 1× 渲染，父子只放大子图包围
   await writeFile(parent, svg('face', '<rect width="100%" height="100%"/>', standard));
   await writeFile(f.path, svg('face', '<rect x="600" y="420" width="7" height="5"/>', standard));
   const sizes = rasterSizes(t);
-  await validateGroupSvg(f.path, 'face', standard, parent);
+  await checkParentBounds(f.path, parent, standard);
   assert.deepEqual(sizes, [[1536, 1024], [44, 36], [44, 36]]);
 
   await writeFile(f.path, svg('face', '', standard));

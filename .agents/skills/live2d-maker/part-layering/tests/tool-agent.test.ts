@@ -1,8 +1,9 @@
-import {requestLogNames} from '../../shared/tests/request-logs.ts';
-import {loadWorkflowEnvironment} from '../../shared/harness/environment.ts';
+import { AgentIndex } from '../../shared/agents/assignments.ts';
+import { requestLogNames } from '../../shared/tests/request-logs.ts';
+import { loadWorkflowEnvironment } from '../../shared/harness/environment.ts';
 import { profile } from '../profile.ts';
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, realpath, readFile, readdir, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, realpath, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, sep } from 'node:path';
 import { test, type TestContext } from 'node:test';
@@ -11,7 +12,7 @@ import { AgentDispatcher } from '../../shared/agents/dispatcher.ts';
 import { workflowLogPath } from '../../shared/harness/agent-log.ts';
 import { AgentRuntime, interruptedTaskPrompt } from '../../shared/agents/runtime.ts';
 import { textResult, type FunctionTool } from '../../shared/harness/function-tools.ts';
-import { runSvgLayering } from '../../shared/part/layer-scheduler.ts';
+import { runSvgLayering } from '../../shared/tests/isolated.ts';
 import { fakeAppServer } from './fake-app-server.ts';
 import { nodeExecutables } from './node-executables.ts';
 
@@ -48,7 +49,7 @@ test('未声明时限的原生工具回合不注册超时计时器', async t => 
 
 test('原生初始分组可裁剪放大回传图片、保存正式分组，开放自带终端并正确续跑', async t => {
   const f = await fixture(t), directory = join(f.directory, 'part-layering');
-  const references = { directory: join(directory, 'references'), baseSubject: join(directory, 'references', 'base-subject.png'),
+  const references = { directory: f.directory, baseSubject: join(f.directory, 'base-subject.png'),
     simplifiedSubject: 'unused', judgment: 'unused' };
   await mkdir(references.directory, { recursive: true });
   await sharp({ create: { width: 100, height: 200, channels: 4, background: '#ff0000' } }).png().toFile(references.baseSubject);
@@ -67,7 +68,7 @@ test('原生初始分组可裁剪放大回传图片、保存正式分组，开�
   const initialize = protocol.find(item => item.method === 'initialize');
   assert.equal(initialize.params.capabilities.experimentalApi, true);
   const thread = protocol.find(item => item.method === 'thread/start');
-  assert.equal(thread.params.cwd, join(directory, 'step08_initial/workspace'));
+  assert.equal(thread.params.cwd, join(f.directory, 'workspace/part-layering/step08_initial/001'));
   assert.equal(thread.params.model, 'gpt-6.3-astra');
   assert.equal(thread.params.config['features.shell_tool'], true);
   assert.equal(thread.params.config['features.unified_exec'], true);
@@ -78,6 +79,7 @@ test('原生初始分组可裁剪放大回传图片、保存正式分组，开�
   assert.deepEqual(thread.params.dynamicTools.map((item: { type: string; name: string }) => [item.type, item.name]), [
     ['function', 'view_bitmap'],
     ['function', 'write_groups'],
+    ['function', 'report_blocker'],
   ]);
   const turn = protocol.find(item => item.method === 'turn/start');
   assert.equal(turn.params.effort, 'high');
@@ -90,7 +92,7 @@ test('原生初始分组可裁剪放大回传图片、保存正式分组，开�
   assert.equal(preview.width, 40);
   assert.equal(preview.height, 60);
   assert.equal(observation.contentItems[1].type, 'inputImage');
-  assert.equal(preview.savedPath.startsWith(join(directory, 'step08_initial/workspace/bitmaps') + sep), true);
+  assert.equal(preview.savedPath.startsWith(join(f.directory, 'workspace/part-layering/step08_initial/001/bitmaps') + sep), true);
   const image = Buffer.from(observation.contentItems[1].imageUrl.split(',')[1], 'base64');
   assert.deepEqual(await readFile(preview.savedPath), image);
   const imageMetadata = await sharp(image).metadata();
@@ -99,11 +101,13 @@ test('原生初始分组可裁剪放大回传图片、保存正式分组，开�
   const submission = protocol.find(item => item.id === 'call-2').result;
   assert.equal(submission.success, true);
   const saved = JSON.parse(submission.contentItems[0].text).path;
-  assert.equal(saved, join(directory, 'step08_initial/groups.json'));
+  assert.equal(saved, join(f.directory, 'groups.json'));
   assert.deepEqual(JSON.parse(await readFile(saved, 'utf8')), {
     groups: [{ id: 'head', name: 'head', note: '头部' }],
   });
-  const logged = await log(f.logDirectory);
+  const [assignment] = (await AgentIndex.open(f.directory)).entries();
+  const logs = join(f.directory, 'agents', assignment.sessionId, 'requests');
+  const logged = await log(logs);
   assert.equal(logged.request.transport, 'app-server');
   assert.equal(logged.result.status, 'completed');
   assert.equal(logged.result.finalResponse, '文件已保存，不返回 JSON。');
@@ -116,7 +120,7 @@ test('原生初始分组可裁剪放大回传图片、保存正式分组，开�
   }
   await runSvgLayering({ profile, directory, references, groups: null, range: { from: 8, to: 8 } },
     agents, loadWorkflowEnvironment({}, f.directory));
-  assert.equal((await requestLogNames(f.logDirectory)).length, 1);
+  assert.equal((await requestLogNames(logs)).length, 1);
 });
 
 test('函数异常回传 success=false，保留参数与错误，回合失败不记成功', async t => {

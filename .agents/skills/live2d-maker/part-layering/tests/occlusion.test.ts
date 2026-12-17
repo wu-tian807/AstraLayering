@@ -1,3 +1,5 @@
+import { interruptStep } from '../../shared/tests/isolated.ts';
+import { managedTask } from '../../shared/tests/managed-task.ts';
 import assert from 'node:assert/strict';
 import { readFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -9,7 +11,9 @@ import type { AgentTask } from '../../shared/agents/dispatcher.ts';
 import type { OcclusionContext } from '../../shared/part/layering-types.ts';
 import { planPartOcclusion } from '../../shared/part/occlusion-agent.ts';
 import { occlusionPath, occlusionSourceHash, restoreOcclusionPlan, validateOcclusionPlan } from '../../shared/part/occlusion-plan.ts';
-import { callTool, fakeResult, fixture, runFixture, workingTurn } from './layering-fixture.ts';
+import { AgentBlocked } from '../../shared/agents/system-tools.ts';
+import { depthPreviewPath } from '../../shared/part/depth-preview.ts';
+import { fixture, runFixture, workingTurn } from './layering-fixture.ts';
 
 const signal = new AbortController().signal;
 async function prepared(t: Parameters<typeof fixture>[0]) {
@@ -31,7 +35,7 @@ test('独立深度表覆盖全部终止节点，拒绝重复、非法深度、�
     (p: typeof plan) => { p.layers[1].id = p.layers[0].id; },
     (p: typeof plan) => { p.layers[0].id = 'head'; },
     (p: typeof plan) => { p.layers[0].level = 2; },
-    (p: typeof plan) => { p.layers[0].check.note = ''; },
+    (p: typeof plan) => { p.layers[0].note = ''; },
     (p: typeof plan) => { Object.assign(p, { version: 1 }); },
     (p: typeof plan) => { Object.assign(p.layers[0], { localOcclusions: [] }); },
     (p: typeof plan) => { Object.assign(p.layers[0], { occludedBy: [] }); },
@@ -40,7 +44,7 @@ test('独立深度表覆盖全部终止节点，拒绝重复、非法深度、�
     const bad = structuredClone(plan); change(bad);
     assert.throws(() => validateOcclusionPlan(bad, f.context, hash));
   }
-  const tree = await readJson(join(f.directory, 'groups.json'));
+  const tree = await readJson(join(f.references.directory, 'groups.json'));
   assert.equal(tree.occlusion, undefined);
   assert.equal(tree.layers, undefined);
 });
@@ -50,14 +54,14 @@ test('已交付深度表在完成标记前可恢复，缺失正式交付时报�
   const plan = await readFile(occlusionPath(f.directory));
   const depth = join(f.directory, 'step14_occlusion');
   f.events.length = 0;
-  await rm(join(depth, '.completed'));
-  await rm(join(depth, 'preview.svg'));
+  await interruptStep(depth);
+  await rm(depthPreviewPath(f.directory));
   assert.equal((await runFixture(f, f.run)).status, 'completed');
   assert.equal((await readStep(depth)).status, 'completed');
   assert.deepEqual(f.events, []);
   assert.deepEqual(await readFile(f.context.preview.path), preview);
   assert.deepEqual(await readFile(occlusionPath(f.directory)), plan);
-  assert.match(await readFile(join(depth, 'preview.svg'), 'utf8'), /data-depth-plan-sha256/);
+  assert.match(await readFile(depthPreviewPath(f.directory), 'utf8'), /data-depth-plan-sha256/);
   await rm(occlusionPath(f.directory));
   await assert.rejects(runFixture(f, f.run), /层级表/);
   assert.deepEqual(f.events, []);
@@ -65,17 +69,15 @@ test('已交付深度表在完成标记前可恢复，缺失正式交付时报�
 
 test('深度待办或失败保留合并结果，恢复只派发深度会话', async t => {
   const f = await prepared(t);
-  await rm(join(f.directory, 'step14_occlusion/.completed'));
+  await interruptStep(join(f.directory, 'step14_occlusion'));
   await rm(occlusionPath(f.directory));
   f.events.length = 0;
-  const pending = await runFixture(f, async task => {
+  await assert.rejects(runFixture(f, async task => {
     assert.equal(task.step, 'part_occlusion');
-    await callTool(task, 'report_occlusion_problem', { message: 'head/face 深度待确认' });
-    return fakeResult;
-  });
-  assert.equal(pending.status, 'pending');
-  assert.equal(pending.output, f.context.preview.path);
-  assert.equal(pending.occlusionPath, undefined);
+    throw new AgentBlocked('head/face 深度待确认');
+  }), AgentBlocked);
+  assert.ok(await readFile(f.context.preview.path));
+  await (await managedTask(f.references.directory)).recover('part-layering/step14_occlusion', 'continue');
   await assert.rejects(runFixture(f, async () => { throw new Error('interrupted'); }), /interrupted/);
   assert.equal(await readJson(occlusionPath(f.directory)), undefined);
   const done = await runFixture(f, f.run);
@@ -84,32 +86,16 @@ test('深度待办或失败保留合并结果，恢复只派发深度会话', as
   assert.deepEqual(f.events.map(task => task.step), ['part_occlusion']);
 });
 
-test('真实适配器强制候选后逐件独显/叠加检查，修订清空检查，保留跨 group 层序', async t => {
+test('真实适配器先提案再发布，允许修订提案并保留跨 group 层序', async t => {
   const f = await prepared(t), ids = ['neck', 'head/face', 'head/eye'];
   const sourceBefore = await readFile(artifactPath(f.directory, ids[1], 'completion'));
   const result = await planPartOcclusion(f.context, { async run(task) {
     const tool = (name: string) => task.tools!.find(tool => tool.name === name)!;
-    const preview = tool('preview_svg'), propose = tool('propose_occlusion'), check = tool('check_occlusion_part'), submit = tool('submit_occlusion');
+    const propose = tool('propose_occlusion'), submit = tool('submit_occlusion');
     const layers = ids.map((id, level) => ({ id, level, note: '依原图确认整件固定深度' }));
-    await assert.rejects(propose.execute({ layers }, signal), Error);
-    await preview.execute({ path: f.context.preview.path, mode: 'blend' }, signal);
-    await propose.execute({ layers }, signal);
     await assert.rejects(submit.execute({}, signal), Error);
-    await assert.rejects(check.execute({ id: ids[0], note: 'checked' }, signal), Error);
-    const candidate = join(f.directory, 'step14_occlusion/workspace/candidate.svg');
-    await preview.execute({ path: candidate, mode: 'blend' }, signal);
-    for (const id of ids) {
-      await preview.execute({ path: artifactPath(f.directory, id, 'completion'), mode: 'svg' }, signal);
-      await preview.execute({ path: artifactPath(f.directory, id, 'completion'), mode: 'blend' }, signal);
-      await check.execute({ id, note: `${id} 的整体固定深度已核对` }, signal);
-    }
     await propose.execute({ layers }, signal);
-    await assert.rejects(submit.execute({}, signal), Error);
-    await preview.execute({ path: candidate, mode: 'blend' }, signal);
-    for (const id of ids) {
-      for (const mode of ['svg', 'blend']) await preview.execute({ path: artifactPath(f.directory, id, 'completion'), mode }, signal);
-      await check.execute({ id, note: '重新核对' }, signal);
-    }
+    await propose.execute({ layers }, signal);
     await submit.execute({}, signal);
     return { text: 'done', images: [] };
   } });
@@ -118,34 +104,26 @@ test('真实适配器强制候选后逐件独显/叠加检查，修订清空检�
   assert.deepEqual(await readFile(artifactPath(f.directory, ids[1], 'completion')), sourceBefore);
 });
 
-test('真实适配器无法确认整件深度时交接依据并保留待办', async t => {
+test('遮挡无法确认时由系统工具阻断，不再分配额外返修', async t => {
   const f = await prepared(t);
-  const result = await planPartOcclusion(f.context, { async run(task) {
-    await task.tools!.find(tool => tool.name === 'report_occlusion_problem')!.execute({ message: '当前参考无法辨认 head/face 与 neck 的前后关系，需核实对应部件' }, signal);
-    return { text: 'pending', images: [] };
-  } });
-  assert.equal(result.status, 'pending');
+  let calls = 0;
+  await assert.rejects(planPartOcclusion(f.context, { async run() {
+    calls++;
+    throw new AgentBlocked('当前参考无法辨认 head/face 与 neck 的前后关系');
+  } }), AgentBlocked);
+  assert.equal(calls, 1);
 });
 
-test('多深度保留逻辑 part；必须检查全部区域，完成后可恢复而不重画 SVG', async t => {
+test('多深度保留逻辑 part，完成后可恢复而不重画 SVG', async t => {
   const f = await prepared(t), ids = ['head/face', 'head/eye', 'neck'];
-  const before = await readFile(join(f.directory, 'groups.json'));
+  const before = await readFile(join(f.references.directory, 'groups.json'));
   const result = await planPartOcclusion(f.context, { async run(task) {
     const tool = (name: string) => task.tools!.find(tool => tool.name === name)!;
-    const preview = tool('preview_svg'), propose = tool('propose_occlusion'), check = tool('check_occlusion_part');
-    await preview.execute({ path: f.context.preview.path, mode: 'blend' }, signal);
-    const proposal = await propose.execute({ layers: [
+    const propose = tool('propose_occlusion');
+    await propose.execute({ layers: [
       { id: ids[0], note: '同一运动部件，局部穿插', levels: [{ level: 0, region: '后方区域' }, { level: 2, region: '前方区域，与后方连续' }] },
       { id: ids[1], note: '中间部件', level: 1 }, { id: ids[2], note: '最前方部件', level: 3 },
     ] }, signal);
-    await preview.execute({ path: join(f.directory, 'step14_occlusion/workspace/candidate.svg'), mode: 'blend' }, signal);
-    for (const id of ids) await preview.execute({ path: artifactPath(f.directory, id, 'completion'), mode: 'blend' }, signal);
-    await assert.rejects(check.execute({ id: ids[0], note: '只看整件' }, signal), Error);
-    await assert.rejects(check.execute({ id: ids[0], note: '漏检', regions: [{ level: 0, note: '已看后方' }] }, signal), Error);
-    await check.execute({ id: ids[0], note: '各区域连续，穿插有依据', regions: [
-      { level: 0, note: '该区域在中间部件后' }, { level: 2, note: '该区域在中间部件前' },
-    ] }, signal);
-    for (const id of ids.slice(1)) await check.execute({ id, note: '已对照原图确认深度' }, signal);
     await tool('submit_occlusion').execute({}, signal);
     return { text: 'done', images: [] };
   } });
@@ -157,5 +135,5 @@ test('多深度保留逻辑 part；必须检查全部区域，完成后可恢复
   assert.equal(result.output.layers[0].levels!.length, 2);
   await writeAtomic(occlusionPath(f.directory), JSON.stringify(result.output));
   assert.deepEqual(await restoreOcclusionPlan(f.context), result.output);
-  assert.deepEqual(await readFile(join(f.directory, 'groups.json')), before);
+  assert.deepEqual(await readFile(join(f.references.directory, 'groups.json')), before);
 });

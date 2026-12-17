@@ -1,3 +1,4 @@
+import { partFiles } from '../../.agents/skills/live2d-maker/shared/step-paths.js';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { displayStatus, groupArtifacts, groupPhases, groupPreviewArtifacts, groupSummary, replacementGroupDraft, sectionSteps, stepArtifacts } from '../progress.js';
@@ -52,18 +53,18 @@ test('both part sections define the same two-stage plan and expose the formal de
   for (const index of [0, 2]) {
     const layers = sectionSteps[index].find(step => step.id === 'layers')!;
     assert.deepEqual(layers.children.map(step => step.id), ['outline', 'children']);
-    assert.ok(stepArtifacts[index].occlusion.some(item => item.path.endsWith('/step14_occlusion/preview.svg') && item.kind === 'image'));
+    assert.ok(stepArtifacts[index].occlusion.some(item => item.path === (index === 0 ? 'occlusion.svg' : 'clothing-occlusion.svg') && item.kind === 'image'));
   }
 });
 
 for (const section of ['part-layering', 'clothing-part-layering']) {
   test(`${section}: compact preview follows the latest SVG and excludes newer PNGs and reports`, () => {
-    const group = { id: 'body/bow', webPhases: { outline: 'running' } };
+    const group = { id: 'body/bow', webWorkspace: `workspace/${section}/step09_outline/002/parts/body/bow`, webPhases: { outline: 'running' } };
     const artifacts = groupArtifacts(section, group), files = new Set<string>(), versions: Record<string, string> = {};
     const preview = () => groupPreviewArtifacts(group, artifacts, files, versions)[0]?.path;
     const save = (path: string, time: number) => { files.add(path); versions[path] = `${time}:1`; };
-    const workspace = `${section}/step09_outline/body/children/bow/workspace`;
-    const draft = `${workspace}/outline.draft.svg`, final = `${section}/parts/body/bow.svg`;
+    const workspace = group.webWorkspace;
+    const draft = `${workspace}/outline.draft.svg`, final = `${partFiles(section).parts}/body/bow.svg`;
     assert.equal(preview(), undefined);
     save(`${workspace}/extracted.png`, 100);
     assert.equal(preview(), undefined);
@@ -78,9 +79,9 @@ for (const section of ['part-layering', 'clothing-part-layering']) {
   });
 
   test(`${section}: a selected nested draft follows its published drawing`, () => {
-    const group = { id: 'body/arm', groups: [] }, groups = [{ id: 'body', groups: [group] }];
-    const workspace = `${section}/step09_outline/body/children/arm/workspace`;
-    const draft = `${workspace}/outline.draft.svg`, final = `${section}/parts/body/arm.svg`;
+    const group = { id: 'body/arm', webWorkspace: `workspace/${section}/step09_outline/002/parts/body/arm`, groups: [] }, groups = [{ id: 'body', groups: [group] }];
+    const workspace = group.webWorkspace;
+    const draft = `${workspace}/outline.draft.svg`, final = `${partFiles(section).parts}/body/arm.svg`;
     const files = new Set([final, `${workspace}/extracted.png`]);
     assert.equal(replacementGroupDraft(draft, section, groups, files)?.path, final);
     files.delete(final); assert.equal(replacementGroupDraft(draft, section, groups, files), null);

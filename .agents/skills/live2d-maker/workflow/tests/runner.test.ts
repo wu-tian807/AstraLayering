@@ -1,17 +1,19 @@
+import { steps, writeExecution } from '../executions.ts';
+import { runSection } from '../../shared/step-section.ts';
+import { managedTask } from '../../shared/tests/managed-task.ts';
 import assert from 'node:assert/strict';
 import { cp, mkdir, mkdtemp, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { join, relative } from 'node:path';
 import { tmpdir } from 'node:os';
 import { test, type TestContext } from 'node:test';
 import sharp from 'sharp';
-import { sectionIds, type SectionId } from '../../shared/paths.ts';
-import { runTask } from '../runner.ts';
+import { sectionIds, type SectionId } from '../../shared/workflow-graph.ts';
+import { runTask, type SectionExecution } from '../runner.ts';
+import { AgentBlocked } from '../../shared/agents/system-tools.ts';
 import { preflightKrita } from '../krita.ts';
 import { checkKrita } from '../../shared/raster/krita.ts';
 import { MissingDependencyError } from '../../shared/missing-dependency.ts';
-import { acquireTaskLock, configureRun, directoryFor, readRun, saveRun, selectedSections, taskStatus } from '../state.ts';
-import { sessionPath } from '../../shared/agents/step-session.ts';
-import { writeRoleSession } from '../../shared/part/role-session.ts';
+import { type TaskRun, acquireTaskLock, configureRun, directoryFor, readRun, saveRun, selectedSections, taskStatus } from '../state.ts';
 import { main, parseArguments, startBackground } from '../run.ts';
 import { fakeCodexCli } from '../../shared/tests/fake-codex.ts';
 import { loadWorkflowEnvironment } from '../../shared/harness/environment.ts';
@@ -40,14 +42,17 @@ async function fixture(t: TestContext) {
 const preflight = async (executable: string) => ({ executable, version: 'test' });
 const upscaleEnvironment = async () => ({ supported: true } as const);
 
-async function finishStep(root: string, section: SectionId, step: string) {
+async function finishStep(root: string, section: SectionId, step: string, run: TaskRun) {
   const directory = join(root, section);
-  await mkdir(join(directory, step), { recursive: true });
-  await writeFile(join(directory, step, '.completed'), '');
+  const task = await managedTask(root);
+  const files = [];
   for (const file of await stepDeliveries(directory, section, step)) {
     await mkdir(join(file, '..'), { recursive: true });
     await writeFile(file, 'fixture');
+    files.push(relative(root, file));
   }
+  await task.seed(section, files, step);
+  run.executions = task.state.executions;
 }
 
 test('startup prepares one catalog before dispatch and shares it with sections', async t => {
@@ -262,6 +267,41 @@ test('人物准备完成即并发启动衣服线，两条线共用 agent 名额�
   assert.match(await readFile(join(f.directory, 'workflow.log'), 'utf8'), /part-layering[\s\S]*character-assembly/);
 });
 
+test('Git 准备失败发生在制作开始前，保留可读原因', async t => {
+  const f = await fixture(t);
+  let dispatched = 0;
+  await assert.rejects(runTask({ ...f.options, image: 'reference.png', standard: false }, {
+    preflight,
+    prepareHistory: async () => { throw new Error('Git 校验失败'); },
+    execute: async () => { dispatched++; return { summary: 'unexpected' }; },
+  }), /Git 校验失败/);
+  assert.equal(dispatched, 0);
+  assert.equal((await readRun(f.directory))!.status, 'failed');
+});
+
+test('系统工具阻断停止新派发，保存来源与原因，其他在途任务标记中断', async t => {
+  const f = await fixture(t), calls: SectionId[] = [];
+  let started = 0;
+  await assert.rejects(runTask({ ...f.options, image: 'reference.png', standard: false }, { preflight, execute: async (id, _run, context) => {
+    calls.push(id);
+    if (id === 'part-layering') return { summary: id };
+    if (++started === 2) context.blocked?.(new AgentBlocked('图层粘连', ['base-character.kra']));
+    await new Promise((_resolve, reject) => {
+      if (context.signal.aborted) reject(context.signal.reason);
+      else context.signal.addEventListener('abort', () => reject(context.signal.reason), { once: true });
+    });
+    return { summary: id };
+  } }), AgentBlocked);
+  const run = (await readRun(f.directory))!;
+  assert.equal(run.status, 'blocked');
+  assert.match(run.error!, /图层粘连/);
+  assert.match(run.error!, /base-character.kra/);
+  assert.equal(calls.length, 3);
+  assert.equal(run.sections[calls[2]]!.status, 'blocked');
+  assert.equal(run.sections[calls[1]]!.status, 'interrupted');
+  assert.match(await readFile(join(f.directory, 'workflow.log'), 'utf8'), /图层粘连/);
+});
+
 test('停止时两条并发管线一起中断，记录各自状态，汇合处不再启动', async t => {
   const f = await fixture(t), controller = new AbortController(), calls: SectionId[] = [];
   let started = 0;
@@ -447,9 +487,9 @@ test('绘画中断后总控不重进已完成 part 管线，沿用新增结构',
   for (const [part, raster] of [['part-layering', 'raster-layering'], ['clothing-part-layering', 'clothing-raster-layering']] as const) {
     const f = await fixture(t);
     const options = { ...f.options, from: part, to: raster, ...(part === 'part-layering' ? { standard: false } : {}) };
-    const file = join(f.directory, part, 'groups.json');
-    await assert.rejects(runTask(options, { preflight, execute: async id => {
-      if (id === part) { await finishStep(f.directory, part, partSteps.occlusion); await writeFile(file, 'original'); return { summary: 'complete' }; }
+    const file = join(f.directory, part === 'part-layering' ? 'groups.json' : 'clothing-groups.json');
+    await assert.rejects(runTask(options, { preflight, execute: async (id, run) => {
+      if (id === part) { await finishStep(f.directory, part, partSteps.occlusion, run); await writeFile(file, 'original'); return { summary: 'complete' }; }
       await writeFile(file, 'drawing corrected structure');
       throw new Error('drawing interrupted');
     } }), Error);
@@ -480,12 +520,12 @@ test('关闭衣服拆分时调度只执行人物线及合流后的阶段', async
 
 test('素体未换装时跳过衣服拆分与衣服绘制，记为已完成后继续组装和阴影', async t => {
   const f = await fixture(t), executed: SectionId[] = [];
-  const execute = async (id: SectionId) => {
+  const execute: SectionExecution = async (id, run) => {
     executed.push(id);
     if (id === 'part-layering') {
-      await markBaseStep(f.directory, false);
-      await finishStep(f.directory, id, partSteps.occlusion);
-      await writeFile(join(f.directory, id, 'groups.json'), 'fixture');
+      run.executions = await markBaseStep(f.directory, false);
+      await finishStep(f.directory, id, partSteps.occlusion, run);
+      await writeFile(join(f.directory, 'groups.json'), 'fixture');
     }
     return { summary: id };
   };
@@ -528,48 +568,31 @@ test('总入口显式九轴路线独立执行，默认路线仍止于 shadow，�
   assert.deepEqual(calls, ['nine-axis']);
 });
 
-test('任务状态从人物和衣服的运行节点读取角色会话，参考准备读取步骤会话', async t => {
+test('任务状态从各自执行记录定位人物、衣服和准备会话', async t => {
   const f = await fixture(t);
-  const run = await configureRun({ ...f.options, standard: false }, f.directory);
-  await saveRun(f.directory, run);
+  const manager = await managedTask(f.directory);
   for (const section of ['part-layering', 'clothing-part-layering'] as const) {
-    const root = join(f.directory, section);
-    const node = join(root, 'step09_outline/torso/children/collar');
-    await mkdir(node, { recursive: true });
-    await writeFile(join(node, '.running'), '');
-    await writeRoleSession(root, 'draw', { threadId: section + '-draw', harness: 'codex' });
-    await writeRoleSession(root, 'groups', { threadId: section + '-groups', harness: 'codex' });
-    const split = join(root, 'step12_children/torso');
-    await mkdir(split, { recursive: true });
-    await writeFile(join(split, '.completed'), '');
-    const status = await taskStatus(f.options);
-    assert.equal(status?.sections.find(item => item.id === section)?.threadId, section + '-draw');
     const prep = section === 'part-layering' ? partSteps.base : 'step01_preparation';
-    await mkdir(join(root, prep), { recursive: true });
-    await writeFile(join(root, prep, '.running'), '');
-    const stepSession = sessionPath(root, prep);
-    await mkdir(join(stepSession, '..'), { recursive: true });
-    await writeFile(stepSession, JSON.stringify({ threadId: section + '-prep' }));
-    assert.equal((await taskStatus(f.options))?.sections.find(item => item.id === section)?.threadId, section + '-prep');
+    await manager.agent(section + '/' + prep, section + '-prep', []);
+    await manager.agent(section + '/' + partSteps.outline + '/depth02', section + '-draw', [], false, 'draw', ['torso/collar']);
+    const status = (await taskStatus(f.options))?.sections.find(item => item.id === section);
+    assert.equal(status?.threadId, section + '-draw');
+    assert.equal(status?.steps.find(item => item.name === prep)?.threadId, section + '-prep');
   }
 });
 
 test('总入口状态使用 Step 03 模型会话，轮次不生成子步骤', async t => {
-  const f = await fixture(t), root = join(f.directory, 'nine-axis');
-  await saveRun(f.directory, await configureRun({ ...f.options, from: 'nine-axis', to: 'nine-axis' }, f.directory));
-  for (const [id, marker] of [['step01_video', '.completed'], ['step02_frames', '.completed'],
-    ['step03_angles/model', '.running'], ['step03_angles/video', '.completed']] as const) {
-    await mkdir(join(root, id), { recursive: true });
-    await writeFile(join(root, id, marker), '');
-  }
-  const path = sessionPath(root, 'step03_angles/model');
-  await mkdir(join(path, '..'), { recursive: true });
-  await writeFile(path, JSON.stringify({ threadId: 'model-thread' }));
+  const f = await fixture(t);
+  const manager = await managedTask(f.directory);
+  manager.state.from = manager.state.to = 'nine-axis';
+  await manager.seed('nine-axis', [], 'step01_video');
+  await manager.seed('nine-axis', [], 'step02_frames');
+  await manager.agent('nine-axis/step03_angles', 'model-thread', ['parameters.json'], false, 'left');
   const status = await taskStatus(f.options), nine = status.sections[0];
   assert.equal(nine.threadId, 'model-thread');
   assert.deepEqual(nine.steps.map(step => [step.name, step.status, step.threadId]), [
-    ['step01_video', 'completed', undefined], ['step02_frames', 'completed', undefined], ['step03_angles', 'unmarked', undefined],
-    ['step03_angles/model', 'running', 'model-thread'],
+    ['step01_video', 'completed', undefined], ['step02_frames', 'completed', undefined],
+    ['step03_angles', 'running', 'model-thread'],
   ]);
 });
 
@@ -608,20 +631,24 @@ test('CLI rejects --live as temporarily unavailable while preserving --continue 
 
 test('分层启动复用就绪的参考图，续跑素体时仍须预检对应模型', async t => {
   const { options, directory } = await fixture(t);
-  await seedPreparedReferences(options.name, options.dir);
-  const part = join(directory, 'part-layering');
+  const task = await managedTask(directory);
+  await task.run(() => seedPreparedReferences(options.name, options.dir));
   const checked: string[][] = [];
   const start = () => runTask({ ...options, standard: false, from: 'part-layering', to: 'part-layering' }, {
     environment: loadWorkflowEnvironment({}, directory), preflight,
     preflightAgents: async (_environment, steps) => { checked.push([...steps]); },
     execute: async () => ({ summary: 'fixture' }),
   });
-  await rm(join(part, partSteps.subject), { recursive: true, force: true });
+  const saved = (await readRun(directory))!;
+  delete saved.executions!['part-layering/' + partSteps.subject];
+  await saveRun(directory, saved);
   await start();
   assert.ok(checked[0].includes('part_outline'));
   assert.ok(!checked[0].some(step => ['part_subject_selection', 'part_standardize', 'part_simplify', 'part_base_subject'].includes(step)));
-  await rm(join(part, partSteps.ready, '.completed'));
-  await rename(join(part, partSteps.base, '.completed'), join(part, partSteps.base, '.running'));
+  const run = (await readRun(directory))!;
+  delete run.executions!['part-layering/' + partSteps.ready];
+  await writeExecution(directory, { ...await task.execution('part-layering/' + partSteps.base), state: 'interrupted' });
+  await saveRun(directory, run);
   await start();
   assert.ok(checked[1].includes('part_base_subject'));
   assert.ok(!checked[1].includes('part_simplify'));
@@ -654,7 +681,7 @@ test('a planned turn with no video API fails before dependency preparation and a
   assert.match(await readFile(join(f.directory, 'workflow.log'), 'utf8'), /video_api_key/);
 });
 
-test('总调度仅在路线包含九轴时自动准备 FFmpeg，拒绝 --ffmpeg 参数，并兼容旧 run.json 中的 ffmpeg 字段', async t => {
+test('总调度仅在路线包含九轴时自动准备 FFmpeg，拒绝 --ffmpeg 参数', async t => {
   const f = await fixture(t), calls: string[] = [];
   const execute = async () => { calls.push('execute'); return { summary: 'fixture' }; };
   await runTask({ ...f.options, from: 'shadow', to: 'shadow' }, {
@@ -679,16 +706,6 @@ test('总调度仅在路线包含九轴时自动准备 FFmpeg，拒绝 --ffmpeg 
     { tool: 'ffmpeg', state: 'completed', message: 'FFmpeg 已准备' },
   ]);
 
-  // Legacy run.json files containing an obsolete ffmpeg path still load and resume cleanly.
-  const record = join(f.directory, 'run.json');
-  const legacy = { ...JSON.parse(await readFile(record, 'utf8')), ffmpeg: '/opt/obsolete-ffmpeg' };
-  await writeFile(record, JSON.stringify(legacy));
-  const loaded = await readRun(f.directory);
-  assert.equal(loaded?.from, 'nine-axis');
-  assert.equal('ffmpeg' in (loaded as Record<string, unknown>), false);
-  await runTask({ name: 'case', dir: f.options.dir }, { preflight, execute });
-  assert.equal('ffmpeg' in JSON.parse(await readFile(record, 'utf8')), false);
-
   assert.throws(() => parseArguments(['--name', 'case', '--ffmpeg', process.execPath]), Error);
 });
 
@@ -706,16 +723,26 @@ test('a saved round with completed=false keeps the section and task unfinished w
 
 test('总调度从多个未交付末端续跑，直接使用已有组装交付', async t => {
   const f = await fixture(t);
-  await finishStep(f.directory, 'character-assembly', 'step01');
+  const task = await managedTask(f.directory);
+  const deliver = async (section: SectionId, id: string) => {
+    const directory = join(f.directory, section);
+    const paths = await stepDeliveries(directory, section, id);
+    await runSection({ directory, steps: [{ number: 1, id, outputs: paths.map(path => relative(f.directory, path)) }],
+      async step() { return async () => {
+        for (const path of paths) await writeFile(path, 'fixture');
+      }; } });
+  };
+  await task.run(() => deliver('character-assembly', 'step01'));
   const calls: SectionId[] = [];
-  const execute = async (id: SectionId) => {
+  const execute: SectionExecution = async (id, _run, { coordinator }) => {
     calls.push(id);
-    if (id === 'shadow') await finishStep(f.directory, id, shadowStep('mask'));
+    if (id === 'shadow') await steps.run(coordinator!, () => deliver(id, shadowStep('mask')));
     return { summary: id };
   };
-  await runTask({ ...f.options, standard: false, normalDepth: true }, { preflight, execute });
+  const prepareHistory = async () => task.history;
+  await runTask({ ...f.options, standard: false, normalDepth: true }, { preflight, prepareHistory, execute });
   assert.deepEqual(calls.sort(), ['normal-depth', 'shadow']);
   calls.length = 0;
-  await runTask({ name: f.options.name, dir: f.options.dir }, { preflight, execute });
+  await runTask({ name: f.options.name, dir: f.options.dir }, { preflight, prepareHistory, execute });
   assert.deepEqual(calls, ['normal-depth']);
 });

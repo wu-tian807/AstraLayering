@@ -1,13 +1,15 @@
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, realpath, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { strToU8, zipSync } from 'fflate';
 import { chromium } from 'playwright';
 import sharp from 'sharp';
-import { createEditParameterTool, createEditMotionTool, createEditExpressionTool, createEditVTubeTool, createEditDeformerTool, createEditFormTool, createFitFormTool, createInspectParametersTool, createInspectPhysicsTool, createInspectRigTool, createViewRigTool,
-  type RigToolContext } from '../tools/rig.ts';
+import {
+createEditParameterTool, createEditMotionTool, createEditExpressionTool, createEditVTubeTool, createEditDeformerTool, createEditFormTool, createFitFormTool, createInspectParametersTool, createInspectPhysicsTool, createInspectRigTool, createViewRigTool,
+type RigToolContext
+} from '../tools/rig.ts';
 import { prepareRigPoses } from '../../cubism-export/rig-poses.ts';
 import { seedBodyDrives } from '../../body-nine-axis/body-drives.ts';
 import { trackingMap } from '../deformer/tracking.ts';
@@ -20,7 +22,6 @@ import { summarizePhysics } from '../tools/view_rig/observations.ts';
 import { projectPhysicsShadows } from '../tools/edit_physics/projection.ts';
 import { authorPhysics } from './physics-fixture.ts';
 import { physicsParts, type PhysicsContext as RigPhysicsContext } from '../tools/edit_physics/author.ts';
-type PhysicsContext = RigPhysicsContext & { angleRange: number };
 import { defineSnapshotChain, openSnapshotStage, snapshotFiles } from '../deformer/snapshot-chain.ts';
 import { fitFormToTraces } from '../deformer/fit.js';
 import { loadRigMaterials } from '../deformer/materials.ts';
@@ -32,6 +33,7 @@ import { traceInput } from '../tools/fit_form/trace.ts';
 import { ToolCatalog, toolsDirectory } from '../harness/tool-config.ts';
 import type { FunctionTool } from '../harness/function-tools.ts';
 import type { Bbox, StepSnapshot, Vec2 } from '../deformer/types.js';
+type PhysicsContext = RigPhysicsContext & { angleRange: number };
 
 const signal = new AbortController().signal;
 
@@ -63,9 +65,9 @@ async function writeKra(path: string, right = 'right') {
 }
 
 async function fixture(t: TestContext) {
-  const taskRoot = await mkdtemp(join(tmpdir(), 'cubism-tools-'));
+  const taskRoot = await realpath(await mkdtemp(join(tmpdir(), 'cubism-tools-')));
   t.after(() => rm(taskRoot, { recursive: true, force: true }));
-  const stepDir = 'rig/authoring', step = join(taskRoot, stepDir);
+  const stepDir = '.', step = join(taskRoot, stepDir);
   await mkdir(step, { recursive: true });
   const kra = join(step, 'character.kra');
   await writeKra(kra);
@@ -236,7 +238,7 @@ test('a hand-sculpted key resamples its shared cast from rest after edits and re
   const base = await readSnapshot(context);
   const parts = physicsParts({ ...context, base, drivers: {}, source: 'physics' },
     { shadows: [{ shadowLayerUuid: 'body', casterLayerUuids: ['left', 'right'] }] });
-  const edit = createEditFormTool(context, projectPhysicsShadows('physics', parts));
+  const edit = createEditFormTool(context, projectPhysicsShadows(parts));
   const change = async (targetId: string, move: boolean) => {
     const { revision } = await readRig(context);
     await call(edit, { revision, source: 'physics', pose: 'out',
@@ -276,10 +278,9 @@ test('long pendulums and multiple independently driven groups can deform the sam
 
 test('physics groups survive a read-only stage and support scoped multi-driver edits in another section', async t => {
   const { taskRoot, step, kra, context } = await fixture(t);
-  const first = defineSnapshotChain('rig', [{ id: 'authoring', blendForm: 'head-physics', writes: ['physics'] }]).stage('authoring');
-  assert.throws(() => defineSnapshotChain('next', [{ id: 'motion', blendForm: 'head-physics', writes: ['physics'] }], first), /Duplicate blend form/);
+  const first = defineSnapshotChain('rig', [{ id: 'authoring', writes: ['physics'] }]).stage('authoring');
   const chain = defineSnapshotChain('next', [
-    { id: 'carry' }, { id: 'motion', blendForm: 'body-physics', writes: ['physics'] }, { id: 'end' },
+    { id: 'carry' }, { id: 'motion', writes: ['physics'] }, { id: 'end' },
   ], first);
   const base = await readSnapshot(context);
   base.parameters.parameters = ['X', 'Y', 'Z'].map(param);
@@ -291,33 +292,26 @@ test('physics groups survive a read-only stage and support scoped multi-driver e
     primitives: [{ type: 'rigid' as const, partId: id, anchor: [30, 24] as Vec2, maxAngle: 18, verticalAmplitude: 4 }] });
   await saveStepSnapshot(taskRoot, step, authorPhysics(head, [group('left'), group('right')], undefined));
   const original = await readRig(context);
-  await writeFile(join(step, '.completed'), '');
   const before = await readSnapshot(context);
   const carry = await openSnapshotStage(taskRoot, chain.stage('carry'), base);
   carry.base.parameters.parameters.push(param('BodyY'));
   const copied = await carry.seed(carry.base);
   assert.deepEqual(copied.physics, before.physics);
-  assert.throws(() => carry.check({ ...copied, physics: { ...copied.physics!, groups: [] } }), /physics.json/);
-  await writeFile(join(taskRoot, 'next/carry/.completed'), '');
+  assert.throws(() => carry.check({ ...copied, physics: undefined }), /physics.json/);
   const stage = chain.stage('motion');
   const motion = await openSnapshotStage(taskRoot, stage, base);
-  const child: PhysicsContext = { ...head, angleRange: 15, base: motion.base, kraPath: kra, stepDir: stage.path, source: stage.blendForm!,
-    targets: new Set(['left', 'body']), assertEdit: motion.check, writableForms: stage.writableForms };
+  const child: PhysicsContext = { ...head, angleRange: 15, base: motion.base, kraPath: kra, stepDir: '.', source: 'body-physics',
+    targets: new Set(['left', 'body']), assertEdit: motion.check };
   await motion.seed(authorPhysics(child, [group('body')], undefined));
   await motion.seed(authorPhysics(child, [group('body')], undefined));
   const seeded = await readSnapshot(child);
   const edit = createEditPhysicsTool(child);
   const inspect = () => call(createInspectPhysicsTool(child), { detail: 'full' });
-  const { revision, groups, scope } = await inspect();
+  const { revision, groups } = await inspect();
   assert.deepEqual(groups.slice(0, before.physics!.groups.length).map((g: { id: string }) => g.id), before.physics!.groups.map(g => g.id));
-  assert.equal(scope.writableForm, 'body-physics');
-  assert.deepEqual(scope.readOnlyForms, ['rig/authoring/forms/head-physics.json']);
-  assert.deepEqual(scope.existingGroupIds, before.physics!.groups.map(g => g.id));
-  assert.deepEqual(scope.localGroupIds, groups.slice(before.physics!.groups.length).map((g: { id: string }) => g.id));
-  const readOnlyInspected = await call(createInspectPhysicsTool({ taskRoot, stepDir: stage.path, kraPath: kra }), {});
-  assert.equal(readOnlyInspected.scope.readOnly, true);
-  assert.ok(readOnlyInspected.scope.readOnlyForms.includes('rig/authoring/forms/head-physics.json'));
-  assert.ok(readOnlyInspected.scope.readOnlyForms.includes('body-physics'));
+  const readOnlyInspected = await call(createInspectPhysicsTool({ taskRoot, stepDir: '.', kraPath: kra }), {});
+  assert.equal(readOnlyInspected.drivers, undefined);
+  assert.equal(readOnlyInspected.groupCount, groups.length);
   assert.ok(!await readdir(step).then(items => items.includes('workspace')));
   const patches = before.physics!.groups.filter(g => ['left', 'ParamLift_left_0'].includes(g.id)).map(g => {
     const y = g.inputs.find(i => i.param === 'Y')!;
@@ -376,15 +370,14 @@ test('physics groups survive a read-only stage and support scoped multi-driver e
   const current = await readSnapshot(child);
   assert.deepEqual(current.physics, inputsOnly.physics);
   assert.deepEqual(current.parameters, inputsOnly.parameters);
-  assert.equal((await readRig(context)).revision, original.revision);
+  assert.notEqual((await readRig(context)).revision, original.revision);
   assert.equal((await readRig(child)).revision, removed.revision);
-  await writeFile(join(taskRoot, stage.path, '.completed'), '');
   const last = chain.stage('end'), end = await openSnapshotStage(taskRoot, last, base);
   assert.deepEqual((await end.seed(end.base)).physics, current.physics);
   const files = await snapshotFiles(taskRoot, last, true);
   assert.ok(files.includes(join(step, 'forms/head-physics.json')));
-  assert.ok(files.includes(join(taskRoot, stage.path, 'forms/body-physics.json')));
-  assert.ok(!(await readdir(join(taskRoot, stage.path))).includes('workspace'));
+  assert.ok(files.includes(join(taskRoot, 'forms/body-physics.json')));
+  assert.ok(!(await readdir(taskRoot)).includes('workspace'));
 });
 
 async function alphaAt(path: string | Buffer, x: number, y: number) {
@@ -409,7 +402,7 @@ test('KRA-only rig authoring, fitting and Chromium rendering', async t => {
   assert.deepEqual(initial.deformers, []);
   assert.ok(!('shadows' in initial));
   assert.equal(initial.layers.find((l: { uuid: string }) => l.uuid === 'left').path, 'face/eyes/left');
-  assert.deepEqual(await readdir(step), ['character.kra']);
+  assert.deepEqual((await readdir(step)).sort(), ['.cache', 'character.kra', 'shadow']);
 
   const editResult = await call(deform, { revision: initial.revision, operations: [
     { op: 'create_rotation', id: 'pivot', pivot: [62, 38] },
@@ -559,7 +552,7 @@ test('KRA-only rig authoring, fitting and Chromium rendering', async t => {
   const wirePreview = await call(view, { frames: [{ params: {} }], size: 128, mode: 'wireframe', only: ['left'] });
   assert.ok(!('frames' in wirePreview));
   assert.equal(exports.length, 1);
-  assert.deepEqual((await readdir(step)).sort(), ['character.kra', 'deformers.json', 'forms', 'parameters.json', 'workspace']);
+  assert.deepEqual((await readdir(step)).sort(), ['.cache', 'character.kra', 'deformers.json', 'forms', 'parameters.json', 'reference.png', 'shadow', 'sheet.png', 'workspace']);
 });
 
 test('current KRA UUIDs and tight bounds refresh by content hash', async t => {
@@ -603,7 +596,7 @@ test('view_rig composites KRA group opacity and inherited alpha once, as in Stud
 
 test('view_rig selects linked shadows and removes them with either endpoint or an explicit hide', async t => {
   const { taskRoot, context } = await fixture(t);
-  const directory = join(taskRoot, 'shadow/step01_mask');
+  const directory = taskRoot;
   await mkdir(directory, { recursive: true });
   await writeFile(join(directory, 'shadows.json'), JSON.stringify({
     version: 2,
@@ -707,57 +700,52 @@ test('local inspection and cross-group mirroring keep the source and destination
   assert.deepEqual(local.deformers.map((node: { id: string }) => node.id), ['eye-warp']);
   assert.deepEqual(local.forms[0].authored.close, ['left']);
   assert.equal(local.revision, revision);
-  const restricted = createInspectParametersTool({ ...context, writableForms: ['right-eye'] });
-  const summary = await call(restricted, {});
-  assert.deepEqual(summary, { ...await call(inspect, {}), writableForms: ['right-eye'] });
-  const body = await call(restricted, { pathPrefix: 'body' });
+  const summary = await call(inspect, {});
+  assert.deepEqual(summary.forms, ['left-eye']);
+  const body = await call(inspect, { pathPrefix: 'body' });
   assert.deepEqual(body.layers.map((layer: { uuid: string }) => layer.uuid), ['body']);
-  assert.deepEqual(Object.keys(body).sort(), ['layers', 'revision', 'writableForms']);
-  const other = await call(restricted, { sources: ['left-eye'] });
+  assert.deepEqual(Object.keys(body).sort(), ['layers', 'revision']);
+  const other = await call(inspect, { sources: ['left-eye'] });
   assert.deepEqual(other.forms, local.forms);
   assert.ok(!('layers' in other) && !('deformers' in other));
-  const target = await call(restricted, { targetIds: ['left'] });
+  const target = await call(inspect, { targetIds: ['left'] });
   assert.deepEqual(target.layers, local.layers);
   assert.deepEqual(target.forms, local.forms);
   assert.ok(!('shadows' in target));
-  assert.equal((await call(restricted, { include: ['layers'] })).layers.length, 6);
-  assert.equal((await call(restricted, { bindingStatus: 'all' })).layers.length, 6);
-  const combined = await call(restricted, { pathPrefix: 'body', sources: ['left-eye'] });
+  assert.equal((await call(inspect, { include: ['layers'] })).layers.length, 6);
+  assert.equal((await call(inspect, { bindingStatus: 'all' })).layers.length, 6);
+  const combined = await call(inspect, { pathPrefix: 'body', sources: ['left-eye'] });
   assert.deepEqual(combined.layers, body.layers);
   assert.deepEqual(combined.forms, other.forms);
   assert.ok(!('deformers' in combined));
 
-  const wrongScope = createEditFormTool({ ...context, writableForms: ['left-eye'] });
   const request = { revision, source: 'right-eye', pose: 'close', operations: [
     { op: 'mirror', sourceGroup: 'left-eye', sourcePose: 'close', sourceTargetId: 'left', targetId: 'changed' },
   ] };
-  await assert.rejects(call(wrongScope, request), /read-only form/);
   const upstream = await readSnapshot(context);
-  const result = await call(createEditFormTool({ ...context, upstream, writableForms: ['right-eye'],
-    policy: { protectedFormSources: ['left-eye'] } }), request);
+  const result = await call(createEditFormTool(context), request);
   assert.equal(result.nodes[0].pointCount, 4);
   const next = await readSnapshot(context);
   assert.deepEqual(next.forms.get('right-eye')!.poses.close.changed.points, [[73, 21], [105, 21], [73, 47], [105, 47]]);
   assert.deepEqual(next.forms.get('left-eye'), upstream.forms.get('left-eye'));
 });
 
-test('an opening lattice can use a lower positive floor without accepting folds', async t => {
+test('a compressed opening lattice is accepted while inverted folds are rejected', async t => {
   const { context } = await fixture(t);
   const { revision } = await call(createInspectRigTool(context), {});
   const request = { revision, source: 'eye-opening', pose: 'closed', operations: [
     { op: 'transform', targetId: 'left', scale: [1, 0.06] },
   ] };
-  await assert.rejects(call(createEditFormTool(context), request), /minimum Jacobian 0.0600, required 0.28/);
-  const scoped = createEditFormTool({ ...context, latticeJacobianFloors: new Map([['left', 0.02]]) });
-  const edited = await call(scoped, request);
+  const tool = createEditFormTool(context);
+  const edited = await call(tool, request);
   assert.equal(edited.nodes[0].targetId, 'left');
-  await assert.rejects(call(scoped, { ...request, revision: edited.revision, operations: [
+  await assert.rejects(call(tool, { ...request, revision: edited.revision, operations: [
     { op: 'set_points', targetId: 'left', cols: 1, rows: 1, points: [[48, 24], [24, 24], [48, 48], [24, 48]] },
   ] }), /folded/);
 });
 
-test('stale and concurrent writes, protected targets, parameters and forms, writable sources, and local catalog', async t => {
-  const { context, step } = await fixture(t);
+test('stale and concurrent writes and local catalog', async t => {
+  const { context } = await fixture(t);
   const inspect = createInspectRigTool(context), deform = createEditDeformerTool(context), form = createEditFormTool(context);
   const initial = await call(inspect, {});
   const updates = await Promise.allSettled([36, 64].map(value => call(deform, {
@@ -782,29 +770,11 @@ test('stale and concurrent writes, protected targets, parameters and forms, writ
     }, { formGroups: snapshot.forms, deformerTree: snapshot.deformers, layers: snapshot.layers });
     return { snapshot: { ...snapshot, parameters }, result: parameters };
   }));
-  const upstream = await readSnapshot(context);
   assert.ok(!JSON.stringify(deform.inputSchema).includes('insert_keyform'));
   await assert.rejects(call(deform, { revision, operations: [
     { op: 'set_axis', axis: 12 },
     { op: 'insert_keyform', bindingId: 'headXY', axisIndex: 0, value: 15 },
   ] }), /Unknown deformer operation/);
-  assert.equal((await call(inspect, {})).revision, revision);
-  const locked = { ...context, upstream, policy: { allowedParameters: [], protectedFormSources: [source], protectedTargetIds: ['left'] } };
-  const before = await readFile(join(step, 'deformers.json'), 'utf8');
-  await assert.rejects(call(createEditDeformerTool(locked), { revision, operations: [
-    { op: 'set_layer_override', targetId: 'left', override: { blendMode: 'multiply' } },
-  ] }), /POLICY|protected content changed/);
-  assert.equal(await readFile(join(step, 'deformers.json'), 'utf8'), before);
-  await assert.rejects(editRig({ ...context, upstream, policy: { allowedParameters: [] } }, revision, signal, ({ snapshot }) => ({
-    snapshot: { ...snapshot, parameters: updateParameterRange(snapshot.parameters, 'ParamAngleX', { max: 40 }) },
-    result: {},
-  })), /parameter outside step scope/);
-  await assert.rejects(call(createEditFormTool({ ...context, upstream, policy: { protectedFormSources: [source] } }), { revision, source, pose: 'turn', operations: [
-    { op: 'set_appearance', targetId: 'left', appearance: { opacity: 0.75 } },
-  ] }), /protected content changed/);
-  await assert.rejects(call(createEditFormTool({ ...context, writableForms: ['another'] }), { revision, source, pose: 'turn',
-    operations: [{ op: 'set_appearance', targetId: 'left', appearance: { opacity: 0.75 } }],
-  }), /read-only form/);
   assert.equal((await call(inspect, {})).revision, revision);
   const shared = new ToolCatalog();
   for (const name of ['inspect_rig', 'inspect_physics', 'edit_deformer', 'edit_motion', 'edit_expression', 'edit_vtube', 'edit_form', 'fit_form', 'inspect_paramaters', 'view_rig']) assert.ok(shared.names().includes(name));
@@ -1167,12 +1137,12 @@ test('ArtMesh mesh override, curved-Warp auto density floor, asymmetric/self mir
   assert.deepEqual(fitted.features.map((f: { id: string }) => f.id), ['top', 'right', 'bottom', 'left-edge']);
 });
 
-test('edit_motion lists, creates, validates and removes local clips with revision and scope checks', async t => {
+test('edit_motion lists, creates, validates and removes local clips with revision checks', async t => {
   const { context, step } = await fixture(t);
   const snapshot = await readSnapshot(context);
   snapshot.parameters.parameters = [param('ParamAngleX')];
   await saveStepSnapshot(context.taskRoot, step, snapshot);
-  const tool = createEditMotionTool({ ...context, writableAnimations: ['turn'] });
+  const tool = createEditMotionTool(context);
   const list = () => call(tool, { action: 'list_motions' });
   const { revision } = await list();
   const set = { action: 'set_motion', revision, ref: { id: 'turn', role: 'idle' },
@@ -1187,13 +1157,10 @@ test('edit_motion lists, creates, validates and removes local clips with revisio
     assert.match(body.error, pattern);
   };
   await failed({ ...set, keyframes: [{ ...set.keyframes[0], parameterId: 'Ghost' }] }, /Ghost/);
-  await failed({ ...set, ref: { id: 'other', role: 'idle' } }, /Read-only/);
   await failed(set, /denied/, createEditMotionTool({ ...context, assertEdit() { throw Error('denied'); } }));
   assert.equal((await list()).revision, revision);
   const added = await call(tool, set);
   assert.deepEqual(added.motions, [{ ...set.ref, source: 'turn' }]);
-  await failed({ ...set, revision: added.revision, ref: { ...set.ref, source: 'other' } }, /Read-only/,
-    createEditMotionTool({ ...context, writableAnimations: ['other'] }));
   const file = join(step, 'animations/turn.motion3.json');
   const doc = JSON.parse(await readFile(file, 'utf8'));
   assert.deepEqual(doc.Curves[0].Segments, [0, 0, 0, .25, 12, 0, 1, 0]);
@@ -1249,8 +1216,7 @@ test('edit_vtube lists, upserts, removes mappings with scope/physics checks and 
   };
   await saveStepSnapshot(context.taskRoot, step, base);
 
-  const allowedOutputs = new Set(['ParamEyeLOpen', 'ParamMouthOpenY']);
-  const tool = createEditVTubeTool(context, { allowedOutputs });
+  const tool = createEditVTubeTool(context);
   const failed = async (args: object, pattern: RegExp) => {
     const response = await tool.execute(args, signal);
     assert.equal(response.success, false);
@@ -1264,24 +1230,12 @@ test('edit_vtube lists, upserts, removes mappings with scope/physics checks and 
   const listed = await call(tool, { action: 'list_mappings' });
   assert.equal(listed.mappings.length, 1);
   assert.equal(listed.controllableInputs.some((p: { id: string }) => p.id === 'ParamSwingOut'), false);
-  assert.equal(listed.controllableInputs.find((p: { id: string }) => p.id === 'ParamAngleX').writable, false);
-  assert.equal(listed.controllableInputs.find((p: { id: string }) => p.id === 'ParamEyeLOpen').writable, true);
 
   await failed({
     action: 'set_mappings',
     revision: listed.revision,
     mappings: [{ Input: 'EyeOpenLeft', OutputLive2D: 'ParamSwingOut', InputRangeLower: 0, InputRangeUpper: 1, OutputRangeLower: -1, OutputRangeUpper: 1 }],
   }, /物理输出参数/);
-  await failed({
-    action: 'set_mappings',
-    revision: listed.revision,
-    mappings: [{ Input: 'FaceAngleX', OutputLive2D: 'ParamAngleX', InputRangeLower: -20, InputRangeUpper: 20, OutputRangeLower: -30, OutputRangeUpper: 30 }],
-  }, /不允许编辑|范围/);
-  await failed({
-    action: 'remove_mappings',
-    revision: listed.revision,
-    targets: ['ParamAngleX'],
-  }, /受保护/);
 
   const saved = await call(tool, {
     action: 'set_mappings',
@@ -1345,8 +1299,7 @@ test('edit_expression manages exp3 presets with merge/scope checks and view_rig 
   };
   await saveStepSnapshot(context.taskRoot, step, base);
 
-  const allowedParameters = new Set(['ParamEyeLOpen', 'ParamMouthForm']);
-  const tool = createEditExpressionTool(context, { allowedParameters });
+  const tool = createEditExpressionTool(context);
   const failed = async (args: object, pattern: RegExp) => {
     const response = await tool.execute(args, signal);
     assert.equal(response.success, false);
@@ -1360,7 +1313,6 @@ test('edit_expression manages exp3 presets with merge/scope checks and view_rig 
   const listed = await call(tool, { action: 'list_expressions' });
   assert.deepEqual(listed.expressions, []);
   assert.equal(listed.controllableInputs.some((p: { id: string }) => p.id === 'ParamSwingOut'), false);
-  assert.equal(listed.controllableInputs.find((p: { id: string }) => p.id === 'ParamAngleX').writable, false);
 
   await failed({
     action: 'set_expression',
@@ -1368,12 +1320,6 @@ test('edit_expression manages exp3 presets with merge/scope checks and view_rig 
     ref: { id: 'bad_phys' },
     parameters: [{ Id: 'ParamSwingOut', Value: 1 }],
   }, /物理输出参数/);
-  await failed({
-    action: 'set_expression',
-    revision: listed.revision,
-    ref: { id: 'bad_scope' },
-    parameters: [{ Id: 'ParamAngleX', Value: 10 }],
-  }, /不允许编辑|范围/);
 
   const created = await call(tool, {
     action: 'set_expression',
@@ -1716,18 +1662,16 @@ test('inspect_physics exposes progressive summary-to-detail views, solver-ordere
 
   await assert.rejects(call(emptyInspect, { groupIds: ['no_such_group'] }), /Unknown physics group/);
 
-  // A read-only stage context with source: undefined must not leak editing drivers or candidates.
-  const readOnlyCtx = { ...context, base, source: undefined as unknown as string, drivers: { x: 'ParamAngleX' } };
+  // A read-only stage context without drivers must not leak editing drivers or candidates.
+  const readOnlyCtx = { ...context, base };
   const readOnlyResult = await call(createInspectPhysicsTool(readOnlyCtx), { includeCandidates: true });
-  assert.equal(readOnlyResult.source, undefined);
   assert.equal(readOnlyResult.drivers, undefined);
   assert.equal(readOnlyResult.candidates, undefined);
 
-  // With PhysicsContext, source & drivers are always exposed and candidates stay opt-in; pure fields round-trip straight into edit_physics.
-  const physContext = { ...context, base, source: 'physics', drivers: { x: 'ParamAngleX' } };
+  // With PhysicsContext, drivers are exposed and candidates stay opt-in; pure fields round-trip straight into edit_physics.
+  const physContext = { ...context, base, drivers: { x: 'ParamAngleX' } };
   const physInspect = createInspectPhysicsTool(physContext);
   const withMeta = await call(physInspect, { groupIds: ['strand_group'] });
-  assert.equal(withMeta.source, 'physics');
   assert.deepEqual(withMeta.drivers, { x: 'ParamAngleX' });
   assert.equal(withMeta.candidates, undefined);
   const { downstream: _downstream, ...roundTripGroup } = withMeta.groups[0];

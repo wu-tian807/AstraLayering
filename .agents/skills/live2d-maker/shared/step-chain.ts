@@ -1,61 +1,24 @@
-import { lstat, mkdir, rename, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { readExecution } from '../workflow/executions.ts';
+import { requireCurrentLayout } from '../workflow/layout.ts';
+import { basename, dirname } from 'node:path';
 
-// One progress rule for every section. A step owns a directory with a .running
-// or .completed marker; nothing else decides whether it runs:
-//   absent    -> run it
-//   running   -> continue it (its session and drafts are still there)
-//   completed -> keep it
-//   unmarked  -> mark running and continue with the files already there
-// Markers are empty files. Older JSON markers read the same way.
-// Session recovery is managed independently of the marker.
+// Managed tasks resolve progress by execution ID. Files and sessions cannot
+// mark a step complete or revive an invalidated delivery.
 export type ChainStep = { id: string; directory: string };
 export type StepStatus = 'absent' | 'unmarked' | 'running' | 'completed';
-export type StepAction = 'keep' | 'continue' | 'run';
-
-async function info(path: string) {
-  try { return await lstat(path); }
-  catch (error) { if ((error as NodeJS.ErrnoException).code === 'ENOENT') return; throw error; }
-}
 
 export async function readStep(directory: string): Promise<{ status: StepStatus }> {
-  const folder = await info(directory);
-  if (!folder) return { status: 'absent' };
-  if (!folder.isDirectory() || folder.isSymbolicLink()) throw new Error(`步骤路径必须是普通目录：${directory}`);
-  for (const marker of ['completed', 'running'] as const) {
-    const file = await info(join(directory, `.${marker}`));
-    if (!file) continue;
-    if (!file.isFile() || file.isSymbolicLink()) throw new Error(`步骤标记必须是普通文件：${directory}/.${marker}`);
-    return { status: marker };
+  const occurrence = /^depth\d+$/.test(basename(directory)) && /^step\d\d/.test(basename(dirname(directory)));
+  const step = occurrence ? dirname(directory) : directory;
+  const section = dirname(step), root = dirname(section);
+  const key = basename(section) + '/' + basename(step) + (occurrence ? '/' + basename(directory) : '');
+  const run = await requireCurrentLayout(root);
+  if (run?.archive) return { status: run.delivered?.[key] ? 'completed' : 'absent' };
+  const id = run?.executions?.[key];
+  if (id) {
+    const execution = await readExecution(root, id);
+    if (execution.step !== key) throw Error('步骤记录与执行不符：' + key);
+    return { status: execution.state === 'pending' ? 'absent' : execution.state === 'completed' ? 'completed' : 'running' };
   }
-  return { status: 'unmarked' };
-}
-
-export const stepAction = (status: StepStatus): StepAction =>
-  status === 'completed' ? 'keep' : status === 'absent' ? 'run' : 'continue';
-
-export async function checkStep(directory: string): Promise<{ action: StepAction; status: StepStatus }> {
-  const { status } = await readStep(directory);
-  return { action: stepAction(status), status };
-}
-
-// Mark a new or unmarked step running without changing its artifacts.
-export async function beginStep(directory: string, status: StepStatus): Promise<void> {
-  if (status === 'running') return;
-  if (status === 'completed') throw new Error(`步骤已完成，不能重新开始：${directory}`);
-  await mkdir(directory, { recursive: true });
-  await writeFile(join(directory, '.running'), '', { flag: 'wx' });
-}
-
-export async function completeStep(directory: string): Promise<void> {
-  await rename(join(directory, '.running'), join(directory, '.completed'));
-}
-
-// A false result keeps the step open with its saved progress.
-export async function runStep(directory: string, status: StepStatus,
-  work: () => Promise<void | boolean>): Promise<'running' | 'completed'> {
-  await beginStep(directory, status);
-  if (await work() === false) return 'running';
-  await completeStep(directory);
-  return 'completed';
+  return { status: 'absent' };
 }

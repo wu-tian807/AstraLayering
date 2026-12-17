@@ -1,55 +1,42 @@
-import { mkdir, readFile, rename } from 'node:fs/promises';
-import { randomUUID } from 'node:crypto';
-import { join, posix } from 'node:path';
+import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { taskDirectory, resolveRunsDirectory } from '../shared/paths.ts';
-import { rangeSummary, runSection } from '../shared/step-section.ts';
+import { rangeSummary, runSection, requireStepInputs } from '../shared/step-section.ts';
 import { resolveStepRange, type StepSelection } from '../shared/step-range.ts';
-import { loadRigMaterials, resolveStepKraPath } from '../shared/deformer/materials.ts';
-import { toTaskPath } from '../shared/task-paths.ts';
 import { loadWorkflowEnvironment, type WorkflowEnvironment } from '../shared/harness/environment.ts';
-import { AgentDispatcher, type AgentResult, type AgentTask } from '../shared/agents/dispatcher.ts';
+import { AgentDispatcher } from '../shared/agents/dispatcher.ts';
 import { preflightAgentSteps } from '../shared/agents/preflight.ts';
-import { clearStepSession, readStepSession, writeStepSession } from '../shared/agents/step-session.ts';
-import { prepareWorkspace, workspacePrompt } from '../shared/agents/workspace.ts';
-import { asCheck, checkedTurn } from '../shared/harness/checked-turn.ts';
-import { agentOutcomeError } from '../shared/harness/diagnostics.ts';
 import { stepKnowledge, selectKnowledge } from '../shared/knowledge.ts';
 import { createBitmapTool } from '../shared/tools/view_bitmap/index.ts';
 import { createUpscaleImageTool } from '../shared/tools/upscale_image/index.ts';
 import {
-  createInspectRigTool, createEditDeformerTool, createEditParameterTool, createEditFormTool, createInspectParametersTool, createInspectPhysicsTool, createViewRigTool, createEditVTubeTool, createEditExpressionTool, type RigToolContext,
+createInspectRigTool, createEditDeformerTool, createEditParameterTool, createEditFormTool, createInspectParametersTool, createInspectPhysicsTool, createViewRigTool, createEditVTubeTool, createEditExpressionTool, type RigToolContext,
 } from '../shared/tools/rig.ts';
 import { createEditPhysicsTool } from '../shared/tools/edit_physics/index.ts';
 import { prepareEyePhysics } from './eye-physics.ts';
 import { prepareFacialVtube } from './facial-vtube.ts';
 import { prepareFacialExpressions } from './expressions.ts';
-import { loadStepSnapshot, readStepTable, saveStepSnapshot } from '../shared/deformer/snapshot.js';
-import type { StepSnapshot } from '../shared/deformer/types.js';
+import { resolveGroup } from '../shared/deformer/mutate.js';
+import { saveStepSnapshot, stepExpressionFiles, stepFormFiles } from '../shared/deformer/snapshot.js';
 import {
-  facialScope, facialRigSection, facialRigSteps,
-  seedFacialBrows, seedFacialEyes, seedFacialMouth, type FacialRigStage,
+facialScope, facialRigSection, facialRigSteps,
+seedFacialBrows, seedFacialEyes, seedFacialMouth, type FacialRigStage,
 } from '../shared/facial-rig.ts';
+import { reserveOutputs } from '../workflow/executions.ts';
 import { writeAtomic } from '../shared/write-atomic.ts';
-import { hasFile } from '../shared/step-section.ts';
-import type { AgentStep, Harness } from '../shared/agents/models.ts';
-import { readStep } from '../shared/step-chain.ts';
-import { continuationPrefix, runContinuation } from '../shared/step-continuation.ts';
-import { acquireTaskLock } from '../workflow/state.ts';
-import { equalExpressions, equalJson, equalMotions } from '../shared/deformer/mutate.js';
+import type { AgentStep } from '../shared/agents/models.ts';
 import { createKritaTool } from '../shared/krita/tool.ts';
 import { withArtwork } from '../nine-axis/finishing-step.ts';
-import {
-  discoverFacialUpstream, facialArtworkKraName, facialArtworkSource,
-  facialCleanOverlaysSource, facialDocument, facialEyeDetailSource, finalizeFacialArtwork, prepareFacialArtwork,
-  prepareFacialCleanOverlays, prepareFacialEyeDetail, readFacialSnapshot, stepContentVersion,
-  type FacialPartsManifest,
-} from './preparation.ts';
-import { inheritFacialSnapshot, readInheritance } from './inheritance.ts';
+import { discoverFacialUpstream, readFacialModel, prepareFacialArtwork, finalizeFacialArtwork, type FacialPartsManifest } from './preparation.ts';
+import { modelAction, modelSection } from '../workflow/model-section.ts';
+import { modelInputs } from '../workflow/model-files.ts';
+import { runModelTurn, modelWorkspace, completedRounds } from '../shared/agents/model-turn.ts';
+import type { FunctionTool } from '../shared/harness/function-tools.ts';
 
 export const help = `facial-rig — 五官绑定
 pnpm facial-rig --name <任务名> [--dir <绝对运行根目录>] [--krita <可执行文件>] [--knowledge <先验知识目录>]
-  [--step <步骤> | --from-step <步骤> --to-step <步骤>] [--resume | --retry] [--to-eye-round <initial|smile|gaze>] [--dry-run]
+  [--step <步骤> | --from-step <步骤> --to-step <步骤>] [--continue | --resume | --retry] [--to-eye-round <initial|smile|gaze>] [--dry-run]
 step01_artwork：继承上游九轴轻量表，复制上游最新 KRA 与 shadows.json，由 Krita agent 审计眼/眉/嘴基础部件、嘴唇内部构型与睫毛投影，并按需补绘（不新增五官参数）。
 step02_clean-overlays：继承 step01_artwork 轻量表与画稿，由 Krita agent 关掉非基础特殊表情图案（星星眼、流汗、脸红等）的默认显隐开关（不新增五官参数）。
 step03_mouth：继承 step02_clean-overlays 画稿与累计模型，制作 4×4 精细二维嘴形（ParamMouthForm × ParamMouthOpenY，不写 vtube.json）。
@@ -61,38 +48,11 @@ step08_facial-vtube：继承 step07_eye-physics 累计模型与上游头身映�
 step09_expressions：继承 step08_facial-vtube 累计模型，基于可控五官参数制作 12 项基础 Cubism 表情预设（expressions.json 与 expressions/*.exp3.json）。
 `;
 
-/** 每个步骤的交付文件；用于完成标记与重试前的完整性检查。 */
-const deliveries: Record<string, readonly string[]> = {
-  step01_artwork: [facialArtworkKraName, 'deformers.json', 'parameters.json', 'source.json', 'facial_parts_manifest.json', 'notes.md'],
-  'step02_clean-overlays': [facialArtworkKraName, 'deformers.json', 'parameters.json', 'source.json', 'facial_parts_manifest.json', 'notes.md'],
-  step03_mouth: ['deformers.json', 'parameters.json', 'validation.json', 'notes.md'],
-  step04_brows: ['deformers.json', 'parameters.json', 'validation.json', 'notes.md'],
-  'step05_eye-detail': [facialArtworkKraName, 'deformers.json', 'parameters.json', 'source.json', 'facial_parts_manifest.json', 'notes.md'],
-  step06_eyes: ['deformers.json', 'parameters.json', 'validation.json', 'notes.md'],
-  'step07_eye-physics': ['deformers.json', 'parameters.json', 'physics.json', 'notes.md'],
-  'step08_facial-vtube': ['deformers.json', 'parameters.json', 'vtube.json', 'notes.md'],
-  'step09_expressions': ['deformers.json', 'parameters.json', 'expressions.json', 'notes.md'],
-};
-
-const stepSpecs = [
-  { number: 1, note: 'artwork', requiredFiles: deliveries.step01_artwork, needs: [] },
-  { number: 2, note: 'clean-overlays', requiredFiles: deliveries['step02_clean-overlays'], needs: [1] },
-  { number: 3, note: 'mouth', requiredFiles: deliveries.step03_mouth, needs: [2] },
-  { number: 4, note: 'brows', requiredFiles: deliveries.step04_brows, needs: [3] },
-  { number: 5, note: 'eye-detail', requiredFiles: deliveries['step05_eye-detail'], needs: [4] },
-  { number: 6, note: 'eyes', requiredFiles: deliveries.step06_eyes, needs: [5] },
-  { number: 7, note: 'eye-physics', requiredFiles: deliveries['step07_eye-physics'], needs: [6] },
-  { number: 8, note: 'facial-vtube', requiredFiles: deliveries['step08_facial-vtube'], needs: [7] },
-  { number: 9, note: 'expressions', requiredFiles: deliveries['step09_expressions'], needs: [8] },
-] as const;
-
 const agentSteps: Partial<Record<string, { agent: AgentStep; stage: FacialRigStage; title: string }>> = {
   step03_mouth: { agent: 'facial_rig_mouth', stage: 'mouth', title: '嘴部绑定' },
   step04_brows: { agent: 'facial_rig_brows', stage: 'brows', title: '眉毛绑定' },
   step06_eyes: { agent: 'facial_rig_eyes', stage: 'eyes', title: '眼部绑定' },
 };
-
-const outputSchema = { type: 'object', properties: { error: { type: ['string', 'null'] } }, required: ['error'], additionalProperties: false };
 
 export type FacialRigOptions = {
   name: string;
@@ -102,6 +62,7 @@ export type FacialRigOptions = {
   step?: string;
   selection?: StepSelection;
   dryRun?: boolean;
+  continue?: boolean;
   resume?: boolean;
   retry?: boolean;
   toEyeRound?: string;
@@ -118,86 +79,30 @@ export type FacialRigDependencies = {
   upstream?: typeof discoverFacialUpstream;
 };
 
-/** 读取步骤目录的累计快照；缺少参数文档时返回 undefined。 */
-export async function readStepSnapshot(taskRoot: string, stepDir: string): Promise<StepSnapshot | undefined> {
-  if (!await hasFile(join(taskRoot, stepDir, 'parameters.json'))) return undefined;
-  return (await readFacialSnapshot(taskRoot, stepDir, await facialDocument(taskRoot))).snapshot;
+const artworkRoles = {
+  step01_artwork: ['facial_rig_artwork', '五官画稿补全'],
+  'step02_clean-overlays': ['facial_rig_clean_overlays', '隐藏非基础表情图案'],
+  'step05_eye-detail': ['facial_rig_eye_detail', '眼部晶体精修与细节分层'],
+} as const;
+const key = (id: string) => facialRigSection + '/' + id;
+const manifest = 'facial_parts_manifest.json';
+const tables = ['deformers.json', 'parameters.json'];
+
+function deliveries(id: string) {
+  if (Object.hasOwn(artworkRoles, id)) return [...tables, 'character.kra', manifest];
+  if (id === 'step07_eye-physics') return [...tables, 'physics.json'];
+  if (id === 'step08_facial-vtube') return [...tables, 'vtube.json'];
+  if (id === 'step09_expressions') return [...tables, 'expressions.json'];
+  return [...tables];
 }
 
-/** 把上一步的累计快照复制到程序验收步骤。 */
-export async function inheritSnapshot(taskRoot: string, stepDir: string, previousStep: string): Promise<StepSnapshot | undefined> {
-  return (await inheritFacialSnapshot(taskRoot, stepDir, previousStep)).draft;
-}
-
-async function checkDeliveries(taskRoot: string, stepDir: string, id: string): Promise<void> {
-  const missing: string[] = [];
-  for (const file of deliveries[id] ?? []) {
-    if (!await hasFile(join(taskRoot, stepDir, file))) missing.push(file);
-  }
-  if (missing.length) throw Error(`${id} 缺少非空交付文件：${missing.join('、')}`);
-}
-
-/** 校验 agent 返回的单字段约定。 */
-function checkResult(name: string, result: AgentResult): void {
-  let value: unknown;
-  try { value = JSON.parse(result.text); }
-  catch { throw Error(`${name}没有返回结果`); }
-  if (!value || typeof value !== 'object' || Array.isArray(value) || Object.keys(value).length !== 1 || !('error' in value)) {
-    throw Error(`${name}结果须为 {"error":null} 或 {"error":"原因"}`);
-  }
-  // 空字符串与 null 等价：部分模型会用 "" 表示没有错误。
-  if (typeof value.error === 'string' && value.error.trim()) throw agentOutcomeError(`${name}：${value.error}`, result);
-  if (value.error !== null && value.error !== '') throw Error(`${name}结果须为 {"error":null} 或 {"error":"原因"}`);
-}
-
-async function readCompletedRounds(path: string, ids: readonly { id: string }[]): Promise<string[]> {
-  const value = await readFile(path, 'utf8').then(JSON.parse, error => {
-    if (error.code !== 'ENOENT') throw error;
-    return [];
-  });
-  if (!Array.isArray(value) || !continuationPrefix(ids, value)) throw Error('眼部轮次进度无效：' + path);
-  return value;
-}
-
-/** 复用步骤会话，保留继续和恢复的 thread 语义。 */
-async function withStepSession<T>(agents: Agents, sectionDir: string, id: string, run: (runner: Pick<Agents, 'run'>) => Promise<T>) {
-  let saved = await readStepSession(sectionDir, id) ?? {};
-  const persist = async (threadId: string | null, harness?: Harness) => {
-    const next = { threadId: threadId || undefined, harness: harness ?? saved.harness };
-    if (next.threadId !== saved.threadId || next.harness !== saved.harness) await writeStepSession(sectionDir, id, next);
-    saved = next;
-  };
-  const session = agents.createSession?.(saved.threadId, {
-    resumeHarness: saved.harness, onSessionStarted: persist, onThreadReplacement: async () => persist(null),
-  });
-  try {
-    return await run({
-      async run(task: AgentTask, signal?: AbortSignal) {
-        const result = session ? await session.run(task, signal) : await agents.run(task, signal);
-        if (result.threadId) await persist(result.threadId, result.harness);
-        return result;
-      },
-    });
-  } catch (error) {
-    if (error && typeof error === 'object' && 'threadId' in error && typeof (error as { threadId?: unknown }).threadId === 'string') {
-      await persist((error as { threadId: string }).threadId);
-    }
-    throw error;
-  } finally { await session?.close(); }
-}
-
-/**
- * 运行五官绑定 section。
- * @returns 本次执行摘要
- */
 export async function runWorkflow(options: FacialRigOptions, dependencies: FacialRigDependencies = {}): Promise<string> {
   if (options.knowledge) selectKnowledge(options.knowledge);
   const root = resolveRunsDirectory(options.dir);
   const task = taskDirectory(options.name, root), sectionDir = join(task, 'facial-rig');
-  const release = options.dryRun ? undefined : await acquireTaskLock(task);
-  try {
-    return await runFacialSection(task, root, sectionDir, options, dependencies);
-  } finally { await release?.(); }
+  const range = options.step && resolveStepRange(facialRigSteps, { fromStep: options.step, toStep: options.step });
+  return modelSection(task, { ...options, key: range ? key(facialRigSteps[range.from - 1]) : undefined, recovery: modelAction(options) },
+    () => runFacialSection(task, root, sectionDir, options, dependencies));
 }
 
 async function runFacialSection(task: string, root: string, sectionDir: string, options: FacialRigOptions,
@@ -213,524 +118,124 @@ async function runFacialSection(task: string, root: string, sectionDir: string, 
     throw Error('--to-eye-round 需配合 --step step06_eyes（initial/smile/gaze）');
   }
   let partialEyeStep = false;
-  if (options.retry && (!options.step || options.resume)) throw Error('--retry 需要指定一个 --step，且不能与 --resume 一起使用');
-  // 范围只决定要执行哪些步骤；步骤链必须完整，runSection 才能按 needs 解析前置交付。
-  const steps = stepSpecs;
-  if (range && range.from > range.to) throw Error('所选的五官步骤范围为空');
   const progress = options.progress ?? (() => {});
   const environment = dependencies.environment ?? loadWorkflowEnvironment();
-  let summary = 'facial-rig：所选步骤均已完成';
-  let pool: AgentDispatcher | undefined;
-  const agents = (): Agents => {
-    const dispatcher = pool ??= new AgentDispatcher({
-      environment, cwd: sectionDir, logDirectory: join(sectionDir, 'agents'), progress, agentConcurrency: 1,
-    });
-    return { run: dispatcher.run.bind(dispatcher), createSession: dispatcher.createSession.bind(dispatcher) };
-  };
-
-  const stepDirectory = (id: string) => join(sectionDir, id);
-  /** 任务根目录下的步骤相对路径；快照与工具都按这个路径读写。 */
-  const stepPath = (id: string) => posix.join(facialRigSection, id);
-  const previousStep = (id: string) => {
-    const index = facialRigSteps.indexOf(id as typeof facialRigSteps[number]);
-    return index > 0 ? facialRigSteps[index - 1] : undefined;
-  };
-
-  const refresh = new Set<string>();
-  let upstreamChoice: string | undefined;
-  if (!options.dryRun) {
-    for (const [index, id] of facialRigSteps.entries()) {
-      const stepNum = stepSpecs[index].number;
-      if (stepNum > (range?.to ?? Infinity)) break;
-      const previous = previousStep(id);
-      const directory = stepDirectory(id);
-      const { status } = await readStep(directory);
-      if (options.retry && stepNum === range?.from) {
-        if (previous && refresh.has(previous)) throw Error(`前置步骤 ${previous} 缺少有效交付，请先完成该步骤。`);
-        await clearStepSession(sectionDir, id, 'retry');
-        if (status !== 'absent') {
-          const archive = join(sectionDir, '.retries');
-          await mkdir(archive, { recursive: true });
-          await rename(directory, join(archive, id + '-' + randomUUID()));
-        }
-        refresh.add(id);
-        continue;
-      }
-      if (status !== 'completed') {
-        refresh.add(id);
-        continue;
-      }
-      const complete = (await Promise.all(deliveries[id].map(file => hasFile(join(directory, file))))).every(Boolean);
-      let current = complete;
-      if (id === 'step01_artwork') {
-        const source = await facialArtworkSource(task);
-        if (source || complete) {
-          upstreamChoice = await (dependencies.upstream ?? discoverFacialUpstream)(task);
-          const upstreamDoc = toTaskPath(task, await resolveStepKraPath(task, upstreamChoice));
-          current = complete && !!source && source.step === upstreamChoice && source.upstreamDocument === upstreamDoc
-            && source.inputVersion === await stepContentVersion(task, upstreamChoice, upstreamDoc);
-        }
-      } else if (id === 'step02_clean-overlays') {
-        const source = await facialCleanOverlaysSource(task);
-        const artwork = await facialArtworkSource(task);
-        current = !refresh.has('step01_artwork') && complete && !!source && !!artwork
-          && source.inputVersion === await stepContentVersion(task, 'facial-rig/step01_artwork', artwork.document);
-      } else if (id === 'step05_eye-detail') {
-        const source = await facialEyeDetailSource(task);
-        const prevDoc = await facialDocument(task, 'step04_brows');
-        current = !refresh.has('step04_brows') && complete && !!source && !!prevDoc
-          && source.inputVersion === await stepContentVersion(task, 'facial-rig/step04_brows', prevDoc);
-      } else if (current && previous) {
-        const receipt = await readInheritance(task, stepPath(id));
-        current = !refresh.has(previous) && receipt?.version === await stepContentVersion(task, stepPath(previous));
-      }
-      if (!current) {
-        if (stepNum < (range?.from ?? 1)) throw Error(`前置步骤 ${id} 的继承或交付已过期，请从该步继续。`);
-        refresh.add(id);
-        await rename(join(directory, '.completed'), join(directory, '.running'));
-      }
-    }
-  }
-
-  const readManifest = async (id: string): Promise<FacialPartsManifest> => {
-    const candidates = id === 'step03_mouth' || id === 'step04_brows'
-      ? ['step02_clean-overlays', 'step01_artwork']
-      : ['step05_eye-detail', 'step02_clean-overlays', 'step01_artwork'];
-    for (const dir of candidates) {
-      const file = join(stepDirectory(dir), 'facial_parts_manifest.json');
-      if (await hasFile(file)) return JSON.parse(await readFile(file, 'utf8')) as FacialPartsManifest;
-    }
-    throw Error(`缺少五官候选图层清单（facial_parts_manifest.json）`);
-  };
-
-  /** 现代通用自由步骤的静态写入边界：由工具层按 writableForms 与 editableParameters 静态把关。 */
-  const freeFacialScope = (_upstream: StepSnapshot, allowedParameterIds: readonly string[], writableFormIds: readonly string[]) => ({
-    writableForms: writableFormIds,
-    editableParameters: allowedParameterIds,
-    assertEdit(_next: StepSnapshot): void {},
+  const upstream = options.dryRun ? '' : await (dependencies.upstream ?? discoverFacialUpstream)(task);
+  const steps = facialRigSteps.map((id, index) => {
+    const parent = index ? key(facialRigSteps[index - 1]) : upstream;
+    const files = deliveries(id);
+    return { number: index + 1, id, sources: [parent], inputs: async () => [
+      ...await modelInputs(task, parent), ...index ? [{ path: manifest, source: parent }] : []],
+      optionalOutputs: [...files, ...Object.hasOwn(artworkRoles, id) ? ['shadows.json'] : []],
+      outputs: async () => [...new Set([
+        ...files,
+        ...await stepFormFiles(task, '.'),
+        ...(id === 'step09_expressions' ? await stepExpressionFiles(task, '.') : []),
+      ])] };
   });
-
-  const runAgentStep = async (id: string, config: NonNullable<typeof agentSteps[string]>) => {
-    const step = stepPath(id);
-    const previous = previousStep(id)!;
-    const freeStep = facialScope(id === 'step03_mouth' ? 'mouth' : id === 'step04_brows' ? 'brows' : 'eyes');
-    const kraPath = await facialDocument(task, id) ?? toTaskPath(task, await resolveStepKraPath(task, stepPath(previous)));
-    const materials = dependencies.agents && !options.materialBounds ? undefined
-      : await loadRigMaterials(task, stepDirectory(id), { kraPath, krita: options.krita });
-    const seed = id === 'step03_mouth'
-      ? seedFacialMouth
-      : id === 'step04_brows'
-        ? seedFacialBrows
-        : seedFacialEyes;
-    const { upstream, draft, changed } = await inheritFacialSnapshot(task, step, stepPath(previous), freeStep.forms, step, materials, seed);
-    const knowledge = stepKnowledge('facial-rig', id);
-    const paths = await prepareWorkspace({ cwd: sectionDir, outputDirectory: stepDirectory(id) }, sectionDir);
-    const wholeStep = freeFacialScope(upstream, freeStep.params, freeStep.forms);
-    const rounds = knowledge.rounds('main');
-    const multi = id === 'step06_eyes';
-    const selectedRounds = multi && eyeLimit !== undefined ? rounds.slice(0, eyeLimit) : rounds;
-    const expectedRoundIds = modernEyeRounds.join(',');
-    if (multi && rounds.map(round => round.id).join(',') !== expectedRoundIds) {
-      throw Error(`眼部步骤 ${id} 需要依次配置 ${expectedRoundIds} 三个轮次`);
-    }
-    const progressPath = join(stepDirectory(id), 'rounds.json');
-    const completed = multi ? await readCompletedRounds(progressPath, rounds) : [];
-    const checkpoint = (round: string) => posix.join(step, '.accepted', round);
-    const load = (path: string) => loadStepSnapshot(task, path, upstream.layers, { canvas: upstream.canvas, includeLocalForms: true });
-    const lastAccepted = completed.at(-1);
-    let accepted = lastAccepted ? await load(checkpoint(lastAccepted)) : upstream;
-    if (lastAccepted) {
-      // Rebase the accepted prefix as well, using its own authored contribution.
-      accepted = (await inheritFacialSnapshot(task, checkpoint(lastAccepted), stepPath(previous), freeStep.forms, step, materials, seed)).draft;
-    }
-    const notesPath = join(stepDirectory(id), 'notes.md');
-    const reportPath = join(stepDirectory(id), 'validation.json');
-    const validate = async (snapshot: StepSnapshot) => {
-      wholeStep.assertEdit(snapshot);
-      if (!(await readFile(notesPath, 'utf8').catch(() => '')).trim()) throw Error(`${config.title}缺少 notes.md 制作记录`);
-      const authoredPoses = snapshot.parameters.bindings.filter(b => freeStep.forms.includes(b.source))
-        .flatMap(b => Object.values(b.keyforms).filter(name => Object.keys(snapshot.forms.get(b.source)?.poses[name] ?? {}).length));
-      if (!authoredPoses.length) throw Error(`${config.title}尚未写入任何关键形`);
-      await writeAtomic(reportPath, JSON.stringify({ stage: config.stage, authoredPoses }, null, 2) + '\n');
-    };
-    if (!multi && changed && await hasFile(reportPath) && await hasFile(notesPath)) {
-      await validate(draft);
-      progress(`facial-rig/${id} 已重新合入原有关键形`);
-      return;
-    }
-    if (options.resume) await clearStepSession(sectionDir, id, 'resume');
-    if (completed.length < selectedRounds.length && !dependencies.agents) {
-      await preflightAgentSteps(environment, [config.agent], { runsRoot: root, progress, env: environment.env });
-    }
-    await withStepSession(dependencies.agents ?? agents(), sectionDir, id, runner => runContinuation({
-      rounds: selectedRounds, completed, signal: options.signal,
-      async run(round, { last }) {
-        const scope = freeFacialScope(accepted, freeStep.params, freeStep.forms);
-        if (multi) scope.assertEdit(await load(step));
-        const context: RigToolContext = {
-          taskRoot: task, stepDir: step, kraPath, krita: options.krita, upstream: accepted, ...scope,
-        };
-        const provided = [
-          createInspectRigTool(context), createEditDeformerTool(context),
-          createEditParameterTool(context), createBitmapTool(task, join(stepDirectory(id), 'observations')),
-          createEditFormTool(context), createInspectParametersTool(context), createViewRigTool(context),
-        ];
-        const title = multi ? `${config.title} · ${round.id}` : config.title;
-        const agentTask: AgentTask = {
-          step: config.agent, name: title, cwd: sectionDir, outputDirectory: stepDirectory(id),
-          outputSchema, tools: knowledge.tools('main', provided),
-          prompt: workspacePrompt(knowledge.render('main', {}, { taskRoot: task, round }), paths),
-        };
-        const started = performance.now();
-        accepted = await checkedTurn({
-          agents: runner, task: agentTask, records: join(stepDirectory(id), 'checks', round.id), signal: options.signal,
-          check: async result => {
-            checkResult(title, result);
-            return asCheck('invalid-output', async () => {
-              const snapshot = await load(step);
-              scope.assertEdit(snapshot);
-              if (last && !multi) await validate(snapshot);
-              return snapshot;
-            });
-          },
-        });
-        progress(`facial-rig/${id} ${round.id} 已通过程序验收，${Math.round((performance.now() - started) / 1000)} 秒`);
-      },
-      async commit(round) {
-        if (!multi) return;
-        await saveStepSnapshot(task, checkpoint(round.id), accepted, {
-          writableForms: [...accepted.forms.keys()], writableAnimations: [], writableExpressions: [],
-          writeMotions: await readStepTable(task, step, 'motions') !== undefined,
-          writeExpressions: await readStepTable(task, step, 'expressions') !== undefined,
-        });
-        // The checkpoint has the same parent as the step itself.
-        const receipt = await readInheritance(task, step);
-        if (!receipt) throw Error('缺少眼部继承记录');
-        await writeAtomic(join(task, checkpoint(round.id), 'inheritance.json'), JSON.stringify(receipt) + '\n');
-        completed.push(round.id);
-        await writeAtomic(progressPath, JSON.stringify(completed) + '\n');
-      },
-    }));
-    if (multi && completed.length < rounds.length) {
-      partialEyeStep = true;
-      summary = `facial-rig/${id} 已通过 ${completed.length}/${rounds.length} 个轮次的程序验收`;
-      return;
-    }
-    if (multi) {
-      const snapshot = await load(step);
-      // 多轮眼部由管线分轮验收，agent 可能没有单独写记录；这里补齐可审计的轮次摘要。
-      if (!(await readFile(notesPath, 'utf8').catch(() => '')).trim()) {
-        await writeAtomic(notesPath,
-          `# ${config.title}\n\n- 轮次：${completed.join('、')} 均通过程序验收。\n- 逐条绑定的位移与诊断见 validation.json。\n`);
-      }
-      await validate(snapshot);
-    }
-    summary = `facial-rig/${id} 已完成：${config.title}`;
-  };
-
+  const rigOptions = { krita: options.krita ?? environment.env.ASTRA_STUDIO_KRITA,
+    materialBounds: options.materialBounds, injectedAgents: !!dependencies.agents };
+  let pool: Agents | undefined = dependencies.agents;
+  const agents = () => pool ??= new AgentDispatcher({ environment, cwd: sectionDir, logDirectory: join(task, 'agents'), progress, agentConcurrency: 1 });
+  let summary = 'facial-rig：所选步骤均已完成';
   const plan = await runSection({
     directory: sectionDir, steps, range, dryRun: options.dryRun, signal: options.signal, progress,
-    async finished(step) { return step.id !== 'step06_eyes' || !partialEyeStep; },
-    async step(step, status): Promise<(() => Promise<void>) | undefined> {
+    async finished() { return !partialEyeStep; },
+    async step({ id, directory }, status) {
       if (status === 'completed') {
-        await checkDeliveries(task, stepPath(step.id), step.id);
-        return undefined;
+        if (!options.dryRun) await requireStepInputs(key(id), task, deliveries(id));
+        return;
       }
-      const id = step.id;
-      if (options.dryRun) {
-        return async () => { summary = `[dry-run] facial-rig/${id}`; };
-      }
-      if (id === 'step01_artwork' || id === 'step02_clean-overlays' || id === 'step05_eye-detail') {
-        const isArtwork = id === 'step01_artwork';
-        const isEyeDetail = id === 'step05_eye-detail';
-        const editsDeformers = isArtwork || isEyeDetail;
-        const role: AgentStep = isArtwork
-          ? 'facial_rig_artwork'
-          : isEyeDetail
-            ? 'facial_rig_eye_detail'
-            : 'facial_rig_clean_overlays';
-        const title = isArtwork
-          ? '五官画稿补全'
-          : isEyeDetail
-            ? '眼部晶体精修与细节分层'
-            : '隐藏非基础表情图案';
-        return async () => {
-          const stepDir = stepPath(id);
-          const { snapshot: baseline, source: preparedSource } = isArtwork
-            ? await prepareFacialArtwork(task, stepDir, upstreamChoice ?? await (dependencies.upstream ?? discoverFacialUpstream)(task))
-            : isEyeDetail
-              ? await prepareFacialEyeDetail(task, stepDir)
-              : await prepareFacialCleanOverlays(task, stepDir);
-          const knowledge = stepKnowledge('facial-rig', id);
-          const paths = await prepareWorkspace({ cwd: sectionDir, outputDirectory: stepDirectory(id) }, sectionDir);
-          const notesPath = join(stepDirectory(id), 'notes.md');
-          const assertArtworkDeformers = (next: StepSnapshot) => {
-            if (!equalMotions(baseline, next) || !equalExpressions(baseline, next) || !equalJson(next.parameters, baseline.parameters)
-              || !equalJson(next.physics, baseline.physics)
-              || !equalJson(next.vtube, baseline.vtube)) {
-              throw Error(`${title}不能改写上游参数、物理、动画、表情或面捕映射表`);
-            }
-            const baseRest = { ...baseline.deformers, parents: undefined };
-            const nextRest = { ...next.deformers, parents: undefined };
-            if (!equalJson(nextRest, baseRest)) {
-              throw Error(`${title}只允许为新建图层挂接已有上游父变形器，不能增删或改写已有变形器`);
-            }
-            const baseParents = baseline.deformers.parents ?? {};
-            const nextParents = next.deformers.parents ?? {};
-            for (const [uuid, parent] of Object.entries(baseParents)) {
-              if (nextParents[uuid] !== parent) {
-                throw Error(`${title}不能改动已有图层 ${uuid} 的上游父变形器归属`);
-              }
-            }
-          };
-          const artworkTools = (instance: Parameters<typeof createKritaTool>[0]) => {
-            const baseTools = [createKritaTool(instance, task), createBitmapTool(task, join(stepDirectory(id), 'observations'))];
-            if (!editsDeformers) return baseTools;
-            const rigContext: RigToolContext = {
-              taskRoot: task, stepDir, kraPath: preparedSource.document,
-              krita: options.krita ?? environment.env.ASTRA_STUDIO_KRITA,
-              upstream: baseline, writableForms: [], assertEdit: assertArtworkDeformers,
-            };
-            return knowledge.tools('main', [
-              ...baseTools,
-              ...(isEyeDetail ? [createUpscaleImageTool()] : []),
-              createInspectRigTool(rigContext),
-              createInspectParametersTool(rigContext),
-              createEditDeformerTool(rigContext),
-              createViewRigTool(rigContext),
-            ]);
-          };
-          if (options.resume) await clearStepSession(sectionDir, id, 'resume');
-          await withArtwork({
-            root, task, directory: sectionDir, environment, progress, role,
-            injected: Boolean(dependencies.agents), krita: options.krita ?? environment.env.ASTRA_STUDIO_KRITA,
-            signal: options.signal,
-          }, async instance => {
-            await withStepSession(dependencies.agents ?? agents(), sectionDir, id, async runner => {
-              await checkedTurn({
-                agents: runner, signal: options.signal, records: join(stepDirectory(id), 'checks', 'main'),
-                task: {
-                  step: role, name: title, cwd: sectionDir, outputDirectory: stepDirectory(id),
-                  outputSchema, shell: true,
-                  tools: artworkTools(instance),
-                  prompt: workspacePrompt(knowledge.render('main', {}, { taskRoot: task }).trim(), paths),
-                },
-                async check(result) {
-                  checkResult(title, result);
-                  await asCheck('invalid-output', async () => {
-                    if (!(await readFile(notesPath, 'utf8').catch(() => '')).trim()) {
-                      throw Error(`${title}缺少 notes.md 记录`);
-                    }
-                    const { source } = await finalizeFacialArtwork(task, stepDir);
-                    const { snapshot: current } = await readFacialSnapshot(task, stepDir, source.document);
-                    if (editsDeformers) {
-                      assertArtworkDeformers(current);
-                    } else if (!equalMotions(baseline, current) || !equalExpressions(baseline, current) || !equalJson(current.parameters, baseline.parameters)
-                      || !equalJson(current.deformers, baseline.deformers)
-                      || !equalJson(current.physics, baseline.physics)
-                      || !equalJson(current.vtube, baseline.vtube)) {
-                      throw Error(`${title}只修改画稿，不能改写上游累计模型表`);
-                    }
-                    if (editsDeformers && baseline.deformers.deformers.length > 0) {
-                      const baselineLayerIds = new Set(baseline.layers.map(item => item.uuid));
-                      const deformerIds = new Set(current.deformers.deformers.map(item => item.id));
-                      const parents = current.deformers.parents ?? {};
-                      const unbound = current.layers.filter(layer => {
-                        if (layer.nodeType !== 'paintlayer' || !layer.effectiveVisible || baselineLayerIds.has(layer.uuid)) return false;
-                        const parent = parents[layer.uuid];
-                        return !parent || !deformerIds.has(parent);
-                      });
-                      if (unbound.length) {
-                        throw Error('以下新建可见图层尚未挂入上游父变形器（请用 edit_deformer 挂回对应变形器）：'
-                          + unbound.map(item => `${item.name}（${item.uuid}）`).join('、'));
-                      }
-                    }
-                  });
-                },
-              });
-            });
-          });
-          await checkDeliveries(task, stepDir, id);
-          summary = `facial-rig/${id} 已完成：${title}`;
-        };
-      }
-      if (id === 'step07_eye-physics') {
-        return async () => {
-          const stepDir = stepPath(id);
-          const previous = stepPath(previousStep(id)!);
-          const manifest = await readManifest(id).catch(() => undefined);
-          const { context, project, verify } = await prepareEyePhysics(task, stepDir, previous, {
-            krita: options.krita,
-            materialBounds: options.materialBounds,
-            injectedAgents: Boolean(dependencies.agents),
-            manifest,
-          });
-          const knowledge = stepKnowledge('facial-rig', id);
-          const paths = await prepareWorkspace({ cwd: sectionDir, outputDirectory: stepDirectory(id) }, sectionDir);
-          const notesPath = join(stepDirectory(id), 'notes.md');
-          const role: AgentStep = 'facial_rig_eye_physics';
-          const title = '眼部果冻与光效物理';
-          if (options.resume) await clearStepSession(sectionDir, id, 'resume');
-          if (!dependencies.agents) {
-            await preflightAgentSteps(environment, [role], { runsRoot: root, progress, env: environment.env });
-          }
-          const rounds = knowledge.rounds('main');
-          const progressPath = join(stepDirectory(id), 'rounds.json');
-          const completed = await readCompletedRounds(progressPath, rounds);
-          const provided = [
-            createInspectPhysicsTool(context),
-            createEditPhysicsTool(context),
-            createEditParameterTool(context),
-            createEditFormTool(context, project),
-            createInspectRigTool(context),
-            createInspectParametersTool(context),
-            createViewRigTool(context, { editablePhysics: context.source }),
-            createBitmapTool(task, join(stepDirectory(id), 'observations')),
-          ];
-          await withStepSession(dependencies.agents ?? agents(), sectionDir, id, runner => runContinuation({
-            rounds, completed, signal: options.signal,
-            async run(round, { last }) {
-              const roundTitle = rounds.length > 1 ? `${title} · ${round.id}` : title;
-              const started = performance.now();
-              await checkedTurn({
-                agents: runner, signal: options.signal, records: join(stepDirectory(id), 'checks', round.id),
-                task: {
-                  step: role, name: roundTitle, cwd: sectionDir, outputDirectory: stepDirectory(id),
-                  outputSchema, tools: knowledge.tools('main', provided),
-                  prompt: workspacePrompt(knowledge.render('main', {}, { taskRoot: task, round }).trim(), paths),
-                },
-                async check(result) {
-                  checkResult(roundTitle, result);
-                  await asCheck('invalid-output', async () => {
-                    await verify();
-                    if (last && !(await readFile(notesPath, 'utf8').catch(() => '')).trim()) {
-                      throw Error(`${title}缺少 notes.md 制作记录`);
-                    }
-                  });
-                },
-              });
-              progress(`facial-rig/${id} ${round.id} 已通过程序验收，${Math.round((performance.now() - started) / 1000)} 秒`);
-            },
-            async commit(round) {
-              completed.push(round.id);
-              await writeAtomic(progressPath, JSON.stringify(completed) + '\n');
-            },
-          }));
-          await checkDeliveries(task, stepDir, id);
-          summary = `facial-rig/${id} 已完成：${title}`;
-        };
-      }
-      if (id === 'step08_facial-vtube') {
-        return async () => {
-          const stepDir = stepPath(id);
-          const previous = stepPath(previousStep(id)!);
-          const { context, allowedOutputs, verify } = await prepareFacialVtube(task, stepDir, previous, {
-            krita: options.krita,
-            materialBounds: options.materialBounds,
-            injectedAgents: Boolean(dependencies.agents),
-          });
-          const knowledge = stepKnowledge('facial-rig', id);
-          const paths = await prepareWorkspace({ cwd: sectionDir, outputDirectory: stepDirectory(id) }, sectionDir);
-          const notesPath = join(stepDirectory(id), 'notes.md');
-          const role: AgentStep = 'facial_rig_vtube';
-          const title = '五官面捕映射';
-          if (options.resume) await clearStepSession(sectionDir, id, 'resume');
-          if (!dependencies.agents) {
-            await preflightAgentSteps(environment, [role], { runsRoot: root, progress, env: environment.env });
-          }
-          const provided = [
-            createInspectRigTool(context),
-            createInspectParametersTool(context),
-            createInspectPhysicsTool(context),
-            createEditVTubeTool(context, { allowedOutputs }),
-            createViewRigTool(context),
-            createBitmapTool(task, join(stepDirectory(id), 'observations')),
-          ];
-          const started = performance.now();
-          await withStepSession(dependencies.agents ?? agents(), sectionDir, id, async runner => {
-            await checkedTurn({
-              agents: runner, signal: options.signal, records: join(stepDirectory(id), 'checks'),
-              task: {
-                step: role, name: title, cwd: sectionDir, outputDirectory: stepDirectory(id),
-                outputSchema, tools: knowledge.tools('main', provided),
-                prompt: workspacePrompt(knowledge.render('main', {}, { taskRoot: task }).trim(), paths),
-              },
-              async check(result) {
-                checkResult(title, result);
-                await asCheck('invalid-output', async () => {
-                  await verify();
-                  if (!(await readFile(notesPath, 'utf8').catch(() => '')).trim()) {
-                    throw Error(`${title}缺少 notes.md 制作记录`);
-                  }
-                });
-              },
-            });
-          });
-          progress(`facial-rig/${id} 已通过程序验收，${Math.round((performance.now() - started) / 1000)} 秒`);
-          await checkDeliveries(task, stepDir, id);
-          summary = `facial-rig/${id} 已完成：${title}`;
-        };
-      }
-      if (id === 'step09_expressions') {
-        return async () => {
-          const stepDir = stepPath(id);
-          const previous = stepPath(previousStep(id)!);
-          const { context, allowedParameters, verify } = await prepareFacialExpressions(task, stepDir, previous, {
-            krita: options.krita,
-            materialBounds: options.materialBounds,
-            injectedAgents: Boolean(dependencies.agents),
-          });
-          const knowledge = stepKnowledge('facial-rig', id);
-          const paths = await prepareWorkspace({ cwd: sectionDir, outputDirectory: stepDirectory(id) }, sectionDir);
-          const notesPath = join(stepDirectory(id), 'notes.md');
-          const role: AgentStep = 'facial_rig_expressions';
-          const title = '基础表情预设';
-          if (options.resume) await clearStepSession(sectionDir, id, 'resume');
-          if (!dependencies.agents) {
-            await preflightAgentSteps(environment, [role], { runsRoot: root, progress, env: environment.env });
-          }
-          const provided = [
-            createInspectRigTool(context),
-            createInspectParametersTool(context),
-            createInspectPhysicsTool(context),
-            createEditExpressionTool(context, { allowedParameters }),
-            createViewRigTool(context),
-            createBitmapTool(task, join(stepDirectory(id), 'observations')),
-          ];
-          const started = performance.now();
-          await withStepSession(dependencies.agents ?? agents(), sectionDir, id, async runner => {
-            await checkedTurn({
-              agents: runner, signal: options.signal, records: join(stepDirectory(id), 'checks'),
-              task: {
-                step: role, name: title, cwd: sectionDir, outputDirectory: stepDirectory(id),
-                outputSchema, tools: knowledge.tools('main', provided),
-                prompt: workspacePrompt(knowledge.render('main', {}, { taskRoot: task }).trim(), paths),
-              },
-              async check(result) {
-                checkResult(title, result);
-                await asCheck('invalid-output', async () => {
-                  await verify();
-                  if (!(await readFile(notesPath, 'utf8').catch(() => '')).trim()) {
-                    throw Error(`${title}缺少 notes.md 制作记录`);
-                  }
-                });
-              },
-            });
-          });
-          progress(`facial-rig/${id} 已通过程序验收，${Math.round((performance.now() - started) / 1000)} 秒`);
-          await checkDeliveries(task, stepDir, id);
-          summary = `facial-rig/${id} 已完成：${title}`;
-        };
-      }
-      const config = agentSteps[id];
-      if (!config) throw Error(`未实现的五官步骤：${id}`);
+      if (options.dryRun) return async () => { summary = '[dry-run] ' + key(id); };
       return async () => {
-        await runAgentStep(id, config);
-        if (!partialEyeStep) await checkDeliveries(task, stepPath(id), id);
+        const output = await modelWorkspace(directory);
+        const knowledge = stepKnowledge(facialRigSection, id);
+        const bitmap = () => createBitmapTool(task, join(output, 'observations'));
+        const parent = steps.find(step => step.id === id)!.sources[0];
+        const preflight = async (role: AgentStep) => {
+          if (!dependencies.agents) await preflightAgentSteps(environment, [role], { runsRoot: root, progress, env: environment.env });
+        };
+        const turn = (step: AgentStep, name: string, tools: FunctionTool[], verify: () => Promise<void>,
+          round?: ReturnType<typeof knowledge.rounds>[number], shell = false) =>
+          runModelTurn(agents(), { step, name, tools: knowledge.tools('main', tools), cwd: sectionDir,
+            outputDirectory: output, shell, prompt: knowledge.render('main', {}, { taskRoot: task, round }).trim() },
+          verify, options.signal, round?.id);
+        const artwork = artworkRoles[id as keyof typeof artworkRoles];
+        const config = agentSteps[id];
+        if (artwork) {
+          const [role, title] = artwork;
+          const edit = id !== 'step02_clean-overlays';
+          await prepareFacialArtwork(task, key(id), parent);
+          await withArtwork({ root, task, directory: sectionDir, environment, progress, role, injected: !!dependencies.agents,
+            krita: rigOptions.krita, signal: options.signal }, async (instance, exporter) => {
+            const context = { taskRoot: task, stepDir: task, previewDir: output, exporter };
+            await turn(role, title, [createKritaTool(instance, task), bitmap(),
+              ...id === 'step05_eye-detail' ? [createUpscaleImageTool()] : [],
+              ...edit ? [createInspectRigTool(context), createInspectParametersTool(context),
+                createEditDeformerTool(context), createViewRigTool(context)] : []], async () => {
+              await finalizeFacialArtwork(task, key(id), parent);
+            }, undefined, true);
+          });
+        } else if (config || id === 'step07_eye-physics') {
+          const role = config?.agent ?? 'facial_rig_eye_physics';
+          await preflight(role);
+          const rounds = knowledge.rounds('main'), eyes = id === 'step06_eyes';
+          if (eyes && rounds.map(round => round.id).join() !== modernEyeRounds.join()) throw Error('眼部轮次顺序不完整');
+          const selected = eyes && eyeLimit ? rounds.slice(0, eyeLimit) : rounds;
+          const completed = completedRounds(rounds.map(round => round.id));
+          partialEyeStep = eyes && Math.max(completed.length, selected.length) < rounds.length;
+          let tools: FunctionTool[], verify: () => Promise<void>;
+          if (config) {
+            const stage = id === 'step03_mouth' ? 'mouth' : id === 'step04_brows' ? 'brows' : 'eyes';
+            const { params } = facialScope(stage);
+            const seed = { mouth: seedFacialMouth, brows: seedFacialBrows, eyes: seedFacialEyes }[stage];
+            const model = seed(await readFacialModel(task, rigOptions));
+            await saveStepSnapshot(task, '.', model, { beforeWrite: reserveOutputs });
+            const context: RigToolContext = { taskRoot: task, stepDir: task, previewDir: output, krita: rigOptions.krita };
+            tools = [createInspectRigTool(context), createEditDeformerTool(context), createEditParameterTool(context), bitmap(),
+              createEditFormTool(context), createInspectParametersTool(context), createViewRigTool(context)];
+            verify = async () => {
+              const snapshot = await readFacialModel(task);
+              const authoredPoses = snapshot.parameters.bindings
+                .filter(b => b.axes.some(a => params.includes(a.parameterId)))
+                .flatMap(b => {
+                  const poses = resolveGroup(snapshot.forms, b.source).poses;
+                  return Object.values(b.keyforms).filter(name => Object.keys(poses[name] ?? {}).length);
+                });
+              await writeAtomic(join(output, 'validation.json'), JSON.stringify({ stage, authoredPoses }, null, 2) + '\n');
+            };
+          } else {
+            const data: FacialPartsManifest = JSON.parse(await readFile(join(task, manifest), 'utf8'));
+            const prepared = await prepareEyePhysics(task, key(id), parent, { ...rigOptions, manifest: data });
+            const { context, project } = prepared;
+            context.previewDir = output;
+            tools = [createInspectPhysicsTool(context), createEditPhysicsTool(context), createEditParameterTool(context),
+              createEditFormTool(context, project), createInspectRigTool(context), createInspectParametersTool(context),
+              createViewRigTool(context, { editablePhysics: true }), bitmap()];
+            verify = prepared.verify;
+          }
+          for (const round of selected.slice(completed.length)) {
+            const name = (config?.title ?? '眼部果冻与光效物理') + (rounds.length > 1 ? ' · ' + round.id : '');
+            await turn(role, name, tools, verify, round);
+          }
+          if (completed.length >= selected.length) await verify();
+        } else {
+          const vtube = id === 'step08_facial-vtube';
+          const role = vtube ? 'facial_rig_vtube' : 'facial_rig_expressions';
+          await preflight(role);
+          const prepared = await (vtube ? prepareFacialVtube : prepareFacialExpressions)(task, key(id), parent, rigOptions);
+          const { context } = prepared;
+          context.previewDir = output;
+          const edit = vtube ? createEditVTubeTool(context) : createEditExpressionTool(context);
+          await turn(role, vtube ? '五官面捕映射' : '基础表情预设', [createInspectRigTool(context),
+            createInspectParametersTool(context), createInspectPhysicsTool(context), edit, createViewRigTool(context), bitmap()], prepared.verify);
+        }
+        summary = key(id) + (partialEyeStep ? ' 已保存眼部轮次，等待继续' : ' 已完成');
+        progress(summary);
       };
     },
   });
-  return range && !options.dryRun ? `${summary}\n${rangeSummary(plan)}` : summary;
+  return range && !options.dryRun ? summary + '\n' + rangeSummary(plan) : summary;
 }
 
 if (import.meta.main) {
@@ -739,7 +244,7 @@ if (import.meta.main) {
     options: {
       name: { type: 'string' }, dir: { type: 'string' }, krita: { type: 'string' }, knowledge: { type: 'string' },
       step: { type: 'string' }, 'from-step': { type: 'string' }, 'to-step': { type: 'string' },
-      resume: { type: 'boolean' },
+      continue: { type: 'boolean' }, resume: { type: 'boolean' },
       retry: { type: 'boolean' },
       'to-eye-round': { type: 'string' },
       'dry-run': { type: 'boolean', default: false }, help: { type: 'boolean', short: 'h', default: false },
@@ -758,7 +263,7 @@ if (import.meta.main) {
     step: values.step,
     selection: { fromStep: values['from-step'], toStep: values['to-step'] },
     materialBounds: true,
-    dryRun: values['dry-run'], resume: values.resume, retry: values.retry, toEyeRound: values['to-eye-round'], signal: controller.signal,
+    dryRun: values['dry-run'], continue: values.continue, resume: values.resume, retry: values.retry, toEyeRound: values['to-eye-round'], signal: controller.signal,
     progress: message => console.log(message),
   }).then(summary => { if (summary) console.log(summary); },
     error => { console.error(error instanceof Error ? error.message : String(error)); process.exitCode = 1; })

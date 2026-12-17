@@ -77,8 +77,8 @@ for await(const line of createInterface({input:process.stdin})){
   const threads = launches.filter(row => row.config);
   assert.deepEqual(threads.map(row => row.method), ['thread/start', 'thread/resume', 'thread/start']);
   assert.ok(threads.every(row => !Object.keys(row.config).some(key => key.startsWith('mcp_servers.'))));
-  assert.deepEqual(threads.map(row => row.tools.map((t: { name: string }) => t.name)), [[], [], ['view_rig', 'video_view']]);
-  const video = threads[2].tools[1];
+  assert.deepEqual(threads.map(row => row.tools.map((t: { name: string }) => t.name)), [['report_blocker'], ['report_blocker'], ['view_rig', 'report_blocker', 'video_view']]);
+  const video = threads[2].tools.find((tool: { name: string }) => tool.name === 'video_view');
   assert.equal(video.type, 'function');
   assert.ok(video.description && video.inputSchema.properties.fps);
   for (const [index, row] of threads.entries()) {

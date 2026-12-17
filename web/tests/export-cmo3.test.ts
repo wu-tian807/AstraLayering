@@ -7,10 +7,9 @@ import { exportFixture } from '../../.agents/skills/live2d-maker/workflow/tests/
 import { startWorkbench } from './workbench-server.ts';
 
 test('Cubism HTTP preflight reads KRA metadata and refuses lossy export before needing Krita', async t => {
-  const fixture = await exportFixture(t);
   const xml = `<DOC><IMAGE width="8" height="8"><layers><layer uuid="${randomUUID()}"
     name="Sample" nodetype="paintlayer" visible="1" opacity="255" compositeop="overlay"/></layers></IMAGE></DOC>`;
-  await fixture.put('shadow/step01_mask/character-shadowed.kra', zipSync({ 'maindoc.xml': strToU8(xml) }));
+  const fixture = await exportFixture(t, zipSync({ 'maindoc.xml': strToU8(xml) }));
   const { url } = await startWorkbench(t, { defaultDir: fixture.dir, settingsPath: join(fixture.base, 'settings.json') });
   const params = new URLSearchParams({ name: fixture.name, dir: fixture.dir });
   const preflight = await fetch(`${url}/api/export/cmo3/inspect?${params}`);

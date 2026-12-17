@@ -9,7 +9,6 @@ import { prepareFileInputs, referencesDirectory } from '../agents/inputs.ts';
 import { AgentDispatcher } from '../agents/dispatcher.ts';
 import { loadWorkflowEnvironment } from '../harness/environment.ts';
 import { textResult } from '../harness/function-tools.ts';
-import { publishReportAssets } from '../report-assets.ts';
 import { fakeAppServer } from '../../part-layering/tests/fake-app-server.ts';
 
 async function fixture(t: { after(callback: () => Promise<unknown>): void }) {
@@ -69,43 +68,6 @@ test('native Codex executes and resumes in the step workspace; tools keep their 
   // Unknown work stays in its own directory instead of a guessed step.
   assert.equal(executionPaths({ cwd: root }, root).workspace, join(root, 'workspace'));
   assert.equal(executionPaths({ cwd: root, step: 'part_base_subject' }, root).workspace, join(root, 'step06_base/workspace'));
-});
-
-test('report publication preserves bytes and the chosen folder, and leaves unrelated intermediates in workspace', async t => {
-  const root = await fixture(t), paths = await prepareWorkspace({ cwd: root, outputDirectory: 'step01' }, root);
-  const image = join(paths.workspace, '自由目录/01/evidence.png');
-  await mkdir(join(paths.workspace, '自由目录/01'), { recursive: true });
-  const bytes = Buffer.from([0, 1, 2, 255]); await writeFile(image, bytes);
-  await writeFile(join(paths.workspace, 'unrelated.py'), 'draft');
-  const report = join(paths.outputDirectory, 'review-01.md.tmp');
-  await writeFile(report, `结论：通过\n\n![证据](<${image}>)\n`);
-  await publishReportAssets(report, paths.workspace);
-  assert.deepEqual(await readFile(join(paths.outputDirectory, '自由目录/01/evidence.png')), bytes);
-  const text = await readFile(report, 'utf8'); assert.ok(!text.includes(paths.workspace));
-  assert.match(text, /evidence\.png/);
-  assert.equal(await readFile(join(paths.workspace, 'unrelated.py'), 'utf8'), 'draft');
-  await assert.rejects(readFile(join(paths.outputDirectory, 'unrelated.py')), { code: 'ENOENT' });
-});
-
-test('report publication leaves a cited path that names no file as written', async t => {
-  const root = await fixture(t), paths = await prepareWorkspace({ cwd: root, outputDirectory: 'step01' }, root);
-  const report = join(paths.outputDirectory, 'review-01.md.tmp');
-  const text = `结论：通过\n\n\`${'很长的说明'.repeat(60)}.png\` 与 \`missing/zoom.png\`\n`;
-  await writeFile(report, text);
-  await publishReportAssets(report, paths.workspace);
-  assert.equal(await readFile(report, 'utf8'), text);
-});
-
-test('report publication rewrites the link target even when the label repeats it, and skips non-files', async t => {
-  const root = await fixture(t), paths = await prepareWorkspace({ cwd: root, outputDirectory: 'step01' }, root);
-  await mkdir(join(paths.workspace, 'zoom'), { recursive: true });
-  await writeFile(join(paths.workspace, 'zoom/a.png'), 'image');
-  await mkdir(join(paths.workspace, 'folder.png'));
-  const report = join(paths.outputDirectory, 'review-01.md.tmp');
-  await writeFile(report, '结论：通过\n\n[zoom/a.png](workspace/zoom/a.png) [workspace/zoom/a.png](workspace/zoom/a.png) `workspace/folder.png`\n');
-  await publishReportAssets(report, paths.workspace);
-  assert.equal(await readFile(report, 'utf8'), '结论：通过\n\n[zoom/a.png](zoom/a.png) [workspace/zoom/a.png](zoom/a.png) `workspace/folder.png`\n');
-  assert.equal(await readFile(join(paths.outputDirectory, 'zoom/a.png'), 'utf8'), 'image');
 });
 
 test('Codex changes tools by reconnecting to the same thread and keeps formal write access', async t => {

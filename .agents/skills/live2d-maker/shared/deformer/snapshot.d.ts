@@ -1,5 +1,4 @@
-import type { FormGroupDocument, KraLayerSnapshot, StepPolicy, StepSnapshot, Vec2 } from './types.js';
-export { assertStepPolicy } from './mutate.js';
+import type { FormGroupDocument, KraLayerSnapshot, StepSnapshot, Vec2 } from './types.js';
 export const STEP_FILES: Readonly<{
   deformers: 'deformers.json'; parameters: 'parameters.json'; physics: 'physics.json';
   vtube: 'vtube.json'; motions: 'motions.json'; expressions: 'expressions.json';
@@ -13,6 +12,7 @@ export function inheritExpressions(fromStep: string, snapshot: StepSnapshot): Re
 export function inheritStepSnapshot(taskRoot: string, fromStep: string, snapshot: StepSnapshot): Promise<StepSnapshot>;
 export function readStepTable(taskRoot: string, stepDir: string,
   key: 'deformers' | 'parameters' | 'physics' | 'vtube' | 'motions' | 'expressions'): Promise<unknown>;
+export function stepFormFiles(taskRoot: string, stepDir: string): Promise<string[]>;
 export function stepMotionFiles(taskRoot: string, stepDir: string): Promise<string[]>;
 export function readStepAnimation(taskRoot: string, stepDir: string, source: string): Promise<unknown>;
 export function stepExpressionFiles(taskRoot: string, stepDir: string): Promise<string[]>;
@@ -26,11 +26,7 @@ export function loadStepSnapshot(taskRoot: string, stepDir: string, layers: KraL
  * Omitting an optional document clears its previous file when replacing a saved snapshot. */
 export function saveStepSnapshot(taskRoot: string, stepDir: string, snapshot: StepSnapshot,
   options?: {
-    writableForms?: readonly string[];
-    writableAnimations?: readonly string[];
+    beforeWrite?: (files: string[]) => Promise<void>;
     writeMotions?: boolean;
-    writableExpressions?: readonly string[];
     writeExpressions?: boolean;
-    upstream?: StepSnapshot;
-    policy?: StepPolicy;
   }): Promise<void>;

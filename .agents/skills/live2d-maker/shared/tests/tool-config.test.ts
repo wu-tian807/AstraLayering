@@ -6,12 +6,12 @@ import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
 import { ToolCatalog, toolSchemaNames, toolsDirectory } from '../harness/tool-config.ts';
 import { profile as clothing } from '../../clothing-part-layering/profile.ts';
-const characterTools = fileURLToPath(new URL('../../part-layering/tools/', import.meta.url));
 import { AgentDispatcher } from '../agents/dispatcher.ts';
 import { textResult } from '../harness/function-tools.ts';
 import { fakeAppServer } from '../../part-layering/tests/fake-app-server.ts';
 import { nodeExecutables } from '../../part-layering/tests/node-executables.ts';
 import { createSvgPreviewTool } from '../tools/preview_svg/index.ts';
+const characterTools = fileURLToPath(new URL('../../part-layering/tools/', import.meta.url));
 
 test('人物与衣服共用分组与轮廓工具', () => {
   const shared = new ToolCatalog(), character = new ToolCatalog(toolsDirectory, characterTools), clothingCatalog = new ToolCatalog(toolsDirectory, clothing.toolsDirectory);
@@ -96,7 +96,7 @@ test('本地工具定义实际注册到 App Server，续轮保留定义并使用
   const starts = protocol.filter(message => message.method === 'thread/start');
   assert.equal(starts.length, 1);
   assert.equal(starts[0].params.cwd, join(root, 'workspace'));
-  assert.deepEqual(starts[0].params.dynamicTools, [{ type: 'function', name: 'update_group_note', description: '本地编辑的说明', inputSchema: schema }]);
+  assert.deepEqual(starts[0].params.dynamicTools.filter((tool: { name: string }) => tool.name !== 'report_blocker'), [{ type: 'function', name: 'update_group_note', description: '本地编辑的说明', inputSchema: schema }]);
   assert.equal(protocol.filter(message => message.method === 'turn/start').length, 2);
   assert.deepEqual(calls, ['draw', 'repair']);
 });

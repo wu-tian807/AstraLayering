@@ -1,147 +1,79 @@
+import { createHash } from 'node:crypto';
+import { createReadStream } from 'node:fs';
+import { activeExecution } from '../../workflow/executions.ts';
+import { AgentIndex } from '../agents/assignments.ts';
+import { AgentBlocked, readDecision, type ReviewSource } from '../agents/system-tools.ts';
+import { missingSubmit } from '../harness/checked-turn.ts';
 import { stepKnowledge } from '../knowledge.ts';
-import { CheckFailure, asCheck } from '../harness/checked-turn.ts';
-import { readFile, rename, rm } from 'node:fs/promises';
-import { join } from 'node:path';
-import type { StepResult } from './agent.ts';
-import { fileInfo } from './run-store.ts';
-import type { StepDefinition } from './steps.ts';
-import { publishReportAssets } from '../report-assets.ts';
-import { nextReviewAction, runReviewSchedule, type ReviewProgress } from '../review-schedule.ts';
-import { pendingRepairRound, runRepairContinuation } from '../step-continuation.ts';
 import type { PromptRound } from '../prompt-rounds.ts';
+import { runLayout } from '../run-layout.ts';
+import type { StepDefinition } from './steps.ts';
 
-const reports = ['review-01.md', 'repair-01.md', 'review-02.md', 'repair-02.md'] as const;
-const maxRounds = reports.length / 2;
-export type ReviewTask = { kind: 'review' | 'repair'; filename: typeof reports[number]; index: number };
-
-async function verdict(directory: string, filename: string, kind: ReviewTask['kind'], draft = false): Promise<string | undefined> {
-  const path = join(directory, filename), info = await fileInfo(path);
-  if (!info) return;
-  if (!info.isFile() || info.isSymbolicLink()) throw new Error(`报告必须是普通文件：${path}`);
-  const [first, ...body] = (await readFile(path, 'utf8')).trim().split(/\r?\n/);
-  const value = first?.match(/^结论[：:]\s*(\S+)\s*$/)?.[1];
-  const allowed = kind === 'review' ? ['通过', '需要修复', '无法完成检查'] : ['已修复'];
-  if (!value || !allowed.includes(value) || !body.join('\n').trim()) {
-    if (draft) throw new Error(`报告缺少有效结论或正文：${path}`);
-    return;
-  }
-  return value;
+type ReviewTask = { kind: 'review' | 'repair'; round: number };
+export function buildReviewPrompt(step: StepDefinition, task: ReviewTask, round?: PromptRound, taskRoot?: string) {
+  return stepKnowledge(step.knowledge.section, step.knowledge.step)
+    .render(task.kind, { review_round: String(task.round) }, { round, taskRoot });
 }
 
-// The program check of a report the agent has just written. A failure is repaired
-// in that agent's own turn (runAgent), so a reviewer thread stays unsaved.
-export async function checkReport(directory: string, filename: string, kind: ReviewTask['kind']): Promise<void> {
-  if (!await fileInfo(join(directory, filename))) throw new CheckFailure('missing-file', `缺少完整报告：${filename}`, { detail: `报告 ${filename} 未写出` });
-  await asCheck('invalid-output', () => verdict(directory, filename, kind, true));
+export async function revisionOf(path: string) {
+  const hash = createHash('sha256');
+  for await (const data of createReadStream(path)) hash.update(data);
+  return hash.digest('hex');
 }
 
-// Only the consecutive prefix of finalized Markdown reports counts. A repair
-// report records that the repair finished; the next review judges the result.
-async function reviewProgress(directory: string): Promise<ReviewProgress> {
-  let progress: ReviewProgress = { completedReviews: 0 };
-  for (let round = 1; round <= maxRounds; round++) {
-    const index = (round - 1) * 2;
-    const review = await verdict(directory, reports[index], 'review');
-    if (!review || review === '无法完成检查') return progress;
-    if (review === '通过') return { completedReviews: round, verdict: 'pass' };
-    const repaired = Boolean(await verdict(directory, reports[index + 1], 'repair'));
-    progress = { completedReviews: round, verdict: 'revise', repaired };
-    if (!repaired) return progress;
-  }
-  return progress;
+export function member(unit: string) {
+  return activeExecution.getStore()?.execution.units.find(item => item.id === unit);
 }
 
-function reportTask(kind: ReviewTask['kind'], round: number): ReviewTask {
-  const index = (round - 1) * 2 + (kind === 'repair' ? 1 : 0);
-  return { kind, filename: reports[index], index };
+export async function savedSource(unit: string, context = activeExecution.getStore()): Promise<ReviewSource> {
+  const record = context?.execution.units.find(item => item.id === unit);
+  if (!context || !record?.assignment || !record.requestId || !record.revision) throw new Error('缺少审阅请求索引 ' + unit);
+  const assignment = (await AgentIndex.open(context.root)).assignment(record.assignment);
+  if (!assignment || assignment.executionId !== context.execution.executionId) throw new Error('审阅会话与执行不符');
+  return { directory: await runLayout(context.root).request(assignment.sessionId, record.requestId),
+    scope: { executionId: assignment.executionId, assignment: assignment.id, unit, revision: record.revision } };
 }
 
-function blockedReview(round: number): never {
-  throw new Error(`检查尚未完成：${reportTask('review', round).filename}`);
-}
+type Invoke = (prompt: string, unit: string, verify: (directory?: string) => Promise<void>,
+  revision?: string, feedback?: ReviewSource) => Promise<unknown>;
 
-export async function nextReviewTask(directory: string): Promise<ReviewTask | undefined> {
-  const action = nextReviewAction(await reviewProgress(directory), maxRounds);
-  if (action.kind === 'done') return;
-  if (action.kind === 'blocked') return blockedReview(action.round);
-  return reportTask(action.kind, action.round);
-}
-
-function reviewKnowledge(step: StepDefinition) {
-  if (!step.review) throw new Error('步骤未配置 reviewer');
-  return stepKnowledge(step.knowledge.section, step.knowledge.step);
-}
-
-export async function buildReviewPrompt(step: StepDefinition, task: ReviewTask, round?: PromptRound): Promise<string> {
-  // review-NN.md and repair-NN.md share their round; the prompts name the files.
-  return reviewKnowledge(step).render(task.kind, { review_round: String(Math.floor(task.index / 2) + 1) }, { round });
-}
-
-const repairProgressPath = (directory: string, filename: string) => join(directory, filename.replace(/\.md$/, '.continuation.json'));
-
-export async function previewReviewPrompt(step: StepDefinition, directory: string, task: ReviewTask): Promise<string> {
-  const round = task.kind === 'repair'
-    ? await pendingRepairRound(repairProgressPath(directory, task.filename), reviewKnowledge(step).rounds('repair'))
-    : undefined;
-  return buildReviewPrompt(step, task, round);
-}
-
-export async function discardReviewReports(directory: string, from = 0): Promise<void> {
-  for (const name of reports.slice(from).reverse()) {
-    await rm(join(directory, name), { force: true });
-    await rm(join(directory, `${name}.tmp`), { force: true });
-    if (name.startsWith('repair-')) await rm(repairProgressPath(directory, name), { force: true });
-  }
-}
-
-type ReviewOptions = {
-  step: StepDefinition;
-  directory: string;
-  signal?: AbortSignal;
-  progress?: (message: string) => void;
-  invoke: (prompt: string, task: ReviewTask, verify?: () => Promise<void>, continuation?: string) => Promise<StepResult>;
-  validate: () => Promise<void>;
-};
-
-export async function runReviews(options: ReviewOptions): Promise<void> {
-  async function runTask(task: ReviewTask) {
-    // Deleting an earlier report invalidates later reports, retaining the artwork.
-    await discardReviewReports(options.directory, task.index + 1);
-    if (task.kind === 'review') {
-      await runReport(task, await buildReviewPrompt(options.step, task));
-      return;
-    }
-    await runRepairContinuation(repairProgressPath(options.directory, task.filename), reviewKnowledge(options.step).rounds('repair'),
-      async (round, { first, last }) => {
-        const prompt = await buildReviewPrompt(options.step, task, round);
-        const continuation = first ? undefined : round.id;
-        if (last) await runReport(task, prompt, continuation);
-        else {
-          const result = await options.invoke(prompt, task, undefined, continuation);
-          if (result.status !== 'completed') throw new Error(`本次修复未完成：${result.summary}`);
-        }
-      }, options.signal);
-  }
-  async function runReport(task: ReviewTask, prompt: string, continuation?: string) {
-    const draft = `${task.filename}.tmp`;
-    await rm(join(options.directory, draft), { force: true });
-    const result = await options.invoke(prompt, task, () => checkReport(options.directory, draft, task.kind), continuation);
-    if (result.status !== 'completed') throw new Error(`本次${task.kind === 'review' ? '检查' : '修复'}未完成：${result.summary}`);
-    const conclusion = await verdict(options.directory, draft, task.kind, true);
-    if (!conclusion) throw new Error(`缺少完整报告：${draft}`);
-    if (conclusion === '无法完成检查') throw new Error(`检查尚未完成：${result.summary}`);
-    await options.validate();
-    await publishReportAssets(join(options.directory, draft), join(options.directory, 'workspace'));
+// A completed review always addresses the original request, even after the
+// painter starts changing the artwork. Each later review binds the new bytes.
+export async function runReviews(options: {
+  step: StepDefinition; root: string; document: string; invoke: Invoke; validate(): Promise<void>;
+  progress?: (message: string) => void; signal?: AbortSignal;
+}) {
+  const { step, root, document, invoke, validate } = options;
+  for (const round of [1, 2]) {
     options.signal?.throwIfAborted();
-    await rename(join(options.directory, draft), join(options.directory, task.filename));
-    options.progress?.(`${task.filename}：${conclusion}`);
+    const review = 'review-0' + round, repair = 'repair-0' + round;
+    let source: ReviewSource | undefined;
+    const done = member(review)?.state === 'completed';
+    if (done) source = await savedSource(review);
+    else {
+      const revision = await revisionOf(document);
+      const verify = async (directory?: string) => {
+        source = activeExecution.getStore() ? await savedSource(review) :
+          directory ? { directory, scope: undefined } : undefined;
+        if (!source || !await readDecision(source.directory, true, source.scope))
+          throw missingSubmit('submit_review', '缺少审阅结论');
+        if (revision !== await revisionOf(document)) throw new Error('被审阅的工程在审阅期间已变化');
+      };
+      await invoke(buildReviewPrompt(step, { kind: 'review', round }, undefined, root), review, verify, revision);
+    }
+    if (!source) throw new Error('缺少审阅请求 ' + review);
+    const result = await readDecision(source.directory, true, source.scope);
+    if (!result) throw new Error('审阅记录丢失 ' + review);
+    if (result.verdict === 'blocked') throw new AgentBlocked(result.summary, result.evidence);
+    if (done && !member(repair) && source.scope?.revision !== await revisionOf(document)) throw new Error('审阅版本与当前工程不符');
+    options.progress?.(review + ' ' + result.summary);
+    if (result.verdict === 'pass') return 'pass';
+    for (const phase of stepKnowledge(step.knowledge.section, step.knowledge.step).rounds('repair')) {
+      const unit = phase.id === 'initial' ? repair : repair + '-' + phase.id;
+      if (member(unit)?.state === 'completed') continue;
+      await invoke(buildReviewPrompt(step, { kind: 'repair', round }, phase, root), unit, validate, undefined, source);
+    }
   }
-  const outcome = await runReviewSchedule({
-    maxRounds,
-    progress: () => reviewProgress(options.directory),
-    review: round => runTask(reportTask('review', round)),
-    repair: round => runTask(reportTask('repair', round)),
-    signal: options.signal,
-  });
-  if (outcome.kind === 'blocked') blockedReview(outcome.round);
+  options.progress?.('已修复，未经再次审阅');
+  return 'repaired';
 }

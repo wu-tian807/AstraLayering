@@ -2,6 +2,6 @@
 
 提取掌片时保持其覆盖侧职责与现有掌部边缘；提取存在邻指叠压或斜向交错的可见手指时，先用 `view_bitmap` 裁出整只手的 1:1 或 4:3 局部高清图作为生图输入，逐根写清指尖、指节、指甲、指腹、两侧轮廓和近端，再传相同 `crop` 给 `trace_part_alpha` 回贴原画布，避免直接用粗直线在父稿上硬裁导致切偏邻指线稿。移开掌片或邻指造成的遮挡，沿本指实际姿势和宽度延续隐藏段；邻指压出的细腰沿真实走向接回本指自然宽度，不统一加粗。拇指按自身根部朝鱼际附近衔接，食指、中指、无名指、小指各自沿原走向在掌片后留紧凑的掌指搭接。指根顺指体伸入掌缘约 0.5–1 倍指宽，以平顺小圆弧收口，形成贴近指根关节的局部转动重叠区，严禁向掌心或手腕方向大块外扩鼓包，也避免相切、截断、孤立圆帽或跨空隙凑连接。虎口、真实指缝和屈指空隙保持透明。沿用当前正面手姿和画布，掌片不为各指额外向外膨胀。
 
-用 preview_svg 对照同侧实际掌片，路径为 {uri:part-layering/parts/arms/arm_left/hand/palm.svg} 或 {uri:part-layering/parts/arms/arm_right/hand/palm.svg}，以掌片的原画布位置核对根端，整手父轮廓和肤色只辅助判断。按需查看 {reference:step09_outline/references/fingers/complete-fingers.png}。上排为 Milly（含掌片），下排为樱桃天使的图集存储方向；借鉴隐藏指身、近端厚度和局部搭接，当前角色决定姿势、方向、宽度、肤色及指名。
+用 preview_svg 对照同侧实际掌片，路径为 {uri:parts/character/arms/arm_left/hand/palm.svg} 或 {uri:parts/character/arms/arm_right/hand/palm.svg}，以掌片的原画布位置核对根端，整手父轮廓和肤色只辅助判断。按需查看 {reference:step09_outline/references/fingers/complete-fingers.png}。上排为 Milly（含掌片），下排为樱桃天使的图集存储方向；借鉴隐藏指身、近端厚度和局部搭接，当前角色决定姿势、方向、宽度、肤色及指名。
 
 从指尖沿一侧到根端，再沿另一侧复查屈指宽度与走向。去掉前方遮挡后单独叠本指与掌片，确认根端顺接且有转动余量；完整干净的 PNG 可直接提交，已有合理搭接沿用。需重绘时，用 preserve 保留可靠指节、指腹、指甲及掌片边缘，用 regenerate 补沿本指走向的隐藏段与必要圆弧余量，用 erase 清去邻指残块、错台或跨真实空隙的形体。说明隐藏段由谁遮挡、根端定位与形体依据。

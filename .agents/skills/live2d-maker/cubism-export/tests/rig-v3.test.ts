@@ -1,3 +1,4 @@
+import { seedModel } from '../../shared/tests/managed-task.ts';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
@@ -22,7 +23,7 @@ import { runCubismWasm } from '../wasm-runner.ts';
 test('completed v3 KRA, group masking, native parameters and physics reach the Cubism encoder', async t => {
   const root = await realpath(await mkdtemp(join(tmpdir(), 'astra-rig-v3-')));
   t.after(() => rm(root, { recursive: true, force: true }));
-  const step = 'nine-axis/step14_head-cubism-v3';
+  const step = '.';
   const [group, hair, mask] = [randomUUID(), randomUUID(), randomUUID()];
   const xml = `<DOC><IMAGE width="64" height="64"><layers>
     <layer uuid="{${group}}" name="Group" nodetype="grouplayer"><layers>
@@ -101,10 +102,7 @@ test('completed v3 KRA, group masking, native parameters and physics reach the C
   ] };
   driven.expressionDocs = new Map([['angry', angryExp]]);
   await saveStepSnapshot(root, step, driven);
-  const sources = await readCubismSources(root, {
-    version: 1, from: 'part-layering', to: 'nine-axis', status: 'completed', standard: false, jobs: 1,
-    createdAt: '', updatedAt: '', sections: { 'nine-axis': { status: 'completed', updatedAt: '' } },
-  });
+  const sources = await readCubismSources(root, (await seedModel(t, root)).state);
   assert.equal(sources.document, document);
   assert.ok(sources.rig);
   const ir = await buildCubismIR(sources, 'hybrid', false);
@@ -297,7 +295,7 @@ test('completed v3 KRA, group masking, native parameters and physics reach the C
 test('high-order v3 snapshots normalize Part, ArtMesh, and form draw orders to [0, 1000]', async t => {
   const root = await realpath(await mkdtemp(join(tmpdir(), 'astra-rig-order-')));
   t.after(() => rm(root, { recursive: true, force: true }));
-  const step = 'nine-axis/step14_head-cubism-v3';
+  const step = '.';
   const fillerIds = Array.from({ length: 13 }, () => randomUUID());
   const [group, face, bangs] = [randomUUID(), randomUUID(), randomUUID()];
   const xml = `<DOC><IMAGE width="64" height="64"><layers>
@@ -336,10 +334,7 @@ test('high-order v3 snapshots normalize Part, ArtMesh, and form draw orders to [
   const png = await sharp({ create: { width: 64, height: 64, channels: 4, background: '#f8c3aa' } }).png().toBuffer();
   await writeFile(join(root, step, 'character.kra'), zipSync({ 'maindoc.xml': strToU8(xml), 'mergedimage.png': png }));
   await saveStepSnapshot(root, step, snapshot);
-  const sources = await readCubismSources(root, {
-    version: 1, from: 'part-layering', to: 'nine-axis', status: 'completed', standard: false, jobs: 1,
-    createdAt: '', updatedAt: '', sections: { 'nine-axis': { status: 'completed', updatedAt: '' } },
-  });
+  const sources = await readCubismSources(root, (await seedModel(t, root)).state);
   const ir = await buildCubismIR(sources, 'hybrid', false);
   const offscreenPart = ir.model.parts.find(part => part.name === 'FaceGroup')!;
   const faceMesh = ir.model.meshes.find(mesh => mesh.name === 'Face')!;
@@ -422,10 +417,10 @@ test('normalizeDrawOrders preserves in-range values, prevents affine collisions,
   assert.equal(diagnostics[0].severity, 'loss');
 });
 
-test('readCubismSources discovers nested step03_angles/model with completion gate and matching upstream KRA', async t => {
+test('Cubism uses the completed model even when current parameters are missing or dirty', async t => {
   const root = await realpath(await mkdtemp(join(tmpdir(), 'astra-rig-step03-')));
   t.after(() => rm(root, { recursive: true, force: true }));
-  const step = 'nine-axis/step03_angles/model';
+  const step = '.';
   const face = randomUUID();
   const xml = `<DOC><IMAGE width="64" height="64"><layers>
     <layer uuid="{${face}}" name="face/face_base" nodetype="paintlayer"/>
@@ -443,26 +438,16 @@ test('readCubismSources discovers nested step03_angles/model with completion gat
   const snapshot = initialAngleSnapshot([64, 64], parseRigCatalog(xml).layers);
   await saveStepSnapshot(root, step, snapshot);
 
-  const runningHead: Parameters<typeof readCubismSources>[1] = {
-    version: 1, from: 'part-layering', to: 'nine-axis', status: 'running', standard: false, jobs: 1,
-    createdAt: '', updatedAt: '', sections: { 'nine-axis': { status: 'running', updatedAt: '' } },
-  };
-  await assert.rejects(
-    readCubismSources(root, runningHead),
-    /头部九轴路线缺少已完成的九轴模型或物理产物/,
-  );
-
-  await writeFile(join(root, step, '.completed'), '');
-  const assembledSources = await readCubismSources(root, runningHead);
-  assert.equal(assembledSources.document, assembly);
-  assert.equal(assembledSources.rig?.parameters.bindings[0].id, 'headXY');
-
-  await writeFile(join(shadow, '..', '.completed'), '');
-  const shadowedSources = await readCubismSources(root, runningHead);
-  assert.equal(shadowedSources.document, shadow);
-  assert.equal(shadowedSources.rig?.parameters.bindings[0].id, 'headXY');
-  assert.equal(shadowedSources.rig?.vtube, undefined);
-  assert.ok(shadowedSources.rig?.forms.has('head-xy'));
-  await rm(join(root, step, 'parameters.json'));
-  await assert.rejects(readCubismSources(root, runningHead), /parameters\.json/);
+  const task = await seedModel(t, root);
+  await assert.rejects(readCubismSources(root, { ...task.state, to: 'nine-axis' }), /物理模型/);
+  const sources = await readCubismSources(root, task.state);
+  assert.equal(sources.document, assembly);
+  assert.equal(sources.rig?.parameters.bindings[0].id, 'headXY');
+  assert.ok(sources.rig?.forms.has('head-xy'));
+  await rm(join(root, 'parameters.json'));
+  const saved = await readCubismSources(root, task.state);
+  assert.deepEqual(saved.rig?.parameters, sources.rig?.parameters);
+  assert.notEqual(saved.document, assembly);
+  await writeFile(join(root, 'parameters.json'), '{}');
+  assert.deepEqual((await readCubismSources(root, task.state)).rig?.parameters, sources.rig?.parameters);
 });

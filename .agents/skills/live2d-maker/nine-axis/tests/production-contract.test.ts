@@ -1,3 +1,5 @@
+import { managedTask } from '../../shared/tests/managed-task.ts';
+import { videoFiles } from '../../shared/step-deliveries.ts';
 import '../../shared/tests/ignore-local-env.ts';
 import assert from 'node:assert/strict';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
@@ -22,32 +24,33 @@ const mockInput = async () => ({ color: '/unused/character.png', parts: [], sour
 const mockFFmpeg = async () => process.execPath;
 
 for (const step of ['step01_video', 'step07_jaw-line', 'step04_hair']) {
-  test(`completed ${step} is kept even when a delivery is missing`, async t => {
+  test(`completed ${step} rejects a missing delivery without rerunning production`, async t => {
     const root = await fixture(t), folder = join(root, 'case/nine-axis', step);
-    await mkdir(folder, { recursive: true }); await writeFile(join(folder, '.completed'), '');
-    if (step.includes('/')) await writeFile(join(root, 'case/nine-axis/step03_angles/.running'), '');
-    await runWorkflow({ name: 'case', dir: root, step }, {
+    const task = await managedTask(join(root, 'case'));
+    await task.seed('nine-axis', [], step);
+    await assert.rejects(runWorkflow({ name: 'case', dir: root, step }, {
       environment: videoEnvironment(), prepareFFmpeg: mockFFmpeg, resolveInput: async () => assert.fail('completed work must not read inputs'),
-    });
-    assert.equal(await readFile(join(folder, '.completed'), 'utf8'), '');
+    }));
+    assert.equal((await task.execution('nine-axis/' + step)).state, 'completed');
   });
 }
 
 test('an incomplete selection is reported without overwriting its completion marker', async t => {
   const root = await fixture(t), folder = join(root, 'case/nine-axis/step02_frames');
-  await mkdir(folder, { recursive: true });
-  await writeFile(join(folder, '.completed'), '');
+  const task = await managedTask(join(root, 'case'));
+  await task.seed('nine-axis', [], 'step02_frames');
   await assert.rejects(runWorkflow({ name: 'case', dir: root, step: 'step02_frames' }, {
     environment: videoEnvironment(), prepareFFmpeg: mockFFmpeg,
   }), /selected-frames\.json/);
-  assert.equal(await readFile(join(folder, '.completed'), 'utf8'), '');
+  assert.equal((await task.execution('nine-axis/step02_frames')).state, 'completed');
 });
 
-test('saved MP4s are reused without a video service or summary; empty files do not', async t => {
-  const root = await fixture(t), nine = join(root, 'case/nine-axis'), folder = join(nine, 'step01_video');
+test('saved MP4s are reused without a video service; empty files do not', async t => {
+  const root = await fixture(t), nine = join(root, 'case/nine-axis'), folder = join(root, 'case/videos');
   await mkdir(folder, { recursive: true });
-  for (const file of ['upper-body.png', 'crop.json', 'left.mp4', 'up.mp4', 'down.mp4']) await writeFile(join(folder, file), 'fixture bytes');
-  await writeFile(join(folder, '.completed'), '');
+  for (const file of ['upper-body.png', 'crop.json', 'videos.json', 'left.mp4', 'up.mp4', 'down.mp4']) await writeFile(join(folder, file), 'fixture bytes');
+  const task = await managedTask(join(root, 'case'));
+  await task.seed('nine-axis', videoFiles, 'step01_video');
   assert.deepEqual(await missingDeliveries(nine, 'nine-axis', 'step01_video'), []);
   await runWorkflow({ name: 'case', dir: root, step: 'step01_video' }, {
     environment: loadWorkflowEnvironment({}), prepareFFmpeg: mockFFmpeg, resolveInput: mockInput,
@@ -98,7 +101,7 @@ test('empty selection outputs call the agent, while complete actual PNGs skip it
 async function server(t:any,handle:RequestListener){
   const srv=createServer(handle);srv.listen(0,'127.0.0.1');await once(srv,'listening');
   t.after(()=>{srv.closeAllConnections();return new Promise<void>(done=>srv.close(()=>done()));});
-  return{baseUrl:`http://127.0.0.1:${(srv.address() as any).port}`,apiKey:'fixture',model:'fixture'};
+  return{provider:'openai' as const,baseUrl:`http://127.0.0.1:${(srv.address() as any).port}`,apiKey:'fixture',model:'fixture'};
 }
 
 for(const stage of ['submit','query','download'])test(`video deadline covers a hung ${stage}`,async t=>{

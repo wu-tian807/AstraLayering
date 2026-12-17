@@ -30,7 +30,7 @@ test('hidden 标签可选，类型验证保留；历史未知字段不参与语�
 test('历史字段在续跑和保存中原样保留，但不进入 agent 输入', async t => {
   const f = await fixture(t);
   await seedInitialGroups(f.directory, [{ id: 'face', kind: 'part' }]);
-  await writeAtomic(join(f.directory, 'groups.json'), JSON.stringify({ groups: [{ id: 'face', kind: 'part',
+  await writeAtomic(join(f.directory, '..', 'groups.json'), JSON.stringify({ groups: [{ id: 'face', kind: 'part',
     allowOutsideParent: 'legacy value', customHistorical: { kept: true } }] }));
   const store = await GroupStore.open(f.directory);
   const node = store.snapshot().groups[0];
@@ -38,22 +38,22 @@ test('历史字段在续跑和保存中原样保留，但不进入 agent 输入'
   assert.equal('allowOutsideParent' in nodeSeed(node), false);
   assert.equal('customHistorical' in nodeSeed(node), false);
   await store.update(document => { document.groups[0].note = 'edited'; });
-  const saved = JSON.parse(await readFile(join(f.directory, 'groups.json'), 'utf8')).groups[0];
+  const saved = JSON.parse(await readFile(join(f.directory, '..', 'groups.json'), 'utf8')).groups[0];
   assert.equal(saved.allowOutsideParent, 'legacy value');
   assert.deepEqual(saved.customHistorical, { kept: true });
   assert.equal(saved.note, 'edited');
 });
 
-test('描边父边界始终生效，格式、画布、归属和非空检查保留', async t => {
-  const f = await fixture(t), parent = join(f.directory, 'parent.svg'), child = join(f.directory, 'child.svg');
+test('格式、画布、归属和非空检查保留', async t => {
+  const f = await fixture(t), child = join(f.directory, 'child.svg');
   const canvas = { width: 100, height: 100 }, id = 'face/iris';
-  await writeAtomic(parent, shape('face', 40, 60)); await writeAtomic(child, shape(id));
-  await assert.rejects(validateGroupSvg(child, id, canvas, parent), Error);
+  await writeAtomic(child, shape(id));
+  await validateGroupSvg(child, id, canvas);
   for (const [content, error] of [
     [shape('other'), /仅绑定当前组/], [shape(id, 10, 90, true), /没有可见/],
     [shape(id).replace('0 0 100 100', '0 0 50 50'), /viewBox/],
     [shape(id).replace('</g>', '<image href="reference.png"/></g>'), /可编辑矢量/],
-  ] as const) { await writeAtomic(child, content); await assert.rejects(validateGroupSvg(child, id, canvas, parent), error); }
+  ] as const) { await writeAtomic(child, content); await assert.rejects(validateGroupSvg(child, id, canvas), error); }
 });
 
 test('完全遮挡部件交付全部待补全区域，深度仍包含该件', async t => {

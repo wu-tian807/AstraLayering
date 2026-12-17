@@ -1,5 +1,7 @@
+import type { ToolResult } from '../../shared/harness/function-tools.ts';
+import { mockRequest, seedModel } from '../../shared/tests/managed-task.ts';
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -11,8 +13,10 @@ import { discoverRigSteps } from '../../shared/deformer/kra-catalog.ts';
 import { loadStepSnapshot, saveStepSnapshot } from '../../shared/deformer/snapshot.js';
 import type { StepSnapshot } from '../../shared/deformer/types.js';
 import { stepKnowledge } from '../../shared/knowledge.ts';
+import { createEditPhysicsTool } from '../../shared/tools/edit_physics/index.ts';
+import { createEditParameterTool, createInspectPhysicsTool } from '../../shared/tools/rig.ts';
 import { prepareDefaultMotionActiveIdle } from '../preparation.ts';
-import { runWorkflow } from '../run.ts';
+import { runWorkflow as start } from '../run.ts';
 
 function minimalKra(): Buffer {
   const xml = `<?xml version="1.0" encoding="UTF-8"?>
@@ -105,34 +109,13 @@ function upstreamSnapshot(): StepSnapshot {
   };
 }
 
-async function seedFixture(task: string) {
-  const artDir = join(task, 'facial-rig/step05_eye-detail');
-  const facialInitDir = join(task, 'facial-rig/step01_artwork');
-  const exprDir = join(task, 'facial-rig/step09_expressions');
-  const planDir = join(task, 'default-motion/step01_plan');
-  await mkdir(artDir, { recursive: true });
-  await mkdir(facialInitDir, { recursive: true });
-  await mkdir(exprDir, { recursive: true });
-  await mkdir(planDir, { recursive: true });
+async function seedFixture(task: string, t: import('node:test').TestContext) {
+  await mkdir(task, { recursive: true });
   await writeFile(join(task, 'character.kra'), minimalKra());
-  await saveStepSnapshot(task, '.', upstreamSnapshot());
-  await writeFile(join(facialInitDir, 'source.json'), JSON.stringify({
-    version: 1,
-    step: '.',
-    document: 'character.kra',
-    upstreamDocument: 'character.kra',
-  }));
-  await writeFile(join(artDir, 'character-facial.kra'), minimalKra());
-  await writeFile(join(artDir, 'shadows.json'), JSON.stringify({ shadows: [] }));
-  await writeFile(join(artDir, 'source.json'), JSON.stringify({ document: 'facial-rig/step05_eye-detail/character-facial.kra' }));
-  await saveStepSnapshot(task, 'facial-rig/step09_expressions', upstreamSnapshot(), { writeExpressions: true, writeMotions: true });
-  await writeFile(join(exprDir, '.completed'), '');
-  await writeFile(join(planDir, 'source.json'), JSON.stringify({
-    upstream: 'facial-rig/step09_expressions',
-    document: 'facial-rig/step05_eye-detail/character-facial.kra',
-    shadows: 'facial-rig/step05_eye-detail/shadows.json',
-  }));
-  await writeFile(join(planDir, 'plan.json'), JSON.stringify({
+  await writeFile(join(task, 'shadows.json'), JSON.stringify({ shadows: [] }));
+  await saveStepSnapshot(task, '.', upstreamSnapshot(), { writeExpressions: true, writeMotions: true });
+  const managed = await seedModel(t, task, 'facial-rig', 'step09_expressions');
+  await writeFile(join(task, 'motion-plan.json'), JSON.stringify({
     version: 1,
     summary: '全身呼吸与拉链吊坠有源物理。',
     activeParts: [
@@ -144,26 +127,26 @@ async function seedFixture(task: string) {
     ],
     skippedParts: [],
   }));
-  await writeFile(join(planDir, 'notes.md'), '# 盘点\n完成。\n');
-  await writeFile(join(planDir, '.completed'), '');
-  const layersDir = join(task, 'default-motion/step02_active-idle/layers');
+  await managed.seed('default-motion', ['motion-plan.json'], 'step01_plan', ['facial-rig/step09_expressions']);
+  const layersDir = join(task, 'layers');
   await mkdir(layersDir, { recursive: true });
   const png1x1 = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8/5+hHgAHggJ/PchI7wAAAABJRU5ErkJggg==', 'base64');
   for (const uuid of ['11111111-1111-4111-8111-111111111111', '22222222-2222-4222-8222-222222222222']) {
     await writeFile(join(layersDir, `${uuid}.png`), png1x1);
   }
+  return managed;
 }
 
 test('step02_active-idle enforces static blend/idle boundaries while keeping local deformers and custom parameters open', async t => {
   const root = await mkdtemp(join(tmpdir(), 'default-motion-guard-'));
   t.after(() => rm(root, { recursive: true, force: true }));
   const task = join(root, 'demo');
-  await seedFixture(task);
+  await seedFixture(task, t);
 
   const prepared = await prepareDefaultMotionActiveIdle(task, 'default-motion/step02_active-idle', 'default-motion/step01_plan', {
     injectedAgents: true,
   });
-  const stepDir = 'default-motion/step02_active-idle';
+  const stepDir = '.';
   const base = prepared.context.base;
 
   // Inserting a child rotation deformer under body_root and reparenting zipper onto it is allowed.
@@ -172,64 +155,84 @@ test('step02_active-idle enforces static blend/idle boundaries while keeping loc
   validChild.deformers.parents!['22222222-2222-4222-8222-222222222222'] = 'rot_zipper';
   assert.doesNotThrow(() => prepared.context.assertEdit?.(validChild));
 
-  // Local binding in default-motion must use mode="blend" (primary is rejected).
-  const badBinding = structuredClone(base);
-  badBinding.parameters.bindings.push({
-    id: 'bad_primary',
-    source: defaultMotionBlendForm,
-    mode: 'primary',
+  // Creating a free-named form file for a new deformation application is allowed.
+  const customForm = structuredClone(base);
+  customForm.parameters.bindings.push({
+    id: 'breath_chest',
+    source: 'breath-chest',
+    mode: 'blend',
     axes: [{ parameterId: 'ParamBreath', keys: [0, 1] }],
     keyforms: { 0: 'rest', 1: 'inhale' },
   });
-  assert.throws(() => prepared.context.assertEdit?.(badBinding), /mode: "blend"/);
+  await prepared.verifyPhysicsRound();
+  await prepared.verifyFinal();
 
-  // Reclassifying any motion targeting face-tracking main axis ParamAngleX as role=idle is rejected.
-  const promotedTrigger = structuredClone(base);
-  promotedTrigger.motions!.motions[0].role = 'idle';
-  assert.throws(() => prepared.context.assertEdit?.(promotedTrigger), /面捕主轴参数 ParamAngleX/);
-
-  // Role=idle animation targeting face-tracking main axis ParamAngleX is rejected.
-  const badIdle = structuredClone(base);
-  badIdle.motions = { version: 1, kind: 'motions', motions: [{ id: 'bad', source: 'bad', role: 'idle' }] };
-  badIdle.animations = new Map([['bad', {
-    Version: 3, Meta: { Duration: 2, Fps: 60, Loop: true, AreBeziersRestricted: true },
-    Curves: [{ Target: 'Parameter', Id: 'ParamAngleX', Segments: [0, 0, 0, 2, 10] }],
-  }]]);
-  assert.throws(() => prepared.context.assertEdit?.(badIdle), /面捕主轴参数 ParamAngleX/);
-
-  // Round-1 check rejects when no active physics or breathing form has been authored yet.
-  await assert.rejects(prepared.verifyPhysicsRound(), /尚未写入任何有源物理/);
+  // Deletion is a current-model edit, including when one request mixes old and new groups.
+  const tools = physicsTools([
+    createInspectPhysicsTool(prepared.context), createEditParameterTool(prepared.context), createEditPhysicsTool(prepared.context),
+  ]);
+  const { revision } = await tools.inspect();
+  const added = await tools.addZipper(revision);
+  assert.deepEqual(added.groups, ['hair', 'zipper_phys']);
+  await assert.rejects(tools.edit({ revision: added.revision, remove: ['hair', 'unknown'] }), /Unknown physics group/);
+  const removed = await tools.edit({ revision: added.revision, remove: ['hair', 'zipper_phys'] });
+  assert.deepEqual(removed.groups, []);
 
   // Partial/corrupted snapshot (deformers.json missing while physics.json exists) refuses to silently overwrite.
   await rm(join(task, stepDir, 'deformers.json'));
   await assert.rejects(
     prepareDefaultMotionActiveIdle(task, stepDir, 'default-motion/step01_plan', { injectedAgents: true }),
-    /残缺草稿/,
+    /deformers|ENOENT/,
   );
 });
+
+function physicsTools(tools: NonNullable<AgentTask['tools']>) {
+  const signal = new AbortController().signal;
+  const call = async (name: string, args: object) => {
+    const tool = tools.find(tool => tool.name === name)!;
+    const response: ToolResult = await tool.execute(args, signal);
+    const first = response.contentItems[0];
+    assert.ok(first.type === 'inputText');
+    return JSON.parse(first.text);
+  };
+  return { inspect: () => call('inspect_physics', {}), edit: (args: object) => call('edit_physics', args),
+    async addZipper(revision: string) {
+      const param = await call('edit_parameter', { revision, operations: [
+        { op: 'create_parameter', parameter: { id: 'ParamZipperPhys', min: -1, max: 1, default: 0 } },
+      ] });
+      return call('edit_physics', { revision: param.revision, groups: [{
+        id: 'zipper_phys', inputs: [{ param: 'ParamBreath', type: 'y', weight: 100 }],
+        pendulum: [{ length: 5, mobility: 0.9, delay: 0.8, acceleration: 1 }],
+        outputs: [{ param: 'ParamZipperPhys', vertexIndex: 1, scale: 1, weight: 100 }],
+      }] });
+    },
+  };
+}
 
 test('step02_active-idle runs two rounds on one persistent session, resumes mid-step, and wires into discovery & Cubism export', async t => {
   const root = await mkdtemp(join(tmpdir(), 'default-motion-step02-'));
   t.after(() => rm(root, { recursive: true, force: true }));
   const task = join(root, 'demo');
-  await seedFixture(task);
+  const managed = await seedFixture(task, t);
 
   const knowledge = stepKnowledge('default-motion', 'step02_active-idle');
   assert.deepEqual(knowledge.rounds('main').map(r => r.id), ['initial', 'motions']);
 
-  // First run: Round 1 succeeds and commits rounds.json, Round 2 aborts mid-way to simulate interruption.
+  // First run: Round 1 succeeds and records its progress, Round 2 aborts mid-way to simulate interruption.
   const firstRunCalls: { name?: string; hasResumeContext: boolean }[] = [];
-  let sessionCount = 0;
+  const runWorkflow = (...args: Parameters<typeof start>) => managed.run(() => start(...args));
+  const threads: (string | undefined)[] = [];
   await assert.rejects(runWorkflow({
     name: 'demo',
     dir: root,
     step: 'step02_active-idle',
   }, {
     agents: {
-      createSession() {
-        sessionCount++;
+      createSession(thread) {
+        threads.push(thread);
         return {
           async run(agentTask: AgentTask) {
+            const finish = await mockRequest(agentTask, 'thread-step02-1');
             firstRunCalls.push({ name: agentTask.name, hasResumeContext: Boolean(agentTask.resumeContext) });
             if (firstRunCalls.length === 1) {
               // Author active physics + breathing form in Round 1.
@@ -247,7 +250,10 @@ test('step02_active-idle runs two rounds on one persistent session, resumes mid-
                 }],
               }, new AbortController().signal);
               assert.equal(physRes.success, true);
-              return { text: JSON.stringify({ error: null }), images: [], threadId: 'thread-step02-1' };
+              const tools = physicsTools(agentTask.tools!);
+              const { revision } = await tools.inspect();
+              await tools.addZipper(revision);
+              return finish();
             }
             throw Error('simulated interruption during round 2');
           },
@@ -258,15 +264,14 @@ test('step02_active-idle runs two rounds on one persistent session, resumes mid-
     },
   }), /simulated interruption/);
 
-  assert.equal(sessionCount, 1);
+  assert.deepEqual(threads, [undefined, 'thread-step02-1']);
   assert.equal(firstRunCalls.length, 2);
   assert.equal(firstRunCalls[0].hasResumeContext, false);
   assert.equal(firstRunCalls[1].hasResumeContext, true);
-  // Intermediate checkpoint rounds.json records completed Round 1.
-  const savedRounds = JSON.parse(await readFile(join(task, 'default-motion/step02_active-idle/rounds.json'), 'utf8'));
-  assert.deepEqual(savedRounds.completed, ['initial']);
+  const key = 'default-motion/step02_active-idle';
+  const savedRounds = await managed.execution(key);
+  assert.deepEqual(savedRounds.units.filter(u => u.state === 'completed').map(u => u.id), ['initial']);
 
-  // Second run with explicit --resume: clears saved threadId while keeping rounds.json & Round 1 edits, and runs only Round 2!
   const resumeCalls: { name?: string; threadId?: string }[] = [];
   const summary = await runWorkflow({
     name: 'demo',
@@ -278,7 +283,13 @@ test('step02_active-idle runs two rounds on one persistent session, resumes mid-
       createSession(threadId) {
         return {
           async run(agentTask: AgentTask) {
+            const finish = await mockRequest(agentTask, 'thread-step02-resumed');
             resumeCalls.push({ name: agentTask.name, threadId });
+            const tools = physicsTools(agentTask.tools!);
+            const { revision, groups } = await tools.inspect();
+            assert.deepEqual(groups.map((group: { id: string }) => group.id), ['hair', 'zipper_phys']);
+            const removed = await tools.edit({ revision, remove: ['hair'] });
+            assert.deepEqual(removed.groups, ['zipper_phys']);
             const listMotions = agentTask.tools!.find(tool => tool.name === 'edit_motion')!;
             const listed = JSON.parse(((await listMotions.execute({ action: 'list_motions' }, new AbortController().signal)).contentItems[0] as { text: string }).text);
             const setRes = await listMotions.execute({
@@ -296,8 +307,8 @@ test('step02_active-idle runs two rounds on one persistent session, resumes mid-
               },
             }, new AbortController().signal);
             assert.equal(setRes.success, true);
-            await writeFile(join(task, 'default-motion/step02_active-idle/notes.md'), '# 制作记录\n呼吸与有源物理验收通过。\n');
-            return { text: JSON.stringify({ error: null }), images: [], threadId: threadId ?? 'thread-step02-resumed' };
+            assert.ok((await managed.execution(key)).outputs?.includes('animations/breath.motion3.json'));
+            return finish();
           },
           async close() {},
         };
@@ -310,25 +321,25 @@ test('step02_active-idle runs two rounds on one persistent session, resumes mid-
   assert.equal(resumeCalls.length, 1);
   assert.equal(resumeCalls[0].threadId, undefined);
   await assert.rejects(stat(join(task, 'default-motion/step02_active-idle/rounds.json')), { code: 'ENOENT' });
-  await assert.doesNotReject(stat(join(task, 'default-motion/step02_active-idle/.completed')));
+  assert.equal((await managed.execution(key)).state, 'completed');
 
   // Discovery prefers completed default-motion/step02_active-idle over facial-rig/step09_expressions.
   const discovered = await discoverRigSteps(task);
   assert.equal(discovered[0], 'default-motion/step02_active-idle');
 
-  // Verify the saved snapshot has ParamBreath + default-motion form + mixed physics + breath idle motion.
-  const saved = await loadStepSnapshot(task, 'default-motion/step02_active-idle', upstreamSnapshot().layers, { canvas: [512, 512], includeLocalForms: true });
+  // The resumed edit removes an inherited group without modifying its historical version.
+  const opening = JSON.parse((await managed.history.read(savedRounds.baseCommit, 'physics.json')).toString('utf8'));
+  assert.deepEqual(opening.groups.map((group: { id: string }) => group.id), ['hair']);
+  const saved = await loadStepSnapshot(task, '.', upstreamSnapshot().layers, { canvas: [512, 512], includeLocalForms: true });
   assert.ok(saved.parameters.parameters.some(p => p.id === 'ParamBreath'));
-  assert.ok(saved.forms.has(defaultMotionBlendForm));
+  assert.deepEqual(saved.physics?.groups.map(g => g.id), ['zipper_phys']);
   assert.ok(saved.physics?.groups[0].inputs.some(i => i.param === 'ParamBreath'));
   assert.ok(saved.motions?.motions.some(m => m.id === 'breath' && m.role === 'idle'));
 
   // Verify Cubism export source discovery selects default-motion/step02_active-idle and carries its idle motion.
-  const sources = await readCubismSources(task, {
-    version: 1, archive: true, from: 'part-layering', to: 'shadow', jobs: 1, standard: true, normalDepth: false,
-    clothingMode: 'auto', status: 'completed', createdAt: '', updatedAt: '', sections: {},
-  });
-  assert.ok(sources.document.replace(/\\/g, '/').endsWith('/facial-rig/step05_eye-detail/character-facial.kra'), sources.document);
+  const sources = await readCubismSources(task, managed.state);
+  assert.ok(sources.document.endsWith('character.kra'), sources.document);
   assert.ok(sources.rig?.motions?.motions.some(m => m.id === 'breath' && m.role === 'idle'));
+  assert.deepEqual(sources.rig?.physics?.groups.map(g => g.id), ['zipper_phys']);
   assert.ok(sources.rig?.physics?.groups[0].inputs.some(i => i.param === 'ParamBreath'));
 });

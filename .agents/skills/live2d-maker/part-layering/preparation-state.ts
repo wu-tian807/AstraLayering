@@ -1,10 +1,11 @@
 import { lstat, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
-import { dirname, join } from 'node:path';
+import { readStep } from '../shared/step-chain.ts';
+import { toTaskPath } from '../shared/task-paths.ts';
+import { join } from 'node:path';
 import sharp, { type Metadata } from 'sharp';
 import { type SectionStep } from '../shared/step-section.ts';
 import { copyAsPng } from '../shared/png.ts';
-import { preparationOptionsPath } from '../shared/part/preparation-cache.ts';
 import type { ReferenceProcessingOptions } from '../shared/part/reference-normalization.ts';
 import { sectionSizePixels } from '../shared/section-size.ts';
 import { upscaleReferenceImage } from '../shared/upscale-image.ts';
@@ -44,7 +45,7 @@ export async function produce(output: string, generate: (temporary: string) => P
 export const writeJson = (output: string, value: unknown) => produce(output, temporary =>
   writeFile(temporary, JSON.stringify(value, null, 2) + '\n', 'utf8'));
 
-export const sectionOf = (references: string) => dirname(references);
+export const sectionOf = (root: string) => join(root, 'part-layering');
 
 export async function hasTransparentBackground(path: string): Promise<boolean> {
   const metadata = await sharp(path).metadata();
@@ -112,22 +113,19 @@ export async function publishStandardCanvas(input: string, output: string, optio
   return true;
 }
 
-// Existing step04 markers still identify the reference in tasks that used separate branches.
 export type PreparationStep = SectionStep & { output?: string };
 export async function preparationSteps(refs: PreparationReferences, inputDirectory: string, source?: string): Promise<PreparationStep[]> {
   const root = sectionOf(refs.directory);
-  const original = refs.originalImage ?? (source || await present(join(root, stageStep('original')))
+  const original = refs.originalImage ?? (source || (await readStep(join(root, stageStep('original')))).status !== 'absent'
     ? join(inputDirectory, 'original.png') : undefined);
   const recorded = await recordedReferenceBranch(root);
   const selected = recorded && stepStage(recorded.id);
   const steps: [PreparationStage, string?][] = [];
   if (original) steps.push(['original', original]);
-  steps.push(['options', preparationOptionsPath(refs.directory)]);
+  steps.push(['options', join(refs.directory, 'run.json')]);
   const standard = join(refs.directory, 'standard.png');
-  const subject = join(root, stageStep('subject'));
-  // Older tasks may already have bound the input to the standard-reference turn.
-  const needsSubject = !!original && (await present(subject) || !recorded && !refs.standardImage);
-  if (needsSubject) steps.push(['subject', join(subject, 'selection.json')]);
+  const needsSubject = !!original;
+  if (needsSubject) steps.push(['subject', join(refs.directory, 'selection.json')]);
   if (selected || original || refs.standardImage) steps.push([selected ?? 'standard', standard]);
   steps.push(['simplified', refs.simplifiedSubject], ['base', refs.baseSubject], ['ready']);
   const hasStandardStep = steps.some(([stage]) => stageNumber(stage) === 4);
@@ -135,7 +133,20 @@ export async function preparationSteps(refs: PreparationReferences, inputDirecto
     subject: [1, 2], standard: needsSubject ? [3] : original ? [1, 2] : [],
     simplified: hasStandardStep ? [4] : [], base: hasStandardStep ? [4, 5] : [5], ready: hasStandardStep ? [4, 5, 6] : [5, 6],
   };
+  const subject = join(refs.directory, 'subject.png');
+  const inputs = (stage: PreparationStage) => {
+    const from = (path: string, source: PreparationStage) => ({ path, source: 'part-layering/' + stageStep(source) });
+    if (stage === 'subject') return [from(original!, 'original')];
+    if (stageNumber(stage) === 4 && needsSubject) return [from(subject, 'subject'), from('selection.json', 'subject')];
+    if (stage === 'simplified') return [from(standard, 'standard')];
+    if (stage === 'base') return [from(standard, 'standard'), from(refs.simplifiedSubject, 'simplified')];
+    if (stage === 'ready') return [from(standard, 'standard'), from(refs.simplifiedSubject, 'simplified'), from(refs.baseSubject, 'base')];
+    return [];
+  };
   return steps.map(([stage, output]) => ({
+    inputs: inputs(stage),
+    outputs: !output || stage === 'original' || stage === 'options' ? [] :
+      [toTaskPath(refs.directory, output), ...(stage === 'subject' ? ['subject.png'] : stage === 'base' ? ['dressup.json'] : [])],
     number: stageNumber(stage), note: stageNote(stage),
     needs: stageNumber(stage) === 4 ? dependencies.standard : dependencies[stage] ?? [],
     ...(output ? { output, requiredFiles: stage === 'subject' ? [output, join(refs.directory, 'subject.png')] : [output] } : {}),

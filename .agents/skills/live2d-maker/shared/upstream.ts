@@ -1,6 +1,8 @@
 import { readdir, stat } from 'node:fs/promises';
 import { join } from 'node:path';
-import { sectionDirectory, type SectionId } from './paths.ts';
+import { sectionDirectory, taskDirectory } from './paths.ts';
+import { requireStepInputs } from './step-section.ts';
+import type { SectionId } from './workflow-graph.ts';
 
 export async function requireUpstream(name: string, section: SectionId, entries: { path: string; directory?: boolean }[], root?: string): Promise<string> {
   const directory = sectionDirectory(name, section, root), missing: string[] = [];
@@ -16,6 +18,7 @@ export async function requireUpstream(name: string, section: SectionId, entries:
 }
 
 export async function simplifiedCharacter(name: string, root?: string): Promise<string> {
-  const directory = await requireUpstream(name, 'part-layering', [{ path: 'references/simplified-subject.png' }], root);
-  return join(directory, 'references/simplified-subject.png');
+  const directory = taskDirectory(name, root);
+  await requireStepInputs('简化角色参考', directory, [{ path: 'simplified-subject.png', source: 'part-layering' }]);
+  return join(directory, 'simplified-subject.png');
 }

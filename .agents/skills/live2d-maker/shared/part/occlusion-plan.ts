@@ -1,18 +1,18 @@
 import { partKnowledge } from './group-prompts.ts';
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
-import { join, relative, resolve } from 'node:path';
-import { artifactPath, readOptional, svgHash } from './artifact-facts.ts';
+import { relative, resolve } from 'node:path';
+import { partPath, artifactPath, readOptional, svgHash } from './artifact-facts.ts';
 import { walkGroups } from './groups.ts';
 import type { OcclusionContext } from './layering-types.ts';
 
-export const occlusionPath = (directory: string) => join(directory, 'occlusion.json');
+export const occlusionPath = (directory: string) => partPath(directory, 'occlusion');
 export type DepthRegion = { level: number; region: string };
 export type DepthCheck = { passed: true; note: string; regions?: { level: number; note: string }[] };
 export type OcclusionLayer = {
   id: string;
   note: string;
-  check: DepthCheck;
+  check?: DepthCheck;
 } & ({ level: number; levels?: never } | { level?: never; levels: DepthRegion[] });
 export type OcclusionPlan = {
   version: 2 | 3;
@@ -66,20 +66,21 @@ export function validateOcclusionDocument(value: unknown): OcclusionPlan {
       if (!nonempty(region.region)) throw new Error(`${regionPath}.region：缺少区域描述（${row.id}）`);
       levels.add(region.level);
     }
-    const check = row.check;
     if (!nonempty(row.note)) throw new Error(`${path}.note：缺少深度依据（${row.id}）`);
-    if (!object(check) || check.passed !== true || !nonempty(check.note)) throw new Error(`${path}.check：缺少逐件检查（${row.id}）`);
-    checkKeys(check, ['passed', 'note', 'regions'], `${path}.check`);
-    if (row.levels) {
-      const checked = check.regions;
-      if (!Array.isArray(checked) || checked.length !== row.levels.length ||
-          new Set(checked.map(item => item?.level)).size !== checked.length ||
-          checked.some(item => !object(item) || !nonempty(item.note) ||
-            !row.levels!.some(region => region.level === item.level))) {
-        throw new Error(`${row.id} 必须逐个检查全部深度区域`);
+    const check = row.check;
+    if (check !== undefined) {
+      if (!object(check) || check.passed !== true || !nonempty(check.note)) throw new Error(`${path}.check：无效的检查记录（${row.id}）`);
+      checkKeys(check, ['passed', 'note', 'regions'], `${path}.check`);
+      if (check.regions !== undefined) {
+        if (!row.levels) throw new Error(`${row.id} 单深度不应附带多区域检查`);
+        if (!Array.isArray(check.regions) ||
+            check.regions.some(item => !object(item) || !nonempty(item.note) ||
+              !row.levels!.some(region => region.level === item.level))) {
+          throw new Error(`${row.id} 多区域检查记录无效`);
+        }
+        check.regions.forEach((item, regionIndex) => checkKeys(item, ['level', 'note'], `${path}.check.regions[${regionIndex}]`));
       }
-      checked.forEach((item, regionIndex) => checkKeys(item, ['level', 'note'], `${path}.check.regions[${regionIndex}]`));
-    } else if (check.regions !== undefined) throw new Error(`${row.id} 单深度不应附带多区域检查`);
+    }
   }
   return structuredClone(plan);
 }
@@ -96,7 +97,7 @@ export async function occlusionSourceHash(context: OcclusionContext): Promise<st
   }
   const hashes = await Promise.all(files.map(async path => ({ path: prompts.includes(path) ? 'planning-prompt' : relative(context.directory, path),
     hash: createHash('sha256').update(await readFile(path)).digest('hex') })));
-  const tree = await readOptional(join(context.directory, 'groups.json'));
+  const tree = await readOptional(partPath(context.directory, 'groups'));
   if (tree) hashes.push({ path: 'groups.json', hash: svgHash(tree) });
   return svgHash(JSON.stringify({ schema: 2, inputs, files: hashes }));
 }

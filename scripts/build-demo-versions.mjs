@@ -3,7 +3,6 @@ import { createHash } from 'node:crypto';
 import { lstat, mkdir, mkdtemp, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
-import { exportCompletedRun } from '../.agents/skills/live2d-maker/workflow/export.ts';
 import { safeTaskPath } from '../.agents/skills/live2d-maker/shared/task-paths.ts';
 
 const demos = resolve(import.meta.dirname, '../demos');
@@ -37,13 +36,13 @@ export function inheritedFiles(manifest, delta) {
   return shared;
 }
 
-async function buildPair(name, output, work) {
+async function buildPair(name, output) {
   if (!/^[a-z0-9][a-z0-9-]*$/.test(name)) throw Error('无效的示例名');
   const old = name + '-old', base = join(demos, name), changes = join(demos, old);
   const manifest = await json(base, 'manifest.json'), delta = await json(changes, 'delta.json');
   if (manifest.name !== name || delta.version !== 1 || delta.base !== name || !delta.run.archive) throw Error('示例版本不匹配 ' + name);
   const shared = inheritedFiles(manifest, delta);
-  const current = join(output, name), previous = join(work, old);
+  const current = join(output, name), previous = join(output, old);
   for (const [path, entry] of Object.entries(manifest.files)) {
     await transfer(base, current, path, entry);
     if (Object.hasOwn(shared, path)) await transfer(current, previous, path, entry);
@@ -53,21 +52,18 @@ async function buildPair(name, output, work) {
     if (!/^(?:body-)?nine-axis\//.test(path) || entry.sha256 === manifest.files[path]?.sha256) throw Error('无效的旧版差异 ' + path);
     await transfer(changes, previous, path, entry);
   }
+  // Rebuild the historical archive byte for byte. The current workflow
+  // accepts only v2 tasks, so it must never open or re-export these v1 files.
+  const files = { ...shared, ...delta.files };
   for (const [target, source] of Object.entries(delta.copies)) {
     await transfer(previous, previous, source, delta.files[source], target);
+    files[target] = delta.files[source];
   }
-  await put(previous, 'run.json', Buffer.from(JSON.stringify(delta.run, null, 2) + '\n'));
-  const result = await exportCompletedRun({ name: old, dir: work, output: join(output, old) });
-  if (result.warnings.length) throw Error(result.warnings.join('\n'));
-  const built = await json(result.output, 'manifest.json');
-  for (const [path, entry] of Object.entries({ ...shared, ...delta.files })) {
-    // transfer verified the original bytes. Older archives may still use indented JSON.
-    const expected = path.endsWith('.json') ? sha(JSON.stringify(await json(previous, path)) + '\n') : entry.sha256;
-    if (built.files[path]?.sha256 !== expected) throw Error('旧版导出丢失或改变依赖 ' + path);
-  }
-  for (const [path, source] of Object.entries(delta.copies)) {
-    if (built.files[path]?.sha256 !== delta.files[source].sha256) throw Error('旧版导出缺少画稿 ' + path);
-  }
+  const run = Buffer.from(JSON.stringify(delta.run, null, 2) + '\n');
+  await put(previous, 'run.json', run);
+  files['run.json'] = { bytes: run.length, sha256: sha(run) };
+  const archive = { ...manifest, name: old, exportedAt: delta.run.updatedAt, files, warnings: [] };
+  await put(previous, 'manifest.json', Buffer.from(JSON.stringify(archive) + '\n'));
 }
 
 export async function buildDemoVersions(output, name) {
@@ -78,7 +74,7 @@ export async function buildDemoVersions(output, name) {
   const work = await mkdtemp(join(dirname(target), '.demo-versions-'));
   try {
     const ready = join(work, 'ready');
-    for (const base of names) await buildPair(base, ready, work);
+    for (const base of names) await buildPair(base, ready);
     await rename(ready, target);
   } finally {
     await rm(work, { force: true, recursive: true });

@@ -1,4 +1,4 @@
-import { clothingPreparationStep, partSteps, standardReferenceSteps } from '../.agents/skills/live2d-maker/shared/step-paths.js';
+import { partFiles, clothingPreparationStep, partSteps, standardReferenceSteps } from '../.agents/skills/live2d-maker/shared/step-paths.js';
 import type { StepStatus } from '../.agents/skills/live2d-maker/shared/step-chain.ts';
 import { executionStatus, aggregateStatus, type ExecutionStatus } from './execution-state.js';
 import { throttled, type AgentCall } from './agent-progress.ts';
@@ -27,7 +27,7 @@ export function partStepStatus(marker: StepStatus, active: boolean, failed: bool
 export async function partStages(section: string, latest: AgentCall | undefined, active: boolean,
   step: (id: string) => Promise<StepStatus>, failed: boolean, files: Set<string>, layers: Status) {
   const states: Record<string, Status> = {}, messages: Record<string, string> = {};
-  const present = (path: string) => files.has(`${section}/${path}`);
+  const paths = partFiles(section);
   const currentPhase = latest && (stepPhases[latest.step] ?? namePhases[latest.name]);
   const stage = async (phase: string, id: string, hasProducts: boolean) => {
     const call = currentPhase === phase ? latest : undefined;
@@ -41,7 +41,7 @@ export async function partStages(section: string, latest: AgentCall | undefined,
     }
     return status;
   };
-  states.initial = await stage('initial', partSteps.initial, present(`${partSteps.initial}/groups.json`) || present('groups.json'));
+  states.initial = await stage('initial', partSteps.initial, files.has(paths.groups));
   if (section === 'part-layering') {
     let standardBranch = partSteps.standard as typeof standardReferenceSteps[number];
     for (const id of standardReferenceSteps) {
@@ -49,18 +49,18 @@ export async function partStages(section: string, latest: AgentCall | undefined,
       if (marker === 'running' || marker === 'completed') { standardBranch = id; break; }
     }
     const subjectStatus = await step(partSteps.subject);
-    if (subjectStatus !== 'absent' || !present('references/standard.png') && await step(standardBranch) === 'absent') {
-      states.subject = await stage('subject', partSteps.subject, present(partSteps.subject + '/selection.json'));
+    if (subjectStatus !== 'absent' || !files.has('standard.png') && await step(standardBranch) === 'absent') {
+      states.subject = await stage('subject', partSteps.subject, files.has('selection.json'));
     }
-    states.standard = await stage('standard', standardBranch, present('references/standard.png'));
-    states.simplified = await stage('simplified', partSteps.simplified, present('references/simplified-subject.png'));
-    states.base = await stage('base', partSteps.base, present('references/base-subject.png'));
+    states.standard = await stage('standard', standardBranch, files.has('standard.png'));
+    states.simplified = await stage('simplified', partSteps.simplified, files.has('simplified-subject.png'));
+    states.base = await stage('base', partSteps.base, files.has('base-subject.png'));
   } else {
-    states.clothing = await stage('clothing', clothingPreparationStep, present('references/clothing.png'));
+    states.clothing = await stage('clothing', clothingPreparationStep, files.has('clothing.png'));
   }
-  states.merge = await stage('merge', partSteps.merge, present('preview.svg') || present('preview.draft.svg'));
-  states.occlusion = await stage('occlusion', partSteps.occlusion, present('occlusion.json')
-    || present(`${partSteps.occlusion}/preview.svg`) || present(`${partSteps.occlusion}/workspace/candidate.svg`));
+  states.merge = await stage('merge', partSteps.merge, files.has(paths.preview));
+  states.occlusion = await stage('occlusion', partSteps.occlusion, files.has(paths.occlusion) || files.has(paths.depth)
+    || [...files].some(path => path.startsWith('workspace/' + section + '/' + partSteps.occlusion + '/') && path.endsWith('/candidate.svg')));
   states.preparation = section === 'part-layering'
     ? aggregateStatus(['subject', 'standard', 'simplified', 'base'].flatMap(phase => states[phase] ? [states[phase]] : [])) : states.clothing;
   return { states, messages };

@@ -35,6 +35,16 @@ test('source text mentioning content_filter does not stop the repair rounds', as
   assert.equal(prompts.length, 3);
 });
 
+test('ordinary missing delivery gets exactly two repairs and the final explanation leads the error', async () => {
+  let calls = 0;
+  const agents = { async run() { return { text: '本轮说明 ' + ++calls, images: [] }; } };
+  const error = await checkedTurn({ agents, task, check: () => { throw new CheckFailure('missing-file', '缺少 clothing.kra',
+    { detail: 'clothing.kra' }); } }).catch(e => e);
+  assert.equal(calls, 3);
+  assert.equal(error.message, '本轮说明 3');
+  assert.deepEqual(error.details, { check: 'missing-file', reason: '缺少 clothing.kra', repairs: 2 });
+});
+
 test('other errors propagate unchanged', async () => {
   const boom = new Error('boom');
   await assert.rejects(checkedTurn({ agents: agentsFor([]), task, check: () => { throw boom; } }), boom);

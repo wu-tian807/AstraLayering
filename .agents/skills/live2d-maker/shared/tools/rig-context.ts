@@ -1,25 +1,19 @@
 import { mkdir, realpath } from 'node:fs/promises';
 import { isAbsolute, join, relative, resolve } from 'node:path';
 import lockfile from 'proper-lockfile';
+import { reserveOutputs } from '../../workflow/executions.ts';
 import { toolDefinition } from '../harness/tool-config.ts';
 import { textResult, type FunctionTool, type ToolResult } from '../harness/function-tools.ts';
 import { fromTaskPath, toTaskPath } from '../task-paths.ts';
 import { loadRigMaterials, sha256, type RigMaterialOptions } from '../deformer/materials.ts';
 import { loadStepSnapshot, saveStepSnapshot } from '../deformer/snapshot.js';
 import { validateSnapshot } from '../deformer/mutate.js';
-import type { StepPolicy, StepSnapshot } from '../deformer/types.js';
+import type { StepSnapshot } from '../deformer/types.js';
 
 export interface RigToolContext extends RigMaterialOptions {
   taskRoot: string;
   stepDir: string;
   previewDir?: string;
-  writableForms?: readonly string[];
-  editableParameters?: readonly string[];
-  writableAnimations?: readonly string[];
-  writableExpressions?: readonly string[];
-  latticeJacobianFloors?: ReadonlyMap<string, number>;
-  upstream?: StepSnapshot;
-  policy?: StepPolicy;
   assertEdit?: (snapshot: StepSnapshot) => void;
   reviewEdit?: (current: Awaited<ReturnType<typeof readRig>>, next: StepSnapshot) => Promise<void>;
 }
@@ -94,7 +88,7 @@ export function editRig<T extends object>(context: RigToolContext, revision: str
     // Detect external artwork or snapshot saves before publishing.
     if ((await loadRig(context)).revision !== revision) throw Error('Stale rig revision; artwork or snapshot changed during the edit');
     signal.throwIfAborted();
-    await saveStepSnapshot(context.taskRoot, context.stepDir, checked, context);
+    await saveStepSnapshot(context.taskRoot, context.stepDir, checked, { beforeWrite: reserveOutputs });
     const saved = await loadAuthoringSnapshot(context, rig);
     return { ...result, revision: revisionOf(rig, saved) };
   });

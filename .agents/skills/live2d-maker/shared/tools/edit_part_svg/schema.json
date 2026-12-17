@@ -9,11 +9,6 @@
       "type": "string",
       "minLength": 1
     },
-    "directReason": {
-      "type": "string",
-      "minLength": 1,
-      "maxLength": 2000
-    },
     "preview": {
       "enum": ["svg", "blend", "edge"]
     },

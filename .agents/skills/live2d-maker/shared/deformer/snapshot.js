@@ -1,10 +1,9 @@
 import { constants, lstat, mkdir, open, readdir, realpath, rename, unlink } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import { dirname, isAbsolute, join, posix, relative, resolve, sep } from 'node:path';
-import { assertStepPolicy, equalJson, resolveGroup, validateSnapshot } from './mutate.js';
+import { equalJson, resolveGroup, validateSnapshot } from './mutate.js';
 import { DeformerValidationError, animationSource, expressionSource, validateExpression3Document, validateExpressionDocument, validateFormGroup, validateMotion3Document, validateMotionDocument, validateParameters } from './validate.js';
 
-export { assertStepPolicy };
 export const STEP_FILES = Object.freeze({
   deformers: 'deformers.json', parameters: 'parameters.json', physics: 'physics.json', vtube: 'vtube.json',
   motions: 'motions.json', expressions: 'expressions.json', formsDir: 'forms', animationsDir: 'animations', expressionsDir: 'expressions',
@@ -138,6 +137,13 @@ export async function readStepTable(taskRoot, stepDir, key) {
 }
 
 // Task-relative dependencies for delivery, recovery and revision tracking.
+export async function stepFormFiles(taskRoot, stepDir) {
+  const parameters = await readStepTable(taskRoot, stepDir, 'parameters');
+  if (parameters === undefined) return [];
+  const sources = validateParameters(parameters).bindings.map(binding => stepFormSource(stepDir, binding.source));
+  return [...new Set(sources)];
+}
+
 export async function stepMotionFiles(taskRoot, stepDir) {
   const manifest = await readStepTable(taskRoot, stepDir, 'motions');
   if (manifest === undefined) return [];
@@ -269,19 +275,16 @@ async function stageWrite(root, path, json) {
   }
 }
 
-export async function saveStepSnapshot(taskRoot, stepDir, snapshot, { writableForms, writableAnimations, writeMotions, writableExpressions, writeExpressions, upstream, policy } = {}) {
-  if (policy !== undefined && !upstream) fail('POLICY', 'policy', 'policy requires an upstream snapshot');
+export async function saveStepSnapshot(taskRoot, stepDir, snapshot, { beforeWrite, writeMotions, writeExpressions } = {}) {
   const checked = validateSnapshot(snapshot);
-  if (upstream && policy) assertStepPolicy(upstream, checked, policy);
   const paths = await layout(taskRoot, stepDir), { root, step, formsDir } = paths;
   await inspect(root, step, 'directory', true);
   const writes = new Map(), removals = [], byFile = new Map();
-  const writable = writableForms && new Set(writableForms.map(entry => fileKey(formPath(paths, entry))));
   for (const [source, doc] of checked.forms) {
     const path = formPath(paths, source), key = fileKey(path);
     if (byFile.has(key) && !equalJson(doc, byFile.get(key))) fail('POLICY', source, 'conflicting aliases of one file');
     byFile.set(key, doc);
-    if (!inside(formsDir, path) || (writable && !writable.has(key))) {
+    if (!inside(formsDir, path)) {
       const existing = await readDocument(root, path, true);
       if (existing === undefined || !equalJson(validateFormGroup(existing), doc)) {
         fail('POLICY', source, 'read-only form is missing or differs from disk');
@@ -296,12 +299,11 @@ export async function saveStepSnapshot(taskRoot, stepDir, snapshot, { writableFo
       fail('REFERENCE', source, 'binding would resolve to a different or missing file on reload');
     }
   }
-  const writableClips = writableAnimations && new Set(writableAnimations.map(entry => fileKey(animationPath(paths, entry))));
   for (const [source, doc] of checked.animations ?? []) {
     const path = animationPath(paths, source), key = fileKey(path);
     if (byFile.has(key) && !equalJson(doc, byFile.get(key))) fail('POLICY', source, 'conflicting animation aliases');
     byFile.set(key, doc);
-    if (!inside(paths.animationsDir, path) || (writableClips && !writableClips.has(key))) {
+    if (!inside(paths.animationsDir, path)) {
       const existing = await readDocument(root, path, true);
       if (existing === undefined || !equalJson(validateMotion3Document(existing), doc)) {
         fail('POLICY', source, 'read-only animation is missing or differs from disk');
@@ -311,12 +313,11 @@ export async function saveStepSnapshot(taskRoot, stepDir, snapshot, { writableFo
       writes.set(path, doc);
     }
   }
-  const writableExps = writableExpressions && new Set(writableExpressions.map(entry => fileKey(expressionPath(paths, entry))));
   for (const [source, doc] of checked.expressionDocs ?? []) {
     const path = expressionPath(paths, source), key = fileKey(path);
     if (byFile.has(key) && !equalJson(doc, byFile.get(key))) fail('POLICY', source, 'conflicting expression aliases');
     byFile.set(key, doc);
-    if (!inside(paths.expressionsDir, path) || (writableExps && !writableExps.has(key))) {
+    if (!inside(paths.expressionsDir, path)) {
       const existing = await readDocument(root, path, true);
       if (existing === undefined || !equalJson(validateExpression3Document(existing), doc)) {
         fail('POLICY', source, 'read-only expression is missing or differs from disk');
@@ -330,11 +331,11 @@ export async function saveStepSnapshot(taskRoot, stepDir, snapshot, { writableFo
     const path = join(step, STEP_FILES[key]);
     const exists = await inspect(root, path, 'file', true);
     if (key === 'motions') {
-      if (!exists && !writeMotions && !writableAnimations?.length && !checked.motions?.motions.length) continue;
+      if (!exists && !writeMotions && !checked.motions?.motions.length) continue;
       if (!checked.motions && writeMotions) checked.motions = { version: 1, kind: 'motions', motions: [] };
     }
     if (key === 'expressions') {
-      if (!exists && !writeExpressions && !writableExpressions?.length && !checked.expressions?.expressions.length) continue;
+      if (!exists && !writeExpressions && !checked.expressions?.expressions.length) continue;
       if (!checked.expressions && writeExpressions) checked.expressions = { version: 1, kind: 'expressions', expressions: [] };
     }
     if (checked[key] !== undefined) writes.set(path, checked[key]);
@@ -348,6 +349,7 @@ export async function saveStepSnapshot(taskRoot, stepDir, snapshot, { writableFo
     });
     if (!equalJson(existing, doc)) files.push([path, JSON.stringify(doc, null, 2) + '\n']);
   }
+  if (beforeWrite) await beforeWrite(files.map(([path]) => relative(root, path).split(sep).join('/')));
   for (const dir of new Set(files.map(([path]) => dirname(path)))) {
     if (!await inspect(root, dir, 'directory', true)) await mkdir(dir, { recursive: true });
     await inspect(root, dir, 'directory');

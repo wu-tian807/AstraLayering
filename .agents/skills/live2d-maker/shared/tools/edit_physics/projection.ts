@@ -5,11 +5,10 @@ import type { physicsParts } from './author.ts';
 
 // Project the edited rest-space displacement once, before the parent pose is
 // evaluated. Rebuild from all casters so sequential edits never add drift.
-export function projectPhysicsShadows(source: string, { parts, boxes }: ReturnType<typeof physicsParts>) {
+export function projectPhysicsShadows({ parts, boxes }: ReturnType<typeof physicsParts>) {
   const projections = parts.filter(p => p.shadow);
   return (snapshot: StepSnapshot, group: string, key: string, touched: ReadonlySet<string>) => {
-    if (source !== group) throw Error('Editable physics source: ' + source);
-    const pose = snapshot.forms.get(source)?.poses[key];
+    const pose = snapshot.forms.get(group)?.poses[key];
     if (!pose) return;
     for (const { id, shadow } of projections) {
       const casters = shadow!.casters;

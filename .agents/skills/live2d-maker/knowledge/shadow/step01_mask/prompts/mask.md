@@ -3,11 +3,11 @@
 ## 输入
 
 均只读：
-- 制作参考：工作区 references/ 中的 inputs.json、production.md、skirt.png、hair.png。
-- 已组装、分层的角色 KRA：{uri:character-assembly/step01/character-assembled.kra}。
-- 对应原尺寸合成 PNG（几何配准基准）：{uri:character-assembly/step01/character-assembled.png}。
-- simplified 参考（投影的样子以它为准）：{uri:part-layering/references/simplified-subject.png}。
-- part 分组与遮挡顺序：{uri:part-layering/groups.json}、{uri:part-layering/occlusion.json}；穿衣时另有 {uri:clothing-part-layering/groups.json}、{uri:clothing-part-layering/occlusion.json}。人物 ID 记为 character:<原 part ID>，衣服 ID 记为 clothing:<原 part ID>。
+- 制作参考：本会话 references/ 中的 inputs.json、production.md、skirt.png、hair.png。
+- 已组装、分层的角色 KRA：{uri:character.kra}。
+- 对应原尺寸合成 PNG（几何配准基准）：{uri:character.png}。
+- simplified 参考（投影的样子以它为准）：{uri:simplified-subject.png}。
+- part 分组与遮挡顺序：{uri:groups.json}、{uri:occlusion.json}；穿衣时另有 {uri:clothing-groups.json}、{uri:clothing-occlusion.json}。人物 ID 记为 character:<原 part ID>，衣服 ID 记为 clothing:<原 part ID>。
 
 ## 目标
 
@@ -36,9 +36,7 @@
 
 ## 交付
 
-全部保存在 {uri:shadow/step01_mask}/，不修改上游，也不操作另一阴影分支：
-- character-shadowed.kra、character-shadowed.png、shadows.json。
+组装参考保持只读。在任务根目录保存以下产物。
+- character.kra、character.png、shadows.json。
 - face-review.png：并排展示原组装、去影和最终结果的头脸原尺寸裁切及细发偏移，不缩小裁切。
-- report.md：每处投影的投影部件、接收面、颜色与深浅依据和余量；参考里有而没有做的投影写明原因。
-
-交付齐全并完成以上检查后返回 completed；只有必要输入缺失、损坏或工具故障导致无法继续时返回 blocked，写明具体路径或错误、恢复尝试和已保存进度。
+- 说明每处投影的投影部件、接收面、颜色与深浅依据和余量；参考里有而没有做的投影写明原因。

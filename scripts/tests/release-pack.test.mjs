@@ -1,3 +1,4 @@
+import { tag as gitTag, gitReleases } from '../../.agents/skills/live2d-maker/shared/git-release.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -64,9 +65,11 @@ function fixture(t, { excludePreviewer = true } = {}) {
     'start-workbench.sh': '#!/bin/sh\n',
     'web/server.ts': '// tagged entry point\n',
     '.agents/skills/live2d-maker/SKILL.md': '# Skill\n',
-    'demos/pink-doll/run.json': '{"archive":true}\n',
+    'demos/pink-doll-v2/run.json': '{"version":2,"archive":true}\n',
     'demos/other/run.json': '{}\n',
-    'demos/pink-doll/character-assembly/step01/composite.png': 'tagged preview bytes\n',
+    'demos/pink-doll-v2/character.kra': 'artwork',
+    'demos/pink-doll-v2/manifest.json': '{}',
+    'demos/pink-doll-v2/character.png': 'tagged preview bytes\n',
     'svg-previewer/part-preview.html': '<!doctype html>\n',
     'web/tests/sample.test.ts': 'web test\n',
     '.agents/skills/live2d-maker/shared/tests/sample.test.ts': 'workflow test\n',
@@ -104,7 +107,16 @@ function fixture(t, { excludePreviewer = true } = {}) {
   return root;
 }
 
+function populateGit(dataRoot, platform) {
+  const root = join(dataRoot, 'git', platform, gitTag);
+  writeFileWithMode(join(root, platform === 'win32-x64' ? 'cmd/git.exe' : 'bin/git'), 'git', 0o755);
+  writeFileWithMode(join(root, 'distribution.json'), JSON.stringify({ digest: gitReleases[platform][1] }), 0o644);
+  writeFileWithMode(join(root, 'LICENSE.txt'), 'license', 0o644);
+  writeFileWithMode(join(root, '..', 'obsolete', 'distribution.json'), 'excluded', 0o644);
+}
+
 function populatePosixRuntime(dataRoot, platform, { includeUpscayl = true, nestedCodex = true } = {}) {
+  populateGit(dataRoot, platform);
   const codexRel = nestedCodex ? join('codex', platform, '0123456789abcdef0123', 'bin', 'codex') : join('codex', platform, 'codex');
   writeFileWithMode(join(dataRoot, codexRel), '#!/bin/sh\necho codex\n', 0o755);
   if (nestedCodex) {
@@ -123,6 +135,7 @@ function populatePosixRuntime(dataRoot, platform, { includeUpscayl = true, neste
 }
 
 function populateWindowsRuntime(dataRoot) {
+  populateGit(dataRoot, 'win32-x64');
   // Use 0o644 on disk to simulate Windows lstatSync lacking POSIX execute bits on .exe files.
   writeFileWithMode(join(dataRoot, 'codex', 'win32-x64', '0123456789abcdef0123', 'bin', 'codex.exe'), 'MZ-codex', 0o644);
   writeFileWithMode(join(dataRoot, 'codex', 'win32-x64', '0123456789abcdef0123', 'bin', 'codex-code-mode-host.exe'), 'MZ-host', 0o644);
@@ -143,7 +156,7 @@ test('portable release uses -portable naming, places Pink Doll in .run, excludes
   writeFileSync(join(root, 'web/server.ts'), '// uncommitted change\n');
   mkdirSync(join(root, '.run/private'), { recursive: true });
   writeFileSync(join(root, '.run/private/run.json'), 'local task\n');
-  writeFileSync(join(root, 'demos/pink-doll/run.json'), 'uncommitted example\n');
+  writeFileSync(join(root, 'demos/pink-doll-v2/run.json'), 'uncommitted example\n');
   // Even if local data binaries exist on disk, portable release must exclude all data/ files.
   writeFileWithMode(join(root, '.agents/skills/live2d-maker/data/ffmpeg/darwin-arm64/ffmpeg'), 'local-bin', 0o755);
 
@@ -154,10 +167,10 @@ test('portable release uses -portable naming, places Pink Doll in .run, excludes
 
   const files = unzipSync(readFileSync(result.output));
   assert.equal(new TextDecoder().decode(files[portablePrefix + 'web/server.ts']), '// tagged entry point\n');
-  assert.equal(new TextDecoder().decode(files[portablePrefix + '.run/pink-doll/run.json']), '{"archive":true}\n');
-  assert.equal(new TextDecoder().decode(files[portablePrefix + '.run/pink-doll/character-assembly/step01/composite.png']), 'tagged preview bytes\n');
+  assert.equal(new TextDecoder().decode(files[portablePrefix + '.run/pink-doll/run.json']), '{"version":2,"archive":true}\n');
+  assert.equal(new TextDecoder().decode(files[portablePrefix + '.run/pink-doll/character.png']), 'tagged preview bytes\n');
   assert.equal(readFileSync(join(root, '.run/private/run.json'), 'utf8'), 'local task\n');
-  assert.equal(readFileSync(join(root, 'demos/pink-doll/run.json'), 'utf8'), 'uncommitted example\n');
+  assert.equal(readFileSync(join(root, 'demos/pink-doll-v2/run.json'), 'utf8'), 'uncommitted example\n');
   assert.equal(Object.keys(files).some(name => name.startsWith(portablePrefix + '.run/private/')), false);
   assert.equal(Object.keys(files).some(name => name.startsWith(portablePrefix + '.agents/skills/live2d-maker/data/')), false);
   assert.ok(files[portablePrefix + '.agents/skills/live2d-maker/SKILL.md']);
@@ -200,6 +213,8 @@ test('full release for darwin-arm64 bundles runtimes, preserves 0o755 & POSIX sy
 
   const files = unzipSync(readFileSync(result.output));
   assert.ok(files[prefix + '.run/pink-doll/run.json']);
+  assert.ok(files[dataPrefix + 'git/darwin-arm64/' + gitTag + '/bin/git']);
+  assert.ok(!Object.keys(files).some(file => file.includes('/obsolete/')));
   assert.equal(files[dataPrefix + 'codex/darwin-arm64/0123456789abcdef0123/bin/codex'], undefined);
   assert.equal(files[dataPrefix + 'codex/darwin-arm64/0123456789abcdef0123/bin/codex-code-mode-host'], undefined);
   assert.ok(files[dataPrefix + 'python/darwin-arm64/bin/python3']);
@@ -291,6 +306,15 @@ test('full release for linux-x64 skips upscayl when absent and includes it when 
 
 test('full release refuses when any required runtime binary is missing', t => {
   const root = fixture(t);
+
+  const missingGit = mkdtempSync(join(tmpdir(), 'astra-miss-git-'));
+  t.after(() => rmSync(missingGit, { recursive: true, force: true }));
+  populateWindowsRuntime(missingGit);
+  const pack = () => packRelease({ root, tag: 'v0.1.0', variant: 'full', platform: 'win32-x64', dataRoot: missingGit });
+  writeFileSync(join(missingGit, 'git', 'win32-x64', gitTag, 'distribution.json'), '{}');
+  assert.throws(pack, /Git 运行包与目标平台不匹配/);
+  rmSync(join(missingGit, 'git', 'win32-x64', gitTag, 'cmd/git.exe'));
+  assert.throws(pack, /git\.exe/);
 
   // Missing ready.json in upscayl/<platform>/
   const missingUpscaylReady = mkdtempSync(join(tmpdir(), 'astra-miss-upscayl-ready-'));

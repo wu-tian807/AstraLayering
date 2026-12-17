@@ -54,11 +54,12 @@ export function authorPhysics(context: PhysicsContext & { angleRange: number }, 
     physicsGroups.push(...result.physicsGroups);
     Object.assign(poses, result.physPoses);
   }
+  const formSource = source ?? 'physics';
   const forms = new Map(base.forms);
-  const id = source.startsWith('forms/') ? source.slice(6, -5) : source;
-  const current = forms.get(source) ?? forms.get(id);
+  const id = formSource.startsWith('forms/') ? formSource.slice(6, -5) : formSource;
+  const current = forms.get(formSource) ?? forms.get(id);
   forms.delete(id);
-  forms.set(source, createFormGroup(id, { ...current?.poses, ...poses }));
+  forms.set(formSource, createFormGroup(id, { ...current?.poses, ...poses }));
   const snapshot: StepSnapshot = { ...base, forms,
     parameters: { ...base.parameters, parameters, bindings },
     physics: { version: 2, kind: 'physics3', fps, ...base.physics, groups: physicsGroups } };

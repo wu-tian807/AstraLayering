@@ -1,4 +1,4 @@
-import { writeStepSession } from '../../shared/agents/step-session.ts';
+import { managedTask } from '../../shared/tests/managed-task.ts';
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
@@ -19,6 +19,7 @@ process.env.ASTRA_TEST_CODEX_EXECUTABLE = await fakeCodexCli();
 process.env.ASTRA_TEST_UPSCAYL = 'fixture';
 process.env.ASTRA_TEST_MANAGED_PYTHON = 'fixture';
 process.env.ASTRA_TEST_FFMPEG = 'fixture';
+process.env.ASTRA_TEST_GIT = 'fixture';
 
 
 const cli = fileURLToPath(new URL('../run.ts', import.meta.url));
@@ -26,9 +27,9 @@ async function fixture(t: TestContext, state: 'completed' | 'pending' | 'slow' =
   const dir = await mkdtemp(join(tmpdir(), 'live2d-background-')), name = 'case', task = join(dir, name);
   t.after(() => rm(dir, { recursive: true, force: true }));
   const inputs = {
-    characterKra: join(task, 'raster-layering/step03/character-dressup-base.kra'),
-    clothingKra: join(task, 'clothing-raster-layering/step02/clothing-soft-edges.kra'),
-    simplifiedCharacter: join(task, 'part-layering/references/simplified-subject.png'),
+    characterKra: join(task, 'base-character.kra'),
+    clothingKra: join(task, 'clothing.kra'),
+    simplifiedCharacter: join(task, 'simplified-subject.png'),
   };
   for (const path of Object.values(inputs)) { await mkdir(dirname(path), { recursive: true }); await writeFile(path, 'upstream'); }
   const krita = join(task, 'krita-fixture');
@@ -45,14 +46,15 @@ async function fixture(t: TestContext, state: 'completed' | 'pending' | 'slow' =
     process.env.ASTRA_TEST_CODEX_EXECUTABLE = codex;
     t.after(() => { process.env.ASTRA_TEST_CODEX_EXECUTABLE = previous; });
   }
-  const output = join(task, 'character-assembly');
-  const step = join(output, 'step01'), draft = join(step, 'draft.kra');
-  await mkdir(output, { recursive: true });
-  await writeStepSession(output, 'step01', { threadId: 'completed-fixture', harness: 'codex' });
-  await mkdir(step);
+  const output = task, draft = join(task, 'workspace/character-assembly/step01/001/draft.kra');
   if (state === 'completed') {
-    for (const file of [...steps[0].requiredFiles, '.completed']) await writeFile(join(step, file), 'retained');
+    const manager = await managedTask(task);
+    manager.state.standard = true;
+    const files = [...steps[0].requiredFiles];
+    for (const file of files) await writeFile(join(task, file), 'retained');
+    await manager.agent('character-assembly/step01', 'completed-fixture', files);
   } else {
+    await mkdir(dirname(draft), { recursive: true });
     await writeFile(draft, 'retained draft');
   }
   return { dir, name, task, inputs, output, draft, options: { dir, name, krita, from: 'character-assembly' as const, to: 'character-assembly' as const } };
@@ -80,7 +82,7 @@ test('真实后台父进程退出后任务继续，已完成组装跳过模型�
   assert.equal(status.status, 'completed'); assert.equal(status.sections[0].threadId, 'completed-fixture');
   assert.equal(status.size, '4K');
   // The delivery is recorded relative to the task root.
-  assert.equal(status.output, 'character-assembly/step01/character-assembled.kra');
+  assert.equal(status.output, 'character.kra');
   const before = await readFile(join(f.task, 'run.json'));
   const result = await promisify(execFile)(process.execPath, [cli, '--name', f.name, '--dir', f.dir, '--status', '--json']);
   assert.equal(JSON.parse(result.stdout).status, 'completed');
@@ -110,7 +112,7 @@ test('后台 CLI 超分不可用时实际写入 1K，跳过下载并保留已有
   assert.equal(saved.size, '1K');
   assert.equal(saved.status, 'completed');
   assert.match(await readFile(join(f.task, 'workflow.log'), 'utf8'), /4K.*1K.*GPU fixture/);
-  assert.equal(await readFile(join(f.output, 'step01', 'character-assembled.kra'), 'utf8'), 'retained');
+  assert.equal(await readFile(join(f.output, 'character.kra'), 'utf8'), 'retained');
 });
 
 test('后台启动转发标准化的显式开启和关闭，不悄悄忽略选项', { skip: process.platform === 'win32' }, async t => {

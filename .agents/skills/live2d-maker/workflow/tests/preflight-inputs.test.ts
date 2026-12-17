@@ -1,6 +1,7 @@
+import { managedTask } from '../../shared/tests/managed-task.ts';
 import '../../shared/tests/ignore-local-env.ts';
 import assert from 'node:assert/strict';
-import { access, mkdir, mkdtemp, readFile, realpath, rename, rm, writeFile } from 'node:fs/promises';
+import { access, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { test } from 'node:test';
@@ -39,12 +40,15 @@ test('only a route generating turn videos needs video credentials, and refusal l
 });
 
 test('preflight follows MP4 reuse and distinguishes a targeted retry from recovery of other steps', async t => {
-  const f = await fixture(t), folder = join(f.task, 'nine-axis/step01_video');
+  const f = await fixture(t), folder = join(f.task, 'videos');
   const options = { name: f.options.name, dir: f.dir, from: 'nine-axis' as const, to: 'nine-axis' as const };
   const environment = loadWorkflowEnvironment({ video_api_key: 'private-fixture' });
   await mkdir(folder, { recursive: true });
-  await writeFile(join(folder, '.running'), '');
-  for (const file of ['crop.json', 'upper-body.png', 'left.mp4', 'up.mp4', 'down.job.json']) {
+  const manager = await managedTask(f.task);
+  const key = 'nine-axis/step01_video';
+  const files = ['crop.json', 'videos.json', 'upper-body.png', 'left.mp4', 'up.mp4', 'down.mp4'].map(name => 'videos/' + name);
+  await manager.agent(key, 'video', files, false);
+  for (const file of ['crop.json', 'upper-body.png', 'left.mp4', 'up.mp4', 'videos.json', 'down.job.json']) {
     await writeFile(join(folder, file), 'fixture');
   }
   for (const empty of [false, true]) {
@@ -55,7 +59,7 @@ test('preflight follows MP4 reuse and distinguishes a targeted retry from recove
   await writeFile(join(folder, 'down.mp4'), 'saved');
   await preflightTaskInputs(options, environment);
   await assert.rejects(preflightTaskInputs(options, environment, { retryVideo: 'task' }), /video_base_url/);
-  await rename(join(folder, '.running'), join(folder, '.completed'));
+  await manager.agent(key, 'video', files);
   await preflightTaskInputs(options, environment, { retryVideo: 'task' });
   await assert.rejects(preflightTaskInputs(options, environment, { retryVideo: 'step' }), /video_base_url/);
   await rm(join(folder, 'crop.json'));

@@ -1,8 +1,9 @@
+import { preparePerson as prepareReferences } from '../../shared/tests/isolated.ts';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import sharp from 'sharp';
-import { prepareReferences, type PreparationReferences } from '../preparation.ts';
+import { type PreparationReferences } from '../preparation.ts';
 import { createPreparationSteps } from '../run.ts';
 
 // Completes the preparation steps of a task from a transparent original, reusing it

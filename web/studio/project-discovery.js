@@ -1,7 +1,7 @@
 // Versions belong to individual streams. A failed consumer can retry the same
 // delivery without reopening the document or invalidating successful consumers.
 export function revision(entry) {
-  return JSON.stringify([entry?.path, entry?.version, entry?.stage, !!entry?.available, entry?.status, entry?.error]);
+  return JSON.stringify([entry?.path, entry?.version, entry?.stage, entry?.stepDir, !!entry?.available, entry?.status, entry?.error]);
 }
 
 export async function artifactResponse(folder, entry, signal) {

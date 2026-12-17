@@ -68,7 +68,7 @@ test('执行面板逐管线展示真实状态，完成与失败不再显示为�
 test('失败的管线卡片在概览上直接给出失败原因', () => {
   const html = render(['done', 'failed'], [], false, false, [{ status: 'done' }, { status: 'failed', summary: 'ENAMETOOLONG\nstack' }]);
   const card = (i: number) => html.match(new RegExp(`data-overview="${i}"[\\s\\S]*?</article>`))![0];
-  assert.match(card(1), /class="overview-reason status-error"[^>]*>ENAMETOOLONG<\/p>/);
+  assert.match(card(1), /class="overview-reason status-error"[^>]*>ENAMETOOLONG\nstack<\/p>/);
   assert.doesNotMatch(card(0), /overview-reason/);
 });
 
@@ -100,19 +100,19 @@ test('管线卡片只保留预览，运行统一由标题栏的继续 / 恢复 /
   assert.equal((html.match(/data-stage="\d+"/g) ?? []).length, 4, 'title and preview keep opening the detailed section');
 });
 
-test('头发与头饰卡片读取最新 KRA，累计成果与制作说明只展示一份', () => {
+test('头发与头饰卡片读取最新 KRA，累计成果只展示一份', () => {
   const component = source.slice(source.indexOf('function nineAxisContent('), source.indexOf('function processArtifacts('));
   for (const id of ['step04_hair', 'step05_head-accessories']) {
-    const path = `nine-axis/${id}/character-nine-axis.kra`, notes = `nine-axis/${id}/notes.md`;
+    const path = 'character.kra';
     const items = runInNewContext(component + '\nnineAxisContent(step);', {
       step: { id, status: 'interrupted' }, stepArtifacts,
-      data: { sections: Array.from({ length: 7 }, () => ({ previews: { [id]: { path } }, reports: { [id]: { path: notes } } })) },
+      data: { sections: Array.from({ length: 7 }, () => ({ previews: { [id]: { path } } })) },
       available: (items: unknown) => structuredClone(items),
       artifacts: (items: unknown) => JSON.stringify(items), processArtifacts: () => '',
     });
     const outputs = JSON.parse(items);
     assert.deepEqual(outputs.filter((item: any) => item.kind === 'image').map((item: any) => item.path), [path]);
-    for (const name of [path, notes, `nine-axis/${id}/deformers.json`]) assert.equal(outputs.filter((item: any) => item.kind === 'file' && item.path === name).length, 1);
+    for (const name of [path, 'deformers.json']) assert.equal(outputs.filter((item: any) => item.kind === 'file' && item.path === name).length, 1);
   }
 });
 
@@ -131,37 +131,36 @@ test('蒙版与贴图的过程文件分别读取各自目录，排除已展示�
   const component = source.slice(source.indexOf('function processArtifacts('), source.indexOf('function flowCard('));
   const mask = sectionSteps[5][0], maps = sectionSteps[9][0];
   const render = (section: string, step: object, files: string[], known: typeof stepArtifacts[number]) => runInNewContext(component + '\nprocessArtifacts(0, step);', {
-    processFileList, stages: [{ id: section }], step, data: { files, sections: [{ reports: {} }] }, stepArtifacts: [known],
-    reportEvidence: () => '',
+    processFileList, stages: [{ id: section }], step, data: { files, sections: [{workspaces:{step01:'workspace/'+section+'/'+(section==='shadow'?'step01_mask':section==='normal-depth'?'step01_normal-depth':'step01')}}] }, stepArtifacts: [known],
     esc: String, artifacts: (items: { path: string; label: string }[]) => JSON.stringify(items),
   }) as string;
   const files = ['shadow/step01_mask/character-shadowed.kra', 'shadow/step01_mask/face-review.png',
-    'shadow/step01_mask/workspace/inspection/native-case/clip-base.png', 'normal-depth/step01_normal-depth/workspace/draft.png',
+    'workspace/shadow/step01_mask/001/inspection/native-case/clip-base.png', 'workspace/normal-depth/step01_normal-depth/001/draft.png',
     'shadow/agents/request/workspace/temporary.png'];
   const maskHtml = render('shadow', mask, files, stepArtifacts[5]);
   assert.match(maskHtml, /<details/);
   assert.match(maskHtml, /inspection\/native-case\/clip-base\.png/);
   assert.doesNotMatch(maskHtml, /character-shadowed|face-review|step01_normal-depth|\/agents\//);
   const mapsHtml = render('normal-depth', maps, files, stepArtifacts[9]);
-  assert.match(mapsHtml, /<details/); assert.match(mapsHtml, /step01_normal-depth\/workspace\/draft\.png/);
+  assert.match(mapsHtml, /<details/); assert.match(mapsHtml, /step01_normal-depth\/001\/draft\.png/);
   assert.doesNotMatch(mapsHtml, /shadow\/step01_mask/);
   assert.equal(render('shadow', mask, files.slice(0, 2), stepArtifacts[5]), '');
-  const raster = render('raster-layering', sectionSteps[1][0], ['raster-layering/step01/workspace/draft.png'], stepArtifacts[1]);
-  assert.match(raster, /<details/); assert.match(raster, /raster-layering\/step01\/workspace\/draft\.png/);
+  const raster = render('raster-layering', sectionSteps[1][0], ['workspace/raster-layering/step01/001/draft.png'], stepArtifacts[1]);
+  assert.match(raster, /<details/); assert.match(raster, /raster-layering\/step01\/001\/draft\.png/);
 });
 
 test('五官步骤按轮展示最新对照图，有旧预览的任务也能展示', () => {
-  const root = 'facial-rig/step06_eyes/';
+  const root = 'workspace/facial-rig/step06_eyes/001/';
   const old = root + 'observations/initial-facial-review-aaaaaaaaaaaa.png';
   const current = root + 'observations/initial-facial-review-bbbbbbbbbbbb.png';
   const smile = root + 'observations/smile-facial-review.png';
-  const draft = root + 'workspace/views/rig-edit.png';
-  const mouth = 'facial-rig/step03_mouth/observations/initial-facial-review.png';
+  const draft = root + 'views/rig-edit.png';
+  const mouth = 'workspace/facial-rig/step03_mouth/001/observations/initial-facial-review.png';
   const versions = { [old]: '10:1024', [current]: '20:512', [draft]: '30:512' };
   const previews = facialStepPreviews([draft, smile, old, mouth, current], 'step06_eyes', versions);
   assert.deepEqual(previews.map(item => item.path), [current, smile]);
   assert.deepEqual(facialStepPreviews([mouth, draft], 'step06_eyes', versions).map(item => item.path), [draft]);
-  assert.deepEqual(facialStepPreviews([mouth, root + 'workspace/other/internal.png'], 'step06_eyes'), []);
+  assert.deepEqual(facialStepPreviews([mouth, root + 'other/internal.png'], 'step06_eyes'), []);
 });
 
 test('任务的执行范围与可选贴图决定总览和画布的阶段可见性', () => {
@@ -169,17 +168,15 @@ test('任务的执行范围与可选贴图决定总览和画布的阶段可见�
   const visible = (run: Parameters<typeof workflowSectionVisible>[1], files: string[] = []) =>
     ids.filter(id => workflowSectionVisible(id, run, workflowSectionHasProducts(id, new Set(files))));
   const base = { from: 'part-layering', to: 'shadow' };
-  const head = 'nine-axis/step07_jaw-line/deformers.json';
-  const body = 'body-nine-axis/step01_body-x/deformers.json';
-  const maps = 'shadow/step01_normal-depth/normal.png';
+  const head = 'forms/head-xy.json';
+  const body = 'forms/bodyX.json';
+  const maps = 'lighting/normal.png';
   assert.deepEqual(visible(base), ['shadow']);
   assert.deepEqual(visible({ ...base, live: false }, [head, body, maps]), ids);
   assert.deepEqual(visible(base, ['nine-axis/step07_jaw-line/.completed', 'nine-axis/step07_jaw-line/report.md',
     'body-nine-axis/step01_body-x/workspace/draft.png']), ['shadow']);
   assert.equal(workflowSectionHasProducts('nine-axis', new Set([head]), { [head]: '1:0' }), false);
   assert.deepEqual(visible({ ...base, normalDepth: true }), ['shadow', 'normal-depth']);
-  assert.deepEqual(visible({ ...base, shadowMode: 'normal-depth' }), ['shadow', 'normal-depth']);
-  assert.deepEqual(visible({ ...base, shadowMode: 'normal-depth', normalDepth: false }), ['shadow']);
   assert.deepEqual(visible({ ...base, live: true }), ['shadow']);
   assert.deepEqual(visible({ ...base, live: true, to: 'nine-axis' }), ['shadow', 'nine-axis']);
   assert.deepEqual(visible({ from: 'nine-axis', to: 'nine-axis' }), ['shadow', 'nine-axis']);

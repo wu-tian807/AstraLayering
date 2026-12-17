@@ -2,12 +2,14 @@ import { parseSectionArguments, sectionRangeHelp } from '../shared/section-optio
 import { formatAgentError } from '../shared/harness/diagnostics.ts';
 import { loadWorkflowEnvironment } from '../shared/harness/environment.ts';
 import { checkKrita } from '../shared/raster/krita.ts';
-import { acquireTaskLock, sectionId } from './state.ts';
+import { coordinator, steps, type Coordinator } from './executions.ts';
+import { acquireTaskLock, configureRun, readRun, saveRun, sectionId } from './state.ts';
 import { applyStepAction, applyTaskAction, validStepId } from './step-actions.ts';
 import { prepareSectionInvocation, sectionOptionsFrom, sections, type SectionDefinition } from './sections.ts';
 import { ensurePython } from '../shared/python.ts';
 import { ensureUpscayl } from '../shared/upscayl.ts';
 import { ensureFFmpeg } from '../shared/ffmpeg.ts';
+import { prepareHistory } from './task-history.ts';
 import { needsNineAxisFFmpeg, selectsNineAxisVideo } from '../nine-axis/run.ts';
 import { preflightTurnVideo } from '../nine-axis/video-inputs.ts';
 import { probeUpscaleEnvironment, resolveUpscaleSize, type UpscaleEnvironmentCheck } from '../shared/upscale-environment.ts';
@@ -60,6 +62,7 @@ export async function runSectionCommand(
   process.once('SIGINT', stop);
   process.once('SIGTERM', stop);
   let release: (() => Promise<void>) | undefined;
+  let dispatch: Coordinator | undefined;
   try {
     let sizeNotice: string | undefined;
     options.size = await resolveUpscaleSize(options.size, upscaleEnvironment, message => { sizeNotice = message; });
@@ -78,6 +81,12 @@ export async function runSectionCommand(
           if (!args.action && id === 'nine-axis' && selectsNineAxisVideo(options)) {
             await preflightTurnVideo(directory, loadWorkflowEnvironment());
           }
+          const run = await readRun(directory) ?? await configureRun({
+            name: options.name, dir: options.dir, from: sectionId(id), to: sectionId(id), size: options.size,
+            image: options.image, standard: options.standard,
+          }, directory);
+          const history = await prepareHistory(directory, { signal: controller.signal, report: event => taskLog.preparation('standalone', event) });
+          dispatch = await coordinator(directory, history, run, () => saveRun(directory, run));
           await ensurePython({ signal: controller.signal, report: event => taskLog.preparation('standalone', event) });
           if (options.size !== '1K') {
             await ensureUpscayl({ signal: controller.signal, report: event => taskLog.preparation('standalone', event) });
@@ -88,7 +97,8 @@ export async function runSectionCommand(
         }
       } finally { await taskLog.flush(); }
     }
-    log((await section.run(options, {})).summary);
+    const execute = () => section.run(options, {});
+    log((await (dispatch ? steps.run(dispatch, execute) : execute())).summary);
   } finally {
     process.removeListener('SIGINT', stop);
     process.removeListener('SIGTERM', stop);

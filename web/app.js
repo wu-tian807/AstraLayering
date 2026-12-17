@@ -11,7 +11,7 @@ import { createSettings } from './settings-dialog.js';
 import { RigPreview } from './rig-preview.js';
 import { nineAxisStepCard } from './nine-axis-flow.js';
 import { flowStepHeading, flowStepList } from './flow-step-ui.js';
-import { groupStepId, stepNeedsRecovery } from './step-paths.js';
+import { partFiles, groupStepId, stepNeedsRecovery } from './step-paths.js';
 import { openCubismExport } from './cubism-export-dialog.js';
 import { headVisibilityButtons } from './studio/head-visibility.js';
 const headPreview = new RigPreview('nine-axis');
@@ -40,7 +40,7 @@ const icons = {
  };
 const icon = (name, cls='') => `<svg class="icon ${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${icons[name]||icons.file}</svg>`;
 const esc = value => String(value??'').replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-// An error on one line; the full text shows on hover and the button copies it.
+// Keep the full error available for reading and copying.
 const errorBox = (message, cls='', copy='复制错误') => `<div class="error-box ${cls}"><p class="status-error" title="${esc(message)}">${esc(message)}</p><button class="icon-button" data-copy-error="${esc(message)}" title="${copy}" aria-label="${copy}">${icon('copy')}</button></div>`;
 // The error a 限流等待 call will retry after, verbatim as in workflow.log, on one copyable line.
 const waitBox = message => message ? errorBox(message, 'wait-box', '复制原文') : '';
@@ -68,7 +68,7 @@ const visibleStage=index=>{
  const section=data.sections[index];
  const id=stages[index].id;
  if(id.startsWith('clothing-'))return workflowSectionVisible(id,data.run,data.clothingRequired===true);
- const observed=section?.status==='running'||section?.status==='throttled'
+ const observed=!!section?.status&&!['pending','skipped'].includes(section.status)
   ||Object.keys(section?.previews??{}).length>0||workflowSectionHasProducts(id,archivedFiles,data.fileVersions);
  return workflowSectionVisible(id,data.run,observed);
 };
@@ -94,7 +94,7 @@ if (Number.isInteger(requestedStage) && requestedStage >= 0 && requestedStage < 
  state.selectedStep = requestedStage>=6?defaultStep(requestedStage):requestedStage===0||requestedStage===2?'layers':requestedStage>=4?'step01':'step02';
 }
 const taskParams = () => new URLSearchParams({name:state.name,dir:state.directory});
-const artifact = (path, thumbnail=false) => './artifact?'+new URLSearchParams({name:state.name,dir:state.directory,path,v:data.fileVersions?.[path]||'',...(/\.kra$/i.test(path)?{preview:'kra',...(thumbnail?{fit:'content'}:{})}:thumbnail&&/\.svg$/i.test(path)?{preview:'content'}:{})});
+const artifact = (path, thumbnail=false, execution) => './artifact?'+new URLSearchParams({name:state.name,dir:state.directory,path,...(execution?{execution}:{}),v:execution||data.fileVersions?.[path]||'',...(/\.kra$/i.test(path)?{preview:'kra',...(thumbnail?{fit:'content'}:{})}:thumbnail&&/\.svg$/i.test(path)?{preview:'content'}:{})});
 function flat(nodes) { return nodes.flatMap(node=>[node,...flat(node.groups||[])]); }
 function toast(message) { const el=document.querySelector('#toast'); el.textContent=message; el.classList.add('visible'); clearTimeout(toast.timer); toast.timer=setTimeout(()=>el.classList.remove('visible'),4000); }
 
@@ -115,10 +115,10 @@ function header() {
 }
 // Why a failed lane stopped, unless one of its steps already says so (a step keeps a shortened copy).
 function laneFailure(section){
- const reason=String(section?.summary||'').split('\n')[0].trim();
- return reason&&!Object.values(section.messages||{}).some(message=>String(message).includes(reason)||reason.startsWith(String(message)))?reason:'';
+ const reason=String(section?.summary||'').trim();
+ return reason&&!Object.values(section.messages||{}).some(message=>String(message).includes(reason))?reason:'';
 }
-const taskStatusNames = {ready:'待启动', running:'运行中', completed:'所选路线已完成', failed:'执行失败', interrupted:'已中断', untracked:'无总控记录', layout:'旧版目录'};
+const taskStatusNames = {ready:'待启动', running:'运行中', completed:'所选路线已完成', failed:'执行失败', blocked:'上游阻断', interrupted:'已中断', untracked:'无总控记录', layout:'旧版目录'};
 function pageHeading() {
  return `<div class="page-heading"><div class="task-heading"><select id="task-select" aria-label="选择任务"><option value="" ${!state.name?'selected':''}>选择任务</option>${tasks.map(task=>`<option value="${esc(task.name)}" ${task.name===state.name?'selected':''}>${esc(task.displayName||task.name)} · ${taskStatusNames[task.status]||task.status}</option>`).join('')}</select></div><div class="heading-actions"><button class="button" data-action="new">${icon('plus')}新建任务</button>${state.name?`${!data.runnerAlive&&!data.lockHeld?'<button class="button" data-action="run-options">执行参数</button>':''}<button class="button" data-action="files">${icon('folder')}全部产物</button>${stepToolbar()}`:''}</div></div>`;
 }
@@ -153,7 +153,7 @@ const available = items => (items||[]).flatMap(item=> {
 });
 function applySnapshot(next) {
  data=next; archivedFiles=new Set(data.files); assetLookup.clear();
- data.sections=stages.map(stage=>next.sections.find(section=>section.id===stage.id)||{id:stage.id,states:{},messages:{},reports:{},steps:[]});
+ data.sections=stages.map(stage=>next.sections.find(section=>section.id===stage.id)||{id:stage.id,states:{},messages:{},steps:[]});
  if(!visibleStage(state.stage)) {
   state.stage=0;state.selectedStep=defaultStep(0);state.asset=null;state.inspect=false;
   if(state.page==='preview')updateViewURL();
@@ -162,6 +162,7 @@ function applySnapshot(next) {
   const source=state.asset.sharedPreview?latestKraPreview(data.sections[state.stage]?.previews):data.sections[state.stage]?.previews?.[state.selectedStep];
   if(source){state.asset={...state.asset,path:source.path};if(state.asset.sharedPreview)state.selectedStep=source.stepId;}
  }
+ if(state.asset)state.asset.execution=data.sections[state.stage]?.versions?.[state.selectedStep]?.[state.asset.path];
  if(state.asset?.kind==='file'&&/\.md(?:\.tmp)?$/.test(state.asset.path)&&!archivedFiles.has(state.asset.path)) {
   const published=state.asset.path.replace(/\.tmp$/,'');
   if(archivedFiles.has(published))state.asset={...state.asset,path:published};
@@ -242,10 +243,11 @@ async function readTaskSnapshot(version,force) {
  const focus=treeControl?{selector:`[${treeControl}="${focused.getAttribute(treeControl)}"]`,start:focused.selectionStart,end:focused.selectionEnd}:null;
  if(fingerprint!==lastSnapshot||force||state.loading||state.loadError){
   const selected=state.asset;
-  if(selected?.kind==='file'&&next.fileVersions?.[selected.path]!==data.fileVersions?.[selected.path]) {
+  const execution=next.sections[state.stage]?.versions?.[state.selectedStep]?.[selected?.path];
+  if(selected?.kind==='file'&&(selected.execution!==execution||!execution&&next.fileVersions?.[selected.path]!==data.fileVersions?.[selected.path])) {
    const published=selected.path.replace(/\.md\.tmp$/,'.md');
    const path=next.files.includes(published)&&!next.files.includes(selected.path)?published:selected.path;
-   const response=await fetch(artifact(path));
+   const response=await fetch(artifact(path,false,execution));
    const text=response.ok?await response.text():'此产物暂时不可读取';
    if(version!==refreshVersion)return;
    if(state.asset===selected)selected.text=text;
@@ -264,15 +266,16 @@ function taskLoading() {
 function artifacts(items, index, stepId, className='') {
  const list=available(items);
  if(!list.length)return '';
- const view=item=>{
-  if(item.path.endsWith('.kra')&&item.kind!=='image')return `<a class="artifact-file" href="${artifact(item.path).replace('&preview=kra','')}" target="_blank" rel="noopener">${icon('layers')}${esc(item.label)} ${icon('arrow')}</a>`;
-  const key=item.path;
+ const view=original=>{
+  const item={...original,execution:data.sections[index]?.versions?.[stepId]?.[original.path]};
+  if(item.path.endsWith('.kra')&&item.kind!=='image')return `<a class="artifact-file" href="${artifact(item.path,false,item.execution).replace('&preview=kra','')}" target="_blank" rel="noopener">${icon('layers')}${esc(item.label)} ${icon('arrow')}</a>`;
+  const key=item.execution?item.execution+'/'+item.path:item.path;
   assetLookup.set(key,item);
   if(item.kind==='video'){
-   const url=artifact(item.path),cover=videoCover(url);
+   const url=artifact(item.path,false,item.execution),cover=videoCover(url);
    return `<figure class="artifact-video"><button class="video-cover" data-asset="${esc(key)}" data-asset-stage="${index}" data-asset-step="${stepId}" aria-label="播放${esc(item.label)}"><img data-video-cover="${esc(url)}" ${cover?`src="${esc(cover)}"`:''} alt=""><span class="video-play">${icon('play')}</span></button><figcaption>${esc(item.label)}${className!=='nine-artifacts'&&data.fileVersions?.[item.path]?` · ${esc(new Date(Number(data.fileVersions[item.path].split(':')[0])).toLocaleTimeString())}`:''}</figcaption><a href="${url}" target="_blank" rel="noopener">打开原视频</a></figure>`;
   }
-  return `<button class="${item.kind==='image'?'artifact-image':'artifact-file'} ${item.path.endsWith('.draft.svg')?'draft-artifact':''}" data-asset="${esc(key)}" data-asset-stage="${index}" data-asset-step="${stepId}" title="${esc(item.path)}">${item.kind==='image'?`<img loading="lazy" ${/\.svg$/i.test(item.path)?'data-svg-artifact':''} src="${artifact(item.path,true)}" alt="${esc(item.label)}">`:icon('file')}<span>${esc(item.label)}</span>${item.kind==='image'&&data.fileVersions?.[item.path]?`<small>更新于 ${esc(new Date(Number(data.fileVersions[item.path].split(':')[0])).toLocaleTimeString())}</small>`:''}${item.kind==='file'?icon('chevron'):''}</button>`;
+  return `<button class="${item.kind==='image'?'artifact-image':'artifact-file'} ${item.path.endsWith('.draft.svg')?'draft-artifact':''}" data-asset="${esc(key)}" data-asset-stage="${index}" data-asset-step="${stepId}" title="${esc(item.path)}">${item.kind==='image'?`<img loading="lazy" ${/\.svg$/i.test(item.path)?'data-svg-artifact':''} src="${artifact(item.path,true,item.execution)}" alt="${esc(item.label)}">`:icon('file')}<span>${esc(item.label)}</span>${item.kind==='image'&&!item.execution&&data.fileVersions?.[item.path]?`<small>更新于 ${esc(new Date(Number(data.fileVersions[item.path].split(':')[0])).toLocaleTimeString())}</small>`:''}${item.kind==='file'?icon('chevron'):''}</button>`;
  };
  const images=list.filter(item=>item.kind==='image'),files=list.filter(item=>item.kind!=='image');
  const fileList=files.map(view).join('');
@@ -289,8 +292,8 @@ function inlineTreeRows(nodes,index,depth=0,flatView=false) {
 function svgPreviewPanel(index,group,items) {
  return `<section class="kra-preview-panel svg-preview-panel" data-svg-preview="${index}:outline" aria-label="${esc(group.id)} 三态 SVG"><h3>${icon('layers')}三态 SVG</h3><p class="preview-source" title="${esc(items[0]?.path||group.id)}">${esc(items[0]?.label||group.id)}</p><p class="preview-source">蓝色保留原图 · 橙色待重绘 · 透明留空</p>${items.length?artifacts(items,index,'outline','live-kra-artifacts'):'<p class="archive-gap">等待首次保存 SVG</p>'}</section>`;
 }
-// Task recovery: 继续 keeps products and sessions, 恢复 drops the sessions and keeps
-// products, 重试 deletes the step products, sessions and agent attempt records.
+// 继续 reuses sessions. 恢复 hands unfinished work to new sessions.
+// 重试 restores affected outputs from Git. All three preserve session history.
 // Each acts on the matching steps of the task at once, then runs the task again.
 // Without any step record 继续 opens the run dialog instead. While the
 // task runs they cannot apply, so the toolbar holds the stop button in their place.
@@ -298,8 +301,8 @@ const stepActionNames={continue:'继续',resume:'恢复',retry:'重试'};
 // Shown on hover and focus: what the button keeps or drops, and when to choose it.
 const stepActionHelp={
  continue:['保留已有产物和 agent 会话，让原来的 agent 从中断处接着做。','适合：手动停止或意外中断后，想沿着刚才的进度继续。'],
- resume:['保留已有产物，但丢掉旧会话；新 agent 读取这些产物，在新会话中接着做。','适合：产物可用，但旧会话卡住、上下文过长或换了模型。'],
- retry:['删除这些步骤的产物、会话和 agent 尝试记录，从干净状态重做。','适合：结果方向不对，需要从头再来。'],
+ resume:['保留已有产物和历史记录，用新会话接手未完成的工作。','适合：产物可用，但旧会话卡住、上下文过长或换了模型。'],
+ retry:['还原相关产物，重做受影响的步骤。已完成的步骤会先追加一条 Git 还原提交。保留会话和提交历史。','适合：结果方向不对，需要从头再来。'],
 };
 function stepTargets() {
  return (data.sections||[]).flatMap((section,index)=>runnableStages.some(stage=>stage.id===section.id)?[
@@ -325,9 +328,9 @@ function groupDetailPhases(index,group,phaseFiles) {
  return groupStageNodes(group).map(({id,title,status,detail},i)=>{
   const outline=id==='outline';
   const items=outline?phaseFiles.outline.filter(item=>!/\.svg$/i.test(item.path)):phaseFiles[id];
-  const missing=data.sections[index]?.steps?.find(step=>step.id===groupStepId(group.id,id))?.missing;
+  const missing=id==='outline'?data.sections[index]?.steps?.flatMap(step=>step.missing||[]).filter(path=>path===partFiles(stages[index].id).parts+'/'+group.id+'.svg'):[];
   return (outline?svgPreviewPanel(index,group,preview):'')
-   +groupPhaseNode(index,id,title,status,detail,items,i+1,outline&&preview.length>0,missing);
+   +groupPhaseNode(index,id,title,status,outline?detail:group.splitReason||detail,items,i+1,outline&&preview.length>0,missing);
  }).join('');
 }
 function groupCycle(index) {
@@ -346,7 +349,7 @@ function groupCycle(index) {
  <div class="tree-search">${icon('search')}<input data-tree-search="${index}" aria-label="搜索${stages[index].name}部件" placeholder="搜索部件" value="${esc(view.search)}"></div>
  <div class="inline-tree-rows" data-tree-scroll="${index}">${inlineTreeRows(nodes,index,0,view.depth>=0||!!view.search)||'<p class="empty-tree">没有匹配的部件</p>'}</div>
  <p class="tree-note">点击部件切换预览；详情由“横向展开”控制。</p>
- ${artifacts([{path:`${prefix}/groups.json`,label:'完整 groups.json',kind:'file'}],index,'layers')}
+ ${artifacts([{path:partFiles(prefix).groups,label:'完整 groups.json',kind:'file'}],index,'layers')}
  </div>
  ${view.open?`<div class="group-detail"><p class="group-note">${esc(group.note||'')}</p><div class="cycle-phases">${groupDetailPhases(index,group,phaseFiles)}</div></div>`:`<div class="group-compact"><p>${statusMark(groupSummary(group).status)}${esc(groupSummary(group).text)}</p><div class="compact-phases">${groupStageNodes(group).map(({title,status})=>`<button data-group-toggle="${index}" aria-label="展开 ${esc(group.id)} 的${title}">${statusMark(status)}${title}</button>`).join('')}</div>${artifacts(groupPreviewArtifacts(group,phaseFiles,archivedFiles,data.fileVersions),index,'layers')}</div>`}
  </div></div>`;
@@ -354,7 +357,7 @@ function groupCycle(index) {
 function statusMark(status) {
  if(status==='skipped')return `<span class="phase-mark" title="无需执行" aria-label="无需执行">${icon('arrow')}</span>`;
  const value=displayStatus(status);
- return `<span class="phase-mark ${value}" title="${statusLabel(status)}" aria-label="${statusLabel(status)}">${value==='done'?icon('check'):value==='running'||value==='throttled'?'<i></i>':value==='failed'?'<b class="failure-exclamation" aria-hidden="true">!</b>':icon(value==='available'?'image':'clock')}</span>`;
+ return `<span class="phase-mark ${value}" title="${statusLabel(status)}" aria-label="${statusLabel(status)}">${value==='done'?icon('check'):value==='running'||value==='throttled'?'<i></i>':['failed','blocked'].includes(value)?'<b class="failure-exclamation" aria-hidden="true">!</b>':icon(value==='available'?'image':'clock')}</span>`;
 }
 function selectedStep() {
  const all=nodes=>nodes.flatMap(node=>[node,...all(node.children)]);
@@ -364,21 +367,15 @@ function observedDisplayStatus(index, status, stepId) {
  return displayStatus(status);
 }
 function rasterItems(index, stepId) {
- const stage=stages[index].id, section=data.sections[index];
- if(!hasKraPreview(index))return stepArtifacts[index][stepId];
- if(stage==='shadow')return (stepArtifacts[index][stepId]||[]).filter(item=>item.path!=='shadow/step01_mask/character-shadowed.png');
- const files=(stepArtifacts[index][stepId]||[]).filter(item=>item.kind==='file');
- const report=section?.reports?.[stepId];
- const reportFile=report?[{path:report.path,label:report.draft?'报告草稿':'完整报告',kind:'file'}]:[];
- if(isRasterSection(index)) {
-  // Drawing, review and repair share one live canvas, shown beside the steps.
-  if(stepId==='step01')return files.filter(item=>!item.path.endsWith('/report.md'));
-  return [...files.filter(item=>!item.path.endsWith('.md')),...reportFile];
- }
- return files;
+ const items=stepArtifacts[index][stepId]||[];
+ const status=data.sections[index]?.states?.[stepId];
+ if(status==='pending'&&index!==0&&index!==2)return [];
+ if(!hasKraPreview(index))return items;
+ if(stages[index].id==='shadow')return items.filter(item=>item.path!=='character.png');
+ return items.filter(item=>item.kind==='file');
 }
 function intermediatePreviews(index, stepId) {
- return stages[index].id==='facial-rig'?facialStepPreviews(data.files,stepId,data.fileVersions):[];
+ return stages[index].id==='facial-rig'?facialStepPreviews(data.files,stepId,data.fileVersions,data.sections[index].latest?.[stepId]):[];
 }
 function kraPreviewPanel(index) {
  if(!hasKraPreview(index))return '';
@@ -386,13 +383,6 @@ function kraPreviewPanel(index) {
  const step=record&&sectionSteps[index].find(step=>step.id===record.stepId);
  const sourceTitle=stages[index].id==='shadow'?'Live2D 蒙版':step?.title||record?.stepId;
  return `<section class="kra-preview-panel" data-kra-preview="${index}" aria-label="${esc(stages[index].name)}最新 KRA 预览"><h3>${icon('layers')}Krita 最新画面</h3>${record?`<p class="preview-source">${esc(sourceTitle)}</p>${artifacts([{path:record.path,label:'最新保存画面',kind:'image',sharedPreview:true}],index,record.stepId,'live-kra-artifacts')}`:'<p class="archive-gap">等待首次保存 KRA</p>'}${stages[index].id==='facial-rig'?`<a href="./studio?${new URLSearchParams({project:state.name,workspace:'rig'})}">${icon('eye')}打开模型工作台</a>`:''}</section>`;
-}
-function reportEvidence(index, stepId) {
- const report=data.sections[index]?.reports?.[stepId];
- if(!report||stepId==='step01'&&sectionSteps[index]?.find(step=>step.id===stepId)?.children.length)return '';
- const images=[...new Map(report.images.map(image=>[image.path,image])).values()];
- images.sort((a,b)=>Number(/\/marked\.png$/.test(b.path))-Number(/\/marked\.png$/.test(a.path)));
- return `<p class="review-feedback">${report.draft?'<span class="report-draft">草稿 · </span>':''}${esc(report.summary)}</p>${images.length?artifacts(images.map(image=>({path:image.path,label:image.label,kind:'image'})),index,stepId,'report-evidence'):''}`;
 }
 function reviewNodes(index,children) {
  let html='',skipping=false;
@@ -432,70 +422,49 @@ function stepNode(index,step,nested=false) {
  ${step.id==='standard'&&!available(stepArtifacts[index][step.id]).some(item=>item.kind==='image')?'<p class="archive-gap" title="人物准备阶段执行后展示标准参考图">尚无标准参考图</p>':''}
  ${context}
  ${index===0&&step.id==='subject'?subjectPanel():''}
- ${reportEvidence(index,step.id)}
+ ${step.id==='layers'?['outline','children'].map(id=>stepReplies(index,{id})+processArtifacts(index,{id})).join(''):stepReplies(index,step)}
  ${artifacts(intermediatePreviews(index,step.id),index,step.id,'facial-intermediate-previews')}
  ${artifacts(rasterItems(index,step.id),index,step.id)}
  ${data.sections[index]?.products?.[step.id]?'<p class="step-activity">已有产物</p>':''}
- ${!(index===0&&step.id==='subject'&&data.subjectSelection?.mode==='blocked')&&data.sections[index]?.messages[step.id]?(step.status==='throttled'?waitBox(data.sections[index].messages[step.id]):['failed','interrupted'].includes(step.status)?errorBox(data.sections[index].messages[step.id]):`<p class="step-activity">${esc(data.sections[index].messages[step.id])}</p>`):''}
+ ${!(index===0&&step.id==='subject'&&data.subjectSelection?.mode==='blocked')&&data.sections[index]?.messages[step.id]?(step.status==='throttled'?waitBox(data.sections[index].messages[step.id]):['failed','blocked','interrupted'].includes(step.status)?errorBox(data.sections[index].messages[step.id]):`<p class="step-activity">${esc(data.sections[index].messages[step.id])}</p>`):''}
  ${processArtifacts(index,step)}
  </div>
  `}
  </section>`;
 }
-function nineAxisContent(step) {
- const section=data.sections[6],report=section?.reports?.[step.id];
- const original=section?.aliases?.[step.id];
- const files=stepArtifacts[6][step.id]??[];
- let items=available(original?files.map(item=>{
-  const path=item.path.replace('nine-axis/'+step.id+'/', 'nine-axis/'+original+'/');
-  return path.endsWith('/forms/hair-xy.json')
-   ?{...item,path:path.replace('hair-xy.json','hair-x.json'),label:'头发左右关键形'}
-   :{...item,path};
- }):files);
- const preview=section?.previews?.[step.id];
- if((['step06_head-roll','step07_jaw-line','step04_hair','step05_head-accessories','step09_head-pitch','step10_head-angle-xy','step08_head-physics'].includes(step.id)||step.id.startsWith('step09_head-pitch/'))&&preview?.path.endsWith('.kra')) {
-  items=items.filter(item=>item.kind!=='image');
-  items.unshift({path:preview.path,label:'最新保存画面',kind:'image'});
-  if(!items.some(item=>item.path===preview.path&&item.kind==='file'))items.push({path:preview.path,label:'分层 KRA',kind:'file'});
- }
- if(report&&!items.some(item=>item.path===report.path))items.push({path:report.path,label:'阶段报告',kind:'file'});
- const message=section?.messages?.[step.id];
- const notice=!message?'':step.status==='throttled'?waitBox(message):['failed','interrupted'].includes(step.status)?errorBox(message):`<p class="step-activity">${esc(message)}</p>`;
- return artifacts(items,6,step.id,'nine-artifacts')+(section?.products?.[step.id]?'<p class="step-activity">已有产物</p>':'')+notice+processArtifacts(6,step);
-}
-function bodyNineAxisContent(step) {
- const section=data.sections[7],report=section?.reports?.[step.id];
- let items=available(stepArtifacts[7]?.[step.id]);
+function nineAxisContent(step) {return modelContent(6,step);}
+function bodyNineAxisContent(step) {return modelContent(7,step);}
+function modelContent(index,step) {
+ const section=data.sections[index];
+ let items=step.status==='pending'?[]:available(stepArtifacts[index]?.[step.id]);
  const preview=section?.previews?.[step.id];
  if(preview?.path.toLowerCase().endsWith('.kra')) {
   items=items.filter(item=>item.kind!=='image');
   items.unshift({path:preview.path,label:'最新保存画面',kind:'image'});
   if(!items.some(item=>item.path===preview.path&&item.kind==='file'))items.push({path:preview.path,label:'分层 KRA',kind:'file'});
  }
- if(report&&!items.some(item=>item.path===report.path))items.push({path:report.path,label:'阶段报告',kind:'file'});
  const message=section?.messages?.[step.id];
- const notice=!message?'':step.status==='throttled'?waitBox(message):['failed','interrupted'].includes(step.status)?errorBox(message):`<p class="step-activity">${esc(message)}</p>`;
- return artifacts(items,7,step.id,'nine-artifacts')+(section?.products?.[step.id]?'<p class="step-activity">已有产物</p>':'')+notice+processArtifacts(7,step);
+ const notice=!message?'':step.status==='throttled'?waitBox(message):['failed','blocked','interrupted'].includes(step.status)?errorBox(message):`<p class="step-activity">${esc(message)}</p>`;
+ return stepReplies(index,step)+artifacts(items,index,step.id,'nine-artifacts')+(section?.products?.[step.id]?'<p class="step-activity">已有产物</p>':'')+notice+processArtifacts(index,step);
+}
+function stepReplies(index, step) {
+ const replies=data.sections[index]?.replies?.[step.id]||[];
+ return replies.map(reply=>{
+  const title=replies.length>1?`<strong>${esc(reply.title)}</strong>\n`:'';
+  const evidence=reply.evidence.map(path=>({path,label:path.split('/').at(-1),kind:/\.(png|jpe?g|webp|svg|kra)$/i.test(path)?'image':'file'}));
+  return `<p class="review-feedback agent-reply">${title}${esc(reply.text)}</p>`+(evidence.length?artifacts(evidence,index,step.id,'report-evidence'):'');
+ }).join('');
 }
 function processArtifacts(index, step) {
- const directory=step.processDirectory||(step.id.startsWith('step')?stages[index].id+'/'+step.id:null);
- if(!directory)return '';
- const prefix=directory+'/';
- const known=new Set(Object.values(stepArtifacts[index]).flat().map(item=>item.path));
- const facial=stages[index].id==='facial-rig';
- if(facial)for(const item of intermediatePreviews(index,step.id))known.add(item.path);
- const roots=facial?[directory+'/workspace',directory+'/observations']:[directory+'/workspace'];
- const filtered=data.files.filter(path=>path.startsWith(prefix)&&!known.has(path)
-  && (roots.some(root=>path.startsWith(root+'/'))||!path.includes('/agents/')&&!/(?:^|\/)(?:prompt\.md|[^/]+\.prompt\.txt|(?:[^/]+\.)?result\.json|attempts\.jsonl|events\.jsonl|error\.txt)$/.test(path)));
- const items=filtered.filter(path=>roots.some(root=>path.startsWith(root+'/')));
- // Outside workspace only fixed results and report-cited evidence are shown; the step's own report already shows its images.
- const reports=data.sections[index]?.reports||{}, own=reportEvidence(index,step.id)?reports[step.id].images.map(image=>image.path):[];
- const cited=new Set(Object.values(reports).flatMap(report=>report.images.map(image=>image.path)).filter(path=>!own.includes(path)));
- const deliveries=filtered.filter(path=>!items.includes(path)&&cited.has(path));
- const listing=processFileList(items,facial?[directory]:roots,data.fileVersions);
+ const section=data.sections[index];
+ const workspace=section?.workspaces?.[step.id];
+ if(!workspace)return '';
+ const shown=new Set();
+ if(stages[index].id==='facial-rig')for(const item of intermediatePreviews(index,step.id))shown.add(item.path);
+ const items=data.files.filter(path=>path.startsWith(workspace+'/')&&!shown.has(path));
+ const listing=processFileList(items,[workspace],data.fileVersions);
  const render=paths=>artifacts(paths.map(path=>({path,label:path.split('/').at(-1),kind:/\.(png|jpe?g|webp|svg|kra)$/i.test(path)?'image':/\.mp4$/i.test(path)?'video':'file'})),index,step.id,'process-artifacts');
- const extra=deliveries.length?`<details class="process-files delivery-files" data-details="delivery:${index}:${step.id}"><summary>${deliveries.length} 个补充产物</summary>${render(deliveries)}</details>`:'';
- return extra+(items.length?`<details class="process-files" data-details="process:${index}:${step.id}"><summary>${listing.total} 个过程文件${listing.shown<listing.total?` · 显示 ${listing.shown} 个（按目录平分）`:''}</summary>${listing.folders.map(({folder,total,files})=>`<details class="process-group" data-details="process-folder:${index}:${step.id}:${esc(folder)}"><summary>${esc(folder||'workspace 根目录')} <small>${total} 个${files.length<total?` · 显示最新 ${files.length} 个`:''}</small></summary>${render(files)}</details>`).join('')}</details>`:'');
+ return (items.length?`<details class="process-files" data-details="process:${index}:${step.id}"><summary>${listing.total} 个过程文件${listing.shown<listing.total?` · 显示 ${listing.shown} 个（按目录平分）`:''}</summary>${listing.folders.map(({folder,total,files})=>`<details class="process-group" data-details="process-folder:${index}:${step.id}:${esc(folder)}"><summary>${esc(folder||'workspace 根目录')} <small>${total} 个${files.length<total?` · 显示最新 ${files.length} 个`:''}</small></summary>${render(files)}</details>`).join('')}</details>`:'');
 }
 // A skipped lane (no dress-up, nothing to make) counts as complete.
 const finished=stage=>stage.status==='done'||stage.status==='skipped';
@@ -507,21 +476,20 @@ function bodyThumbnail() {
 }
 function flowCard(index) {
  const stage=stages[index],status=observedDisplayStatus(index,stage.status),closed=state.collapsedSections.has(index),wide=!closed&&groupViews[index]?.open&&!state.collapsedSteps.has(`${index}:layers`);
- return `<section class="section-lane ${stage.status} ${closed?'collapsed':''} ${wide?'group-expanded':''} ${stage.id==='shadow'?'shadow-lane':''}" data-section="${index}"><div class="section-heading"><button data-stage="${index}" aria-label="查看${stage.name}交付"><span class="node-number">${String(index+1).padStart(2,'0')}</span><h2>${stage.name}</h2>${statusMark(status)}${kritaBadge(index)}</button>${data.sections[index]?.threadId?`<small class="thread-id" title="${esc(data.sections[index].threadId)}">thread · ${esc(data.sections[index].threadId)}</small>`:''}<button class="icon-button" data-section-toggle="${index}" aria-label="${closed?'展开':'收起'}${stage.name}栏目" aria-expanded="${!closed}">${icon(closed?'chevron':'down')}</button></div>${!closed&&stage.status==='skipped'?`<p class="lane-summary skipped-lane">${esc(data.sections[index]?.summary||'无需执行')}</p>`:''}${!closed&&stage.status==='failed'&&laneFailure(data.sections[index])?errorBox(laneFailure(data.sections[index]),'lane-error'):''}${closed?`<div class="lane-collapsed-body"><span>${stage.status==='skipped'?'无需执行':esc(statusLabel(status))}</span>${stage.status==='skipped'?'':`<small>${sectionSteps[index].filter(finished).length} / ${sectionSteps[index].length} 步</small>`}${(()=>{const note=stage.status==='skipped'?data.sections[index]?.summary||'无需执行':stage.status==='failed'?laneFailure(data.sections[index]):'';return note?`<p class="${stage.status==='failed'?'status-error':''}" title="${esc(note)}">${esc(note)}</p>`:'';})()}</div>`:`<div class="section-steps">${stage.id==='nine-axis'?headThumbnail():stage.id==='body-nine-axis'?bodyThumbnail():kraPreviewPanel(index)}${stage.id==='shadow'?'<div class="shadow-references"><a href="./shadow-reference/skirt.png" target="_blank" rel="noopener">裙影参考 ↗</a><a href="./shadow-reference/hair.png" target="_blank" rel="noopener">发影参考 ↗</a></div>':''}${sectionSteps[index].map(step=>stepNode(index,step)).join('')}</div>`}</section>`;
+ return `<section class="section-lane ${stage.status} ${closed?'collapsed':''} ${wide?'group-expanded':''} ${stage.id==='shadow'?'shadow-lane':''}" data-section="${index}"><div class="section-heading"><button data-stage="${index}" aria-label="查看${stage.name}交付"><span class="node-number">${String(index+1).padStart(2,'0')}</span><h2>${stage.name}</h2>${statusMark(status)}${kritaBadge(index)}</button>${data.sections[index]?.threadId?`<small class="thread-id" title="${esc(data.sections[index].threadId)}">thread · ${esc(data.sections[index].threadId)}</small>`:''}<button class="icon-button" data-section-toggle="${index}" aria-label="${closed?'展开':'收起'}${stage.name}栏目" aria-expanded="${!closed}">${icon(closed?'chevron':'down')}</button></div>${!closed&&stage.status==='skipped'?`<p class="lane-summary skipped-lane">${esc(data.sections[index]?.summary||'无需执行')}</p>`:''}${!closed&&['failed','blocked'].includes(stage.status)&&laneFailure(data.sections[index])?errorBox(laneFailure(data.sections[index]),'lane-error'):''}${closed?`<div class="lane-collapsed-body"><span>${stage.status==='skipped'?'无需执行':esc(statusLabel(status))}</span>${stage.status==='skipped'?'':`<small>${sectionSteps[index].filter(finished).length} / ${sectionSteps[index].length} 步</small>`}${(()=>{const note=stage.status==='skipped'?data.sections[index]?.summary||'无需执行':['failed','blocked'].includes(stage.status)?laneFailure(data.sections[index]):'';return note?`<p class="${['failed','blocked'].includes(stage.status)?'status-error':''}" title="${esc(note)}">${esc(note)}</p>`:'';})()}</div>`:`<div class="section-steps">${stage.id==='nine-axis'?headThumbnail():stage.id==='body-nine-axis'?bodyThumbnail():kraPreviewPanel(index)}${stage.id==='shadow'?'<div class="shadow-references"><a href="./shadow-reference/skirt.png" target="_blank" rel="noopener">裙影参考 ↗</a><a href="./shadow-reference/hair.png" target="_blank" rel="noopener">发影参考 ↗</a></div>':''}${sectionSteps[index].map(step=>stepNode(index,step)).join('')}</div>`}</section>`;
 }
 function inspector() {
  const stage=stages[state.stage],step=selectedStep(),item=state.asset;
  const image=item?.kind==='image',video=item?.kind==='video';
- const report=item&&Object.values(data.sections[state.stage]?.reports||{}).find(report=>report.path===item.path);
  return `<aside class="output-inspector" aria-label="产物放大查看"><header class="output-heading"><div><small>${esc(stage.name)} · ${esc(step.title)}</small><h2>${esc(item?.label||step.title)}</h2></div><button class="icon-button" data-action="close-inspector" aria-label="关闭产物面板">${icon('close')}</button></header><div class="output-scroll">
- ${video?`<div class="output-video"><video controls autoplay playsinline preload="auto" src="${artifact(item.path)}" aria-label="${esc(item.label)}"></video></div>`:image?`<div class="output-caption"><span>当前任务产物</span><label><input type="checkbox" id="compare-reference" ${state.compare?'checked':''}>对照参考</label></div><div class="output-image ${state.compare?'compare':''}">${state.compare&&data.reference?`<figure><img src="${artifact(data.reference)}" alt="简化角色参考"><figcaption>简化角色参考</figcaption></figure>`:''}<figure><a href="${artifact(item.path)}" target="_blank" rel="noopener"><img loading="lazy" ${/\.svg$/i.test(item.path)?'data-svg-artifact':''} src="${artifact(item.path)}" alt="${esc(item.label)}"></a><figcaption>点击打开原尺寸</figcaption></figure></div>`:item?/\.md(?:\.tmp)?$/.test(item.path)?`<article class="report-document">${renderReport(item.text??'正在读取…',report?.images,path=>artifact(path))}</article>`:`<pre class="artifact-text">${esc(item.text??'正在读取…')}</pre>`:`<p class="step-note">${esc(step.note||'此步骤的过程和已有产物直接展示在画布中。')}</p>`}
- ${item?`<a class="artifact-source" href="${artifact(item.path)}" target="_blank" rel="noopener">${esc(item.path)} ${icon('arrow')}</a>`:''}</div></aside>`;
+ ${video?`<div class="output-video"><video controls autoplay playsinline preload="auto" src="${artifact(item.path,false,item.execution)}" aria-label="${esc(item.label)}"></video></div>`:image?`<div class="output-caption"><span>当前任务产物</span><label><input type="checkbox" id="compare-reference" ${state.compare?'checked':''}>对照参考</label></div><div class="output-image ${state.compare?'compare':''}">${state.compare&&data.reference?`<figure><img src="${artifact(data.reference)}" alt="简化角色参考"><figcaption>简化角色参考</figcaption></figure>`:''}<figure><a href="${artifact(item.path,false,item.execution)}" target="_blank" rel="noopener"><img loading="lazy" ${/\.svg$/i.test(item.path)?'data-svg-artifact':''} src="${artifact(item.path,false,item.execution)}" alt="${esc(item.label)}"></a><figcaption>点击打开原尺寸</figcaption></figure></div>`:item?/\.md(?:\.tmp)?$/.test(item.path)?`<article class="report-document">${renderReport(item.text??'正在读取…',[],path=>artifact(path))}</article>`:`<pre class="artifact-text">${esc(item.text??'正在读取…')}</pre>`:`<p class="step-note">${esc(step.note||'此步骤的过程和已有产物直接展示在画布中。')}</p>`}
+ ${item?`<a class="artifact-source" href="${artifact(item.path,false,item.execution)}" target="_blank" rel="noopener">${esc(item.path)} ${icon('arrow')}</a>`:''}</div></aside>`;
 }
 function overviewCard(stage,index) {
- const status=observedDisplayStatus(index,stage.status),skipped=stage.status==='skipped',reason=String(data.sections?.[index]?.summary||'').split('\n')[0].trim();
+ const status=observedDisplayStatus(index,stage.status),skipped=stage.status==='skipped',reason=String(data.sections?.[index]?.summary||'').trim();
  return `<article class="overview-card ${skipped?'skipped':status} ${state.stage===index?'selected':''}" data-overview="${index}">
  <button class="overview-stage" data-stage="${index}" aria-label="查看${esc(stage.name)}进展"><span class="node-number">${String(index+1).padStart(2,'0')}</span><h3>${esc(stage.name)}</h3>${kritaBadge(index)}</button>
- ${(status==='failed'||skipped)&&reason?`<p class="overview-reason ${skipped?'':'status-error'}" title="${esc(reason)}">${esc(reason)}</p>`:''}
+ ${(['failed','blocked'].includes(status)||skipped)&&reason?`<p class="overview-reason ${skipped?'':'status-error'}" title="${esc(reason)}">${esc(reason)}</p>`:''}
  <div class="overview-footer"><span class="execution-state ${status}">${statusMark(status)}${skipped?'无需执行':esc(statusLabel(status))}</span><div class="overview-actions"><button class="button" data-stage="${index}">${icon('eye')}预览</button></div></div>
  </article>`;
 }
@@ -529,7 +497,7 @@ function preparationPanel() {
  const preparations=data.preparations??[];
  if(!preparations.length)return '';
  if(preparations.every(item=>item.state==='completed')&&(data.status!=='running'||data.run?.activeSections?.length))return '';
- const labels={python:'Python 3.12',upscayl:'Upscayl',ffmpeg:'FFmpeg',rust:'Rust 工具链',codex:'Codex 补丁'};
+ const labels={python:'Python 3.12',upscayl:'Upscayl',ffmpeg:'FFmpeg',git:'Git',rust:'Rust 工具链',codex:'Codex 补丁'};
  const formatBytes=bytes=>(bytes/1048576).toFixed(1)+' MiB';
  const doneItems=preparations.filter(item=>item.state==='completed');
  const activeItems=preparations.filter(item=>item.state!=='completed');
@@ -595,8 +563,8 @@ function graph() {
 function runNotice() {
  if(data.status==='layout')return `<div class="run-notice error"><span>${icon('info')}${esc(data.message)}</span></div>`;
  const message=data.run?.error||data.lastLogMessage||'尚无总调度执行记录；可先保存本任务执行参数，再继续制作。';
- const stopped=data.status==='failed'||data.status==='interrupted';
- return `<details data-details="run-notice" class="run-notice ${data.status==='failed'?'error':''}" ${stopped?'open':''}><summary>${icon(data.status==='failed'?'info':'clock')}<span>${stopped?esc(taskStatusNames[data.status])+' · ':''}${esc(message.split('\n')[0])}</span><small>运行记录与日志</small></summary><div>${data.errors.length?`<pre class="status-error">${esc(data.errors.join('\n'))}</pre>`:''}<pre>${esc(message)}</pre><pre class="live-log">${esc(data.logs||'暂无日志')}</pre><small>日志：${esc(data.logPath||data.directory)}${data.logUpdatedAt?' · 日志更新：'+esc(new Date(data.logUpdatedAt).toLocaleString()):''}${data.run?.updatedAt?' · 状态保存：'+esc(new Date(data.run.updatedAt).toLocaleString()):''}</small></div></details>`;
+ const stopped=['failed','blocked','interrupted'].includes(data.status);
+ return `<details data-details="run-notice" class="run-notice ${['failed','blocked'].includes(data.status)?'error':''}" ${stopped?'open':''}><summary>${icon(['failed','blocked'].includes(data.status)?'info':'clock')}<span>${stopped?esc(taskStatusNames[data.status])+' · ':''}${esc(message.split('\n')[0])}</span><small>运行记录与日志</small></summary><div>${data.errors.length?`<pre class="status-error">${esc(data.errors.join('\n'))}</pre>`:''}<pre>${esc(message)}</pre><pre class="live-log">${esc(data.logs||'暂无日志')}</pre><small>日志：${esc(data.logPath||data.directory)}${data.logUpdatedAt?' · 日志更新：'+esc(new Date(data.logUpdatedAt).toLocaleString()):''}${data.run?.updatedAt?' · 状态保存：'+esc(new Date(data.run.updatedAt).toLocaleString()):''}</small></div></details>`;
 }
 let flowObserver;
 // Lane geometry from the last layout, in world units: where each lane's view starts and how tall it is.
@@ -739,10 +707,10 @@ function zoomCanvas(value,fit=false) {
 async function openAsset(item,index,stepId) {
  // A KRA is binary: the drawer shows its saved composite, never its bytes as text.
  if(item.kind==='file'&&/\.kra$/i.test(item.path))item={...item,kind:'image'};
- state.stage=index;state.selectedStep=stepId;state.inspect=true;state.asset={...item};
+ state.stage=index;state.selectedStep=stepId;state.inspect=true;state.asset={...item,execution:data.sections[index]?.versions?.[stepId]?.[item.path]};
  const selected=state.asset;render();
  if(item.kind==='file') {
-  try{const response=await fetch(artifact(item.path));if(!response.ok)throw new Error('无法读取产物');selected.text=await response.text();}
+  try{const response=await fetch(artifact(item.path,false,selected.execution));if(!response.ok)throw new Error('无法读取产物');selected.text=await response.text();}
   catch(error){selected.text=error.message;}
   if(state.asset===selected&&state.inspect)render();
  }
@@ -878,7 +846,7 @@ function render() {
  if(state.page==='config'&&state.configMode==='env')envEditor.bind();
  document.querySelectorAll('[data-details]').forEach(node=>{if(state.details.has(node.dataset.details))node.open=state.details.get(node.dataset.details);});
  // A run that newly stops opens its notice once; closing it afterwards sticks.
- const stopped=data.status==='failed'||data.status==='interrupted';
+ const stopped=['failed','blocked','interrupted'].includes(data.status);
  if(stopped&&state.noticeStatus!==data.status){const notice=document.querySelector('[data-details="run-notice"]');if(notice){notice.open=true;state.details.set('run-notice',true);}}
  state.noticeStatus=data.status;
  saveView();
@@ -910,7 +878,7 @@ function executionFields(run) {
  <label class="field-label" for="task-clothing">衣服拆分</label>
  <select id="task-clothing" name="clothingMode" aria-describedby="task-clothing-note"><option value="auto">自动判断</option><option value="off" ${run?.clothingMode==='off'?'selected':''}>关闭</option></select>
  <p id="task-clothing-note" class="dialog-note">关闭后仍照常制作人物素体，组装直接交付人物线的分层稿。${data.clothingModeLocked&&run?' 任务已启动，设置已锁定。':' 启动前可调整。'}</p>
- <label class="standard-option"><div><b>生成模拟光照贴图</b><p>组装完成后生成法线和深度贴图，与 Live2D 阴影蒙版并行。默认关闭。</p></div><input type="checkbox" name="normalDepth" ${(run?.normalDepth??(run?.shadowMode==='normal-depth'))?'checked':''} role="switch" aria-label="生成模拟光照贴图"></label>
+ <label class="standard-option"><div><b>生成模拟光照贴图</b><p>组装完成后生成法线和深度贴图，与 Live2D 阴影蒙版并行。默认关闭。</p></div><input type="checkbox" name="normalDepth" ${!!run?.normalDepth?'checked':''} role="switch" aria-label="生成模拟光照贴图"></label>
  <label class="field-label" for="task-size">分辨率</label><select id="task-size" name="size" aria-describedby="task-size-note">${resolutions.map(value=>`<option value="${value}" ${value===size?'selected':''}>${value}</option>`).join('')}<option value="follow">跟随输入图（最大 4K）</option></select><p id="task-size-note" class="dialog-note" role="status" hidden></p>
  <label class="field-label" for="task-jobs">调度并发 jobs</label><input id="task-jobs" name="jobs" type="number" min="1" required value="${run?.jobs||3}">`;
 }
@@ -994,7 +962,7 @@ function showRunOptions() {
    if(rangeEdited()&&(form.elements.from.value!==from||form.elements.to.value!==to)){payload.from=form.elements.from.value;payload.to=form.elements.to.value;}
    if(form.elements.live.checked!==(run?.live===true))payload.live=form.elements.live.checked;
    if(!form.elements.clothingMode.disabled&&form.elements.clothingMode.value!==(run?.clothingMode||'auto'))payload.clothingMode=form.elements.clothingMode.value;
-   if(!form.elements.normalDepth.disabled&&form.elements.normalDepth.checked!==(run?.normalDepth??(run?.shadowMode==='normal-depth')))payload.normalDepth=form.elements.normalDepth.checked;
+   if(!form.elements.normalDepth.disabled&&form.elements.normalDepth.checked!==!!run?.normalDepth)payload.normalDepth=form.elements.normalDepth.checked;
    if(Number(form.elements.jobs.value)!==(run?.jobs||3))payload.jobs=Number(form.elements.jobs.value);
    await post('task-options',payload);dialog.close();await refreshTask(true);toast('执行参数已保存；下一次继续、恢复或重试时使用。');
   }catch(error){form.querySelector('.form-error').textContent=error.message;}finally{button.disabled=false;}
@@ -1096,7 +1064,7 @@ function bind() {
  document.querySelectorAll('[data-step-toolbar]').forEach(b=>b.onclick=async()=>{
   const action=b.dataset.stepToolbar,targets=recoverySteps(stepTargets(),action);
   if(!data.run){if(action==='continue')showRunOptions();return;}
-  if(action==='retry'&&!confirm(`重试：删除以下步骤的产物、会话与 agent 尝试记录并重新运行。\n${targets.map(stepLabel).join('\n')}\n确定吗？`))return;
+  if(action==='retry'&&!confirm(`将重试以下步骤，并重做受影响的下游步骤。相关产物会通过本地 Git 还原到开工前，开工后新增的相关文件会被移除。重试已完成步骤会追加还原提交。会话和历史保留。\n${targets.map(stepLabel).join('\n')}\n确定吗？`))return;
   b.disabled=true;
   try{const result=await settings.withSoftware(selected=>post('task-action',{name:state.name,action,...selected}));toast(result.message+' 已在后台重新运行。');await refreshTask(true);}
   catch(error){toast(error.message);b.disabled=false;}

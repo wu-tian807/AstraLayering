@@ -2,7 +2,6 @@ import { readShadowBindings } from '../../deformer/materials.ts';
 import type { PhysicsGroupDef, StepSnapshot } from '../../deformer/types.js';
 import { matchesPath, readRig, rigTool, type RigToolContext } from '../rig-context.ts';
 import { bindingParameterIds, bindingTargetIds, targetPathMap } from '../rig-bindings.ts';
-import { classifyPhysicsGroups } from '../rig-scope.ts';
 import { physicsParts, type PhysicsContext } from '../edit_physics/author.ts';
 
 export type PhysicsInspectArgs = {
@@ -136,21 +135,7 @@ export function describePhysicsGroup(
 }
 
 function isPhysicsContext(context: RigToolContext | PhysicsContext): context is PhysicsContext {
-  return typeof (context as Partial<PhysicsContext>).source === 'string'
-    && (context as Partial<PhysicsContext>).source!.length > 0
-    && 'drivers' in context;
-}
-
-function physicsFormSources(snapshot: StepSnapshot, groups: readonly PhysicsGroupDef[]): string[] {
-  const outputParams = new Set(groups.flatMap(group => group.outputs.map(output => output.param)));
-  if (!outputParams.size) return [];
-  const sources = new Set<string>();
-  for (const binding of snapshot.parameters.bindings) {
-    if (binding.axes.some(axis => outputParams.has(axis.parameterId))) {
-      sources.add(binding.source);
-    }
-  }
-  return [...sources];
+  return 'drivers' in context && Boolean((context as Partial<PhysicsContext>).drivers);
 }
 
 export function createInspectPhysicsTool(context: RigToolContext | PhysicsContext) {
@@ -186,27 +171,11 @@ export function createInspectPhysicsTool(context: RigToolContext | PhysicsContex
     });
 
     const editable = isPhysicsContext(context);
-    const scope = editable
-      ? (() => {
-        const { existingGroupIds, localGroupIds, readOnlyForms } = classifyPhysicsGroups(snapshot, context.source);
-        return {
-          writableForm: context.source,
-          readOnlyForms,
-          existingGroupIds,
-          localGroupIds,
-        };
-      })()
-      : {
-        readOnly: true,
-        readOnlyForms: physicsFormSources(snapshot, physics.groups),
-      };
-
     const result: Record<string, unknown> = {
       revision,
       fps: physics.fps,
       groupCount: physics.groups.length,
-      ...(editable ? { source: context.source, drivers: context.drivers } : {}),
-      scope,
+      ...(editable ? { drivers: context.drivers } : {}),
       groups: matched,
     };
     if (args.includeCandidates && editable) {

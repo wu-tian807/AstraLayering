@@ -3,10 +3,10 @@
 ## 输入
 
 均只读：
-- 已组装、分层的角色 KRA：{uri:character-assembly/step01/character-assembled.kra}。
-- 对应原尺寸合成 PNG（几何配准基准）：{uri:character-assembly/step01/character-assembled.png}。
-- simplified 参考（分析画法与投影范围）：{uri:part-layering/references/simplified-subject.png}。
-- part 分组与遮挡顺序：{uri:part-layering/groups.json}、{uri:part-layering/occlusion.json}；穿衣时另有 {uri:clothing-part-layering/groups.json}、{uri:clothing-part-layering/occlusion.json}。人物 ID 记为 character:<原 part ID>，衣服 ID 记为 clothing:<原 part ID>。
+- 已组装、分层的角色 KRA：{uri:character.kra}。
+- 对应原尺寸合成 PNG（几何配准基准）：{uri:character.png}。
+- simplified 参考（分析画法与投影范围）：{uri:simplified-subject.png}。
+- part 分组与遮挡顺序：{uri:groups.json}、{uri:occlusion.json}；穿衣时另有 {uri:clothing-groups.json}、{uri:clothing-occlusion.json}。人物 ID 记为 character:<原 part ID>，衣服 ID 记为 clothing:<原 part ID>。
 
 使用已配置的生图模型，从**组装原尺寸合成 PNG** 生成两张全图贴图：normal.png 和 depth.png。simplified 只辅助理解角色表面与材质，不以其不同轮廓替换组装图。一次生成一张，保留成功结果，失败或中断只继续缺失／不合格的贴图。无需逐个 part 调用生图。
 
@@ -18,8 +18,8 @@
 
 原分层已自然移除的投影无需再去影。本分支不强制把角色全部重画成平涂，不写入阴影蒙版，也不更改 KRA。数据仅表达当前可见表面；隐藏表面的分配与平滑补全由工作台利用 part、原生蒙版与前后叠加关系处理，不在本阶段臆造新的手势或转面。
 
-报告记录模型输出、原尺寸检查、逐处轮廓配准、法线方向、深度层次、估计区域与仍存在的问题；只有两图都生成并检查后才完成。后续部件形变仍沿用同 UV 映射、法线方向修正与按层补全方案，不把生成两张图宣称为完成了完整动画绑定。
+核对模型输出、原尺寸检查、逐处轮廓配准、法线方向、深度层次、估计区域与仍存在的问题；只有两图都生成并检查后才完成。后续部件形变仍沿用同 UV 映射、法线方向修正与按层补全方案，不把生成两张图宣称为完成了完整动画绑定。
 
 ## 交付
 
-全部保存在 {uri:normal-depth/step01_normal-depth}/，不修改上游，也不操作另一阴影分支：normal.png、depth.png、report.md。交付齐全并完成以上检查后返回 completed；只有必要输入缺失、损坏或工具故障导致无法继续时返回 blocked，写明具体路径或错误、恢复尝试和已保存进度。
+将 normal.png 和 depth.png 保存到 {uri:lighting}/，保留组装参考不变。

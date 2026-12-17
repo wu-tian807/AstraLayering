@@ -1,3 +1,4 @@
+import { managedTask } from './managed-task.ts';
 import { linkFile } from './link-fixture.ts';
 import assert from 'node:assert/strict';
 import { mkdtemp, mkdir, readFile, realpath, rm, writeFile } from 'node:fs/promises';
@@ -45,7 +46,6 @@ test('人物和衣服的逐层步骤使用共享工具目录和当前参数', ()
       type: 'object', additionalProperties: false, required: ['d'],
       properties: { d: { type: 'string' }, fillRule: { enum: ['nonzero', 'evenodd'] } },
     } },
-    directReason: { type: 'string', minLength: 1, maxLength: 2000 },
   });
   assert.deepEqual(catalog.get('update_group_note').inputSchema.required, ['groupId', 'oldText', 'newText']);
 });
@@ -54,12 +54,16 @@ async function fixture(t: TestContext, section: typeof character | typeof clothi
   const root = await realpath(await mkdtemp(join(tmpdir(), 'structure-tools-')));
   t.after(() => rm(root, { recursive: true, force: true }));
   const directory = await seedUpstream('case', section.inputSection, root);
-  const input = { directory, parts: join(directory, 'parts'), ...(section === clothing ? { originalCharacter: join(directory, 'references/clothing.png') } : {}) };
+  const task = join(root, 'case');
+  const prefix = section === clothing ? 'clothing-' : '';
+  const filePath = (name: string) => join(task, prefix + name);
+  const input = { directory, parts: join(task, section === clothing ? 'parts/clothing' : 'parts/character'),
+    ...(section === clothing ? { originalCharacter: join(task, 'clothing.png') } : {}) };
   const tools = createStructureTools(input);
   const tool = (name: string) => tools.find(tool => tool.name === name)!;
-  const json = async (file: string) => JSON.parse(await readFile(join(directory, file), 'utf8'));
-  const snapshot = async () => Promise.all(['groups.json', 'occlusion.json', 'parts/fixture.svg'].map(file => readFile(join(directory, file), 'utf8')));
-  return { root, directory, input, tool, tools, json, snapshot };
+  const json = async (file: string) => JSON.parse(await readFile(filePath(file), 'utf8'));
+  const snapshot = async () => Promise.all([filePath('groups.json'), filePath('occlusion.json'), join(input.parts, 'fixture.svg')].map(file => readFile(file, 'utf8')));
+  return { root, directory, filePath, input, tool, tools, json, snapshot };
 }
 
 test('人物与衣服的栅格绘制和返修按步骤提供分组与遮挡编辑', async t => {
@@ -103,7 +107,7 @@ test('未知字段、重复深度、缺失区域或检查返回具体错误；�
     [{ layers: [{ ...multi, levels: [{ ...multi.levels[0], layer: '051 | fixture' }, multi.levels[1]] }] }, /levels\[0\]\.layer：不支持的字段/],
     [{ layers: [{ ...multi, levels: [{ level: 0, region: '后' }, { level: 0, region: '前' }] }] }, /levels\[1\]\.level：深度值重复/],
     [{ layers: [{ ...multi, levels: [{ level: 0, region: '' }, multi.levels[1]] }] }, /levels\[0\]\.region：缺少区域描述/],
-    [{ layers: [{ ...multi, check: { passed: true, note: '未逐片检查' } }] }, /全部深度区域/],
+    [{ layers: [{ ...multi, check: { passed: true, note: '无效深度', regions: [{ level: 99, note: '不存在' }] } }] }, /多区域检查记录无效/],
     [{ layers: [row('unknown', 0)] }, /不是当前终止部件/],
     [{ layers: [row('fixture', -1)] }, /level：深度必须/],
     [{ layers: [row('fixture', NaN)] }, /level：深度必须/],
@@ -120,7 +124,7 @@ test('未知字段、重复深度、缺失区域或检查返回具体错误；�
 test('分组工具保留 metadata 和未调整节点，旧记录中的 subject 读取时丢弃，终止 group 也参与深度覆盖', async t => {
   const f = await fixture(t);
   const groups = { groups: [{ id: 'fixture', kind: 'group', name: '原名称', note: '原说明', metadata: { control: 'face' }, groups: [] }] };
-  await writeFile(join(f.directory, 'groups.json'), JSON.stringify({ subject: 'character', ...groups }));
+  await writeFile(f.filePath('groups.json'), JSON.stringify({ subject: 'character', ...groups }));
   groups.groups[0].note = '已修正职责';
   await f.tool('edit_groups').execute({ groups: groups.groups }, signal);
   assert.deepEqual(await f.json('groups.json'), groups);
@@ -194,24 +198,25 @@ test('两套 step01 结束时结构诊断仅记日志，保留完成状态并推
     const deps = { runsDirectory: f.root, environment: loadWorkflowEnvironment({}, f.root), steps: [step, next],
       preflight: async (executable: string) => ({ executable }) };
     const output = join(f.root, 'case', section.id, 'step01');
+    const manager = await managedTask(join(f.root, 'case'));
     const messages: string[] = [], calls: string[] = [];
-    await runWorkflow(section, { name: 'case', krita: process.execPath, progress: message => messages.push(message) }, { ...deps, agent: async request => {
+    await manager.run(() => runWorkflow(section, { name: 'case', krita: process.execPath, progress: message => messages.push(message) }, { ...deps, agent: async request => {
       const isFirst = request.step === step.modelStep;
       calls.push(isFirst ? 'step01' : 'step02');
       if (isFirst) {
         const bad = structuredClone(original); bad.layers[0].layer = '051 | fixture';
-        await writeFile(join(f.directory, 'occlusion.json'), JSON.stringify(bad));
+        await writeFile(f.filePath('occlusion.json'), JSON.stringify(bad));
       }
       return deliverRasterStep(request, isFirst ? step : next, 'original-drawing');
-    } });
+    } }));
     assert.deepEqual(calls, ['step01', 'step02']);
     assert.ok(messages.some(message => message.includes('layers[0].layer')));
-    await readFile(join(output, '.completed'));
-    await readFile(join(output, '../step02/.completed'));
+    assert.equal((await manager.execution(section.id + '/step01')).state, 'completed');
+    assert.equal((await manager.execution(section.id + '/step02')).state, 'completed');
     await assert.rejects(readFile(join(output, 'error.txt')), { code: 'ENOENT' });
     assert.equal((await f.json('occlusion.json')).layers[0].layer, '051 | fixture');
     // A retained completed step diagnoses the same issue without rerunning it.
-    await runWorkflow(section, { name: 'case', krita: process.execPath }, { ...deps, agent: async () => assert.fail('already completed') });
+    await manager.run(() => runWorkflow(section, { name: 'case', krita: process.execPath }, { ...deps, agent: async () => assert.fail('already completed') }));
   }
 });
 
@@ -223,7 +228,7 @@ test('编辑工具真实注册到 Codex App Server 并执行校验写入', async
     logDirectory: join(f.root, 'logs') });
   await agents.run({ name: 'controlled edit', prompt: '保存深度', tools: f.tools });
   const protocol = (await readFile(server.capture, 'utf8')).trim().split('\n').map(line => JSON.parse(line));
-  assert.deepEqual(protocol.find(message => message.method === 'thread/start').params.dynamicTools.map((tool: any) => tool.name), f.tools.map(tool => tool.name));
+  assert.deepEqual(protocol.find(message => message.method === 'thread/start').params.dynamicTools.map((tool: any) => tool.name), [...f.tools.map(tool => tool.name), 'report_blocker']);
   assert.equal((await f.json('occlusion.json')).layers[0].level, 0.75);
 });
 

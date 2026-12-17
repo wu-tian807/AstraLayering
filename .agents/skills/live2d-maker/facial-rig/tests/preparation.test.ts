@@ -13,41 +13,39 @@ import type { KraLayerSnapshot } from '../../shared/deformer/types.js';
 import { initialAngleSnapshot } from '../../nine-axis/tests/head-fixture.ts';
 import { seedFacialSpecialOverlays } from '../../shared/facial-rig.ts';
 import {
-  auditFacialParts, discoverFacialUpstream, facialArtworkKraName, facialCandidates,
-  finalizeFacialArtwork, prepareFacialArtwork,
+auditFacialParts, discoverFacialUpstream, facialArtworkKraName, facialCandidates,
+finalizeFacialArtwork, prepareFacialArtwork,
 } from '../preparation.ts';
 
-test('step01_artwork 发现上游九轴模型、复制画稿并写入来源和候选清单，不提前新增五官参数', async t => {
+test('step01_artwork 发现上游九轴模型、复用画稿并刷新候选清单，不提前新增五官参数', async t => {
   const root = await mkdtemp(join(tmpdir(), 'facial-rig-'));
   t.after(() => rm(root, { recursive: true, force: true }));
 
-  const upstream = 'nine-axis/step03_angles/model';
+  const upstream = 'nine-axis/step03_angles';
   await mkdir(join(root, upstream), { recursive: true });
   await mkdir(join(root, 'character-assembly/step01'), { recursive: true });
   await copyFile(contourKra, join(root, kraTaskPaths.characterAssembled));
   const { canvas, layers } = parseKraCatalog(await readFile(contourKra));
   const upSnap = initialAngleSnapshot(canvas, layers);
-  await saveStepSnapshot(root, upstream, upSnap);
+  await saveStepSnapshot(root, '.', upSnap);
 
-  await assert.rejects(() => discoverFacialUpstream(root), /尚未完成/);
-  await writeFile(join(root, 'nine-axis/step03_angles/.completed'), '');
+  await assert.rejects(() => discoverFacialUpstream(root), /先完成九轴/);
+  const manager = await (await import('../../shared/tests/managed-task.ts')).managedTask(root);
+  await manager.seed('nine-axis', ['character.kra', 'parameters.json', 'deformers.json'], 'step03_angles');
   assert.equal(await discoverFacialUpstream(root), upstream);
 
   const step = 'facial-rig/step01_artwork';
   const { snapshot, source, manifest } = await prepareFacialArtwork(root, step, upstream);
   assert.equal(snapshot.parameters.parameters.length, upSnap.parameters.parameters.length);
-  assert.equal(source.step, upstream);
-  assert.equal(source.document, `${step}/${facialArtworkKraName}`);
-  assert.equal(source.upstreamDocument, kraTaskPaths.characterAssembled);
-  assert.match(source.inputVersion!, /^[a-f0-9]{64}$/);
-  assert.match(source.artworkVersion!, /^[a-f0-9]{64}$/);
+  assert.equal(source.document, facialArtworkKraName);
+  assert.deepEqual(await readFile(join(root, source.document)), await readFile(contourKra));
   assert.equal(manifest.step, upstream);
 
   // 再次准备保留已有画稿与来源记录，清单一致。
-  await rm(join(root, step, 'facial_parts_manifest.json'));
+  await rm(join(root, 'facial_parts_manifest.json'));
   const repeated = await prepareFacialArtwork(root, step, upstream);
-  assert.deepEqual(JSON.parse(await readFile(join(root, step, 'facial_parts_manifest.json'), 'utf8')), manifest);
-  assert.equal(repeated.source.preparedAt, source.preparedAt);
+  assert.deepEqual(JSON.parse(await readFile(join(root, 'facial_parts_manifest.json'), 'utf8')), manifest);
+  assert.deepEqual(repeated.source, source);
 });
 
 function layer(uuid: string, name: string, order: number, parentUuid: string | null = null): KraLayerSnapshot {
@@ -164,12 +162,12 @@ test('finalizeFacialArtwork 在画稿补齐缺失部件后重新解析并刷新�
   const root = await mkdtemp(join(tmpdir(), 'facial-rig-finalize-'));
   t.after(() => rm(root, { recursive: true, force: true }));
 
-  const upstream = 'nine-axis/step03_angles/model';
+  const upstream = 'nine-axis/step03_angles';
   await mkdir(join(root, upstream), { recursive: true });
   await mkdir(join(root, 'character-assembly/step01'), { recursive: true });
   await copyFile(contourKra, join(root, kraTaskPaths.characterAssembled));
   const { canvas, layers } = parseKraCatalog(await readFile(contourKra));
-  await saveStepSnapshot(root, upstream, initialAngleSnapshot(canvas, layers));
+  await saveStepSnapshot(root, '.', initialAngleSnapshot(canvas, layers));
 
   const step = 'facial-rig/step01_artwork';
   const prepared = await prepareFacialArtwork(root, step, upstream);
@@ -198,10 +196,10 @@ test('finalizeFacialArtwork 在画稿补齐缺失部件后重新解析并刷新�
   const xml = `<DOC><IMAGE width="64" height="64"><layers>${
     specs.map(([id, name]) => `<layer uuid="{${id}}" name="${name}" nodetype="paintlayer"/>`).join('')
   }</layers></IMAGE></DOC>`;
-  await writeFile(join(root, step, facialArtworkKraName), zipSync({ 'maindoc.xml': strToU8(xml) }));
+  await writeFile(join(root, facialArtworkKraName), zipSync({ 'maindoc.xml': strToU8(xml) }));
 
   const finalized = await finalizeFacialArtwork(root, step);
-  assert.notEqual(finalized.source.artworkVersion, prepared.source.artworkVersion);
+  assert.notDeepEqual(finalized.manifest.groups, prepared.manifest.groups);
   assert.equal(finalized.manifest.audit.complete, true);
   assert.deepEqual(finalized.manifest.audit.upperEye.left, { eyelid: true, lashes: true, crease: true });
   assert.deepEqual(finalized.manifest.groups.special.map(s => s.parameterId), ['ParamFacialSpecialEye']);

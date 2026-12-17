@@ -1,5 +1,5 @@
 import { lstat, realpath } from 'node:fs/promises';
-import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { dirname, isAbsolute, join, relative, sep } from 'node:path';
 import type { StepDefinition } from './steps.ts';
 import type { StepStatus } from '../step-chain.ts';
 import { inspectSection, type SectionPlan, type SectionStep } from '../step-section.ts';
@@ -52,13 +52,16 @@ async function mapPaths<T>(value: T, at: (path: string) => Promise<string>): Pro
 }
 
 // Raster steps form one linear section, numbered from step01.
-export function rasterSteps(steps: readonly StepDefinition[]): SectionStep[] {
+export function rasterSteps(directory: string, steps: readonly StepDefinition[], inputs?: (step: StepDefinition) => readonly string[],
+  extra?: (step: StepDefinition) => Promise<string[]>): SectionStep[] {
   return steps.map((step, index) => {
     if (stepNumber(step.id) !== index + 1) throw new Error('已定义步骤必须从 step01 开始连续排列。');
     const note = stepPattern.exec(step.id)![2];
-    return { number: index + 1, ...(note ? { note } : {}), requiredFiles: step.requiredFiles };
+    return { number: index + 1, sources: step.sources, ...(note ? { note } : {}), outputs: extra ? async () => [...step.requiredFiles, ...await extra(step)] : step.requiredFiles,
+      optionalOutputs: [...step.optionalOutputs ?? [], ...(extra ? step.requiredFiles : [])], inputs: () => [...inputs?.(step) ?? [],
+        ...step.inputFiles?.map(path => ({ path, source: steps[index - 1]?.id ?? 'character-assembly' })) ?? []] };
   });
 }
 
 export const inspectRun = (directory: string, steps: readonly StepDefinition[]): Promise<SectionPlan> =>
-  inspectSection(directory, rasterSteps(steps));
+  inspectSection(directory, rasterSteps(directory, steps));

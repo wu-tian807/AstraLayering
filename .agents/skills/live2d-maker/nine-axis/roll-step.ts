@@ -9,6 +9,7 @@ import { headModels, headRollStep } from '../shared/nine-axis.ts';
 import { layerPaths } from '../shared/tools/rig-context.ts';
 
 export function withHeadRoll(base: StepSnapshot): StepSnapshot {
+  if (base.parameters.bindings.some(b => b.id === 'headZ')) return base;
   const paths = layerPaths(base);
   const paint = base.layers.filter(layer => layer.nodeType === 'paintlayer' && layer.bbox);
   const upper = paint.find(layer => /(?:^|\/)neck\/upper$/.test(paths.get(layer.uuid)!));
@@ -52,7 +53,7 @@ export function withHeadRoll(base: StepSnapshot): StepSnapshot {
 
 export async function writeHeadRoll(task: string, options: RigMaterialOptions) {
   const stage = headModels.stage(headRollStep), parent = stage.previous!;
-  const materials = await loadRigMaterials(task, parent.path, options);
+  const materials = await loadRigMaterials(task, '.', options);
   const { base, seed } = await openSnapshotStage(task, stage, materials, undefined, withHeadRoll);
   return seed(base);
 }

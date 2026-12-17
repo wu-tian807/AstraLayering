@@ -11,10 +11,10 @@ const requests = new Map<string, { version: string; name: string; step: string; 
 
 // A request is recorded after acquiring a slot. Read these records, never infer activity from a draft.
 export async function currentAgentCalls(directory: string, section: string, files: Set<string>,
-  errors: string[], activeSince?: string, readFailures = false): Promise<AgentCall[]> {
+  errors: string[], activeSince?: string, readFailures = false, indexed: string[] = []): Promise<AgentCall[]> {
   if (!activeSince) return [];
   const since = Date.parse(activeSince), calls: AgentCall[] = [];
-  const paths = [...files].filter(path => path.startsWith(section + '/agents/') && path.endsWith('/request.json'));
+  const paths = indexed;
   for (let offset = 0; offset < paths.length; offset += 16) {
     await Promise.all(paths.slice(offset, offset + 16).map(async request => {
       try {
@@ -33,7 +33,7 @@ export async function currentAgentCalls(directory: string, section: string, file
         // A CLI attempt writes its failed result and then the retry wait; the call goes on in the next attempt's record.
         // A result written after the wait (Codex keeps one record across retries) ends the call.
         const result = request.replace(/request.json$/, 'result.json'), waitPath = request.replace(/request.json$/, retryWaitFile);
-        const [resultTime, waitTime] = await Promise.all([result, waitPath].map(path => files.has(path)
+        const [resultTime, waitTime] = await Promise.all([result, waitPath].map(path => request.startsWith('agents/') || files.has(path)
           ? safePath(directory, path).then(lstat).then(info => Number(info.mtimeMs), () => undefined) : undefined));
         const pending = waitTime !== undefined && (resultTime === undefined || waitTime >= resultTime);
         const finished = resultTime !== undefined && !pending;

@@ -27,7 +27,7 @@ export function createInspectParametersTool(context: RigToolContext, lockedIds: 
         const spec = standardParameter(id, parameters);
         return spec ? [describeSpec(spec)] : [];
       });
-    const scope = { writableForms: context.writableForms, editableParameters: context.editableParameters };
+    const existingForms = [...snapshot.forms.keys()].sort();
     if (query.include || query.sources || query.targetIds || query.parameterIds || query.pathPrefix || query.bindingStatus) {
       const details = describeBindings(snapshot, query);
       if (Array.isArray(details.parameters)) {
@@ -35,11 +35,11 @@ export function createInspectParametersTool(context: RigToolContext, lockedIds: 
         if (!query.parameterIds?.length) details.standard = standard;
         details.suggestions = suggestions(query.parameterIds ?? Object.values(standard).flat());
       }
-      return { revision, ...scope, ...details };
+      return { revision, ...details };
     }
     const { views, signals, inactive } = buildParameterCatalog(snapshot, lockedIds);
     const bindingMap = parameterBindingSummaries(snapshot);
-    const result: Record<string, unknown> = { revision, ...scope };
+    const result: Record<string, unknown> = { revision, forms: existingForms };
     if (group !== 'vtube') {
       result.standard = standard;
       result.suggestions = suggestions(Object.values(standard).flat());

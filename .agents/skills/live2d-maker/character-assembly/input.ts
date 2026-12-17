@@ -1,7 +1,8 @@
 import { dirname, join } from 'node:path';
-import { requireUpstream, simplifiedCharacter } from '../shared/upstream.ts';
+import { simplifiedCharacter } from '../shared/upstream.ts';
 import { readClothingDecision } from '../shared/part/dressup.ts';
-import { kraFileNames } from '../shared/kra-paths.ts';
+import { requireStepInputs } from '../shared/step-section.ts';
+import { companionPngPath, kraFileNames } from '../shared/kra-paths.ts';
 import { taskDirectory } from '../shared/paths.ts';
 
 // clothingKra is null when the base subject has no dress-up: the clothing lane
@@ -15,23 +16,22 @@ export function isAssemblyInput(value: unknown): value is AssemblyInput {
 }
 
 export async function resolveAssemblyInput(name: string, root: string): Promise<AssemblyInput> {
-  const characterRelative = `step03/${kraFileNames.characterDressupBase}`;
-  const clothingRelative = `step02/${kraFileNames.clothingSoftEdges}`;
-  const character = await requireUpstream(name, 'raster-layering', [{ path: characterRelative }], root);
-  // Older runs that drew the clothing lane anyway keep assembling it.
-  const entries = [{ path: clothingRelative }];
-  const decision = await readClothingDecision(taskDirectory(name, root));
-  const loadClothing = () => requireUpstream(name, 'clothing-raster-layering', entries, root);
-  const clothing = decision?.dressed !== false ? await loadClothing()
-    : decision.source ? undefined : await loadClothing().catch(() => undefined);
+  const task = taskDirectory(name, root);
+  const decision = await readClothingDecision(task);
+  const characterKra = join(task, kraFileNames.characterDressupBase);
+  const clothingKra = decision?.dressed === false ? null : join(task, kraFileNames.clothingSoftEdges);
+  await requireStepInputs('character-assembly/step01', task, [
+    { path: characterKra, source: 'raster-layering' },
+    clothingKra ? { path: clothingKra, source: 'clothing-raster-layering' }
+      : { path: companionPngPath(characterKra), source: 'raster-layering' },
+  ]);
   return {
-    characterKra: join(character, characterRelative),
-    clothingKra: clothing ? join(clothing, clothingRelative) : null,
-    ...(decision?.dressed === false && !clothing ? { copyReason: decision.reason } : {}),
+    characterKra, clothingKra,
+    ...(!clothingKra && decision ? { copyReason: decision.reason } : {}),
     simplifiedCharacter: await simplifiedCharacter(name, root),
   };
 }
 
 export function inputDirectories(input: AssemblyInput): string[] {
-  return [input.characterKra, input.clothingKra, input.simplifiedCharacter].filter(path => path !== null).map(path => dirname(dirname(path)));
+  return [input.characterKra, input.clothingKra, input.simplifiedCharacter].filter(path => path !== null).map(path => dirname(path));
 }

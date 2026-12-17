@@ -64,7 +64,7 @@ dialog{border:1px solid #e1e5ec;box-shadow:0 25px 110px #142a4366;border-radius:
 @media(max-width:620px){.app-header{--header-gap:18px;height:56px}.brand{font-size:16px;gap:6px}.brand-mark{height:27px;width:27px}.global-tabs{gap:14px}.global-tabs button{font-size:11px;gap:5px}.global-tabs svg{display:none}.page-heading{min-height:76px;gap:10px}.heading-actions{gap:6px}.heading-actions button{padding:0 8px;font-size:10px}.task-heading{gap:7px}h1{font-size:21px}.flow-toolbar{gap:8px;padding:12px}.flow-toolbar>span{font-size:10px}.flow-footnote{font-size:9px;padding:10px}.canvas-tools button{font-size:10px;min-width:24px}.canvas-tools button:last-child{padding:0 5px}.config-workspace{grid-template-columns:150px 1fr}.config-file-heading{padding:12px;gap:8px}.config-file-heading h2{font-size:14px}.config-file-heading code{font-size:9px;overflow-wrap:anywhere}.config-file-icon,.config-file-heading .small-tag{display:none}.config-content-footer{height:auto;min-height:40px;font-size:9px;padding:10px}.new-task-columns{grid-template-columns:1fr}.upload-zone{height:180px}.modal-footer{padding:14px}.modal-footer>span{display:none}}
 /* Runtime controls share the same canvas as the artifact map. */
 #task-select{max-width:390px;font-size:20px;font-weight:650;border:0;background:transparent;padding:8px 22px 8px 0;color:var(--text)}
-button:disabled{opacity:.5;cursor:wait}.phase-mark.failed,.phase-mark.interrupted{color:#bc3945;background:#fff0f1}.phase-mark.available{color:#647598;background:#eef1f7}.phase-mark.unconfirmed{color:#9a7331;background:#fff7e7}.phase-mark.skipped{color:#84909c;background:#f3f5f7}
+button:disabled{opacity:.5;cursor:wait}.phase-mark:is(.failed,.blocked),.phase-mark.interrupted{color:#bc3945;background:#fff0f1}.phase-mark.available{color:#647598;background:#eef1f7}.phase-mark:is(.unconfirmed,.saving){color:#9a7331;background:#fff7e7}.phase-mark.skipped{color:#84909c;background:#f3f5f7}
 .krita-badge{flex:none;margin-left:6px;padding:1px 6px;border-radius:9px;background:#e8f1ff;color:#2f6fd6;border:1px solid #9fc0f2;font-size:11px;font-weight:600;white-space:nowrap}
 .krita-badge::before{content:'';display:inline-block;width:6px;height:6px;margin-right:4px;border-radius:50%;background:#2f6fd6;vertical-align:1px;animation:krita-pulse 1.6s ease-in-out infinite}
 .krita-badge small{margin-left:5px;font-size:10px;font-weight:500;opacity:.75}
@@ -245,7 +245,7 @@ button:disabled{opacity:.5;cursor:wait}.phase-mark.failed,.phase-mark.interrupte
 .overview-card.selected{border-color:var(--accent)}
 .overview-card.done{border-color:#c8dfd7;background:#fbfdfc}
 .overview-card.running,.overview-card.throttled{border-color:#b4a0cb}
-.overview-card.failed{border-color:#dfa8a5;background:#fffafa}
+.overview-card:is(.failed,.blocked){border-color:#dfa8a5;background:#fffafa}
 .overview-card.selected{box-shadow:0 0 0 1px var(--accent)}
 .overview-stage{display:flex;align-items:center;gap:8px;text-align:left;padding:12px}
 .overview-stage h3{flex:1;font-size:14px;font-weight:600}
@@ -253,7 +253,7 @@ button:disabled{opacity:.5;cursor:wait}.phase-mark.failed,.phase-mark.interrupte
 .overview-reason{margin:0 12px 10px;padding:0;font-size:12px;line-height:1.45;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
 .overview-footer{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:0 12px 12px}
 .execution-state{display:flex;align-items:center;gap:4px;font-size:11px;white-space:nowrap;color:var(--muted)}
-.execution-state.done{color:#287c63}.execution-state.running,.execution-state.throttled{color:var(--purple)}.execution-state.failed{color:#b34b45}.execution-state.available{color:#598086}
+.execution-state.done{color:#287c63}.execution-state.running,.execution-state.throttled{color:var(--purple)}.execution-state:is(.failed,.blocked){color:#b34b45}.execution-state.available{color:#598086}
 .overview-actions{display:flex;gap:6px}
 .overview-actions .button{height:28px;font-size:11px;padding:0 6px;gap:4px}
 .overview-actions .button svg{width:13px;height:13px}
@@ -275,7 +275,7 @@ button:disabled{opacity:.5;cursor:wait}.phase-mark.failed,.phase-mark.interrupte
 .preview-main .output-image{height:min(68dvh,620px)}
 
 .step-state{white-space:nowrap;flex-shrink:0}.step-activity{padding:0 12px 12px;font-size:11px;color:var(--purple);line-height:1.6}
-.phase-mark.failed{border-radius:50%}.failure-exclamation{font-size:12px;line-height:1;font-weight:800}
+.phase-mark:is(.failed,.blocked){border-radius:50%}.failure-exclamation{font-size:12px;line-height:1;font-weight:800}
 
 .review-feedback{white-space:pre-wrap;font-size:12px;line-height:1.5;max-height:9em;overflow:auto;overscroll-behavior:contain;}
 
@@ -367,7 +367,7 @@ button:disabled{opacity:.5;cursor:wait}.phase-mark.failed,.phase-mark.interrupte
 .config-folder summary small{margin-left:auto;font-size:8px;color:#b4bcc6;padding-right:3px}
 .config-folder[open]::before{content:'';position:absolute;left:calc(12px + var(--depth,0) * 13px);top:30px;bottom:4px;border-left:1px solid #e6ecef}
 .config-tree .config-file{padding-left:calc(23px + var(--depth,0) * 13px)}
-.error-box{display:flex;align-items:center;gap:4px;min-width:0;margin:6px 0;border:1px solid #e3b0b3;border-radius:8px;background:#fdf3f4}.error-box .status-error{flex:1;min-width:0;margin:0;padding:6px 8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.error-box .icon-button{flex-shrink:0;color:#b83445}.error-box.lane-error{margin:0 14px 10px}
+.error-box{display:flex;align-items:center;gap:4px;min-width:0;margin:6px 0;border:1px solid #e3b0b3;border-radius:8px;background:#fdf3f4}.error-box .status-error{flex:1;min-width:0;margin:0;padding:6px 8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.error-box:not(.wait-box) .status-error{white-space:pre-wrap;max-height:12em;overflow:auto;overflow-wrap:anywhere}.error-box .icon-button{flex-shrink:0;color:#b83445}.error-box.lane-error{margin:0 14px 10px}
 .error-box.wait-box{border-color:#cdbde3;background:#f6f2fb}.error-box.wait-box .status-error,.error-box.wait-box .icon-button{color:var(--purple)}
 /* A collapsed lane is one card: its heading over a status footer. */
 .section-lane.collapsed>.section-heading{border-bottom-left-radius:0;border-bottom-right-radius:0}
@@ -396,7 +396,7 @@ button:disabled{opacity:.5;cursor:wait}.phase-mark.failed,.phase-mark.interrupte
 .live-detail{font-size:12px;line-height:1.6;color:var(--muted)}
 .head-preview-panel{margin:12px;min-width:0}.head-preview-panel canvas{display:block;width:100%;height:210px;background:#f0f1f4;border-radius:7px}
 .head-preview-panel p{font-size:11px;margin:8px 0}.head-preview-panel small,.head-preview-panel a{display:block;font-size:10px;line-height:1.8;color:var(--muted)}
-.execution-state.interrupted{color:#b34b45}.execution-state.unconfirmed{color:#9a7331}.overview-card.interrupted,.overview-card.unconfirmed{border-color:#dfc9a5}
+.execution-state.interrupted{color:#b34b45}.execution-state:is(.unconfirmed,.saving){color:#9a7331}.overview-card.interrupted,.overview-card:is(.unconfirmed,.saving){border-color:#dfc9a5}
 
 /* One surface per nine-axis stage; branches use rows with optional outputs. */
 .step-node.nine-axis-branches{width:360px}

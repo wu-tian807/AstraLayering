@@ -1,16 +1,16 @@
 import { codexGatewayPlan } from '../codex/transport.ts';
-import { readStepSession } from '../agents/step-session.ts';
+import { managedTask } from './managed-task.ts';
+import { mockRaster } from './raster-delivery.ts';
 import { rasterAppServer } from './raster-app-server.ts';
-import {deliverRasterStep, isRasterReview} from './raster-delivery.ts';
+import { deliverRasterStep, isRasterReview } from './raster-delivery.ts';
 import assert from 'node:assert/strict';
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { loadWorkflowEnvironment, prepareCodexRuntime } from '../harness/environment.ts';
 import { validateProviderModel } from '../agents/providers.ts';
 import { validateImageSelection } from '../agents/images.ts';
-import { formatAgentError } from '../harness/diagnostics.ts';
 import { runAgent } from '../raster/agent.ts';
 import { runWorkflow } from '../raster/workflow.ts';
 import { section as character } from '../../raster-layering/run.ts';
@@ -151,46 +151,38 @@ test('两套 raster 缺产物先返修两次，仍失败则保留该会话；继
   for (const section of [character, clothing]) await t.test(section.id, async t => {
     const root = await fixture(t); await seedUpstream('case', section.inputSection, root);
     const environment = loadWorkflowEnvironment({ high_model: 'gpt-6-astra-high' }, root);
-    const directory = join(root, 'case', section.id);
+    const managed = await managedTask(join(root, 'case'));
+    const key = section.id + '/step01';
     const deps = { runsDirectory: root, steps: [section.steps[0]], environment,
       preflight: async (executable: string) => ({ executable }) };
-    let failure: unknown, turns = 0;
-    try {
-      await runWorkflow(section, { name: 'case', krita: process.execPath }, { ...deps, agent: async request => {
-        turns++;
-        assert.equal(request.model, 'gpt-6-astra'); assert.equal(request.effort, 'high');
-        await request.onEvent({ type: 'thread.started', thread_id: 'persistent-thread' });
-        await request.onEvent({ type: 'item.completed', item: { type: 'agent_message', id: 'message', text: '当前没有 image_generation 工具，无法绘制。' } });
-        return { status: 'completed', summary: '回合已结束' };
-      } });
-    } catch (error) { failure = error; }
-    assert.ok(failure);
-    assert.equal(turns, 3); // the draw and two repairs
-    assert.equal((await readStepSession(directory, 'step01'))?.threadId, 'persistent-thread');
-    assert.ok(formatAgentError(failure).includes('image_generation'));
-    assert.match(formatAgentError(failure), /persistent-thread/);
-    await readFile(join(directory, 'agents/steps/step01/error.txt'), 'utf8');
-    await assert.rejects(readFile(join(directory, 'step01/.completed')), { code: 'ENOENT' });
+    let turns = 0;
+    await assert.rejects(managed.run(() => runWorkflow(section, { name: 'case', krita: process.execPath }, { ...deps, agent: async request => {
+      turns++;
+      assert.equal(request.model, 'gpt-6-astra');
+      assert.equal(request.effort, 'high');
+      return (await mockRaster(request, 'persistent-thread')).finish('没有可用的 image_generation。');
+    } })), /image_generation/);
+    assert.equal(turns, 3);
+    const failed = await managed.execution(key);
+    assert.equal(failed.state, 'failed');
+    assert.equal(failed.units[0].repairsUsed, 2);
+    await managed.recover(key, 'continue');
     const changed = loadWorkflowEnvironment({ high_model: 'gpt-6.1-sol-low' }, root);
-    await runWorkflow(section, { name: 'case', krita: process.execPath }, { ...deps, environment: changed, agent: async request => {
+    await managed.run(() => runWorkflow(section, { name: 'case', krita: process.execPath }, { ...deps, environment: changed, agent: async request => {
       if (isRasterReview(request)) return deliverRasterStep(request, section.steps[0]);
       assert.equal(request.threadId, 'persistent-thread');
       assert.equal(request.model, 'gpt-6.1-sol'); assert.equal(request.effort, 'low');
       return deliverRasterStep(request, section.steps[0], 'persistent-thread');
-    } });
-    assert.equal((await readStepSession(directory, 'step01'))?.threadId, 'persistent-thread');
-    await assert.rejects(readFile(join(directory, 'run.json')), { code: 'ENOENT' });
-    const attempts = (await readFile(join(directory,'agents/steps/step01/attempts.jsonl'),'utf8')).trim().split('\n').map(line=>JSON.parse(line));
-    const draw = attempts.filter(attempt=>attempt.phase==='draw').at(-1);
-    assert.equal(draw.model,'gpt-6.1-sol'); assert.equal(draw.effort,'low');
+    } }));
+    const done = await managed.execution(key);
+    assert.equal(done.state, 'completed');
+    assert.equal(done.units[0].assignment, failed.units[0].assignment);
   });
 });
 
-test('raster 正常退出却只返回自然语言时报告原文，不变成晦涩 JSON 错误或重试', async t => {
+test('raster 接受自然语言摘要，不依赖文本状态', async t => {
   const server = await rasterAppServer(t, '没有可用的 image_generation。');
-  await assert.rejects(runAgent({ prompt: 'test', directory: server.directory, model: 'gpt-6.1-sol', effort: 'xhigh',
-    environment: server.environment, onEvent: async () => {} }), error => {
-    assert.ok(formatAgentError(error).includes('image_generation'));
-    assert.match(formatAgentError(error), /native-thread/); return true;
-  });
+  const result = await runAgent({ prompt: 'test', directory: server.directory, model: 'gpt-6.1-sol', effort: 'xhigh',
+    environment: server.environment, onEvent: async () => {} });
+  assert.equal(result.summary, '没有可用的 image_generation。');
 });

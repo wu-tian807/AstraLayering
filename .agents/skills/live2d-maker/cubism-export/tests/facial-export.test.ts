@@ -8,8 +8,7 @@ import { strToU8, zipSync } from 'fflate';
 import sharp from 'sharp';
 import { parseRigCatalog } from '../../shared/deformer/kra-catalog.ts';
 import { saveStepSnapshot } from '../../shared/deformer/snapshot.js';
-import { facialRigSteps } from '../../shared/facial-rig.ts';
-import { stepContentVersion } from '../../facial-rig/preparation.ts';
+import { managedTask } from '../../shared/tests/managed-task.ts';
 import type { Diagnostic } from '../sources.ts';
 import type { NodePoseForm, StepSnapshot } from '../../shared/deformer/types.js';
 import { prepareRigPoses } from '../rig-poses.ts';
@@ -89,82 +88,32 @@ test('incomplete facial-rig snapshots never replace the upstream model in formal
   </layers></IMAGE></DOC>`;
   await mkdir(join(root, sourceStep), { recursive: true });
   const png = await sharp({ create: { width: 64, height: 64, channels: 4, background: '#f8c3aa' } }).png().toBuffer();
-  await writeFile(join(root, sourceStep, 'character.kra'), zipSync({ 'maindoc.xml': strToU8(xml), 'mergedimage.png': png }));
+  await writeFile(join(root, 'character.kra'), zipSync({ 'maindoc.xml': strToU8(xml), 'mergedimage.png': png }));
   const base: StepSnapshot = {
     ...parseRigCatalog(xml),
     deformers: { version: 3, kind: 'deformer-tree', deformers: [], parents: {} },
     parameters: { version: 1, kind: 'parameters', parameters: [{ id: 'ParamAngleX', min: -30, max: 30, default: 0 }], bindings: [] },
     forms: new Map(),
   };
-  await saveStepSnapshot(root, sourceStep, base);
+  await saveStepSnapshot(root, '.', base);
 
-  // 半成品：step06_eyes 已写参数但尚未完成 step08_facial-vtube / step09_expressions。
+  const manager = await managedTask(root);
+  const files = ['character.kra', 'parameters.json', 'deformers.json'];
+  await manager.seed('nine-axis', files, 'step01_model');
   const midStep = 'facial-rig/step06_eyes';
-  await saveStepSnapshot(root, midStep, {
+  await saveStepSnapshot(root, '.', {
     ...base,
     parameters: { ...base.parameters, parameters: [...base.parameters.parameters,
       { id: 'ParamEyeLOpen', min: 0, max: 1, default: 1 }] },
   });
-  await writeFile(join(root, midStep, '.completed'), '');
-  await mkdir(join(root, 'facial-rig/step01_artwork'), { recursive: true });
-  await writeFile(join(root, 'facial-rig/step01_artwork/source.json'), JSON.stringify({
-    version: 1, step: sourceStep, document: `${sourceStep}/character.kra`, canvas: [64, 64], preparedAt: '',
-  }));
-
-  const run = {
-    version: 1 as const, from: 'part-layering' as const, to: 'nine-axis' as const, status: 'completed' as const,
-    standard: false, jobs: 1, createdAt: '', updatedAt: '', sections: { 'nine-axis': { status: 'completed' as const, updatedAt: '' } },
-  };
-  const mid = await readCubismSources(root, run);
-  assert.ok(mid.rig, '仍可读取上游九轴模型');
-  assert.equal(mid.rig!.parameters.parameters.some(spec => spec.id === 'ParamEyeLOpen'), false, '半成品不能抢占导出源');
-  assert.ok(mid.document.replaceAll('\\', '/').endsWith('nine-axis/step01_model/character.kra'));
-
-  // step08_facial-vtube 完成后才作为正式来源。
-  const finalStep = 'facial-rig/step08_facial-vtube';
-  await saveStepSnapshot(root, finalStep, {
-    ...base,
-    parameters: { ...base.parameters, parameters: [...base.parameters.parameters,
-      { id: 'ParamEyeLOpen', min: 0, max: 1, default: 1 }] },
-  });
-  await writeFile(join(root, finalStep, '.completed'), '');
-  const done = await readCubismSources(root, run);
-  assert.equal(done.rig!.parameters.parameters.some(spec => spec.id === 'ParamEyeLOpen'), true, '完成的五官快照进入导出');
-  assert.ok(done.document.replaceAll('\\', '/').endsWith('nine-axis/step01_model/character.kra'), '仍使用 source.json 记录的上游 KRA');
-
-  const document = `${sourceStep}/character.kra`;
-  const provenance = join(root, 'facial-rig/step01_artwork/source.json');
-  await rm(provenance);
-  for (const invalid of [undefined, '{']) {
-    if (invalid) await writeFile(provenance, invalid);
-    const fallback = await readCubismSources(root, run);
-    assert.ok(fallback.diagnostics.some(item => item.code === 'FACIAL_RIG_STALE'));
-    assert.ok(!fallback.rig!.parameters.parameters.some(spec => spec.id === 'ParamEyeLOpen'));
-  }
-  await writeFile(provenance, JSON.stringify({
-    version: 1, step: sourceStep, document, upstreamDocument: document, inputVersion: await stepContentVersion(root, sourceStep, document),
-  }));
-  const chain = facialRigSteps.slice(0, facialRigSteps.indexOf('step08_facial-vtube') + 1);
-  let previous: string | undefined;
-  for (const id of chain) {
-    const step = `facial-rig/${id}`;
-    await mkdir(join(root, step), { recursive: true });
-    if (step !== midStep && step !== finalStep) await saveStepSnapshot(root, step, base);
-    await writeFile(join(root, step, '.completed'), '');
-    if (previous && id !== 'step02_clean-overlays' && id !== 'step05_eye-detail') await writeFile(join(root, step, 'inheritance.json'), JSON.stringify({
-      version: await stepContentVersion(root, previous), artwork: document,
-    }));
-    previous = step;
-  }
-  const current = await readCubismSources(root, run);
-  assert.ok(current.rig!.parameters.parameters.some(spec => spec.id === 'ParamEyeLOpen'));
-  await saveStepSnapshot(root, midStep, base);
-  const stale = await readCubismSources(root, run);
-  assert.ok(stale.diagnostics.some(diagnostic => diagnostic.code === 'FACIAL_RIG_STALE'));
-  assert.equal(stale.rig!.parameters.parameters.some(spec => spec.id === 'ParamEyeLOpen'), false);
+  const mid = await manager.run(() => readCubismSources(root, manager.state));
+  assert.equal(mid.rig!.parameters.parameters.some(spec => spec.id === 'ParamEyeLOpen'), false);
+  await manager.seed('facial-rig', files, 'step06_eyes');
+  const done = await manager.run(() => readCubismSources(root, manager.state));
+  assert.ok(done.rig!.parameters.parameters.some(spec => spec.id === 'ParamEyeLOpen'));
 });
 
-test('modern completed step09_expressions exports cleanly using upstreamDoc inputVersion', async t => {
+test('modern completed step09_expressions exports cleanly from the accepted task version', async t => {
   const root = await realpath(await mkdtemp(join(tmpdir(), 'astra-facial-step09-export-')));
   t.after(() => rm(root, { recursive: true, force: true }));
   const sourceStep = 'nine-axis/step01_model';
@@ -175,7 +124,7 @@ test('modern completed step09_expressions exports cleanly using upstreamDoc inpu
   await mkdir(join(root, sourceStep), { recursive: true });
   const png = await sharp({ create: { width: 64, height: 64, channels: 4, background: '#f8c3aa' } }).png().toBuffer();
   const kraBytes = zipSync({ 'maindoc.xml': strToU8(xml), 'mergedimage.png': png });
-  const upstreamDoc = `${sourceStep}/character.kra`;
+  const upstreamDoc = 'character.kra';
   await writeFile(join(root, upstreamDoc), kraBytes);
   const base: StepSnapshot = {
     ...parseRigCatalog(xml),
@@ -190,47 +139,16 @@ test('modern completed step09_expressions exports cleanly using upstreamDoc inpu
     },
     forms: new Map(),
   };
-  await saveStepSnapshot(root, sourceStep, base);
+  await saveStepSnapshot(root, '.', base);
 
-  const facialDoc = 'facial-rig/step01_artwork/character-facial.kra';
-  let previous: string | undefined;
-  for (const id of facialRigSteps) {
-    const step = `facial-rig/${id}`;
-    await mkdir(join(root, step), { recursive: true });
-    if (id === 'step01_artwork') {
-      await writeFile(join(root, facialDoc), kraBytes);
-      await writeFile(join(root, step, 'source.json'), JSON.stringify({
-        version: 1,
-        step: sourceStep,
-        document: facialDoc,
-        upstreamDocument: upstreamDoc,
-        inputVersion: await stepContentVersion(root, sourceStep, upstreamDoc),
-      }));
-    }
-    const snap: StepSnapshot = id === 'step09_expressions'
-      ? {
-          ...base,
-          expressions: { version: 1, kind: 'expressions', expressions: [{ id: 'smile', name: '微笑', source: 'smile' }] },
-          expressionDocs: new Map([['smile', { Type: 'Live2D Expression', Parameters: [{ Id: 'ParamMouthForm', Value: 0.5, Blend: 'Add' }] }]]),
-        }
-      : base;
-    await saveStepSnapshot(root, step, snap, id === 'step09_expressions' ? { writeExpressions: true } : undefined);
-    await writeFile(join(root, step, '.completed'), '');
-    if (previous && id !== 'step02_clean-overlays' && id !== 'step05_eye-detail') {
-      await writeFile(join(root, step, 'inheritance.json'), JSON.stringify({
-        version: await stepContentVersion(root, previous),
-        artwork: facialDoc,
-      }));
-    }
-    previous = step;
-  }
-
-  const run = {
-    version: 1 as const, from: 'part-layering' as const, to: 'nine-axis' as const, status: 'completed' as const,
-    standard: false, jobs: 1, createdAt: '', updatedAt: '', sections: { 'nine-axis': { status: 'completed' as const, updatedAt: '' } },
-  };
-  const sources = await readCubismSources(root, run);
-  assert.equal(sources.diagnostics.some(d => d.code === 'FACIAL_RIG_STALE'), false);
+  const manager = await managedTask(root);
+  await manager.seed('nine-axis', ['character.kra', 'parameters.json', 'deformers.json'], 'step01_model');
+  await saveStepSnapshot(root, '.', { ...base,
+    expressions: { version: 1, kind: 'expressions', expressions: [{ id: 'smile', name: '微笑', source: 'smile' }] },
+    expressionDocs: new Map([['smile', { Type: 'Live2D Expression', Parameters: [{ Id: 'ParamMouthForm', Value: 0.5, Blend: 'Add' }] }]]),
+  });
+  await manager.seed('facial-rig', ['parameters.json', 'deformers.json', 'expressions.json', 'expressions/smile.exp3.json'], 'step09_expressions');
+  const sources = await manager.run(() => readCubismSources(root, manager.state));
   assert.equal(sources.rig?.expressions?.expressions.length, 1);
   assert.equal(sources.rig?.expressions?.expressions[0].id, 'smile');
 });

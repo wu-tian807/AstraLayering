@@ -1,6 +1,5 @@
-import { copyFile, rename, rm, writeFile } from 'node:fs/promises';
-import { dirname, join } from 'node:path';
-import { taskRootOf, toTaskPath } from '../task-paths.ts';
+import { copyFile, rename, rm } from 'node:fs/promises';
+import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import type { Passthrough } from './workflow.ts';
 import { copyAsPng } from '../png.ts';
@@ -10,10 +9,6 @@ import { copyAsPng } from '../png.ts';
 export function copyDelivery(output: string, reason: string, copies: readonly (readonly [source: string, name: string])[]): Passthrough {
   return { reason, async deliver() {
     for (const [source, name] of copies) await atomically(join(output, name), temporary => (/\.png$/i.test(name) ? copyAsPng : copyFile)(source, temporary));
-    const root = taskRootOf(dirname(output));
-    const lines = copies.map(([source, name]) => `- \`${name}\` ← \`${toTaskPath(root, source)}\``);
-    await atomically(join(output, 'report.md'), temporary => writeFile(temporary,
-      `# 直接沿用上游结果\n\n${reason}，本步不调用 agent，按原样复制：\n\n${lines.join('\n')}\n`));
   } };
 }
 

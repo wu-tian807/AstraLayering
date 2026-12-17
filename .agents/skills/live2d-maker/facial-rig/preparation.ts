@@ -1,36 +1,15 @@
-import { createHash } from 'node:crypto';
-import { createReadStream } from 'node:fs';
-import { copyFile, mkdir, readFile, readdir } from 'node:fs/promises';
-import { join, posix } from 'node:path';
-import { parseKraCatalog, resolveStepKraPath, sha256 } from '../shared/deformer/materials.ts';
-import { discoverRigSteps, isOfficialNineAxisStep } from '../shared/deformer/kra-catalog.ts';
-import { inheritStepSnapshot, loadStepSnapshot, saveStepSnapshot, stepExpressionFiles, stepMotionFiles } from '../shared/deformer/snapshot.js';
-import type { Bbox, DeformerTreeDocument, KraLayerSnapshot, StepSnapshot } from '../shared/deformer/types.js';
-import { shadowBindingsPath } from '../nine-axis/angle-artwork.ts';
+import { modelSteps } from '../workflow/model-files.ts';
+import { loadRigMaterials } from '../shared/deformer/materials.ts';
+import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { parseKraCatalog } from '../shared/deformer/materials.ts';
+import { loadStepSnapshot } from '../shared/deformer/snapshot.js';
+import type { Bbox, DeformerTreeDocument, KraLayerSnapshot } from '../shared/deformer/types.js';
 import { facialSpecialSpecs, type FacialSpecialKind } from '../shared/facial-rig.ts';
-import { hasFile } from '../shared/step-section.ts';
-import { fromTaskPath, safeTaskPath, toTaskPath } from '../shared/task-paths.ts';
+import { safeTaskPath } from '../shared/task-paths.ts';
 import { writeAtomic } from '../shared/write-atomic.ts';
 
-/** step01_artwork 复制到本步骤目录的独立五官画稿文件名。 */
-export const facialArtworkKraName = 'character-facial.kra';
-
-/** 上游工程记录，写入 step01_artwork 与 step02_preparation 的 source.json。 */
-export type FacialSource = {
-  version: 1;
-  step: string;
-  document: string;
-  /** step01_artwork 复制前的上游 KRA 路径，用于判断上游画稿是否变化。 */
-  upstreamDocument?: string;
-  /** 本阶段持有的 shadows.json 相对路径（由 step01_artwork 从上游复制）。 */
-  shadows?: string;
-  /** 上游步骤文件的内容版本，用于判断下游继承是否过期。 */
-  inputVersion?: string;
-  artworkVersion?: string;
-  mouthRest?: number;
-  canvas: [number, number];
-  preparedAt: string;
-};
+export const facialArtworkKraName = 'character.kra';
 
 /** 按名称归类后的五官候选图层，供 agent 确认实际 UUID。 */
 export type FacialLayerCandidate = {
@@ -258,226 +237,33 @@ export function auditFacialParts(groups: FacialPartsManifest['groups']): FacialP
 }
 
 /** 读取 run.json 的分节完成状态；缺失或损坏时返回空对象。 */
-async function sectionStatus(taskRoot: string): Promise<Record<string, { status?: string }>> {
-  try {
-    const run = JSON.parse(await readFile(join(taskRoot, 'run.json'), 'utf8'));
-    return run?.sections ?? {};
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== 'ENOENT' && !(error instanceof SyntaxError)) throw error;
-    return {};
-  }
+export async function discoverFacialUpstream(root: string): Promise<string> {
+  const upstream = (await modelSteps(root, true)).find(entry => /^(body-)?nine-axis\//.test(entry.step));
+  if (!upstream) throw Error('未找到正式九轴模型，请先完成九轴。');
+  return upstream.step;
 }
 
-export async function stepContentVersion(taskRoot: string, step: string, artwork?: string): Promise<string> {
-  const directory = join(taskRoot, step), parts: [string, string][] = [];
-  const entries = await readdir(join(directory, 'forms'), { withFileTypes: true }).catch(error => {
-    if (error.code === 'ENOENT') return [];
-    throw error;
-  });
-  const files = ['deformers.json', 'parameters.json', 'physics.json', 'vtube.json',
-    ...entries.filter(entry => entry.isFile() && entry.name.endsWith('.json')).map(entry => join('forms', entry.name)).sort()];
-  for (const file of files) {
-    const bytes = await readFile(join(directory, file)).catch(error => {
-      if (error.code !== 'ENOENT') throw error;
-    });
-    if (bytes) parts.push([file, sha256(bytes)]);
-    if (file === 'parameters.json' && bytes) {
-      const { bindings } = JSON.parse(bytes.toString('utf8')) as StepSnapshot['parameters'];
-      const shared = new Set(bindings.map(binding => binding.source).filter(source => source.split('/').length > 2));
-      for (const source of [...shared].sort()) {
-        parts.push([posix.normalize(source), sha256(await readFile(await safeTaskPath(taskRoot, source)))]);
-      }
-    }
-  }
-  for (const file of await stepMotionFiles(taskRoot, step)) {
-    parts.push([file, sha256(await readFile(await safeTaskPath(taskRoot, file)))]);
-  }
-  for (const file of await stepExpressionFiles(taskRoot, step)) {
-    parts.push([file, sha256(await readFile(await safeTaskPath(taskRoot, file)))]);
-  }
-  if (artwork) parts.push([artwork, await artworkVersion(taskRoot, artwork)]);
-  return sha256(JSON.stringify(parts));
+export async function readFacialModel(root: string, options?: { injectedAgents?: boolean; materialBounds?: boolean; krita?: string }) {
+  const path = await safeTaskPath(root, facialArtworkKraName);
+  const { canvas, layers } = !options || options.injectedAgents && !options.materialBounds
+    ? parseKraCatalog(await readFile(path))
+    : await loadRigMaterials(root, '.', { kraPath: path, krita: options.krita });
+  return loadStepSnapshot(root, '.', layers, { canvas, includeLocalForms: true });
 }
 
-async function artworkVersion(taskRoot: string, document: string): Promise<string> {
-  const hash = createHash('sha256');
-  for await (const chunk of createReadStream(await safeTaskPath(taskRoot, document))) hash.update(chunk);
-  return hash.digest('hex');
+export async function readFacialSnapshot(taskRoot: string, _step: string, _document?: string) {
+  return { snapshot: await readFacialModel(taskRoot), document: facialArtworkKraName };
 }
 
-/**
- * 查找已完成且包含 Cubism v3 快照的上游九轴步骤。
- * 步骤自身的完成标记，或所在 section 的完成状态，视为正式交付；
- * 身体九轴快照包含头部，优先于纯头部九轴。
- * @param taskRoot 任务根目录
- * @returns 相对任务根目录的步骤路径
- */
-export async function discoverFacialUpstream(taskRoot: string): Promise<string> {
-  const status = await sectionStatus(taskRoot);
-  const candidates = (await discoverRigSteps(taskRoot)).filter(step => !step.startsWith('facial-rig/'));
-  for (const step of candidates) {
-    if (step === '.' || await isOfficialNineAxisStep(taskRoot, step, status)) return step;
-  }
-  throw Error(`未找到正式九轴快照${candidates.length ? '，尚未完成：' + candidates.join('、') : ''}。请先完成九轴。`);
-}
-
-/**
- * 读取指定步骤的完整快照，包括本地 form 文件。
- * @param taskRoot 任务根目录
- * @param step 相对任务根目录的步骤路径
- */
-export async function readFacialSnapshot(taskRoot: string, step: string,
-  documentOverride?: string): Promise<{ snapshot: StepSnapshot; document: string }> {
-  const document = documentOverride ?? toTaskPath(taskRoot, await resolveStepKraPath(taskRoot, step));
-  const { canvas, layers } = parseKraCatalog(await readFile(fromTaskPath(taskRoot, document)));
-  const snapshot = await loadStepSnapshot(taskRoot, step, layers, { canvas, includeLocalForms: true });
-  return { snapshot, document };
-}
-
-/** 读取步骤记录的 KRA 来源；按步骤顺序选取对应阶段的最新五官画稿。 */
-export async function facialDocument(taskRoot: string, stepId?: string): Promise<string | undefined> {
-  return (await facialSource(taskRoot, stepId))?.document;
-}
-
-async function readSourceFile(path: string): Promise<FacialSource | undefined> {
-  try {
-    const source = JSON.parse(await readFile(path, 'utf8'));
-    if (source?.version === 1 && typeof source.step === 'string' && typeof source.document === 'string') return source;
-  } catch (error) {
-    if (!(error instanceof SyntaxError) && (error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
-  }
-}
-
-export async function facialArtworkSource(taskRoot: string): Promise<FacialSource | undefined> {
-  return readSourceFile(join(taskRoot, 'facial-rig/step01_artwork/source.json'));
-}
-
-export async function facialCleanOverlaysSource(taskRoot: string): Promise<FacialSource | undefined> {
-  return readSourceFile(join(taskRoot, 'facial-rig/step02_clean-overlays/source.json'));
-}
-
-export async function facialEyeDetailSource(taskRoot: string): Promise<FacialSource | undefined> {
-  return readSourceFile(join(taskRoot, 'facial-rig/step05_eye-detail/source.json'));
-}
-
-const preEyeDetailSteps = new Set(['step01_artwork', 'step02_clean-overlays', 'step03_mouth', 'step04_brows']);
-
-export async function facialSource(taskRoot: string, stepId?: string): Promise<FacialSource | undefined> {
-  const allowEyeDetail = !stepId || !preEyeDetailSteps.has(stepId);
-  return (allowEyeDetail ? await facialEyeDetailSource(taskRoot) : undefined)
-    ?? await readSourceFile(join(taskRoot, 'facial-rig/step02_clean-overlays/source.json'))
-    ?? await readSourceFile(join(taskRoot, 'facial-rig/step01_artwork/source.json'));
-}
-
-/**
- * KRA 准备/清理类步骤的共用逻辑（step01_artwork 与 step02_clean-overlays 复用）：
- * - 通过 inheritStepSnapshot 自动继承前驱的 轻量表（原址引用上游 forms 和 animations，不新增参数）；
- * - 复制前驱 KRA 为本步 character-facial.kra，并成对复制 shadows.json（续跑保留已编辑副本）；
- * - 输出本步 source.json 与 facial_parts_manifest.json。
- */
-export async function prepareFacialKraStage(
-  taskRoot: string,
-  stepDir: string,
-  predecessorStep: string,
-  options: { upstreamStep?: string; upstreamDocument?: string } = {},
-): Promise<{ snapshot: StepSnapshot; source: FacialSource; manifest: FacialPartsManifest }> {
-  const prevStepId = posix.basename(predecessorStep);
-  const prevSource = await readSourceFile(join(taskRoot, predecessorStep, 'source.json'))
-    ?? (predecessorStep.startsWith('facial-rig/') ? await facialSource(taskRoot, prevStepId) : undefined);
-  const { snapshot: predecessor, document: predecessorDoc } = await readFacialSnapshot(
-    taskRoot, predecessorStep, prevSource?.document,
-  );
-  const targetDir = join(taskRoot, stepDir);
-  await mkdir(targetDir, { recursive: true });
-  const document = posix.join(stepDir, facialArtworkKraName);
-  const targetKra = fromTaskPath(taskRoot, document);
-  if (!await hasFile(targetKra)) {
-    await copyFile(fromTaskPath(taskRoot, predecessorDoc), targetKra);
-  }
-  const siblingShadows = prevSource?.shadows ?? posix.join(posix.dirname(predecessorDoc), 'shadows.json');
-  const upstreamShadows = await hasFile(fromTaskPath(taskRoot, siblingShadows))
-    ? siblingShadows
-    : shadowBindingsPath(taskRoot, predecessorStep);
-  let shadows: string | undefined;
-  const targetShadows = posix.join(stepDir, 'shadows.json');
-  if (await hasFile(fromTaskPath(taskRoot, targetShadows))) {
-    shadows = targetShadows;
-  } else if (await hasFile(fromTaskPath(taskRoot, upstreamShadows))) {
-    await copyFile(fromTaskPath(taskRoot, upstreamShadows), fromTaskPath(taskRoot, targetShadows));
-    shadows = targetShadows;
-  }
-  const inherited = predecessorStep === '.'
-    ? predecessor
-    : await inheritStepSnapshot(taskRoot, predecessorStep, predecessor);
-  const { canvas, layers } = parseKraCatalog(await readFile(targetKra));
-  const snapshot: StepSnapshot = { ...inherited, canvas: [...canvas] as [number, number], layers };
-  const groups = facialCandidates(layers, snapshot.deformers);
-  const manifest: FacialPartsManifest = {
-    version: 1, step: options.upstreamStep ?? prevSource?.step ?? predecessorStep,
-    canvas: [...canvas] as [number, number],
-    groups,
-    audit: auditFacialParts(groups),
-  };
-  const saved = await readSourceFile(join(targetDir, 'source.json'));
-  const inputVersion = await stepContentVersion(taskRoot, predecessorStep, predecessorDoc);
-  const source: FacialSource = {
-    version: 1,
-    step: options.upstreamStep ?? prevSource?.step ?? predecessorStep,
-    document,
-    upstreamDocument: options.upstreamDocument ?? prevSource?.upstreamDocument ?? predecessorDoc,
-    ...(shadows ? { shadows } : {}),
-    inputVersion,
-    artworkVersion: await artworkVersion(taskRoot, document),
-    canvas: [...canvas] as [number, number],
-    preparedAt: saved?.inputVersion === inputVersion ? saved.preparedAt : new Date().toISOString(),
-  };
-  await writeAtomic(join(targetDir, 'source.json'), JSON.stringify(source, null, 2) + '\n');
-  await saveStepSnapshot(taskRoot, stepDir, snapshot, {
-    writableForms: [],
-    writeMotions: await hasFile(join(taskRoot, predecessorStep, 'motions.json')),
-    writeExpressions: await hasFile(join(taskRoot, predecessorStep, 'expressions.json')),
-  });
-  await writeAtomic(join(targetDir, 'facial_parts_manifest.json'), JSON.stringify(manifest, null, 2) + '\n');
+export async function prepareFacialArtwork(root: string, step: string, upstream: string) {
+  const snapshot = await readFacialModel(root);
+  const groups = facialCandidates(snapshot.layers, snapshot.deformers);
+  const manifest: FacialPartsManifest = { version: 1, step: upstream, canvas: snapshot.canvas, groups, audit: auditFacialParts(groups) };
+  await writeAtomic(join(root, 'facial_parts_manifest.json'), JSON.stringify(manifest, null, 2) + '\n');
+  const source = { step, document: facialArtworkKraName, shadows: 'shadows.json' };
   return { snapshot, source, manifest };
 }
 
-/** 准备 step01_artwork：继承上游九轴轻量表，复制 KRA 与 shadows.json 供 Krita agent 审计与按需补绘。 */
-export async function prepareFacialArtwork(taskRoot: string, stepDir: string, upstreamStep: string) {
-  return prepareFacialKraStage(taskRoot, stepDir, upstreamStep, { upstreamStep });
-}
-
-/** 准备 step02_clean-overlays：继承 step01_artwork 轻量表，复制 KRA 与 shadows.json 供 Krita agent 关掉非基础特殊图案开关。 */
-export async function prepareFacialCleanOverlays(taskRoot: string, stepDir: string, artworkStep = 'facial-rig/step01_artwork') {
-  return prepareFacialKraStage(taskRoot, stepDir, artworkStep);
-}
-
-/** 准备 step05_eye-detail：继承 step04_brows 累计模型，复制 KRA 与 shadows.json 供眼部晶体精修与细节分层。 */
-export async function prepareFacialEyeDetail(taskRoot: string, stepDir: string, predecessorStep = 'facial-rig/step04_brows') {
-  return prepareFacialKraStage(taskRoot, stepDir, predecessorStep);
-}
-
-/**
- * KRA 修改类步骤（step01_artwork / step02_clean-overlays）在 Krita agent 完成后重新解析画稿，刷新审计清单与画稿哈希。
- */
-export async function finalizeFacialArtwork(taskRoot: string, stepDir: string): Promise<{
-  source: FacialSource;
-  manifest: FacialPartsManifest;
-}> {
-  const saved = await readSourceFile(join(taskRoot, stepDir, 'source.json'));
-  if (!saved) throw Error(`缺少 ${stepDir}/source.json`);
-  const { snapshot } = await readFacialSnapshot(taskRoot, stepDir, saved.document);
-  const groups = facialCandidates(snapshot.layers, snapshot.deformers);
-  const manifest: FacialPartsManifest = {
-    version: 1, step: saved.step, canvas: [...snapshot.canvas] as [number, number],
-    groups,
-    audit: auditFacialParts(groups),
-  };
-  const source: FacialSource = {
-    ...saved,
-    artworkVersion: await artworkVersion(taskRoot, saved.document),
-    canvas: [...snapshot.canvas] as [number, number],
-  };
-  await writeAtomic(join(taskRoot, stepDir, 'source.json'), JSON.stringify(source, null, 2) + '\n');
-  await writeAtomic(join(taskRoot, stepDir, 'facial_parts_manifest.json'), JSON.stringify(manifest, null, 2) + '\n');
-  return { source, manifest };
+export async function finalizeFacialArtwork(root: string, step: string, upstream = step) {
+  return prepareFacialArtwork(root, step, upstream);
 }

@@ -13,7 +13,7 @@ export type InputIndex = { version: 1; sourceHash: string; parts: { id: string; 
 export async function inputIndex(input: ShadowInput): Promise<InputIndex> {
   const parts: InputIndex['parts'] = [];
   for (const path of input.structureFiles.filter(p => p.endsWith('groups.json'))) {
-    const namespace = path.includes('clothing-part-layering') ? 'clothing:' : 'character:';
+    const namespace = path.endsWith('clothing-groups.json') ? 'clothing:' : 'character:';
     const depthPath = path.replace(/groups\.json$/, 'occlusion.json');
     const depths = JSON.parse(await readFile(depthPath, 'utf8')).layers ?? [];
     const walk = (nodes: any[]) => { for (const n of nodes) {

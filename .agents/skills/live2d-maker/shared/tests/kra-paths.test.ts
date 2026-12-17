@@ -7,10 +7,9 @@ import { join } from 'node:path';
 import { strToU8, zipSync } from 'fflate';
 import sharp from 'sharp';
 import { assertRegularKraFile, companionPngPath, kraFileNames, kraTaskPaths } from '../kra-paths.ts';
-import { sectionDependencies, sectionIds, workflowGraph } from '../paths.ts';
+import { sectionDependencies, sectionIds, workflowGraph } from '../workflow-graph.ts';
 import { shadowArtifacts } from '../shadow.ts';
 import { studioArtifacts } from '../studio-artifacts.ts';
-import { nineAxisArtifacts } from '../nine-axis.ts';
 import { modelVersion } from '../../nine-axis/source.ts';
 import { sectionDependencies as runnerDependencies } from '../../workflow/runner.ts';
 import { linkFile } from './link-fixture.ts';
@@ -25,10 +24,7 @@ test('canonical KRA path constants stay aligned with artifact registries', () =>
   assert.equal(studioArtifacts.color, companionPngPath(kraTaskPaths.characterAssembled));
   assert.equal(shadowArtifacts.maskDocument, kraTaskPaths.characterShadowed);
   assert.equal(shadowArtifacts.maskColor, companionPngPath(kraTaskPaths.characterShadowed));
-  assert.equal(nineAxisArtifacts.jawLineDocument, kraTaskPaths.nineAxisJawLine);
-  assert.equal(nineAxisArtifacts.hairDocument, kraTaskPaths.nineAxisHair);
-  assert.equal(nineAxisArtifacts.accessoriesDocument, kraTaskPaths.nineAxisAccessories);
-  assert.equal(companionPngPath(kraFileNames.characterNineAxis), 'character-nine-axis.png');
+  assert.equal(companionPngPath(kraFileNames.characterNineAxis), 'character.png');
 });
 
 test('workflowGraph is the single source of truth shared with workflow runner', () => {
@@ -60,7 +56,7 @@ test('assertRegularKraFile and modelVersion accept regular KRA files and reject 
   await mkdir(join(root, 'shadow/step01_mask'), { recursive: true });
   await writeFile(kraPath, await testKra('#445566'));
   assert.equal((await assertRegularKraFile(kraPath, root)).isFile(), true);
-  assert.match(await modelVersion(root, model, 'v1'), /^v1\|shadow\/step01_mask\/character-shadowed\.kra:/);
+  assert.match(await modelVersion(root, model, 'v1'), /^v1\|character\.kra:/);
 
   await t.test('reject a symbolic link to an external KRA', async t => {
     const outside = await mkdtemp(join(tmpdir(), 'kra-symlink-outside-'));

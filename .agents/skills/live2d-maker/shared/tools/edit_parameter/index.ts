@@ -4,7 +4,6 @@ import { standardParameter } from '../../deformer/parameter-defaults.ts';
 import type { ParameterBinding, ParameterSpec, StepSnapshot } from '../../deformer/types.js';
 import { editRig, operations, rigTool, type RigToolContext } from '../rig-context.ts';
 import { bindingParameterIds, summarizeBinding } from '../rig-bindings.ts';
-import { isProtectedParameter, isWritableForm, POSE_DRIVER_PARAM_IDS } from '../rig-scope.ts';
 
 type Operation =
   | { op: 'create_parameter' | 'set_parameter'; parameter: ParameterSpec }
@@ -58,7 +57,10 @@ function edit(snapshot: StepSnapshot, operation: Operation): StepSnapshot {
     }
     case 'remove_parameter': {
       const id = operation.id;
+      if (STANDARD_PARAM_IDS.has(id)) throw Error(`内置标准参数 ${id} 不可删除`);
       if (!doc.parameters.some(item => item.id === id)) throw Error(`当前快照中没有参数 ${id}`);
+      const usedInBindings = doc.bindings.some(binding => bindingParameterIds(binding).includes(id));
+      if (usedInBindings) throw Error(`参数 ${id} 仍被绑定引用，不能删除`);
       const usedInPhysics = snapshot.physics?.groups.some(group =>
         group.inputs.some(input => input.param === id) || group.outputs.some(output => output.param === id));
       if (usedInPhysics) throw Error(`参数 ${id} 仍被 physics 引用，不能删除`);
@@ -129,78 +131,11 @@ function edit(snapshot: StepSnapshot, operation: Operation): StepSnapshot {
   }
 }
 
-function assertStaticScope(context: RigToolContext, snapshot: StepSnapshot, operation: Operation): void {
-  const { writableForms, editableParameters } = context;
-  switch (operation.op) {
-    case 'create_parameter':
-    case 'set_parameter': {
-      const { id } = operation.parameter;
-      if (editableParameters !== undefined) {
-        if (!editableParameters.includes(id)) {
-          throw Error(`当前步骤不允许编辑参数 ${id}（允许范围：${editableParameters.length ? editableParameters.join('、') : '只读'}）`);
-        }
-      } else if (writableForms !== undefined) {
-        if (operation.op === 'create_parameter' && POSE_DRIVER_PARAM_IDS.has(id)) {
-          throw Error(`参数 ${id} 属于保留驱动参数，不能作为自定义参数创建`);
-        }
-        if (operation.op === 'set_parameter' && isProtectedParameter(snapshot, id, writableForms)) {
-          throw Error(`参数 ${id} 属于标准参数或上游已引用参数，当前步骤禁止修改`);
-        }
-      }
-      return;
-    }
-    case 'remove_parameter': {
-      const { id } = operation;
-      if (editableParameters !== undefined) {
-        if (!editableParameters.includes(id)) {
-          throw Error(`当前步骤不允许删除参数 ${id}`);
-        }
-      } else if (writableForms !== undefined && isProtectedParameter(snapshot, id, writableForms)) {
-        throw Error(`参数 ${id} 属于标准参数或上游已引用参数，当前步骤禁止删除`);
-      }
-      return;
-    }
-    case 'set_binding': {
-      if (writableForms === undefined) return;
-      const previous = snapshot.parameters.bindings.find(item => item.id === operation.binding.id);
-      if (previous && !isWritableForm(writableForms, previous.source)) {
-        throw Error(`绑定 ${previous.id} 归属于只读关键形组 ${previous.source}，当前步骤禁止修改`);
-      }
-      if (!isWritableForm(writableForms, operation.binding.source)) {
-        throw Error(`绑定 ${operation.binding.id} 只能写入本步可写关键形组（${writableForms.join('、') || '无'}），不能写入 ${operation.binding.source}`);
-      }
-      return;
-    }
-    case 'remove_binding': {
-      if (writableForms === undefined) return;
-      const previous = snapshot.parameters.bindings.find(item => item.id === operation.id);
-      if (previous && !isWritableForm(writableForms, previous.source)) {
-        throw Error(`绑定 ${previous.id} 归属于只读关键形组 ${previous.source}，当前步骤禁止删除`);
-      }
-      return;
-    }
-    case 'insert_key':
-    case 'remove_key':
-    case 'move_key': {
-      if (writableForms === undefined) return;
-      const previous = snapshot.parameters.bindings.find(item => item.id === operation.id);
-      if (previous && !isWritableForm(writableForms, previous.source)) {
-        throw Error(`绑定 ${previous.id} 归属于只读关键形组 ${previous.source}，当前步骤禁止编辑键值`);
-      }
-      return;
-    }
-  }
-}
-
 export function createEditParameterTool(context: RigToolContext) {
   const base = rigTool<{ revision: string; operations: Operation[] }>('edit_parameter', (args, signal) =>
     editRig(context, args.revision, signal, rig => {
       const edits = operations(args.operations);
-      const snapshot = edits.reduce((current, op) => {
-        const next = edit(current, op);
-        assertStaticScope(context, current, op);
-        return next;
-      }, rig.snapshot);
+      const snapshot = edits.reduce((current, op) => edit(current, op), rig.snapshot);
       const touchedBindings = new Set<string>();
       const touchedParams = new Set<string>();
       for (const operation of edits) {

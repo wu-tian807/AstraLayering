@@ -103,7 +103,7 @@ export async function checkParentBounds(path: string, parent: string, canvas: Ca
     outsideBox: outsideSamples ? [left / scale, top / scale, (right - left + 1) / scale, (bottom - top + 1) / scale] : null };
 }
 
-export async function validateGroupSvg(path: string, id: string, canvas: Canvas, parent?: string, allowEmpty = false): Promise<Buffer> {
+export async function validateGroupSvg(path: string, id: string, canvas: Canvas, _parent?: string, allowEmpty = false): Promise<Buffer> {
   const document = await svgDocument(path, canvas);
   if (document.elements.some(({ element }) => ['image', 'script', 'foreignObject'].includes(element.localName ?? ''))) throw new Error('组 SVG 必须是可编辑矢量，不嵌入位图或脚本');
   const bindings = document.elements.filter(({ element }) => element.hasAttribute('data-group-path'))
@@ -115,10 +115,6 @@ export async function validateGroupSvg(path: string, id: string, canvas: Canvas,
   }
   const childMask = await svgAlpha(document.bytes, canvas, path);
   if (!allowEmpty && !childMask.some(value => value >= alphaThreshold)) throw new Error('组 SVG 没有可见填色区域');
-  if (parent) {
-    const bounds = await checkParentBounds(path, parent, canvas, childMask);
-    if (bounds.status !== 'pass') throw new Error(`子组超出父轮廓：${JSON.stringify(bounds)}`);
-  }
   return document.bytes;
 }
 

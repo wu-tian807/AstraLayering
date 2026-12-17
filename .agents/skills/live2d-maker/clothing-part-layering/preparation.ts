@@ -1,3 +1,4 @@
+import { acceptRecoveredOutput } from '../shared/agents/work.ts';
 import { stepKnowledge } from '../shared/knowledge.ts';
 import { normalizeGeneratedReference, type ReferenceProcessingOptions } from '../shared/part/reference-normalization.ts';
 import { asCheck, checkedTurn } from '../shared/harness/checked-turn.ts';
@@ -5,13 +6,13 @@ import { sectionDirectory, taskDirectory } from '../shared/paths.ts';
 import { inspectSection, requireStepInputs, runSection } from '../shared/step-section.ts';
 import { readStep } from '../shared/step-chain.ts';
 import { clothingPreparationStep, partSteps, stepNumber } from '../shared/step-paths.js';
-import { clearPreparedParts } from '../shared/part/preparation-cache.ts';
 import { recordedReferenceBranch } from '../shared/part/preparation-steps.ts';
-import { requireUpstream, simplifiedCharacter } from '../shared/upstream.ts';
+import { simplifiedCharacter } from '../shared/upstream.ts';
+import { stepDraft } from '../workflow/executions.ts';
 import { randomUUID } from 'node:crypto';
-import { lstat, mkdir, readFile, rename, rm } from 'node:fs/promises';
+import { lstat, mkdir, rename, rm } from 'node:fs/promises';
 import { copyAsPng } from '../shared/png.ts';
-import { dirname, join } from 'node:path';
+import { join } from 'node:path';
 import sharp from 'sharp';
 import type { AgentDispatcher } from '../shared/agents/dispatcher.ts';
 import type { PreparationInput, PreparationReferences as ImageReferences } from '../shared/part/preparation-types.ts';
@@ -21,15 +22,16 @@ export type PreparationReferences = ImageReferences;
 export type PreparationSteps = { extract(image: string, baseImage: string, output: string, prompt: string): Promise<void> };
 
 export function getPreparationDirectory(runName: string, root?: string): string {
-  return join(sectionDirectory(runName, 'clothing-part-layering', root), 'references');
+  return taskDirectory(runName, root);
 }
 function references(directory: string, originalImage: string): PreparationReferences {
   return { directory, originalImage,
     simplifiedSubject: join(directory, 'clothing.png'), baseSubject: join(directory, 'clothing.png') };
 }
 async function characterBase(runName: string, root?: string): Promise<string> {
-  const directory = await requireUpstream(runName, 'part-layering', [{ path: 'references/base-subject.png' }], root);
-  return join(directory, 'references/base-subject.png');
+  const directory = taskDirectory(runName, root);
+  await requireStepInputs(clothingPreparationStep, directory, [{ path: 'base-subject.png', source: 'part-layering' }]);
+  return join(directory, 'base-subject.png');
 }
 async function checkImage(image: string, input: string): Promise<void> {
   const [output, source] = await Promise.all([sharp(image).metadata(), sharp(input).metadata()]);
@@ -44,7 +46,6 @@ export function createPreparationSteps(agents: Pick<AgentDispatcher, 'run'>): Pr
     const imagePath = await checkedTurn({ agents, task: {
       step: 'clothing_preparation', name: '纯衣服参考准备',
       prompt,
-      outputSchema: { type: 'object', additionalProperties: false, required: ['error'], properties: { error: { type: ['string', 'null'] } } },
     }, check: result => asCheck('invalid-output', async () => {
       const imageResult = result.images.at(-1);
       if (!imageResult) throw new Error('imagegen 未返回生成图片。');
@@ -57,7 +58,7 @@ export function createPreparationSteps(agents: Pick<AgentDispatcher, 'run'>): Pr
 
 // The section's one preparation step, built on the person part references it
 // reads, which must be completed first.
-const sectionOf = (references: string) => dirname(references);
+const sectionOf = (root: string) => join(root, 'clothing-part-layering');
 const step = { number: stepNumber(clothingPreparationStep)!, note: 'preparation' };
 export const preparationRoute = () => [step];
 async function requireUpstreamSteps(runName: string, root?: string): Promise<void> {
@@ -88,23 +89,25 @@ export async function prepareReferences(input: PreparationInput, steps: Preparat
   const normalization = { ...options, size: input.size ?? options.size, signal: signal ?? options.signal,
     runsRoot: input.dir ?? options.runsRoot, progress: progress ?? options.progress };
   const directory = getPreparationDirectory(input.runName, input.dir);
-  if (input.image !== undefined) throw new Error('clothing-part-layering 按 --name 读取上游简化角色，不接受 --image；请将图片放到同名 part-layering/references/simplified-subject.png。');
+  if (input.image !== undefined) throw new Error('clothing-part-layering 按 --name 读取上游简化角色，不接受 --image；请将图片放到同名 simplified-subject.png。');
   if (input.standard !== undefined) throw new Error('--standard / --no-standard 只适用于人物 part 的 preparation；衣服按 --name 读取上游简化角色。');
-  const person = sectionDirectory(input.runName, 'part-layering', input.dir);
-  const image = join(person, 'references/simplified-subject.png');
+  const image = join(directory, 'simplified-subject.png');
   await mkdir(directory, { recursive: true });
   const refs = references(directory, image);
-  const standard = join(person, 'references/standard.png');
-  const records = join(sectionOf(directory), clothingPreparationStep);
-  const pending = join(records, 'clothing-input.png');
+  const standard = join(directory, 'standard.png');
   await runSection({
-    directory: sectionOf(directory), steps: [{ ...step, requiredFiles: [refs.baseSubject] }], progress, signal,
+    directory: sectionOf(directory), steps: [{ ...step, requiredFiles: [refs.baseSubject],
+      inputs: ['standard.png', 'simplified-subject.png', 'base-subject.png'].map(path => ({ path, source: 'part-layering' })),
+      outputs: ['clothing.png'] }], progress, signal,
     async step(_step, status) {
       if (status === 'completed') { progress?.('preparation：沿用已保存的纯衣服参考。'); return; }
       return async () => {
+        const records = await stepDraft(sectionOf(directory), clothingPreparationStep);
+        const pending = join(records, 'clothing-input.png');
         if (await regularFile(refs.baseSubject)) {
           await checkImage(refs.baseSubject, standard);
           await rm(pending, { force: true });
+          await acceptRecoveredOutput();
           return;
         }
         const temporary = `${refs.baseSubject}.${randomUUID()}.tmp`;
@@ -122,9 +125,9 @@ export async function prepareReferences(input: PreparationInput, steps: Preparat
           await normalizeGeneratedReference(pending, standard, temporary, records, 'clothing', normalization);
           await checkImage(temporary, standard);
           normalization.signal?.throwIfAborted();
-          await clearPreparedParts(sectionOf(directory));
           await rename(temporary, refs.baseSubject);
           await rm(pending, { force: true });
+          await acceptRecoveredOutput();
         } finally { await rm(temporary, { force: true }); }
       };
     },

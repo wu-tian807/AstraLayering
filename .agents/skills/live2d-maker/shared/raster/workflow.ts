@@ -1,30 +1,29 @@
-import { prepareWorkspace, workspacePrompt } from '../agents/workspace.ts';
-import { publishReportAssets } from '../report-assets.ts';
+import { reserveWork } from '../agents/work.ts';
+import { runLayout } from '../run-layout.ts';
+import { type ReviewSource } from '../agents/system-tools.ts';
+import { asCheck, CheckFailure } from '../harness/checked-turn.ts';
 import { runtimePrompt, stepKnowledge } from '../knowledge.ts';
 import { loadWorkflowEnvironment, type WorkflowEnvironment } from '../harness/environment.ts';
-import { formatAgentError, agentOutcomeError } from '../harness/diagnostics.ts';
-import { CheckFailure, maxRepairs } from '../harness/checked-turn.ts';
 import { retryDelays } from '../agents/runtime.ts';
-import { sectionDirectory, resolveInput, resolveRunsDirectory, type SectionId } from '../paths.ts';
-import { appendFile, mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { sectionDirectory, resolveInput, resolveRunsDirectory } from '../paths.ts';
+import type { SectionId } from '../workflow-graph.ts';
+import { lstat } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
-import { randomUUID } from 'node:crypto';
 import { runAgent, type Agent, type AgentRequest } from './agent.ts';
 import { checkKrita, type KritaInstallation } from './krita.ts';
 import type { StepDefinition } from './steps.ts';
-type ResolvedStep = StepDefinition & {model:string;effort:NonNullable<StepDefinition['effort']>;review?:NonNullable<StepDefinition['review']> & {model:string;effort:NonNullable<StepDefinition['effort']>}};
 import { readStep, type ChainStep, type StepStatus } from '../step-chain.ts';
-import { rangeSummary, requireStepInputs, runSection } from '../step-section.ts';
+import { rangeSummary, runSection } from '../step-section.ts';
 import { includesStep, resolveStepRange, type StepSelection } from '../step-range.ts';
-import { clearStepSession, readStepSession, writeStepSession, type StepSession } from '../agents/step-session.ts';
-import { canonicalPath, fileInfo, rasterSteps, within } from './run-store.ts';
+import { canonicalPath, fileInfo, rasterSteps } from './run-store.ts';
 import { taskRootOf } from '../task-paths.ts';
-import { discardReviewReports, nextReviewTask, previewReviewPrompt, runReviews } from './review.ts';
-import { modelHarness, type AgentStep } from '../agents/models.ts';
+import { buildReviewPrompt, member, revisionOf, runReviews } from './review.ts';
+import { type AgentStep } from '../agents/models.ts';
 import { requireCurrentLayout } from '../../workflow/layout.ts';
 import { preflightAgentSteps } from '../agents/preflight.ts';
 import { SectionKrita, kritaRecordFile } from '../krita/section-krita.ts';
 import { createKritaTool } from '../krita/tool.ts';
+type ResolvedStep = StepDefinition & {model:string;effort:NonNullable<StepDefinition['effort']>;review?:NonNullable<StepDefinition['review']> & {model:string;effort:NonNullable<StepDefinition['effort']>}};
 
 export type WorkflowOptions = {
   name: string;
@@ -45,7 +44,7 @@ export type Dependencies = {
 
 async function checkFiles(directory: string, files: readonly string[]): Promise<void> {
   for (const file of files) {
-    const info = await stat(join(directory, file)).catch(() => undefined);
+    const info = await lstat(join(directory, file)).catch(() => undefined);
     if (!info) throw new CheckFailure('missing-file', `步骤尚不能完成，缺少有效交付：${file}`, { detail: `交付 ${file} 未生成` });
     if (!info.isFile() || info.size === 0) throw new CheckFailure('invalid-output', `步骤尚不能完成，交付为空或不是普通文件：${file}`, { detail: `交付 ${file} 为空或不是普通文件` });
   }
@@ -73,6 +72,8 @@ export type KritaSection<Input> = {
   resolveInput(name: string, root: string): Promise<Input>;
   validateInput(value: unknown): value is Input;
   inputDirectories(input: Input): readonly string[];
+  additionalOutputs?(input: Input, step: StepDefinition): Promise<string[]>;
+  inputs?(input: Input, step: StepDefinition): readonly string[];
   buildPrompt(step: StepDefinition, input: Input, output: string, previous: readonly string[]): Promise<string>;
 };
 
@@ -116,22 +117,18 @@ export async function runWorkflow<Input>(section: KritaSection<Input>, options: 
   let krita: KritaInstallation;
   let reference: Input;
   try {
-    const plan = await runSection({ directory, steps: rasterSteps(definitions), range, dryRun: options.dryRun, signal: options.signal,
+    const plan = await runSection({ directory, steps: rasterSteps(directory, definitions, step => section.inputs?.(reference, step) ?? [],
+      section.additionalOutputs && (step => section.additionalOutputs!(reference, step))), range, dryRun: options.dryRun, signal: options.signal,
       progress: options.progress,
       async check(plan) {
         if (plan.selected.some(step => plan.statuses.get(step.id) !== 'completed')) {
           reference = await section.resolveInput(options.name, root);
-          const sources = section.inputDirectories(reference);
           await requireUpstreamStep(section.upstreamStep?.(reference));
-          for (const source of sources) {
-            if (within(source, directory) || within(directory, source)) throw new Error('上游与本管线目录必须分开');
-          }
-          options.progress?.(`任务目录：${directory}；直接读取上游：${sources.join('、')}`);
           const agents = new Set<AgentStep>();
           for (const selected of plan.selected) {
             if (plan.statuses.get(selected.id) === 'completed') continue;
             const step = byId.get(selected.id)!;
-            const passthrough = await section.passthrough?.(join(directory, step.id), reference, step);
+            const passthrough = await section.passthrough?.(taskRoot, reference, step);
             if (passthrough) { passthroughs.set(step.id, passthrough); continue; }
             for (const key of [step.modelStep, step.review?.modelStep, step.review?.repairModelStep]) if (key) agents.add(key);
           }
@@ -143,16 +140,12 @@ export async function runWorkflow<Input>(section: KritaSection<Input>, options: 
         const kritaPath = resolveInput(options.name, options.krita, root);
         krita = await (dependencies.preflight ? dependencies.preflight(kritaPath) : checkKrita(kritaPath, environment.env));
         options.progress?.(`前置检查通过：Krita ${krita.executable}`);
-        for (const upstream of plan.chain) if (range && !includesStep(range, upstream.id) && plan.statuses.get(upstream.id) === 'completed') {
-          previous.push(upstream.directory);
-        }
       },
-      async prepare() { await mkdir(directory, { recursive: true }); },
       step: (chainStep, status) => stepWork(byId.get(chainStep.id)!, status),
     });
     if (options.dryRun) return previews.join('\n\n') || '当前已定义步骤均已完成；无需调用模型。';
     if (range) return rangeSummary(plan);
-    return `已完成当前已定义步骤。交付目录：${previous.at(-1) ?? directory}`;
+    return `已完成当前已定义步骤。交付目录：${taskRoot}`;
   } finally { await sectionKrita?.release(); }
 
   async function logDeliveryWarnings(step: StepDefinition) {
@@ -161,209 +154,86 @@ export async function runWorkflow<Input>(section: KritaSection<Input>, options: 
     }
   }
 
-  async function stepWork(step: ResolvedStep, status: StepStatus): Promise<(() => Promise<void>) | undefined> {
-    const output = join(directory, step.id);
-    if (status === 'completed') {
-      options.progress?.(`${step.id}：.completed 已存在，跳过`);
-      previous.push(output);
-      return;
-    }
-    const instance = sectionKrita ??= new SectionKrita({ section: directory, krita: krita.executable, env: environment.env,
-      record: join(directory, kritaRecordFile) });
-    const kritaTool = createKritaTool(instance, taskRoot);
-    const records = join(directory, 'agents', 'steps', step.id);
-    const publish = section.publishDelivery?.bind(section, output, reference, step);
-    const readyToPublish = join(output, '.delivery-ready');
-    async function publishValidatedDelivery() {
-      if (!publish) return;
-      options.signal?.throwIfAborted();
-      await writeFile(readyToPublish, '');
-      await publish();
-    }
-    if (!options.dryRun) await mkdir(records, { recursive: true });
-    // A step's thread carries that step's work; a step starting over (its
-    // directory removed) starts a new one.
-    if (status === 'absent' && !options.dryRun) await clearStepSession(directory, step.id, '步骤重新开始');
-    const drawingReady = status !== 'absent' && !!step.review && !!await fileInfo(join(output, 'report.md'));
-    const ready = publish && (await fileInfo(readyToPublish))?.isFile();
-    const savedOutputs = status !== 'absent' && !step.review && step.requiredFiles.length > 0
-      && (await Promise.all(step.requiredFiles.map(file => fileInfo(join(output, file))))).every(info => info?.isFile() && info.size > 0);
-    if (ready || savedOutputs) {
-      options.progress?.(`${step.id}：沿用已保存交付`);
-      return async () => {
-        if (!options.dryRun) {
-          if (!ready) {
-            await section.prepareDelivery?.(output, reference, step);
-            await publishReportAssets(join(output, 'report.md'), join(output, 'workspace'));
-          }
-          await checkFiles(output, step.requiredFiles);
-          await section.validateDelivery?.(output, reference, step, krita);
-          await logDeliveryWarnings(step);
-          await publishValidatedDelivery();
-          await rm(join(records, 'error.txt'), { force: true });
-        }
-        previous.push(output);
-      };
-    }
-    if (!options.dryRun) await requireStepInputs(step.id, directory, step.inputFiles ?? []);
-    const reviewTask = step.review && drawingReady ? await nextReviewTask(output) : undefined;
+  async function stepWork(step: ResolvedStep, status: StepStatus) {
+    if (status === 'completed') return;
     const passthrough = passthroughs.get(step.id);
-    if (passthrough) {
-      options.progress?.(`${step.id}：${passthrough.reason}，不调用 agent`);
-      previous.push(output);
-      return async () => {
-        if (options.dryRun) return;
-        await mkdir(output, { recursive: true });
-        await passthrough.deliver();
-        await checkFiles(output, step.requiredFiles);
-        options.signal?.throwIfAborted();
-        await publishValidatedDelivery();
-      };
-    }
-    const model = step;
+    const prompt = () => section.buildPrompt(step, reference, taskRoot, previous);
     if (options.dryRun) {
-      if (!drawingReady) previews.push(await section.buildPrompt(step, reference, output, previous));
-      if (step.review) {
-        const task = drawingReady ? reviewTask : { kind: 'review' as const, filename: 'review-01.md' as const, index: 0 };
-        if (task) previews.push(await previewReviewPrompt(step, output, task));
+      if (passthrough) previews.push(passthrough.reason);
+      else {
+        previews.push(await prompt());
+        if (step.review) previews.push(buildReviewPrompt(step, { kind: 'review', round: 1 }, undefined, taskRoot));
       }
-      options.progress?.(`${step.id}：${drawingReady ? '接续 review / 修复' : status === 'running' ? '恢复未完成步骤' : '开始步骤'} (${model.model} / ${model.effort})`);
-      previous.push(output);
       return async () => {};
     }
-    let lastAgentMessage = '';
-    let lastThreadId: string | undefined, lastAttempt = '';
-    // The step's own drawing session (agents/steps/<step>/session.json).
-    let session: StepSession = {};
-    const saveSession = async (next: StepSession, reason?: string) => { await writeStepSession(directory, step.id, next, reason); session = next; };
-    const invoke = async (prompt: string, phase: string, fresh = false, verify?: () => Promise<void>) => {
-      lastAgentMessage = '';
-      if (!fresh) session = await readStepSession(directory, step.id) ?? {};
-      lastThreadId = fresh ? undefined : session.threadId;
-      const attempt = randomUUID();
-      lastAttempt = attempt;
-      const key = fresh ? step.review?.modelStep : phase.startsWith('repair') ? step.review?.repairModelStep : step.modelStep;
-      const selected = key ? environment.stepModels[key] : fresh ? step.review! : model;
-      const harness = 'harness' in selected ? selected.harness : modelHarness(selected.model,environment.providers);
-      // Each step draws in its own thread; its draw and repairs share it. A thread
-      // keeps the tools it started with (Codex ignores tools sent on resume).
-      if (!fresh && session.threadId && (session.harness || 'codex') !== harness) {
-        await appendFile(join(records, 'attempts.jsonl'), JSON.stringify({ previousThreadId: session.threadId,
-          previousHarness: session.harness || 'codex', harness, reason: '模型配置切换 CLI', at: new Date().toISOString() }) + '\n');
-        await saveSession({}, '模型配置切换 CLI');
-      }
-      // A repair in a new thread also needs the original drawing task and inputs.
-      const repairPrompt = prompt;
-      const resumeRepair = async (repair: string) => `${await section.buildPrompt(step, reference, output, previous)}\n\n${runtimePrompt('raster-repair-resume')}${repair}`;
-      if (!fresh && phase !== 'draw' && !session.threadId) prompt = await resumeRepair(prompt);
-      const paths = await prepareWorkspace({ cwd: directory, outputDirectory: output }, directory);
-      if (phase === 'draw') await section.prepareStepWorkspace?.(output, reference, step, status);
-      prompt = workspacePrompt(prompt, paths);
-      await writeFile(join(records, phase === 'draw' ? 'prompt.md' : `${phase}.prompt.txt`), prompt);
-      await appendFile(join(records, 'attempts.jsonl'), JSON.stringify({ attempt, phase, startedAt: new Date().toISOString(),
-        model: selected.model, effort: selected.effort, krita, ...(fresh ? {} : { threadId: session.threadId ?? null }) }) + '\n');
-      const resultFile = join(records, phase === 'draw' ? 'result.json' : `${phase}.result.json`);
-      await rm(resultFile, { force: true });
-      await rm(join(records, 'error.txt'), { force: true });
-      options.progress?.(`${step.id} ${phase}：${fresh ? '新建 reviewer 会话' : session.threadId ? '继续原 thread' : '新建 thread'} (${selected.model} / ${selected.effort})`);
-      const result = await (dependencies.agent ?? runAgent)({
-        prompt, directory, outputDirectory: output, model: selected.model, effort: selected.effort, environment, step: key,
-        tools: stepKnowledge(step.knowledge.section, step.knowledge.step).tools(fresh ? 'review' : phase === 'draw' ? 'main' : 'repair', [
-          ...section.tools?.(output, reference, step, phase, instance) ?? [],
-          // Drawing, review and repairs run one after another in this section
-          // and share its Krita; a fresh reviewer thread is still the same section.
-          ...(step.krita === false || !instance.reserved ? [] : [kritaTool])]),
-        imageNormalization: { env: environment.env, runsRoot: root, progress: options.progress },
-        recoveryPrompt: session.threadId && !fresh && phase !== 'draw' ? workspacePrompt(await resumeRepair(repairPrompt), paths) : undefined,
-        threadId: fresh ? undefined : session.threadId, signal: options.signal, verify,
-        onThreadReplacement: async (oldId, reason) => {
-          await appendFile(join(records, 'attempts.jsonl'), JSON.stringify({ oldId, reason, phase, at: new Date().toISOString() }) + '\n');
-          if (!fresh) await saveSession({}, reason);
-        },
-        onRetry: async retry => {
-          options.progress?.(`${step.id} ${phase}：限流等待（${retry.rateLimited ? '429' : '临时错误'}），保留并发位置，${retry.delayMs / 1000} 秒后第 ${retry.attempt}/${retryDelays.retries} 次重试，沿用原 thread 与产物。`);
-          await appendFile(join(records, 'attempts.jsonl'), JSON.stringify({ attempt, phase, retry: retry.nextAttempt, delayMs: retry.delayMs, rateLimited: retry.rateLimited, error: retry.error instanceof Error ? retry.error.message : String(retry.error) }) + '\n');
-        },
-        onEvent: async event => {
-          if (event.type === 'item.completed' && event.item.type === 'agent_message') lastAgentMessage = event.item.text;
-          if (event.type === 'thread.started') {
-            lastThreadId = event.thread_id;
-            if (fresh) return; // Reviewer sessions are never saved or resumed.
-            if (!event.thread_id.trim() || (session.threadId && session.threadId !== event.thread_id)) throw new Error('SDK 返回了不同的 threadId；拒绝替换当前会话。');
-            if (session.threadId !== event.thread_id) await saveSession({ threadId: event.thread_id, harness });
-          }
-          await appendFile(join(records, 'events.jsonl'), JSON.stringify({ attempt, phase, event }) + '\n');
-          if (event.type === 'item.completed' && event.item.type === 'agent_message') options.progress?.(event.item.text);
-          if (event.type === 'error') options.progress?.(`SDK：${event.message}`);
-        },
-      });
-      if (!lastAgentMessage) lastAgentMessage = result.summary;
-      await writeFile(resultFile, JSON.stringify(result, null, 2) + '\n');
-      return result;
+    const validate = () => asCheck('invalid-output', async () => {
+      await section.prepareDelivery?.(taskRoot, reference, step);
+      await checkFiles(taskRoot, step.requiredFiles);
+      await section.validateDelivery?.(taskRoot, reference, step, krita);
+    });
+    if (passthrough) return async () => {
+      options.progress?.(passthrough.reason);
+      await passthrough.deliver();
+      await validate();
     };
-    if (step.krita !== false) await instance.reserve(options.signal, waiting => options.progress?.(`${step.id}：${waiting}`));
-    // A failed program check goes back to the step's own thread as a repair turn
-    // (at most maxRepairs per attempt).
-    const repairing = async (check: () => Promise<void>) => {
-      for (let round = 1; ; round++) {
-        try { await check(); return; }
-        catch (error) {
-          options.signal?.throwIfAborted();
-          const message = error instanceof Error ? error.message : String(error);
-          if (round > maxRepairs) {
-            throw new Error(`${message}（已返修 ${maxRepairs} 次仍未通过；继续仍接回同一会话，会话已无法推进时请用“恢复”换新会话）`, { cause: error });
-          }
-          const code = error instanceof CheckFailure ? error.code : 'invalid-output';
-          const values = error instanceof CheckFailure ? error.values : { detail: message };
-          const problems = runtimePrompt(`checks/${code}`, values);
-          const repair = runtimePrompt('check-repair', { problems, round: String(round), max: String(maxRepairs) });
-          const result = await invoke(repair, `repair-check-${round}`);
-          if (result.status !== 'completed') throw new Error(`步骤未完成：${result.summary}`);
+    return async () => {
+      const instance = sectionKrita ??= new SectionKrita({ section: directory, krita: krita.executable, env: environment.env,
+        record: join(taskRoot, 'agents', section.id + '-' + kritaRecordFile) });
+      if (step.krita !== false) await instance.reserve(options.signal, waiting => options.progress?.(step.id + ' ' + waiting));
+      const knowledge = stepKnowledge(step.knowledge.section, step.knowledge.step);
+      const invoke = async (text: string, unit: string, verify: (directory?: string) => Promise<void>,
+        revision?: string, feedback?: ReviewSource) => {
+        const reviewer = unit.startsWith('review-');
+        const role = reviewer ? 'review' : unit === 'draw' ? 'main' : 'repair';
+        const owner = reviewer ? 'reviewer' : 'painter';
+        const work = await reserveWork(owner);
+        const key = reviewer ? step.review!.modelStep : feedback ? step.review!.repairModelStep : step.modelStep;
+        const selected = key ? environment.stepModels[key] : reviewer ? step.review! : step;
+        const recovery = feedback ? await prompt() + '\n\n' + runtimePrompt('raster-repair-resume') + text : undefined;
+        if (unit === 'draw') {
+          const session = work ? await runLayout(taskRoot).session(work.assignment.sessionId) : taskRoot;
+          await section.prepareStep?.(session, reference, step, krita);
+          await section.prepareStepWorkspace?.(work?.workspace ?? join(taskRoot, 'workspace'), reference, step, status);
         }
-      }
-    };
-    return async () => { try {
-      await section.prepareStep?.(output, reference, step, krita);
-      if (!drawingReady) {
-        if (step.review) {
-          await discardReviewReports(output);
-          await rm(join(output, 'report.md.tmp'), { force: true });
-        }
-        const result = await invoke(await section.buildPrompt(step, reference, output, previous), 'draw');
-        if (result.status !== 'completed') throw new Error(`步骤未完成：${result.summary}`);
-        if (!session.threadId) throw new Error('SDK 未返回 threadId，不能完成步骤。');
-        const required = step.requiredFiles.map(file => step.review && file === 'report.md' ? 'report.md.tmp' : file);
-        await repairing(() => checkFiles(output, required));
-        options.signal?.throwIfAborted();
-        if (step.review) await rename(join(output, 'report.md.tmp'), join(output, 'report.md'));
+        options.progress?.(step.id + ' ' + unit + ' (' + selected.model + ' / ' + selected.effort + ')');
+        return runAgent({
+          role: reviewer ? 'review' : step.review ? 'painter' : undefined, feedback,
+          assignment: work?.assignment, work: { owner, unit, revision },
+          prompt: recovery && !work?.session?.threadId ? recovery : text, recoveryPrompt: recovery,
+          directory, outputDirectory: taskRoot, model: selected.model, effort: selected.effort, environment, step: key,
+          tools: knowledge.tools(role, [
+            ...section.tools?.(taskRoot, reference, step, unit, instance) ?? [],
+            ...(step.krita === false ? [] : [createKritaTool(instance, taskRoot)])]),
+          imageNormalization: { env: environment.env, runsRoot: root, progress: options.progress },
+          threadId: work?.session?.threadId, signal: options.signal, verify,
+          onRetry: retry => options.progress?.(step.id + ' ' + unit + ' 等待重试 ' + retry.attempt + '/' + retryDelays.retries),
+          onEvent: async event => {
+            if (event.type === 'item.completed' && event.item.type === 'agent_message') options.progress?.(event.item.text);
+            if (event.type === 'error') options.progress?.('SDK ' + event.message);
+          },
+        }, undefined, dependencies.agent);
+      };
+      const document = step.requiredFiles.find(file => file.endsWith('.kra'));
+      const draw = member('draw');
+      if (draw?.state !== 'completed') {
+        // An in-place edit must not pass by finding its pre-existing input.
+        const path = document && join(taskRoot, document);
+        const before = draw?.revision ?? (path && step.inputFiles?.includes(document!) ? await revisionOf(path) : undefined);
+        await invoke(await prompt(), 'draw', async () => {
+          await validate();
+          if (before && path && await revisionOf(path) === before)
+            throw new CheckFailure('invalid-output', '尚未保存本次修改', { detail: '工程仍是输入版本，请保存本次修改 ' + document });
+        }, before);
       }
       if (step.review) {
-        // An interrupted repair may still need to regenerate a deliverable.
-        if (!drawingReady || reviewTask?.kind !== 'repair') await repairing(() => checkFiles(output, step.requiredFiles));
-        await runReviews({ step, directory: output, signal: options.signal, progress: options.progress,
-          invoke: (prompt, task, verify, continuation) => invoke(prompt,
-            continuation ? `${task.filename.slice(0, -3)}-${continuation}` : task.filename.slice(0, -3), task.kind === 'review', verify),
-          validate: () => repairing(() => checkFiles(output, step.requiredFiles)),
-        });
+        if (!document) throw new Error('待审阅的步骤缺少工程声明');
+        await runReviews({ step, root: taskRoot, document: join(taskRoot, document), invoke, validate,
+          progress: options.progress, signal: options.signal });
       }
-      await section.prepareDelivery?.(output, reference, step);
-      await publishReportAssets(join(output, 'report.md'), join(output, 'workspace'));
-      await repairing(async () => {
-        await checkFiles(output, step.requiredFiles);
-        await section.validateDelivery?.(output, reference, step, krita);
-      });
+      await checkFiles(taskRoot, step.requiredFiles);
       await logDeliveryWarnings(step);
       options.signal?.throwIfAborted();
-      await publishValidatedDelivery();
-      options.progress?.(`${step.id}：交付检查通过，写入 .completed`);
-      previous.push(output);
-    } catch (error) {
-      const failure = agentOutcomeError(error instanceof Error ? error.message : String(error),
-        { text: lastAgentMessage, threadId: lastThreadId }, error);
-      const message = formatAgentError(failure);
-      await writeFile(join(records, 'error.txt'), message + '\n');
-      options.progress?.(message);
-      throw failure;
-    } };
+      await section.publishDelivery?.(taskRoot, reference, step);
+    };
   }
 }

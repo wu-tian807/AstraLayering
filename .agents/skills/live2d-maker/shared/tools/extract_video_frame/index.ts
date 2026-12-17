@@ -1,7 +1,8 @@
 import { dirname, isAbsolute, join, relative, sep } from 'node:path';
 import { toolDefinition } from '../../harness/tool-config.ts';
 import { textResult, type FunctionTool } from '../../harness/function-tools.ts';
-import { fromTaskPath } from '../../task-paths.ts';
+import { fromTaskPath, toTaskPath } from '../../task-paths.ts';
+import { reserveOutputs } from '../../../workflow/executions.ts';
 import { extractVideoFrame, normalizeView, translateFrame } from './frame.ts';
 import { mkdir, writeFile } from 'node:fs/promises';
 
@@ -39,11 +40,12 @@ export function createFrameTool(options: { ffmpeg: string; taskRoot: string; dir
       signal.throwIfAborted();
       const video = join(options.videos, `${args.video}.mp4`), rawFrame = join(options.directory, 'frames', relative(options.directory, output));
       const position = index !== undefined ? { frameIndex: index as number } : { timeSeconds: time as number };
-      await mkdir(dirname(rawFrame), { recursive: true });
+      await reserveOutputs([toTaskPath(options.taskRoot, rawFrame)]);
       await extractVideoFrame(options.ffmpeg, video, rawFrame, position, signal);
       const bytes = await translateFrame(await normalizeView(rawFrame, options.size), offsetX, offsetY);
       const comparison = overlay ? await options.overlay?.(bytes, options.size) : undefined;
       signal.throwIfAborted();
+      await reserveOutputs([output, ...overlay && comparison ? [overlay] : []].map(path => toTaskPath(options.taskRoot, path)));
       await mkdir(dirname(output), { recursive: true });
       await writeFile(output, bytes);
       if (overlay && comparison) {
