@@ -1,5 +1,5 @@
 import { POSE_AXES } from '../../shared/deformer/parameter-catalog.js';
-import { bodyXposStep, bodyTiltStep, bodyTurnStep, bodyVerticalStep } from '../../shared/body-nine-axis.ts';
+import { bodyZposStep, bodyXposStep, bodyTiltStep, bodyTurnStep, bodyVerticalStep } from '../../shared/body-nine-axis.ts';
 import { BODY_AXIS_LIMIT as limit } from '../../shared/body-nine-axis-model.js';
 import { createFormGroup } from '../../shared/deformer/mutate.js';
 import type { ParameterBinding, StepSnapshot } from '../../shared/deformer/types.js';
@@ -9,6 +9,7 @@ const axes = {
   [bodyTurnStep]: [drivers.x, 'left', 'right'],
   [bodyVerticalStep]: [drivers.y, 'down', 'up'],
   [bodyTiltStep]: [drivers.angle, 'left', 'right'],
+  [bodyZposStep]: [POSE_AXES.position.PosZ.id, 'near', 'far'],
   [bodyXposStep]: [POSE_AXES.position.PosX.id, 'left', 'right'],
 } as const;
 type PoseStep = keyof typeof axes;

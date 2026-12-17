@@ -28,7 +28,7 @@ import { createFitFormTool, createInspectPhysicsTool, type RigToolContext } from
 import { prepareFinishingStep, withArtwork } from '../nine-axis/finishing-step.ts';
 import { seedBodyShading } from './body-poses.ts';
 import { createBitmapTool } from '../shared/tools/view_bitmap/index.ts';
-import { bodyShadingStep, bodyPhysicsStep, bodyVerticalStep, bodyTurnStep, bodyTiltStep, bodyXposStep, bodyVtubeStep,
+import { bodyShadingStep, bodyPhysicsStep, bodyVerticalStep, bodyTurnStep, bodyTiltStep, bodyZposStep, bodyXposStep, bodyVtubeStep,
   isNativeBodyStep, nativeBodyFiles, type NativeBodyStep } from '../shared/body-nine-axis.ts';
 import { createEditPhysicsTool } from '../shared/tools/edit_physics/index.ts';
 import { createEditParameterTool } from '../shared/tools/edit_parameter/index.ts';
@@ -49,6 +49,7 @@ pnpm body-nine-axis --name <任务名> [--krita <可执行文件>] [--dir <绝�
 ${bodyTurnStep}：全身转向、近远透视与支撑。
 ${bodyVerticalStep}：胸肩俯仰和必要的 XY 四角修形。
 step03_body-z：身体侧倾和承重。
+step04_zpos：日常靠近与退远，兼顾衣物遮挡和原有支撑。
 step05_xpos：按姿势条件选择是否让角色整体横移，复查转身和侧倾组合。
 step06_body-shading：姿态明暗与按需补画。
 step07_body-physics：头身联动与末梢惯性。
@@ -166,6 +167,7 @@ export async function runWorkflow(options: BodyNineAxisOptions, dependencies: Bo
       [bodyTurnStep]: ['body_nine_axis_turn', '身体 X'],
       [bodyVerticalStep]: ['body_nine_axis_vertical', '身体 Y'],
       [bodyTiltStep]: ['body_nine_axis_tilt', '身体 Z'],
+      [bodyZposStep]: ['body_nine_axis_zpos', '日常远近'],
       [bodyXposStep]: ['body_nine_axis_xpos', '角色横移'],
       [bodyVtubeStep]: ['body_nine_axis_vtube', '头身面捕映射'],
       [bodyShadingStep]: ['body_nine_axis_shading', '身体明暗'],

@@ -56,7 +56,9 @@ test('web presents body-nine-axis right after head nine-axis without registering
 
   const steps = sectionSteps[7];
   assert.deepEqual(steps.map(step => step.id), bodyModels.ids);
-  assert.deepEqual(steps.slice(0, 3).map(step => step.id), ['step01_body-x', 'step02_body-y', 'step03_body-z']);
+  assert.deepEqual(steps.slice(0, 5).map(step => step.id), [
+    'step01_body-x', 'step02_body-y', 'step03_body-z', 'step04_zpos', 'step05_xpos',
+  ]);
   for (const step of steps) {
     const card = nineAxisStepCard(step, {
       index: 7, esc: String, icon: String, statusMark: String, statusLabel, content: () => '', collapsed: new Set(),

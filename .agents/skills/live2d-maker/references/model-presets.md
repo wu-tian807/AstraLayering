@@ -29,6 +29,7 @@
 | 头部九轴（脸部、头发、头饰、上下与斜角共用） | `gpt-6.2-sol-xhigh` | `nine_axis_head_agent_model` |
 | 头部物理（`step08_head-physics`，可单独设为 `gpt-6.3-astra-medium`） | `gpt-6.2-sol-medium` | `nine_axis_head_physics_agent_model` |
 | 身体几何 X/Y/Z | `gpt-6.3-astra-high` | `body_nine_axis_xyz_agent_model` |
+| 日常远近 | `gpt-6.3-astra-high` | `body_nine_axis_zpos_agent_model` |
 | 角色横移 | `gpt-6.2-sol-medium` | `body_nine_axis_xpos_agent_model` |
 | 身体阴影 | `gpt-6.2-sol-medium` | `body_nine_axis_shading_agent_model` |
 | 身体物理 | `gpt-6.2-sol-medium` | `body_nine_axis_physics_agent_model` |

@@ -28,7 +28,7 @@ const chain = (param: string, output: string): PhysicsGroupDef => ({
 test('every registered ID has a default for first use and drivers take the authored range', () => {
   const ids = Object.values(standardParameterIds()).flat();
   assert.deepEqual(new Set(ids), STANDARD_PARAM_IDS);
-  assert.deepEqual(standardParameterIds('position').position, ['ParamBodyPosX', 'ParamBodyPosInputX']);
+  assert.deepEqual(standardParameterIds('position').position, ['ParamBodyPosX', 'ParamBodyPosZ', 'ParamBodyPosInputX']);
   for (const id of ids) assert.equal(standardParameter(id, [])?.id, id);
   const target = params('ParamAngleX').parameters[0];
   assert.deepEqual(standardParameter('ParamHeadInputX', [target]), { ...target, id: 'ParamHeadInputX' });
@@ -37,12 +37,12 @@ test('every registered ID has a default for first use and drivers take the autho
 });
 
 test('only present standard IDs have fixed groups, ranges come from the snapshot', () => {
-  const parameters = params('ParamBodyCustom', 'ParamBodyPosX', 'ParamAngleZ',
+  const parameters = params('ParamBodyCustom', 'ParamBodyPosZ', 'ParamBodyPosX', 'ParamAngleZ',
     'ParamAngleX', 'ParamBodyInputY', 'ParamEyeLOpen', 'ParamBodyPosInputX', 'ParamSwing_Test_0');
   const catalog = buildParameterCatalog({ parameters });
   assert.deepEqual(catalog.groups.map(g => [g.key, g.items.map(p => p.spec.id)]), [
     ['face', ['ParamEyeLOpen']], ['head', ['ParamAngleX', 'ParamAngleZ']], ['body', ['ParamBodyInputY']],
-    ['position', ['ParamBodyPosX', 'ParamBodyPosInputX']],
+    ['position', ['ParamBodyPosX', 'ParamBodyPosZ', 'ParamBodyPosInputX']],
     ['other', ['ParamBodyCustom', 'ParamSwing_Test_0']],
   ]);
   assert.deepEqual(catalog.inputs[0].spec, { id: 'ParamEyeLOpen', min: -4, max: 17, default: 2 });

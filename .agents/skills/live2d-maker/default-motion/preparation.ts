@@ -25,7 +25,7 @@ import { writeAtomic } from '../shared/write-atomic.ts';
 /** 面捕主轴参数集合：默认待机（role=idle）动画禁止覆盖这些参数，防止与实时面捕打架。 */
 export const TRACKING_MAIN_PARAM_IDS: ReadonlySet<string> = new Set([
   ...FACE_PARAM_IDS,
-  ...Object.values(POSE_AXES).flatMap(group => Object.values(group).flatMap(axis => [axis.id, axis.driver])),
+  ...Object.values(POSE_AXES).flatMap(group => Object.values(group).flatMap(axis => axis.driver ? [axis.id, axis.driver] : [axis.id])),
 ]);
 
 export type DefaultMotionPrepareOptions = {

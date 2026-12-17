@@ -35,7 +35,7 @@ import { initialAngleSnapshot, xyBinding, writeFrameSelection } from './head-fix
 import { readHairProgress } from '../hair-progress.ts';
 import { runWorkflow } from '../run.ts';
 import { runWorkflow as runBody } from '../../body-nine-axis/run.ts';
-import { bodyXposStep, bodyVtubeStep, nativeBodyFiles, bodyShadingStep, bodyPhysicsStep, bodyVerticalStep, bodyTurnStep, bodyTiltStep } from '../../shared/body-nine-axis.ts';
+import { bodyZposStep, bodyXposStep, bodyVtubeStep, nativeBodyFiles, bodyShadingStep, bodyPhysicsStep, bodyVerticalStep, bodyTurnStep, bodyTiltStep } from '../../shared/body-nine-axis.ts';
 
 test('native hair continues the same seven-round snapshot after interruption without requiring legacy jaw or rewriting Step03', async t => {
   const root = await mkdtemp(join(tmpdir(), 'astra-native-hair-'));
@@ -543,6 +543,7 @@ test('native hair continues the same seven-round snapshot after interruption wit
         [bodyTurnStep, 'body_nine_axis_turn', 'bodyX', 'left', 'right', [-4, 0], 'body-turn.mp4'],
         [bodyVerticalStep, 'body_nine_axis_vertical', 'bodyY', 'down', 'up', [0, 3], 'body-pitch.mp4'],
         [bodyTiltStep, 'body_nine_axis_tilt', 'bodyZ', 'left', 'right', [-6, 0], 'body-tilt.mp4'],
+        [bodyZposStep, 'body_nine_axis_zpos', 'bodyPosZ', 'near', 'far', [0, 1]],
         [bodyXposStep, 'body_nine_axis_xpos', 'bodyPosX', 'left', 'right', [-1, 0]],
       ] as const;
       async function view(task: AgentTask, axes: string[], dynamic = false) {
@@ -694,6 +695,10 @@ test('native hair continues the same seven-round snapshot after interruption wit
           assert.equal(bindings.find(b => b.id === 'bodyX')?.source, 'body-nine-axis/' + bodyTurnStep + '/forms/bodyX.json');
           assert.equal(bindings.find(b => b.id === 'bodyXY')?.source,
             id === bodyVerticalStep ? 'bodyY' : 'body-nine-axis/' + bodyVerticalStep + '/forms/bodyY.json');
+        }
+        if (id === bodyZposStep || id === bodyXposStep) {
+          assert.equal(bindings.find(b => b.id === 'bodyPosZ')?.source,
+            id === bodyZposStep ? 'bodyPosZ' : 'body-nine-axis/' + bodyZposStep + '/forms/bodyPosZ.json');
         }
         assert.equal(next.snapshot.vtube, undefined);
         await cp(path, join(run.root, 'body-nine-axis', id), { recursive: true });
@@ -884,6 +889,9 @@ test('native hair continues the same seven-round snapshot after interruption wit
       assert.deepEqual(final.rig?.vtube, tracked.snapshot.vtube);
       assert.ok(final.rig?.animations?.has(animation));
       assert.ok(archive.entries.has(animation));
+      const depthSource = 'body-nine-axis/' + bodyZposStep + '/forms/bodyPosZ.json';
+      assert.ok(final.rig?.forms.has(depthSource));
+      assert.equal(final.rig?.parameters.bindings.find(b => b.id === 'bodyPosZ')?.source, depthSource);
       assert.ok(final.rig?.forms.has('body-nine-axis/' + bodyXposStep + '/forms/bodyPosX.json'));
       assert.equal(final.rig?.parameters.bindings.find(b => b.id === 'bodyPosX')?.source,
         'body-nine-axis/' + bodyXposStep + '/forms/bodyPosX.json');
@@ -895,7 +903,7 @@ test('native hair continues the same seven-round snapshot after interruption wit
       assert.deepEqual(JSON.parse(await readFile(join(body, '.rounds.json'), 'utf8')).completed, []);
       assert.equal((await readStep(join(taskRoot, 'body-nine-axis', bodyShadingStep))).status, 'completed');
 
-      // Retry across the numbering gap. A supported pose may legitimately omit the shift.
+      // Retrying an optional shift keeps the independent upstream depth pose.
       const steps: string[] = [];
       const fixed = { rig: { exporter }, agents: { async run(task: AgentTask) {
         steps.push(task.step);
@@ -905,6 +913,7 @@ test('native hair continues the same seven-round snapshot after interruption wit
         return { text, threadId: task.step, images: [], harness: 'codex' as const };
       } } };
       await runBody({ ...input, step: 'step05', recovery: 'retry' }, fixed);
+      assert.equal((await readStep(join(taskRoot, 'body-nine-axis', bodyZposStep))).status, 'completed');
       assert.equal((await readStep(join(taskRoot, 'body-nine-axis', bodyTiltStep))).status, 'completed');
       assert.equal((await readStep(shade)).status, 'absent');
       assert.equal((await readStep(body)).status, 'absent');
@@ -918,7 +927,9 @@ test('native hair continues the same seven-round snapshot after interruption wit
       assert.deepEqual(fixedSources.rig.vtube.ModelPositionMovement, {
         Use: true, X: 2, Y: 0, Z: 0, SmoothingX: 18, SmoothingY: 18, SmoothingZ: 20,
       });
-      assert.ok(!fixedSources.rig.parameters.parameters.some(p => p.id.startsWith('ParamBodyPos')));
+      assert.deepEqual(fixedSources.rig.parameters.parameters.filter(p => p.id.startsWith('ParamBodyPos')).map(p => p.id),
+        ['ParamBodyPosZ']);
+      assert.equal(fixedSources.rig.parameters.bindings.find(b => b.id === 'bodyPosZ')?.source, depthSource);
       assert.ok(!fixedSources.rig.parameters.bindings.some(b => b.id === 'bodyShadePosX'));
       assert.ok(!fixedSources.rig.vtube.ParameterSettings.some(p => p.Input.startsWith('FacePosition')));
     });

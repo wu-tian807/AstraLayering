@@ -1,4 +1,4 @@
-import { bodyTurnStep, bodyVerticalStep, bodyTiltStep, bodyXposStep } from './body-nine-axis.ts';
+import { bodyTurnStep, bodyVerticalStep, bodyTiltStep, bodyZposStep, bodyXposStep } from './body-nine-axis.ts';
 import { stepKnowledge, type KnowledgeRole } from './knowledge.ts';
 import type { AgentStep } from './agents/models.ts';
 
@@ -41,6 +41,7 @@ const agents: Record<AgentStep, { section: string; step: string; role?: Knowledg
   body_nine_axis_turn: { section: 'body-nine-axis', step: bodyTurnStep },
   body_nine_axis_vertical: { section: 'body-nine-axis', step: bodyVerticalStep },
   body_nine_axis_tilt: { section: 'body-nine-axis', step: bodyTiltStep },
+  body_nine_axis_zpos: { section: 'body-nine-axis', step: bodyZposStep },
   body_nine_axis_xpos: { section: 'body-nine-axis', step: bodyXposStep },
   body_nine_axis_shading: { section: 'body-nine-axis', step: 'step06_body-shading' },
   body_nine_axis_physics: { section: 'body-nine-axis', step: 'step07_body-physics' },

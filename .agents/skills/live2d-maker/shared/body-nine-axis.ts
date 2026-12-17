@@ -5,6 +5,7 @@ import { kraFileNames } from './kra-paths.ts';
 export const bodyTurnStep = 'step01_body-x';
 export const bodyVerticalStep = 'step02_body-y';
 export const bodyTiltStep = 'step03_body-z';
+export const bodyZposStep = 'step04_zpos';
 export const bodyXposStep = 'step05_xpos';
 export const bodyShadingStep = 'step06_body-shading';
 export const bodyPhysicsStep = 'step07_body-physics';
@@ -14,6 +15,7 @@ export const nativeBodyFiles = {
   [bodyTurnStep]: [...bodyTables, 'forms/bodyX.json'],
   [bodyVerticalStep]: [...bodyTables, 'forms/bodyY.json'],
   [bodyTiltStep]: [...bodyTables, 'forms/bodyZ.json'],
+  [bodyZposStep]: [...bodyTables, 'forms/bodyPosZ.json'],
   [bodyXposStep]: [...bodyTables, 'forms/bodyPosX.json'],
   [bodyShadingStep]: [...bodyTables, 'forms/bodyShading.json', kraFileNames.characterNineAxis, 'shadows.json'],
   [bodyPhysicsStep]: [...bodyTables, 'forms/body-physics.json'],

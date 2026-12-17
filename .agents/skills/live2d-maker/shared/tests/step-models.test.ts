@@ -116,7 +116,8 @@ test('template defaults resolve all role efforts and native images without extra
     raster_step01: 'gpt-6.3-astra-xhigh', raster_step01_review: 'gpt-6.3-astra-high', raster_step02: 'gpt-6.3-astra-medium',
     raster_step03: 'gpt-6.3-astra-medium', assembly: 'gpt-6.3-astra-high', shadow: 'gpt-6.3-astra-medium', nine_axis_head: 'gpt-6.2-sol-xhigh',
     nine_axis_head_physics: 'gpt-6.2-sol-medium',
-    body_nine_axis_xyz: 'gpt-6.3-astra-high', body_nine_axis_xpos: 'gpt-6.2-sol-medium',
+    body_nine_axis_xyz: 'gpt-6.3-astra-high', body_nine_axis_zpos: 'gpt-6.3-astra-high',
+    body_nine_axis_xpos: 'gpt-6.2-sol-medium',
     body_nine_axis_shading: 'gpt-6.2-sol-medium', body_nine_axis_physics: 'gpt-6.2-sol-medium', body_nine_axis_vtube: 'gpt-6.2-sol-medium',
     facial_rig_artwork: 'gpt-6.3-astra-high', facial_rig_clean_overlays: 'gpt-6.3-astra-low', facial_rig_mouth: 'gpt-6.3-astra-medium', facial_rig_brows: 'gpt-6.3-astra-medium', facial_rig_eye_detail: 'gpt-6.3-astra-high', facial_rig_eyes: 'gpt-6.3-astra-medium', facial_rig_eye_physics: 'gpt-6.3-astra-high', facial_rig_vtube: 'gpt-6.3-astra-medium', facial_rig_expressions: 'gpt-6.3-astra-medium',
     default_motion_plan: 'gpt-6.3-astra-medium', default_motion_active_idle: 'gpt-6.3-astra-high',
@@ -182,6 +183,7 @@ test('body geometry shares one model while the five following stages can be set 
   assert.deepEqual(loadWorkflowEnvironment({}, root).stepModels, baseline);
   const groups = {
     body_nine_axis_xyz: ['body_nine_axis_turn', 'body_nine_axis_vertical', 'body_nine_axis_tilt'],
+    body_nine_axis_zpos: ['body_nine_axis_zpos'],
     body_nine_axis_xpos: ['body_nine_axis_xpos'],
     body_nine_axis_shading: ['body_nine_axis_shading'],
     body_nine_axis_physics: ['body_nine_axis_physics'],
