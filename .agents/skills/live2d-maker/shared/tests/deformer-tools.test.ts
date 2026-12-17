@@ -267,7 +267,7 @@ test('physics groups survive a read-only stage and support scoped multi-driver e
   await motion.seed(authorPhysics(child, [group('body')], undefined));
   const seeded = await readSnapshot(child);
   const edit = createEditPhysicsTool(child);
-  const inspect = () => call(edit, { action: 'inspect' });
+  const inspect = () => call(createInspectPhysicsTool(child), { detail: 'full' });
   const { revision, groups } = await inspect();
   assert.deepEqual(groups.slice(0, before.physics!.groups.length).map((g: { id: string }) => g.id), before.physics!.groups.map(g => g.id));
   assert.ok(!await readdir(step).then(items => items.includes('workspace')));
@@ -277,12 +277,12 @@ test('physics groups survive a read-only stage and support scoped multi-driver e
       inputs: [...g.inputs.map(i => i.type === 'angle' ? i : { ...i, weight: i.weight * 2 / 3 }),
         { ...y, param: 'BodyY', weight: y.weight / 3, reflect: !y.reflect }] };
   });
-  const patched = await call(edit, { action: 'set', revision, groups: patches });
+  const patched = await call(edit, { revision, groups: patches });
   const inputsOnly = await readSnapshot(child);
   assert.deepEqual(inputsOnly.parameters, seeded.parameters);
   for (const [key, forms] of motion.base.forms) assert.deepEqual(inputsOnly.forms.get(key), forms);
   const target = 'ParamLift_left_0';
-  const changed = await call(edit, { action: 'set', revision: patched.revision, fps: 60, groups: [{
+  const changed = await call(edit, { revision: patched.revision, fps: 60, groups: [{
     id: 'mixer', normalization: { position: { minimum: -3, default: 0, maximum: 3 }, angle: { minimum: -15, default: 0, maximum: 15 } },
     inputs: [{ param: 'Z', type: 'angle', weight: 100 }],
     pendulum: [{ length: 6, mobility: .8, delay: 1, acceleration: 1 }],
@@ -294,8 +294,8 @@ test('physics groups survive a read-only stage and support scoped multi-driver e
   const onlyLast = { ...after, physics: { ...after.physics!, groups: after.physics!.groups.slice(-1) } };
   assert.ok(Math.abs(solve(onlyLast)) > 0);
   assert.ok(Math.abs(solve(after) - (solve(inputsOnly) * .75 + solve(onlyLast))) < 1e-9);
-  await assert.rejects(call(edit, { action: 'set', revision: changed.revision, order: ['mixer'] }), /every remaining group/);
-  const moved = await call(edit, { action: 'set', revision: changed.revision,
+  await assert.rejects(call(edit, { revision: changed.revision, order: ['mixer'] }), /every remaining group/);
+  const moved = await call(edit, { revision: changed.revision,
     order: ['mixer', ...changed.groups.slice(0, -1)] });
   const reordered = await readSnapshot(child);
   assert.equal(solve(reordered), solve(inputsOnly));
@@ -1611,22 +1611,23 @@ test('inspect_physics exposes progressive summary-to-detail views, solver-ordere
   };
   await saveStepSnapshot(taskRoot, step, base);
 
-  // L0 summary: solver-ordered feedsGroups excludes earlier readers and stops at 100% overwrite; constraint outputs resolve targets.
+  // L0 summary: solver-ordered downstream feedsGroups excludes earlier readers and stops at 100% overwrite; outputs stay pure Physics3 shape.
   const summary = await call(emptyInspect, {});
   assert.equal(summary.groupCount, 5);
-  assert.deepEqual(summary.groups[0].outputs[0].targets, [{ id: 'left', path: 'face/eyes/left' }]);
+  assert.deepEqual(summary.groups[0].downstream.ParamGate.targets, [{ id: 'left', path: 'face/eyes/left' }]);
   assert.equal(summary.groups[1].pendulumLinks, 1);
   assert.equal(summary.groups[1].pendulum, undefined);
-  assert.deepEqual(summary.groups[1].outputs[0].feedsGroups, ['strand_group']);
-  assert.deepEqual(summary.groups[3].outputs[0].feedsGroups, ['after_overwrite']);
+  assert.deepEqual(summary.groups[1].downstream.ParamMid.feedsGroups, ['strand_group']);
+  assert.deepEqual(summary.groups[3].downstream.ParamMid.feedsGroups, ['after_overwrite']);
   assert.equal(summary.groups[2].pendulumLinks, 2);
-  assert.deepEqual(summary.groups[2].outputs[0].targets, [{ id: 'left', path: 'face/eyes/left' }]);
+  assert.deepEqual(summary.groups[2].outputs[0], { param: 'ParamStrand', vertexIndex: 2, scale: 2, weight: 100 });
+  assert.deepEqual(summary.groups[2].downstream.ParamStrand.targets, [{ id: 'left', path: 'face/eyes/left' }]);
 
-  // L1 filtered drill-downs auto-expand full pendulum & normalization.
+  // L1 filtered drill-downs auto-expand full pendulum & normalization, with bindings under downstream.
   const byInput = await call(emptyInspect, { inputParams: ['ParamBreath'] });
   assert.deepEqual(byInput.groups.map((g: { id: string }) => g.id), ['strand_group']);
   assert.equal(byInput.groups[0].pendulum.length, 2);
-  assert.deepEqual(byInput.groups[0].outputs[0].bindings, ['strand-blend']);
+  assert.deepEqual(byInput.groups[0].downstream.ParamStrand.bindings, ['strand-blend']);
 
   const byTarget = await call(emptyInspect, { targetIds: ['left'] });
   assert.deepEqual(byTarget.groups.map((g: { id: string }) => g.id), ['early_reader', 'strand_group', 'after_overwrite']);
@@ -1636,11 +1637,16 @@ test('inspect_physics exposes progressive summary-to-detail views, solver-ordere
 
   await assert.rejects(call(emptyInspect, { groupIds: ['no_such_group'] }), /Unknown physics group/);
 
-  // With PhysicsContext, includeCandidates is opt-in; edit_physics(inspect) keeps round-trippable editable outputs.
+  // With PhysicsContext, source & drivers are always exposed and candidates stay opt-in; pure fields round-trip straight into edit_physics.
   const physContext = { ...context, base, source: 'physics', drivers: { x: 'ParamAngleX' } };
-  const withCandidates = await call(createInspectPhysicsTool(physContext), { includeCandidates: true });
+  const physInspect = createInspectPhysicsTool(physContext);
+  const withMeta = await call(physInspect, { groupIds: ['strand_group'] });
+  assert.equal(withMeta.source, 'physics');
+  assert.deepEqual(withMeta.drivers, { x: 'ParamAngleX' });
+  assert.equal(withMeta.candidates, undefined);
+  const { downstream: _downstream, ...roundTripGroup } = withMeta.groups[0];
+  const roundTripped = await call(createEditPhysicsTool(physContext), { revision: withMeta.revision, groups: [roundTripGroup] });
+  assert.equal(roundTripped.groups.length, 5);
+  const withCandidates = await call(physInspect, { includeCandidates: true });
   assert.ok(Array.isArray(withCandidates.candidates) && withCandidates.candidates.length > 0);
-  const legacyInspect = await call(createEditPhysicsTool(physContext), { action: 'inspect' });
-  assert.equal(legacyInspect.groups[2].outputs[0].param, 'ParamStrand');
-  assert.equal(legacyInspect.groups[2].outputs[0].targets, undefined);
 });

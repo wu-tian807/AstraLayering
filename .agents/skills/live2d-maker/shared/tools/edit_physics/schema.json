@@ -1,9 +1,8 @@
 {
   "type": "object",
   "additionalProperties": false,
-  "required": ["action"],
+  "required": ["revision"],
   "properties": {
-    "action": { "enum": ["inspect", "set"] },
     "revision": { "type": "string", "minLength": 1 },
     "fps": { "type": "number", "exclusiveMinimum": 0 },
     "order": { "type": "array", "items": { "type": "string" } },

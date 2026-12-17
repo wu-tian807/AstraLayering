@@ -381,7 +381,7 @@ test('native hair continues the same seven-round snapshot after interruption wit
       const sample = stepKnowledge('nine-axis', headPhysicsStep).reference('hair-motion.mp4');
       assert.ok(task.prompt.includes(sample));
       const tools = new Map(task.tools!.map(tool => [tool.name, tool]));
-      for (const name of ['view_rig', 'inspect_paramaters', 'edit_physics', 'edit_parameter', 'edit_form']) assert.ok(tools.has(name));
+      for (const name of ['view_rig', 'inspect_paramaters', 'inspect_physics', 'edit_physics', 'edit_parameter', 'edit_form']) assert.ok(tools.has(name));
       for (const name of ['view_bitmap', 'edit_deformer', 'krita']) assert.ok(!tools.has(name));
       assert.doesNotMatch(JSON.stringify(tools.get('edit_physics')!.inputSchema), /primitives/);
       const signal = new AbortController().signal;
@@ -392,7 +392,7 @@ test('native hair continues the same seven-round snapshot after interruption wit
         assert.ok(result.success, item.text);
         return JSON.parse(item.text);
       };
-      const { revision, groups, source } = await call({ action: 'inspect' });
+      const { revision, groups, source } = await call({ detail: 'full' }, 'inspect_physics');
       assert.equal(source, 'physics');
       const inputs = [{ type: 'x', param: 'ParamAngleX', reflect: true, weight: 80 },
         { type: 'x', param: 'ParamAngleY', weight: 20 }];
@@ -403,7 +403,7 @@ test('native hair continues the same seven-round snapshot after interruption wit
       const formPath = join(stepDir, 'forms/physics.json');
       if (attempts === 1) {
         assert.deepEqual(groups, []);
-        await assert.rejects(call({ action: 'set', revision, groups: [{ ...drop, primitives: [] }] }), /pendulum/);
+        await assert.rejects(call({ revision, groups: [{ ...drop, primitives: [] }] }), /pendulum/);
         const forbidden = await tools.get('edit_parameter')!.execute({ revision, operations: [
           { op: 'set_parameter', parameter: { id: 'ParamAngleX', min: -1, max: 1, default: 0 } },
         ] }, signal);
@@ -421,22 +421,23 @@ test('native hair continues the same seven-round snapshot after interruption wit
           { pose: 'ParamTipOut', operations: [{ op: 'drag', targetId: ids[2], row: 2, col: 1, delta: [3, -1] }] },
           { pose: 'ParamEchoIn', operations: [{ op: 'drag', targetId: ids[4], row: 2, col: 1, delta: [-2, -1] }] },
         ] }, 'edit_form');
-        await assert.rejects(call({ action: 'set', revision: sculpt.revision, groups: [
+        await assert.rejects(call({ revision: sculpt.revision, groups: [
           { ...drop, outputs: [{ ...drop.outputs[0], param: 'ParamAngleX' }] }] }), /本地通道/);
-        await call({ action: 'set', revision: sculpt.revision, groups: [drop] });
-        await assert.rejects(call({ action: 'set', revision: sculpt.revision, groups: [drop] }), /Stale/);
+        await call({ revision: sculpt.revision, groups: [drop] });
+        await assert.rejects(call({ revision: sculpt.revision, groups: [drop] }), /Stale/);
         throw Error('interrupted physics');
       }
-      assert.deepEqual(groups, [drop]);
+      const { downstream: _dropDownstream, ...restoredDrop } = groups[0];
+      assert.deepEqual([restoredDrop], [drop]);
       const original = await readFile(formPath);
-      const update = await call({ action: 'set', revision, groups: [
+      const update = await call({ revision, groups: [
         { id: 'stream', normalization, inputs, pendulum: [link, link, link, link, link],
           outputs: [{ param: 'ParamTip', vertexIndex: 5, scale: .7 * (180 / Math.PI), reflect: true, weight: 100 }] },
         { id: 'spring', inputs: [{ ...inputs[0], param: 'ParamFringe' }], pendulum: [link],
           outputs: [{ param: 'ParamEcho', vertexIndex: 1, scale: 180 / Math.PI, weight: 100 }] },
       ] });
       assert.deepEqual(update.groups, ['drop', 'stream', 'spring']);
-      const retuned = await call({ action: 'set', revision: update.revision,
+      const retuned = await call({ revision: update.revision,
         groups: [{ ...drop, pendulum: [{ ...link, mobility: .8 }] }] });
       assert.deepEqual(retuned.groups, update.groups);
       assert.deepEqual(await readFile(formPath), original);
@@ -744,7 +745,7 @@ test('native hair continues the same seven-round snapshot after interruption wit
         assert.equal(task.outputDirectory, body);
         assert.doesNotMatch(task.prompt, /\{(?:uri|reference):/);
         const tools = new Map(task.tools!.map(tool => [tool.name, tool]));
-        for (const name of ['inspect_rig', 'view_rig', 'edit_physics']) assert.ok(tools.has(name));
+        for (const name of ['inspect_rig', 'view_rig', 'inspect_physics', 'edit_physics']) assert.ok(tools.has(name));
         assert.ok(!tools.has('view_bitmap'));
         assert.ok(tools.has('edit_form') && tools.has('edit_parameter') && !tools.has('edit_deformer'));
         const call = async (args: object, name = 'edit_physics') => {
@@ -753,7 +754,7 @@ test('native hair continues the same seven-round snapshot after interruption wit
           assert.ok(item.type === 'inputText');
           return JSON.parse(item.text);
         };
-        const { revision, groups, drivers, source } = await call({ action: 'inspect' });
+        const { revision, groups, drivers, source } = await call({}, 'inspect_physics');
         assert.deepEqual(drivers, { x: 'ParamBodyAngleX', y: 'ParamBodyAngleY', angle: 'ParamBodyAngleZ' });
         if (turns === 1) {
           assert.equal(source, 'forms/physics.json');
@@ -766,7 +767,7 @@ test('native hair continues the same seven-round snapshot after interruption wit
           ] }, 'edit_parameter');
           const sculpt = await call({ revision: defined.revision, source, pose: 'forward',
             operations: [{ op: 'transform', targetId: ids[6], rotateDeg: 16, origin: [16, 0] }] }, 'edit_form');
-          await call({ action: 'set', revision: sculpt.revision, groups: [{
+          await call({ revision: sculpt.revision, groups: [{
             id: 'cloth', inputs: [{ type: 'x', param: drivers.x, weight: 100 }],
             pendulum: [{ length: 6, delay: .9, mobility: .85, acceleration: 1 }],
             outputs: [{ param, vertexIndex: 1, scale: 50, weight: 100 }],
@@ -804,8 +805,10 @@ test('native hair continues the same seven-round snapshot after interruption wit
       const end = { ...deps, agents: { async run(task: AgentTask) {
         assert.equal(task.step, 'body_nine_axis_vtube');
         assert.ok(!task.tools!.some(tool => tool.name === 'view_bitmap'));
-        const tool = task.tools!.find(t => t.name === 'edit_physics')!;
-        await assert.rejects(tool.execute({ action: 'set' }, new AbortController().signal), /inspect/);
+        assert.ok(!task.tools!.some(tool => tool.name === 'edit_physics'));
+        const inspectPhysics = task.tools!.find(t => t.name === 'inspect_physics')!;
+        const inspected = await inspectPhysics.execute({}, new AbortController().signal);
+        assert.equal(inspected.success, true);
         const view = task.tools!.find(t => t.name === 'view_rig')!;
         const preview = await view.execute({ size: 128, candidate: { reverseX: true, reverseZ: false, movement: 'off' },
           frames: [{ signals: { FaceAngleX: 12 } }, { signals: { FaceAngleX: -12 } }] }, new AbortController().signal);

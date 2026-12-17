@@ -2,9 +2,9 @@
 
 ## 查看与编辑
 
-`{"action":"inspect"}` 返回 revision、画布、drivers、参数、可塑形图层 candidates（UUID、路径、边界和关联投影）、本地关键形组 source、计算帧率 fps，以及按实际求解顺序排列的 groups。
+先用 `inspect_physics` 查看 `revision`、本地关键形组 `source`、默认 `drivers`、可塑形图层 `candidates`（传 `includeCandidates: true`）、计算帧率 `fps` 以及按实际求解顺序排列的 `groups`。
 
-`action: "set"` 携带最新 revision。groups 按 id 更新，现有组只需提供要改的字段，数组整项替换。新组提供 id、inputs、pendulum、outputs，可选 name 和 normalization，默认追加在末尾。remove 按 id 删除组。需要改变执行顺序时，order 给出更新后全部组的 id 排列。可调整全局计算帧率 fps，会影响全部组。返回新 revision、帧率与组顺序。
+调用本工具时携带最新 `revision`。`groups` 按 `id` 更新，现有组只需提供要改的字段，数组整项替换。新组提供 `id`、`inputs`、`pendulum`、`outputs`，可选 `name` 和 `normalization`，默认追加在末尾。`remove` 按 `id` 删除组。需要改变执行顺序时，`order` 给出更新后全部组的 `id` 排列。可调整全局计算帧率 `fps`，会影响全部组。返回新 `revision`、帧率与组顺序。
 
 ## 输入与标准化
 
@@ -31,7 +31,7 @@ outputs 每项指定 param、vertexIndex、scale、weight，可选 reflect。ver
 
 ## 关键形与摆链的配合
 
-- 局部输出可用 edit_parameter 的 create_parameter 创建独立的非循环参数，ID 以 Param 开头，后接字母、数字或下划线。加算绑定使用 inspect 返回的 source，沿用上游关键形的引用。仅传递运动的中间参数可以直接接到另一组输入。
+- 局部输出可用 edit_parameter 的 create_parameter 创建独立的非循环参数，ID 以 Param 开头，后接字母、数字或下划线。加算绑定使用 inspect_physics 返回的 source，沿用上游关键形的引用。仅传递运动的中间参数可以直接接到另一组输入。
 - edit_form 可在同一通道的中位和端点间自由塑形。候选图层用 UUID 定位，单个姿势可一起编辑多层。自算网格可用 set_points 批量提交，关联投影由各投射层的局部位移共同重算。
 - 柔软长条可沿走向分段塑形。例如发根随父层运动，在局部网格中保持零位移。纵向留出能画出弧线和反弯的分段，从发根到发身逐渐放开，梢端能接续成 S 形。让不同摆节错开带动弯曲和翻梢，观察叠加后弧长、厚度和扎点是否稳定。
 - 关键形只看当前参数值。中位两侧连续绑定 rest 会形成静止区，同时截掉轻微起摆和回摆的尾段。要让小动作轻、大动作过后仍有余韵，可让中位附近的形状连续变化，用摆长、速度保留和分段传递拉开两种动作的时间差。

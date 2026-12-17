@@ -218,7 +218,7 @@ export async function runWorkflow(options: BodyNineAxisOptions, dependencies: Bo
       });
       await author(context, verify, physics
         ? [createInspectPhysicsTool(context), createEditPhysicsTool(context), createEditParameterTool(context), createEditFormTool(context, physics.project)]
-        : id === bodyVtubeStep ? [createInspectPhysicsTool(context), createEditPhysicsTool(context, true)] : []);
+        : id === bodyVtubeStep ? [createInspectPhysicsTool(context)] : []);
     }
     return done;
   };

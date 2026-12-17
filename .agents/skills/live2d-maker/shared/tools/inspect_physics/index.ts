@@ -19,6 +19,12 @@ type OutputBindingSummary = {
   targets: { id: string; path: string }[];
 };
 
+type DownstreamEntry = {
+  bindings?: string[];
+  targets?: { id: string; path: string }[];
+  feedsGroups?: string[];
+};
+
 /** 建立参数到下游绑定与图层/变形器目标的反查表（同时覆盖 axes 与 constraints）。 */
 export function buildPhysicsOutputMap(snapshot: StepSnapshot): Map<string, OutputBindingSummary> {
   const paths = targetPathMap(snapshot);
@@ -60,54 +66,57 @@ function downstreamPhysicsGroups(groups: readonly PhysicsGroupDef[], groupIndex:
   return consumers;
 }
 
-function enrichOutput(
-  output: PhysicsGroupDef['outputs'][number],
+function buildDownstream(
+  group: PhysicsGroupDef,
   outputMap: Map<string, OutputBindingSummary>,
-  feedsGroups: string[],
+  allGroups: readonly PhysicsGroupDef[],
+  groupIndex: number,
   full: boolean,
-) {
-  const info = outputMap.get(output.param);
-  const { type: _type, ...editable } = output;
-  const base = full
-    ? editable
-    : { param: output.param, vertexIndex: output.vertexIndex, scale: output.scale, weight: output.weight,
-      ...(output.reflect ? { reflect: true } : {}) };
-  return {
-    ...base,
-    ...(full && info?.bindings.length ? { bindings: info.bindings } : {}),
-    ...(info?.targets.length ? { targets: info.targets } : {}),
-    ...(feedsGroups.length ? { feedsGroups } : {}),
-  };
+): Record<string, DownstreamEntry> | undefined {
+  const downstream: Record<string, DownstreamEntry> = {};
+  const seen = new Set<string>();
+  for (const { param } of group.outputs) {
+    if (seen.has(param)) continue;
+    seen.add(param);
+    const info = outputMap.get(param);
+    const feedsGroups = downstreamPhysicsGroups(allGroups, groupIndex, param);
+    const entry: DownstreamEntry = {
+      ...(full && info?.bindings.length ? { bindings: info.bindings } : {}),
+      ...(info?.targets.length ? { targets: info.targets } : {}),
+      ...(feedsGroups.length ? { feedsGroups } : {}),
+    };
+    if (Object.keys(entry).length) downstream[param] = entry;
+  }
+  return Object.keys(downstream).length ? downstream : undefined;
 }
 
-/** 保持与 edit_physics 一致的编辑态编号：pendulum 不含固定锚点 0，首节可动摆锤为 vertexIndex 1。 */
+/** 保持与 edit_physics 一致的纯可编辑结构（inputs / normalization / pendulum / outputs）；只读拓扑单列于 downstream。 */
 export function describePhysicsGroup(
   group: PhysicsGroupDef,
-  outputMap: Map<string, OutputBindingSummary> | undefined,
+  outputMap: Map<string, OutputBindingSummary>,
   detail: 'summary' | 'full',
-  allGroups?: readonly PhysicsGroupDef[],
-  groupIndex = -1,
+  allGroups: readonly PhysicsGroupDef[],
+  groupIndex: number,
 ) {
-  const feedsFor = (param: string) => allGroups && groupIndex >= 0 ? downstreamPhysicsGroups(allGroups, groupIndex, param) : [];
+  const downstream = buildDownstream(group, outputMap, allGroups, groupIndex, detail === 'full');
+  const editableOutputs = group.outputs.map(({ type: _type, ...out }) => out);
   if (detail === 'summary') {
     return {
       id: group.id,
       ...(group.name !== undefined ? { name: group.name } : {}),
       inputs: group.inputs,
       pendulumLinks: Math.max(0, group.vertices.length - 1),
-      outputs: group.outputs.map(output => outputMap
-        ? enrichOutput(output, outputMap, feedsFor(output.param), false)
-        : (() => { const { type: _type, ...rest } = output; return rest; })()),
+      outputs: editableOutputs,
+      ...(downstream ? { downstream } : {}),
     };
   }
-  const { vertices, outputs, ...rest } = group;
+  const { vertices, outputs: _outputs, ...rest } = group;
   return {
     ...rest,
     pendulum: vertices.slice(1).map(({ radius, mobility, delay, acceleration }) =>
       ({ length: radius, mobility, delay, acceleration })),
-    outputs: outputs.map(output => outputMap
-      ? enrichOutput(output, outputMap, feedsFor(output.param), true)
-      : (() => { const { type: _type, ...out } = output; return out; })()),
+    outputs: editableOutputs,
+    ...(downstream ? { downstream } : {}),
   };
 }
 
@@ -150,13 +159,12 @@ export function createInspectPhysicsTool(context: RigToolContext | PhysicsContex
       revision,
       fps: physics.fps,
       groupCount: physics.groups.length,
+      ...(isPhysicsContext(context) ? { source: context.source, drivers: context.drivers } : {}),
       groups: matched,
     };
     if (args.includeCandidates && isPhysicsContext(context)) {
       const shadows = await readShadowBindings(context.taskRoot, context.stepDir);
       result.canvas = snapshot.canvas;
-      result.source = context.source;
-      result.drivers = context.drivers;
       result.candidates = physicsParts({ ...context, base: snapshot }, shadows).candidates;
     }
     return result;

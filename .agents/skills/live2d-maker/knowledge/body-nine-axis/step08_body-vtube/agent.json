@@ -5,7 +5,6 @@
     ],
     "tools": [
       "inspect_physics",
-      "edit_physics",
       "inspect_rig",
       "inspect_paramaters",
       "view_rig"
