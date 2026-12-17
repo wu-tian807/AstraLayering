@@ -60,6 +60,7 @@ const stages = [
  {name:'穿戴组装',id:'character-assembly'}, {name:'阴影蒙版',id:'shadow'},
  {name:'头部九轴',id:'nine-axis'}, {name:'身体九轴',id:'body-nine-axis'},
  {name:'五官绑定',id:'facial-rig'}, {name:'模拟光照',id:'normal-depth'},
+ {name:'默认动画与有源物理',id:'default-motion'},
 ];
 const runnableStages=(initial.sections||stages.slice(0,6).map(stage=>stage.id)).map(id=>stages.find(stage=>stage.id===id)).filter(Boolean);
 const routeIndex=id=>runnableStages.findIndex(stage=>stage.id===id);
@@ -72,7 +73,7 @@ const visibleStage=index=>{
  return workflowSectionVisible(id,data.run,observed);
 };
 // After the character preparation the character and clothing lanes run side by side; both merge into the assembly.
-const flowLanes = [{name:'人物线',stages:[0,1]}, {name:'衣服线',stages:[2,3]}], mergeStages = [4,5,9,6,7,8];
+const flowLanes = [{name:'人物线',stages:[0,1]}, {name:'衣服线',stages:[2,3]}], mergeStages = [4,5,9,6,7,8,10];
 const laneOf = index => flowLanes.findIndex(lane=>lane.stages.includes(index));
 const isRasterSection = index => ['raster-layering','clothing-raster-layering'].includes(stages[index]?.id);
 const hasKraPreview = index => isRasterSection(index)||stages[index]?.id==='character-assembly'
@@ -684,6 +685,10 @@ function connectFlow() {
  if(cards[7]&&cards[8]){
   const done=finished(stages[7])&&finished(stages[8]);
   link(cards[7],cards[8],'独立入口',done,(cards[7].x+cards[7].w+cards[8].x-6)/2,undefined,undefined,'body-facial-rig');
+ }
+ if(cards[8]&&cards[10]){
+  const done=finished(stages[8])&&finished(stages[10]);
+  link(cards[8],cards[10],'独立入口',done,(cards[8].x+cards[8].w+cards[10].x-6)/2,undefined,undefined,'facial-default-motion');
  }
  // The clothing lane hangs off the character preparation, down the left gutter.
  if(cards[0]&&cards[2]){

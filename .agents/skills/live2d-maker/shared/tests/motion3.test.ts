@@ -230,3 +230,55 @@ test('timed view_rig applies idles after mapping and before the pendulum, withou
   assert.ok(result.frames.some(frame => Math.abs(frame.params.y) > .001));
   assert.ok(result.frames.length <= 3 * fps + 1);
 });
+
+test('mergeIdleMotions uses Step at sawtooth loop seams without backward interpolation at higher frame rates', () => {
+  const spin: Motion3Document = {
+    Version: 3,
+    Meta: { Duration: 2, Fps: 60, Loop: true, AreBeziersRestricted: true },
+    Curves: [{ Target: 'Parameter', Id: 'x', Segments: [0, 0, 0, 2, 4] }],
+  };
+  const breath = clip('y', 4, 1);
+  const merged = mergeIdleMotions([
+    { ref: { id: 'spin', source: 'spin', role: 'idle', fadeIn: 0 }, doc: spin },
+    { ref: { id: 'breath', source: 'breath', role: 'idle', fadeIn: 0 }, doc: breath },
+  ]);
+  assert.equal(merged.Meta.Duration, 4);
+  const spinCurve = merged.Curves.find(c => c.Id === 'x')!;
+  // Cycle 0: [0,0] --Linear(0)--> [2,4]; Seam: --Step(2)--> [2,0]; Cycle 1: --Linear(0)--> [4,4].
+  assert.deepEqual(spinCurve.Segments, [0, 0, 0, 2, 4, 2, 2, 0, 0, 4, 4]);
+  near(evaluateMotion3Curve(spinCurve, 1.99, 4, true, true), 3.98);
+  near(evaluateMotion3Curve(spinCurve, 2.0, 4, true, true), 0);
+  near(evaluateMotion3Curve(spinCurve, 2.01, 4, true, true), 0.02);
+  near(evaluateMotion3Curve(spinCurve, 3.99, 4, true, true), 3.98);
+  near(evaluateMotion3Curve(spinCurve, 4.0, 4, true, true), 0);
+});
+
+test('timed view_rig wraps repeat parameters instead of clamping them when expressions are active', () => {
+  const spinRef: MotionRef = { id: 'spin', source: 'spin', role: 'idle', fadeIn: 0 };
+  const spinDoc: Motion3Document = {
+    Version: 3,
+    Meta: { Duration: 2, Fps: 60, Loop: true, AreBeziersRestricted: true },
+    Curves: [{ Target: 'Parameter', Id: 'spin', Segments: [0, 0, 0, 2, 16] }],
+  };
+  const snapshot: StepSnapshot = {
+    canvas: [16, 16], layers: [], forms: new Map(),
+    deformers: { version: 3, kind: 'deformer-tree', deformers: [] },
+    parameters: {
+      version: 1, kind: 'parameters', bindings: [],
+      parameters: [
+        { id: 'spin', min: 0, max: 4, default: 0, repeat: true },
+        { id: 'y', min: -1, max: 1, default: 0 },
+      ],
+    },
+    motions: manifest(spinRef),
+    animations: new Map([[spinRef.source, spinDoc]]),
+    expressions: { version: 1, kind: 'expressions', expressions: [{ id: 'neutral', source: 'neutral', defaultActive: true }] },
+    expressionDocs: new Map([['neutral', { Type: 'Live2D Expression', Parameters: [{ Id: 'y', Value: 0.5, Blend: 'Overwrite' }] }]]),
+  };
+  const result = planPreview(snapshot, [{ time: 0, params: {} }, { time: 2, params: {} }]);
+  // At t = 1.25s, raw spin = 10 -> wraps to 2 (would have been clamped to 4 before fix).
+  near(result.frames[Math.round(1.25 * fps)].params.spin, 2);
+  // At t = 1.75s, raw spin = 14 -> wraps to 2.
+  near(result.frames[Math.round(1.75 * fps)].params.spin, 2);
+  near(result.frames[Math.round(1.25 * fps)].params.y, 0.5);
+});

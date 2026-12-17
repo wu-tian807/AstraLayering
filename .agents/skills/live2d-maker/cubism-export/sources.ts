@@ -58,8 +58,16 @@ export async function readCubismSources(root: string, run: TaskRun) {
     }
   };
   let staleFacial = false;
-  const usable = async (step: string) => {
+  const usable = async (step: string): Promise<boolean> => {
     if (step === '.') return true;
+    if (step.startsWith('default-motion/')) {
+      if (!await sourceFile(root, posix.join(step, '.completed'))) return false;
+      const source = await officialJson(root, posix.join(step, 'source.json'));
+      if (typeof source?.upstream === 'string' && !source.upstream.startsWith('default-motion/')) {
+        return usable(source.upstream);
+      }
+      return true;
+    }
     if (step.startsWith('facial-rig/')) {
       if ((step !== 'facial-rig/step09_expressions' && step !== 'facial-rig/step08_facial-vtube')
         || !await sourceFile(root, posix.join(step, '.completed'))) return false;
@@ -102,7 +110,7 @@ export async function readCubismSources(root: string, run: TaskRun) {
   }
   // Discovery skips broken table pairs. Never silently fall back to an older
   // face-only model if a later completed native head snapshot lost a table.
-  if (rigStep !== '.' && !rigStep?.startsWith('facial-rig/')) {
+  if (rigStep !== '.' && !rigStep?.startsWith('facial-rig/') && !rigStep?.startsWith('default-motion/')) {
     for (const stage of bodyStages.toReversed()) {
       if (!await sourceFile(root, stage.path + '/.completed')) continue;
       await snapshotFiles(root, stage, true);

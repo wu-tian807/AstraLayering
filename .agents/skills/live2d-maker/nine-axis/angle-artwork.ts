@@ -1,4 +1,4 @@
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join, posix } from 'node:path';
 import { headModels, legacyHairStage } from '../shared/nine-axis.ts';
 import { bodyStages } from '../body-nine-axis/physics-stage.ts';
@@ -28,8 +28,30 @@ export async function headModelArtwork(taskRoot: string, step: string) {
   if (stage) return stage.artwork ?? angleArtwork(taskRoot);
 }
 
-export function shadowBindingsPath(root: string, step?: string) {
+export function shadowBindingsPath(root: string, step?: string): string {
   const normalized = step && toTaskPath(root, step);
+  if (normalized?.startsWith('default-motion/')) {
+    try {
+      const raw = JSON.parse(readFileSync(join(root, normalized, 'source.json'), 'utf8'));
+      if (typeof raw?.shadows === 'string' && existsSync(join(root, raw.shadows))) return raw.shadows;
+      if (typeof raw?.upstream === 'string' && !raw.upstream.startsWith('default-motion/')) {
+        return shadowBindingsPath(root, raw.upstream);
+      }
+    } catch {
+      // Fall through to candidate scan when source.json is absent or unreadable.
+    }
+    const candidates = [
+      'facial-rig/step05_eye-detail/shadows.json',
+      'facial-rig/step02_clean-overlays/shadows.json',
+      'facial-rig/step01_artwork/shadows.json',
+      'body-nine-axis/step06_body-shading/shadows.json',
+      'nine-axis/step08_jaw-line/shadows.json',
+      'nine-axis/step06_head-accessories/shadows.json',
+    ];
+    for (const candidate of candidates) {
+      if (existsSync(join(root, candidate))) return candidate;
+    }
+  }
   if (normalized?.startsWith('facial-rig/')) {
     const stepId = posix.basename(normalized);
     const index = (facialRigSteps as readonly string[]).indexOf(stepId);

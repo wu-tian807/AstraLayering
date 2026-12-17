@@ -74,7 +74,8 @@ export function planPreview(snapshot: StepSnapshot, keys: Key[], scope: PreviewS
     for (const [id, v] of Object.entries(row)) {
       const entry = catalog.byId.get(id);
       const editable = entry && (!entry.reason || (isolated.has(id) && !scope.lockedIds?.includes(id)));
-      const valid = tracking ? catalog.signals.has(id) : editable && v >= entry.spec.min && v <= entry.spec.max;
+      const valid = tracking ? catalog.signals.has(id)
+        : editable && (entry.spec.repeat || (v >= entry.spec.min && v <= entry.spec.max));
       if (!valid || !Number.isFinite(v)) throw Error('Invalid input: ' + id + ' (inspect_paramaters)');
     }
     return row;

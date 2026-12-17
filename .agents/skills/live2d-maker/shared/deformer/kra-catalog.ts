@@ -127,6 +127,36 @@ export async function resolveStepKraPath(root: string, stepDir: string): Promise
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
   }
+  // 默认动画与有源物理沿用上游最新 KRA（经 source.json 记录，缺省顺延五官/九轴）。
+  if (normalizedStep.startsWith('default-motion/')) {
+    try {
+      const source = JSON.parse(await readFile(await safeTaskPath(root, posix.join(normalizedStep, 'source.json')), 'utf8'));
+      if (typeof source?.document === 'string') {
+        const info = await lstat(await safeTaskPath(root, source.document));
+        if (info.isFile() && info.size > 0) return source.document;
+      }
+      if (typeof source?.upstream === 'string' && !source.upstream.startsWith('default-motion/')) {
+        return resolveStepKraPath(root, source.upstream);
+      }
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+    }
+    for (const sourcePath of [
+      'facial-rig/step05_eye-detail/source.json',
+      'facial-rig/step02_clean-overlays/source.json',
+      'facial-rig/step01_artwork/source.json',
+    ]) {
+      try {
+        const source = JSON.parse(await readFile(await safeTaskPath(root, sourcePath), 'utf8'));
+        if (typeof source?.document === 'string') {
+          const info = await lstat(await safeTaskPath(root, source.document));
+          if (info.isFile() && info.size > 0) return source.document;
+        }
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+      }
+    }
+  }
   // 五官步骤按阶段沿用对应最新 KRA（step05_eye-detail -> step02_clean-overlays -> step01_artwork）。
   if (normalizedStep.startsWith('facial-rig/')) {
     const stepId = posix.basename(normalizedStep);
@@ -212,7 +242,8 @@ export async function discoverRigSteps(root: string): Promise<string[]> {
       if (await isCubismStep(root, candidate)) found.push(candidate);
     }
   };
-  // 五官绑定位于九轴之后，优先作为最终模型来源。
+  // 默认动画与有源物理位于基础流水线末端，其次为五官绑定与九轴。
+  await scanSection('default-motion');
   await scanSection('facial-rig');
   await scanSection('body-nine-axis', true);
   await scanSection('nine-axis', true);

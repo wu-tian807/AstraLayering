@@ -142,7 +142,7 @@ function tileCurve(curve, meta, repeats, restricted) {
   const output = [0, data[1]];
   for (let k = 0; k < repeats; k++) {
     const offset = k * meta.Duration;
-    if (k && output.at(-1) !== data[1]) output.push(0, offset, data[1]);
+    if (k && output.at(-1) !== data[1]) output.push(2, offset, data[1]);
     if (data[0] > 0) output.push(2, offset + data[0], data[1]);
     for (let i = 2; i < data.length;) {
       const type = data[i++];

@@ -1,0 +1,92 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "summary": {
+      "type": "string",
+      "minLength": 1,
+      "description": "整体盘点结论、有源物理与默认动画的分工思路摘要。"
+    },
+    "activeParts": {
+      "type": "array",
+      "minItems": 1,
+      "description": "分配给「有源物理（可附带驱动无源物理）」阶段的部件清单：含全身呼吸本体与现有物理微风混入，以及需要建立有源物理摆链的部件；纯循环动画且不需要物理摆链的部件不要放这里。",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "description": "部件项英文/下划线唯一标识，如 breath、cat_ears、tail。"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "description": "部件中文名称。"
+          },
+          "goal": {
+            "type": "string",
+            "minLength": 1,
+            "description": "用自然语言描述本部件要做的呼吸形变、有源物理摆链或向现有物理组混入呼吸/微风的效果。"
+          },
+          "passiveLinkage": {
+            "type": "string",
+            "minLength": 1,
+            "description": "可选：顺带附带的不冲突无源物理随动（例如低头时耳朵轻微压耳、歪头时微垂）。"
+          }
+        },
+        "required": ["id", "name", "goal"]
+      }
+    },
+    "motionClips": {
+      "type": "array",
+      "minItems": 1,
+      "description": "分配给「默认动画（motion3）」阶段的清单：含基础呼吸动画、无需物理摆链的纯动画部件（如风车旋转、光环浮沉），以及用于驱动有源物理根部的间歇/往复动画；仅靠呼吸或九轴随动的纯物理件不要放这里。",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "description": "动画唯一标识，如 breath、pinwheel_spin、ear_twitch。"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "description": "动画中文名称。"
+          },
+          "linkedActivePartId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "description": "可选：若本条动画驱动某一项 activeParts 的根部（如呼吸本体、猫耳根部、尾巴根部），填对应的 activeParts[].id；若为无需物理摆链的纯动画件（如风车自转、光环纯漂浮），省略此字段。"
+          },
+          "goal": {
+            "type": "string",
+            "minLength": 1,
+            "description": "用自然语言描述本条动画的表现方式、循环特征（如持续恒速旋转、柔和往复漂浮、留白间歇轻抖等）与预期观感。"
+          }
+        },
+        "required": ["id", "name", "goal"]
+      }
+    },
+    "skippedParts": {
+      "type": "array",
+      "description": "经评估决定不制作默认动画或有源物理的部件及原因（如抱胸手臂、强遮挡部位）。",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "name": { "type": "string", "minLength": 1 },
+          "reason": { "type": "string", "minLength": 1 }
+        },
+        "required": ["name", "reason"]
+      }
+    }
+  },
+  "required": ["summary", "activeParts", "motionClips"]
+}

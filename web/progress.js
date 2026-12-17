@@ -109,6 +109,7 @@ export const sectionSteps = [
     step('step08_facial-vtube', '五官面捕映射', 'pending', [], '继承眼部物理与上游头身映射，为可控五官参数校准 VTube Studio 面捕映射（vtube.json）。'),
     step('step09_expressions', '基础表情预设', 'pending', [], '继承五官几何、物理与面捕映射，基于现有五官参数制作基础情绪 .exp3.json 表情包（支持后续增量扩展）。')],
   [{ ...step('step01', '生成与验收贴图', 'pending'), processDirectory: 'normal-depth/step01_normal-depth' }],
+  [step('step01_plan', '部件盘点与需求分类', 'pending', [], '只读盘点角色全身与现有物理链，按描述输出呼吸、有源物理、默认动画与跳过清单（plan.json）。')],
 ];
 
 export function groupLayers(groups) {
@@ -269,6 +270,9 @@ stepArtifacts.push({
 stepArtifacts.push({
   step01: [image('normal-depth/step01_normal-depth/normal.png', '法线'), image('normal-depth/step01_normal-depth/depth.png', '深度'), file('normal-depth/step01_normal-depth/report.md', '贴图报告')],
 });
+stepArtifacts.push({
+  step01_plan: [file('default-motion/step01_plan/plan.json', '部件与动画规划'), file('default-motion/step01_plan/notes.md', '盘点说明')],
+});
 
 export function workflowSectionVisible(id, run, observed) {
   if (id.startsWith('clothing-')) return run?.clothingMode !== 'off' && observed;
@@ -277,6 +281,7 @@ export function workflowSectionVisible(id, run, observed) {
   if (id === 'nine-axis') return observed || run?.to === id;
   if (id === 'body-nine-axis') return observed;
   if (id === 'facial-rig') return observed;
+  if (id === 'default-motion') return observed;
   return true;
 }
 
@@ -286,7 +291,7 @@ export function workflowSectionHasProducts(id, files, versions = {}) {
     return ['normal-depth/step01_normal-depth', 'shadow/step01_normal-depth', 'lighting']
       .some(directory => ['normal.png', 'depth.png'].some(name => has(directory + '/' + name)));
   }
-  const index = id === 'nine-axis' ? 6 : id === 'body-nine-axis' ? 7 : id === 'facial-rig' ? 8 : undefined;
+  const index = id === 'nine-axis' ? 6 : id === 'body-nine-axis' ? 7 : id === 'facial-rig' ? 8 : id === 'default-motion' ? 10 : undefined;
   if (index === undefined) return false;
   return Object.values(stepArtifacts[index]).flat().some(({ path }) =>
     !/\/(?:source|head_parts_manifest|body_parts_manifest|selected-frames)\.json$|\.md$/.test(path) && has(path));
