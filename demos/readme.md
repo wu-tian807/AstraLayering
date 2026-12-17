@@ -22,7 +22,9 @@ KRA 保留可编辑图层，PNG 展示合成结果。下面依次是 Jianma、Pi
 
 ## 九轴工程
 
-[Pink Doll](pink-doll/README.md) 保留安装包使用的完整工程，身体九轴到 Body Z。[Black Pink Doll](black-pink-doll/README.md) 从头部 Step09 继续到身体 Step06，可在工作台切换静态验收和跟随预览。两者均可直接打开。
+新版工作台和安装包使用 [Pink Doll v2](pink-doll-v2/) 的静态画稿、预览和投影关系。下列九轴工程使用旧版任务格式，打开或重新导出时请使用对应版本的程序。
+
+[Pink Doll](pink-doll/README.md) 保留到身体 Body Z。[Black Pink Doll](black-pink-doll/README.md) 包含身体 Step08 和五官 Step03。
 
 [Pink Doll (old)](pink-doll-old/README.md) 在仓库只保存新增动作、不同的上游模型和必要的回放依赖。在仓库根目录安装项目依赖后运行以下命令，输出目录需要是新目录。
 
@@ -30,6 +32,6 @@ KRA 保留可编辑图层，PNG 展示合成结果。下面依次是 Jianma、Pi
 node scripts/build-demo-versions.mjs --output .run/demo-versions
 ```
 
-将工作台基准文件夹选为 `.run/demo-versions`，即可分别打开新旧两版 Pink Doll。构建后的工程可单独移动和重新导出。安装包仍只附带 `pink-doll`。
+将旧版工作台的基准文件夹选为 `.run/demo-versions`，即可分别打开两版 Pink Doll。构建后的工程可单独移动。
 
-构建脚本只读取清单内的文件。它会验证共享依赖和差异文件的 SHA-256，再用正式导出流程生成旧版。如果新版画稿或动作变化导致依赖不一致，需要核对对应的 `delta.json`。新版补齐动作后，可移除旧版中已被替代的差异，同时保留其他旧动作仍在使用的依赖。
+构建脚本只读取清单内的文件。它会验证共享依赖和差异文件的 SHA-256，再按原始字节重建旧版归档和清单。如果新版画稿或动作变化导致依赖不一致，需要核对对应的 `delta.json`。新版补齐动作后，可移除旧版中已被替代的差异，同时保留其他旧动作仍在使用的依赖。

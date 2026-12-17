@@ -15,7 +15,7 @@
     },
     "part-layering/occlusion.json": {
       "bytes": 48258,
-      "sha256": "b2dc2ce629d45ea91d39a370d26f869d4e10e2e71122fc00c84dd4f4383b911a"
+      "sha256": "b7083a51d59865f7b0d4948662b3844e5217851de0fa8a18c571b60d7a3d94e2"
     },
     "part-layering/parts/arms.svg": {
       "bytes": 29171,
@@ -82,16 +82,16 @@
       "sha256": "3a07a213a28dd9827bddf368544a95e136d3db4cdf243a5098e32f0e2077d440"
     },
     "part-layering/parts/arms/arm_right/bracelet_front.svg": {
-      "bytes": 2888,
-      "sha256": "82a2d5806e65d233d4e6a926a0432f08776bcf8b9e085c260302aa088614ed52"
+      "bytes": 1490,
+      "sha256": "5d57c3946a7a9ef760e7e7383ae95d26e1640a63704c90fccc43f812bd2af197"
     },
     "part-layering/parts/arms/arm_right/forearm.svg": {
-      "bytes": 8951,
-      "sha256": "c1f299b26eb348e4256ff4f7ce984f91c713bfcebeb61785b6c1a64a266851a6"
+      "bytes": 4863,
+      "sha256": "4b640fbe6b5bf5f601b3948519928181129779e3d693efdbc81c35f91a4f9124"
     },
     "part-layering/parts/arms/arm_right/hand.svg": {
-      "bytes": 4067,
-      "sha256": "261d1d48ef7dea598b8534a7362d7dcd409fae6c6664d201abc017c42a816033"
+      "bytes": 3091,
+      "sha256": "6d00df524446e476fad3bbdf25c8d5021c9092004acef5559abfc76b148fdacb"
     },
     "part-layering/parts/arms/arm_right/hand/index_finger.svg": {
       "bytes": 934,
@@ -118,8 +118,8 @@
       "sha256": "cde21d346f1935881bfb2cdc8545742d1df82e935c3378b2ef986cc6ea41534c"
     },
     "part-layering/parts/arms/arm_right/upper_arm.svg": {
-      "bytes": 11284,
-      "sha256": "a9b3eae58559b106ec7a4656143cb4300e1b77e3446ec72068b5cade9ab36949"
+      "bytes": 8420,
+      "sha256": "aab33b68df825e58b1a440b4a64e8a34f3d7783e6078fa33a90057a074eeb539"
     },
     "part-layering/parts/body.svg": {
       "bytes": 23981,
@@ -146,8 +146,8 @@
       "sha256": "0f29296a64953f8a6f862918c67b6119913ace2f242ea6c0f155157783b10888"
     },
     "part-layering/parts/face.svg": {
-      "bytes": 37981,
-      "sha256": "4dc9ae8199bcbc8cb3d475173de47b8f507ed89c49eda18190b5f71a62dfa51e"
+      "bytes": 18875,
+      "sha256": "e96a249cacc0b35217457c85fb0cfae9e85d65f5615fb6c58a5c8882ffee0d81"
     },
     "part-layering/parts/face/ears.svg": {
       "bytes": 6435,
@@ -250,8 +250,8 @@
       "sha256": "17739c7c6b1813af94d6497af1a2bd8feb8a21191a464078ef089cd87add9ce8"
     },
     "part-layering/parts/face/face_base.svg": {
-      "bytes": 30260,
-      "sha256": "f0003d62f1f0654f5cd9c8ea21607bbf72aeaeda0d90b6f89c9cbfb9699c583b"
+      "bytes": 12186,
+      "sha256": "8646d2b5c337e482875baa4fb8967063f2638d9693cc20a79f92e65518c40d1c"
     },
     "part-layering/parts/face/mouth.svg": {
       "bytes": 971,
@@ -402,8 +402,8 @@
       "sha256": "ce90e69162ae68510b7f851b6648ce4db3e202a6af823da58d5d9b840be6d506"
     },
     "part-layering/parts/tail.svg": {
-      "bytes": 74837,
-      "sha256": "90ce00b199ffa95fa6b15817411fa3b165cacab39be326b20b832ee340ce883c"
+      "bytes": 32619,
+      "sha256": "051142224faddadf6159bb57c115b7621b3edcfb110fb75ab028c264967fc82b"
     },
     "part-layering/parts/tanuki.svg": {
       "bytes": 18032,
@@ -458,8 +458,8 @@
       "sha256": "fd6acaa1a93d4cbd7efa37f014bed84a7531309747e2d8d15dfdf16e9cfb005d"
     },
     "part-layering/preview.svg": {
-      "bytes": 562637,
-      "sha256": "89888e9fefc4b321729cc080900b3c2160531c9245fc2ab409b0510aeaff4080"
+      "bytes": 493995,
+      "sha256": "7b14286ed53bae65b4c5d38cb5b791d1b591345109dea9453c1e5384d8e573f5"
     },
     "part-layering/references/base-subject.png": {
       "bytes": 4134081,
@@ -1782,8 +1782,8 @@
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
     "part-layering/step14_occlusion/preview.svg": {
-      "bytes": 555156,
-      "sha256": "4706f5409f216f3dca78c0e1608ff8b6ece37eb14a5a9065019ad0311e5cbfa6"
+      "bytes": 486514,
+      "sha256": "66e94b8e4066736b3a957608734f98c4d6c91fdb9e74fbb67f07ad86647a05b2"
     },
     "run.json": {
       "bytes": 357,
