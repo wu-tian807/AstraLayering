@@ -21,30 +21,25 @@ function formatValue(value) {
   return Object.is(rounded, -0) ? '0' : String(rounded);
 }
 
-function axisMetadata(parameters, bindings) {
-  const byParam = new Map();
-  for (const spec of parameters) {
-    byParam.set(spec.id, {
-      spec,
-      keys: new Set([spec.default]),
-      modes: new Set(),
-      outOfRange: new Set(),
-      bound: false,
-    });
+const keyPosition = (spec, value) => spec.min === spec.max ? 50 : 100 * (value - spec.min) / (spec.max - spec.min);
+
+function defaultStar() {
+  const marker = document.createElement('span');
+  marker.className = 'rig-default-star';
+  marker.textContent = '★';
+  marker.setAttribute('role', 'img');
+  return marker;
+}
+
+function axisMetadata(entry) {
+  const { spec, bindings, keys } = entry;
+  const modes = new Set(), outOfRange = new Set();
+  for (const b of bindings) {
+    const axis = b.axes.find(a => a.parameterId === spec.id);
+    modes.add(axis.interpolation ?? 'linear');
+    if (axis.keys[0] > spec.min || axis.keys.at(-1) < spec.max) outOfRange.add(axis.outOfRange ?? 'disable');
   }
-  for (const binding of bindings) {
-    for (const axis of binding.axes) {
-      const info = byParam.get(axis.parameterId);
-      if (!info) continue;
-      info.bound = true;
-      for (const k of axis.keys) info.keys.add(k);
-      info.modes.add(axis.interpolation ?? 'linear');
-      if (axis.keys[0] > info.spec.min || axis.keys.at(-1) < info.spec.max) {
-        info.outOfRange.add(axis.outOfRange ?? 'disable');
-      }
-    }
-  }
-  return byParam;
+  return { modes, outOfRange, keys };
 }
 
 const HEAD_ANGLE_PARAM_IDS = Object.values(POSE_AXES.head).flatMap(axis => [axis.id, axis.driver]);
@@ -115,7 +110,8 @@ export class RigPanel {
     this.showWireframe = false;
     this.selectedDeformer = null;
 
-    // Manual parameter values (user sliders). Separate from follow/mapped params.
+    // One editable default pose. Live inputs only change the evaluated frame.
+    this.initialParams = {};
     this.baseParams = {};
     this.paramBindings = new Map();
     this.signalBindings = new Map();
@@ -230,6 +226,7 @@ export class RigPanel {
     this.catalog = null;
     this.setVTubeSource(null);
     this.loadError = null;
+    this.initialParams = {};
     this.baseParams = {};
     this.paramBindings.clear();
     this.signalBindings.clear();
@@ -360,14 +357,15 @@ export class RigPanel {
       this.evaluatorHiddenByEffect = null;
       this.baseByUuid = null;
 
-      const preserved = this.docId === docId ? { ...this.baseParams } : {};
-      this.baseParams = {};
-      for (const spec of parameters.parameters) {
-        const prev = preserved[spec.id];
-        this.baseParams[spec.id] = Number.isFinite(prev)
-          ? Math.max(spec.min, Math.min(spec.max, prev))
-          : spec.default;
+      const preserve = this.docId === docId && this.stepDir === entry.stepDir;
+      const initial = Object.fromEntries(parameters.parameters.map(p => [p.id, p.default]));
+      const defaults = { ...initial };
+      if (preserve) for (const spec of parameters.parameters) {
+        const prev = this.baseParams[spec.id];
+        if (Number.isFinite(prev) && prev !== this.initialParams[spec.id]) defaults[spec.id] = clampParameter(spec, prev);
       }
+      this.initialParams = initial;
+      this.baseParams = defaults;
       this.docId = docId;
       this.body?.configure(parameters, data.vtube);
       this.project = project;
@@ -410,6 +408,8 @@ export class RigPanel {
     const entry = this.catalog.byId.get(spec.id);
     wrap.classList.toggle('physics-input', !!entry.physicsInput);
     wrap.classList.toggle('physics-output', this.catalog.outputs.has(spec.id));
+    const label = wrap.querySelector('.rig-param-name, span');
+    if (label && entry.description) label.title = spec.id + ' · ' + entry.description;
     const badges = parameterBadges(entry);
     if (entry.group === 'face') badges.push('<span class="param-chip chip-face" title="五官绑定参数，与头部姿态叠加">五官</span>');
     if (info?.modes.has('step')) badges.push('<span class="param-chip chip-step" title="该轴含阶跃突变关键帧">突变</span>');
@@ -532,23 +532,63 @@ export class RigPanel {
     this.setManualParams(pose);
   }
 
+  selectKey(patch) {
+    if (Object.keys(patch).some(id => this.headVisibility?.locksParameter(id)
+        || (this.physics?.activeRuntime && this.catalog.outputs.has(id)))) return;
+    // Like a slider drag, override only these axes until the next pointer move.
+    this.setManualParams(patch);
+  }
+
   buildSingleParamRow(spec, info) {
     const { wrap, range, num } = this.buildValueRow(spec, 'param', value => this.setManualParams({ [spec.id]: value }));
     const mouseButtons = this.buildParameterTools(spec, wrap, info);
     wrap.append(range);
 
     const keyButtons = [];
-    const keys = [...(info?.keys ?? [spec.default])].sort((a, b) => a - b);
-    if (keys.length > 1) {
+    const target = this.catalog.views.all.groups.flatMap(g => g.items)
+      .find(item => item.driver === spec.id && item.keys.size && this.catalog.outputs.has(item.spec.id));
+    if (target) {
+      const link = document.createElement('button');
+      link.type = 'button';
+      link.className = 'rig-key-target';
+      link.textContent = '查看 ' + target.spec.id + ' · ' + target.keys.size + ' 个键';
+      link.title = '物理运行时显示实时输出，关闭物理可直接定位到原始键位';
+      link.addEventListener('click', () => {
+        this.groupOpen.set(target.group, true);
+        this.paramFilter = 'outputs';
+        this.renderParameters();
+        const row = this.paramControls.get(target.spec.id)?.num.closest('[data-param-id]');
+        if (row) {
+          row.closest('details').open = true;
+          row.scrollIntoView({ block: 'nearest' });
+        }
+      });
+      wrap.append(link);
+    }
+    const keys = [...info.keys.keys()].sort((a, b) => a - b);
+    const ticks = document.createElement('div');
+    ticks.className = 'rig-key-ticks';
+    for (const k of keys) {
+      const marker = document.createElement('span');
+      marker.className = 'rig-key-tick';
+      marker.style.left = keyPosition(spec, k) + '%';
+      marker.title = k + ' · ' + info.keys.get(k).join('、');
+      ticks.append(marker);
+    }
+    const star = defaultStar();
+    ticks.append(star);
+    wrap.append(ticks);
+    if (keys.length) {
       const keyBar = document.createElement('div');
       keyBar.className = 'nine-keys';
       const inner = document.createElement('div');
       for (const k of keys) {
         const btn = document.createElement('button');
         btn.type = 'button';
-        btn.textContent = formatValue(k);
+        btn.textContent = String(k);
+        btn.title = info.keys.get(k).join('、');
         btn.dataset.key = String(k);
-        btn.addEventListener('click', () => this.setManualParams({ [spec.id]: k }));
+        btn.addEventListener('click', () => this.selectKey({ [spec.id]: k }));
         keyButtons.push({ btn, key: k });
         inner.append(btn);
       }
@@ -556,7 +596,7 @@ export class RigPanel {
       wrap.append(keyBar);
     }
     const expBadge = wrap.querySelector('.chip-exp');
-    this.paramControls.set(spec.id, { spec, range, num, keyButtons, mouseButtons, expBadge });
+    this.paramControls.set(spec.id, { spec, range, num, keyButtons, mouseButtons, expBadge, star });
     return wrap;
   }
 
@@ -627,14 +667,60 @@ export class RigPanel {
     const handle = document.createElement('span');
     handle.className = 'rig-pad-handle';
     handle.setAttribute('aria-hidden', 'true');
-    pad.append(crossH, crossV, handle);
+    const star = defaultStar();
+    pad.append(crossH, crossV, handle, star);
+
+    // Project actual slots, never the Cartesian product of unrelated one-axis keys.
+    const tracks = this.catalog.byId.get(px.id).bindings.filter(b => b.axes.some(a => a.parameterId === py.id));
+    const keyButtons = [];
+    const drawKeys = selected => {
+      for (const { btn } of keyButtons) btn.remove();
+      keyButtons.length = 0;
+      const positions = new Map();
+      for (const b of tracks) {
+        if (selected && selected !== b.id) continue;
+        const ix = b.axes.findIndex(a => a.parameterId === px.id);
+        const iy = b.axes.findIndex(a => a.parameterId === py.id);
+        for (const [slot, pose] of Object.entries(b.keyforms)) {
+          const indices = slot.split(',').map(Number);
+          const x = b.axes[ix].keys[indices[ix]], y = b.axes[iy].keys[indices[iy]];
+          const key = x + ',' + y;
+          if (!positions.has(key)) positions.set(key, { x, y, labels: new Set() });
+          positions.get(key).labels.add(b.id + ' · ' + pose);
+        }
+      }
+      for (const [key, { x, y, labels }] of positions) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.dataset.key = key;
+        btn.className = 'rig-pad-key';
+        btn.style.left = keyPosition(px, x) + '%';
+        btn.style.top = (100 - keyPosition(py, y)) + '%';
+        btn.title = key + ' · ' + [...labels].join('、');
+        btn.setAttribute('aria-label', btn.title);
+        btn.addEventListener('pointerdown', event => event.stopPropagation());
+        btn.addEventListener('dblclick', event => event.stopPropagation());
+        btn.addEventListener('click', () => this.selectKey({ [px.id]: x, [py.id]: y }));
+        keyButtons.push({ btn, x, y });
+        pad.append(btn);
+      }
+    };
+    if (tracks.length > 1) {
+      const select = document.createElement('select');
+      select.setAttribute('aria-label', '查看二维绑定');
+      select.add(new Option('全部联合键位', ''));
+      for (const b of tracks) select.add(new Option(b.id, b.id));
+      select.addEventListener('change', () => { drawKeys(select.value); this.syncControlValues(); });
+      card.append(select);
+    }
+    drawKeys('');
 
     const readout = document.createElement('output');
     readout.className = 'muted rig-linked-readout';
 
     let dragging = false;
     const applyPointer = (event) => {
-      if (!this.snapshot) return;
+      if (!this.snapshot || [px, py].some(p => this.paramControls.get(p.id)?.num.disabled)) return;
       const rect = pad.getBoundingClientRect();
       const nx = Math.max(-1, Math.min(1, ((event.clientX - rect.left) / Math.max(1, rect.width)) * 2 - 1));
       const ny = Math.max(-1, Math.min(1, 1 - ((event.clientY - rect.top) / Math.max(1, rect.height)) * 2));
@@ -663,7 +749,7 @@ export class RigPanel {
     });
 
     card.append(pad, readout);
-    this.linkedPads.push({ px, py, handle, readout, pad });
+    this.linkedPads.push({ px, py, handle, readout, pad, keyButtons, crossH, crossV, star });
     return card;
   }
 
@@ -779,8 +865,7 @@ export class RigPanel {
     for (const button of $('#rig-param-filter').children) {
       button.setAttribute('aria-pressed', String(button.dataset.paramFilter === this.paramFilter));
     }
-    const { parameters } = this.snapshot;
-    const meta = axisMetadata(parameters.parameters, parameters.bindings);
+
     this.paramControls.clear();
     this.linkedPads = [];
     const container = $('#rig-params-list');
@@ -819,7 +904,7 @@ export class RigPanel {
           continue;
         }
 
-        body.append(this.buildSingleParamRow(spec, meta.get(spec.id)));
+        body.append(this.buildSingleParamRow(spec, axisMetadata(this.catalog.byId.get(spec.id))));
 
         if (nextSpec) {
           const nextNextSpec = specs[i + 2];
@@ -846,6 +931,7 @@ export class RigPanel {
 
     this.syncMouseMapUI();
     this.resetBtn = $('#rig-pose-reset');
+    this.syncDefaultMarkers();
     this.syncControlValues();
   }
 
@@ -898,6 +984,7 @@ export class RigPanel {
       if (this.customMouseParams) delete this.customMouseParams[id];
       if (this.customMouseTarget) delete this.customMouseTarget[id];
     }
+    this.syncDefaultMarkers();
     this.syncControlValues();
     if (!this.active || hadPose !== this.hasPose) this.toolbarChanged?.();
     this.requestDraw?.();
@@ -1174,9 +1261,8 @@ export class RigPanel {
     if (!this.snapshot) return;
     this.pauseMouseFollow();
     this.trialSignals.clear();
-    for (const spec of this.snapshot.parameters.parameters) {
-      this.baseParams[spec.id] = spec.default;
-    }
+    this.baseParams = { ...this.initialParams };
+    this.syncDefaultMarkers();
     this.syncControlValues();
     this.toolbarChanged?.();
     this.requestDraw?.();
@@ -1204,8 +1290,7 @@ export class RigPanel {
   configureMotions() {
     this.motionTime = undefined;
     this.droppedPlayer = null;
-    const { motions, animations, parameters } = this.snapshot ?? {};
-    this.motionDefaults = Object.fromEntries((parameters?.parameters ?? []).map(p => [p.id, p.default]));
+    const { motions, animations } = this.snapshot ?? {};
     this.player = motions?.motions.length ? createMotionPlayer(motions, animations) : null;
     const idle = $('#effect-idle');
     idle.checked = !!motions?.motions.some(ref => ref.role === 'idle');
@@ -1233,7 +1318,7 @@ export class RigPanel {
 
   previewMotion(name, raw) {
     const doc = validateMotion3Document(raw);
-    const tracks = doc.Curves.filter(c => c.Target === 'Parameter' && Object.hasOwn(this.motionDefaults, c.Id));
+    const tracks = doc.Curves.filter(c => c.Target === 'Parameter' && Object.hasOwn(this.initialParams, c.Id));
     if (!tracks.length) throw Error('动画与当前模型没有同名参数');
     const ref = { id: 'preview', role: 'trigger', source: 'preview' };
     const preview = { ...doc, Curves: tracks };
@@ -1412,7 +1497,7 @@ export class RigPanel {
 
   previewExpression(name, raw) {
     const doc = validateExpression3Document(raw);
-    const params = doc.Parameters.filter(p => Object.hasOwn(this.motionDefaults, p.Id));
+    const params = doc.Parameters.filter(p => Object.hasOwn(this.initialParams, p.Id));
     if (!params.length) throw Error('表情与当前模型没有同名参数');
     const ref = { id: 'preview', name, source: 'preview' };
     const preview = { ...doc, Parameters: params };
@@ -1450,8 +1535,8 @@ export class RigPanel {
 
   preExpressionParams() {
     const out = this.inputParams();
-    this.player?.apply(out, this.motionDefaults);
-    this.droppedPlayer?.apply(out, this.motionDefaults);
+    this.player?.apply(out, this.initialParams);
+    this.droppedPlayer?.apply(out, this.initialParams);
     for (const spec of this.snapshot?.parameters.parameters ?? []) {
       if (Object.hasOwn(out, spec.id)) out[spec.id] = clampParameter(spec, out[spec.id]);
     }
@@ -1461,8 +1546,8 @@ export class RigPanel {
   applyExpressionsTo(base) {
     const out = { ...base };
     if (this.expressionPlayer || this.droppedExpressionPlayer) {
-      this.expressionPlayer?.apply(out, this.motionDefaults);
-      this.droppedExpressionPlayer?.apply(out, this.motionDefaults);
+      this.expressionPlayer?.apply(out, this.initialParams);
+      this.droppedExpressionPlayer?.apply(out, this.initialParams);
       for (const spec of this.snapshot?.parameters.parameters ?? []) {
         if (Object.hasOwn(out, spec.id)) out[spec.id] = clampParameter(spec, out[spec.id]);
       }
@@ -1484,6 +1569,30 @@ export class RigPanel {
     }
     this.physics?.preview?.applyInputs(out);
     return out;
+  }
+
+  // Live mouse, physics and animation updates never move the default star.
+  syncDefaultMarkers() {
+    for (const { spec, star, keyButtons } of this.paramControls.values()) {
+      if (!star) continue;
+      const value = this.baseParams[spec.id];
+      if (star.dataset.value === String(value)) continue;
+      star.dataset.value = String(value);
+      star.style.left = keyPosition(spec, value) + '%';
+      star.title = '当前默认值 ' + formatValue(value) + ' · 初始值 ' + spec.default;
+      star.setAttribute('aria-label', star.title);
+      for (const { btn, key } of keyButtons) btn.classList.toggle('rest', key === value);
+    }
+    for (const { px, py, crossH, crossV, star } of this.linkedPads) {
+      const x = this.baseParams[px.id], y = this.baseParams[py.id];
+      const value = x + ',' + y;
+      if (star.dataset.value === value) continue;
+      star.dataset.value = value;
+      star.style.left = crossV.style.left = keyPosition(px, x) + '%';
+      star.style.top = crossH.style.top = (100 - keyPosition(py, y)) + '%';
+      star.title = '当前默认值 ' + formatValue(x) + ', ' + formatValue(y) + ' · 初始值 ' + px.default + ', ' + py.default;
+      star.setAttribute('aria-label', star.title);
+    }
   }
 
   syncValueRow(ctrl, val) {
@@ -1529,12 +1638,15 @@ export class RigPanel {
       const val = exprDriven ? preVal : effVal;
       if (!this.syncValueRow(ctrl, val)) continue;
       for (const { btn, key } of ctrl.keyButtons) {
-        btn.classList.toggle('active', Math.abs(key - val) <= 1e-4);
+        btn.classList.toggle('active', key === val);
       }
     }
-    for (const { px, py, handle, readout } of this.linkedPads) {
+    for (const { px, py, handle, readout, keyButtons } of this.linkedPads) {
+      const disabled = [px, py].some(p => this.paramControls.get(p.id)?.num.disabled);
+      for (const { btn } of keyButtons) btn.disabled = disabled;
       const vx = active[px.id] ?? px.default;
       const vy = active[py.id] ?? py.default;
+      for (const { btn, x, y } of keyButtons) btn.classList.toggle('active', x === vx && y === vy);
       const tx = px.max > px.min ? ((vx - px.min) / (px.max - px.min)) : 0.5;
       const ty = py.max > py.min ? (1 - (vy - py.min) / (py.max - py.min)) : 0.5;
       const lx = `${tx * 100}%`, ly = `${ty * 100}%`;

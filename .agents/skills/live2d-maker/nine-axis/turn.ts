@@ -1,3 +1,4 @@
+import { selectedHeadFrames } from '../shared/head-references.ts';
 import { readFile, rm } from 'node:fs/promises';
 import { savedVideoBytes } from './video-inputs.ts';
 import { nineAxisAngleRounds } from '../shared/nine-axis.ts';
@@ -356,40 +357,57 @@ export async function produceCornerVideos(directory: string, pitch: string, gene
 export const turnViews = nineAxisAngleRounds;
 type TurnView = typeof turnViews[number];
 // An agent picks each frame once; frames already delivered are kept as is.
-export async function runFrameSelection(directory: string, names: readonly string[], select: () => Promise<void>, videoDirectory = directory) {
-  try { await checkSelectedFrames(directory, names, undefined, videoDirectory); return; }
+export async function runFrameSelection(directory: string, names: readonly string[], select: () => Promise<void>, videoDirectory = directory, size?: number) {
+  try { await checkSelectedFrames(directory, names, size, videoDirectory); return; }
   catch (error) { if (['EACCES', 'EPERM'].includes((error as NodeJS.ErrnoException).code ?? '')) throw error; }
   await select();
-  await checkSelectedFrames(directory, names, undefined, videoDirectory);
+  await checkSelectedFrames(directory, names, size, videoDirectory);
 }
 
-// Each chosen frame names its own video and the normalized <name>.png, with a
-// recorded frame position and reason, at the upper body's square size.
 export async function checkSelectedFrames(directory: string, names: readonly string[], size?: number, videoDirectory = directory) {
-  const selected = JSON.parse(await readFile(join(directory, 'selected-frames.json'), 'utf8'));
-  if (!selected || selected.version !== 1 || !selected.frames || typeof selected.frames !== 'object' || Array.isArray(selected.frames)) throw Error('selected-frames.json 需要 version:1 和 frames 对象');
+  const frames = await selectedHeadFrames(directory, names);
   for (const name of names) {
-    const frame = selected.frames[name];
-    const sameFile = (value: unknown, file: string) => typeof value === 'string' && relative(resolve(directory, value), resolve(directory, file)) === '';
-    if (!frame || !sameFile(frame.video, join(videoDirectory, `${name}.mp4`)) || !sameFile(frame.path, `${name}.png`) || typeof frame.reason !== 'string' || !frame.reason.trim()) throw Error(`${name}：缺少本步选帧路径或选择依据`);
-    if (!(Number.isSafeInteger(frame.frameIndex) && frame.frameIndex >= 0) && !(Number.isFinite(frame.timeSeconds) && frame.timeSeconds >= 0)) throw Error(`${name}：记录实际 frameIndex 或 timeSeconds，不以估算角度代替`);
-    for (const key of ['offsetX', 'offsetY']) if (frame[key] !== undefined && !Number.isSafeInteger(frame[key])) throw Error(`${name}：${key} 须为整数像素`);
-    const raw = await sharp(join(directory, 'frames', `${name}.png`)).metadata();
-    if (raw.format !== 'png' || !raw.width || !raw.height) throw Error(`${name}：原帧须为非空 PNG`);
-    const meta = await sharp(resolve(directory, frame.path)).metadata();
-    if (meta.format !== 'png' || !meta.width || meta.width !== meta.height || (size !== undefined && meta.width !== size)) throw Error(`${name}：参考帧必须保留裁框并规范化为 ${size === undefined ? '正方形' : `${size}×${size}`} PNG`);
+    const main = frames[name];
+    for (const frame of [main, ...main.references ?? []]) {
+      if (typeof frame.video !== 'string' || relative(resolve(directory, frame.video), resolve(videoDirectory, name + '.mp4')) ||
+          typeof frame.reason !== 'string' || !frame.reason.trim()) throw Error(name + '：缺少本步视频路径或选择依据');
+      const { frameIndex, timeSeconds } = frame;
+      if (frameIndex === undefined ? (timeSeconds === undefined || !Number.isFinite(timeSeconds) || timeSeconds < 0)
+        : (!Number.isSafeInteger(frameIndex) || frameIndex < 0 || timeSeconds !== undefined)) {
+        throw Error(name + '：记录实际 frameIndex 或 timeSeconds');
+      }
+      for (const key of ['offsetX', 'offsetY'] as const) if (frame[key] !== undefined && !Number.isSafeInteger(frame[key])) {
+        throw Error(name + '：' + key + ' 须为整数像素');
+      }
+      const raw = await sharp(join(directory, 'frames', frame.path)).metadata();
+      if (raw.format !== 'png' || !raw.width || !raw.height) throw Error(name + '：原帧须为非空 PNG');
+      const meta = await sharp(join(directory, frame.path)).metadata();
+      size ??= meta.width;
+      if (meta.format !== 'png' || !meta.width || meta.width !== meta.height || meta.width !== size) {
+        throw Error(frame.path + '：参考帧必须保留裁框并规范化为等大正方形 PNG');
+      }
+    }
   }
-  return selected.frames as Record<string, { frameIndex?: number; timeSeconds?: number; offsetX?: number; offsetY?: number; overlay?: string; reason: string }>;
+  return frames;
 }
 
-export async function finishViews(directory: string, angles: Record<TurnView, number>, videoDirectory = directory) {
+export async function finishViews(directory: string, videoDirectory = directory) {
   const task = dirname(dirname(directory)), upperBody = join(videoDirectory, 'upper-body.png');
   const { width = 0 } = await sharp(upperBody).metadata();
   const frames = await checkSelectedFrames(directory, turnViews, width, videoDirectory);
+  // Keep the selection portable when the agent used absolute tool receipts.
+  for (const view of turnViews) {
+    const main = frames[view];
+    for (const item of [main, ...main.references ?? []]) {
+      item.video = relative(directory, join(videoDirectory, view + '.mp4')).split(sep).join('/');
+      if (item.overlay) item.overlay = relative(directory, resolve(directory, item.overlay)).split(sep).join('/');
+    }
+  }
+  await writeAtomic(join(directory, 'selected-frames.json'), JSON.stringify({ version: 1, frames }, null, 2) + '\n', atomicWriteOptions);
   await writeAtomic(join(directory, 'views.json'), JSON.stringify({ version: 1, input: { path: toTaskPath(task, upperBody) },
     ...Object.fromEntries(turnViews.map(view => {
-      const { frameIndex, timeSeconds, offsetX, offsetY, overlay, reason } = frames[view];
-      return [view, { path: `${view}.png`, angle: angles[view], frame: { frameIndex, timeSeconds, offsetX, offsetY },
+      const { frameIndex, timeSeconds, offsetX, offsetY, overlay, reason, references } = frames[view];
+      return [view, { path: `${view}.png`, references, frame: { frameIndex, timeSeconds, offsetX, offsetY },
         ...(overlay ? { overlay: toTaskPath(task, resolve(directory, overlay)) } : {}), reason,
         video: { path: toTaskPath(task, join(videoDirectory, `${view}.mp4`)) } }];
     })) }, null, 2) + '\n', atomicWriteOptions);

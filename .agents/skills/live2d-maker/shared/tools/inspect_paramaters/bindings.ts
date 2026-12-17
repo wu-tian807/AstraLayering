@@ -1,3 +1,4 @@
+import { STANDARD_PARAM_IDS } from '../../deformer/parameter-catalog.js';
 import { resolveGroup } from '../../deformer/mutate.js';
 import type { ParameterBinding, StepSnapshot } from '../../deformer/types.js';
 import { layerPaths, matchesPath } from '../rig-context.ts';
@@ -75,7 +76,7 @@ export function describeBindings(
   if (hasParamsFilter) {
     const known = new Set(snapshot.parameters.parameters.map(spec => spec.id));
     for (const id of parameterIds!) {
-      if (!known.has(id)) throw Error('Unknown parameter: ' + id);
+      if (!known.has(id) && !STANDARD_PARAM_IDS.has(id)) throw Error('Unknown parameter: ' + id);
     }
   }
 

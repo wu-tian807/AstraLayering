@@ -143,14 +143,11 @@ export function prepareRigPoses(snapshot: StepSnapshot, diagnostics: Diagnostic[
 
   function axesFor(id: string) {
     const tracks = relevantTracks(id);
-    const explicit = Map.groupBy(tracks.filter(track => track.mode === 'primary').flatMap(track => track.axes), axis => axis.parameterId);
     const byId = Map.groupBy(tracks.flatMap(track => track.axes), axis => axis.parameterId);
     return [...byId].map(([runtimeId, axes]): SampleAxis => {
       const parameter = byParameter.get(runtimeId)!;
-      // Keep the primary grid for parameters shared by primary and corrective
-      // tracks. Taking their Cartesian union multiplies densely authored grids.
-      const source = explicit.get(runtimeId) ?? axes;
-      const keys = new Set(source.flatMap(axis => axis.keys));
+      // Corrective tracks may introduce their own transition keys between primary poses.
+      const keys = new Set(axes.flatMap(axis => axis.keys));
       keys.add(parameter.default_value);
       // Core hides an ArtMesh outside its key table, even when the source
       // binding clamps. Sample both endpoints through the source evaluator.

@@ -6,7 +6,7 @@ import { once } from 'node:events';
 import { finished } from 'node:stream/promises';
 import { Zip, ZipDeflate, ZipPassThrough, unzipSync } from 'fflate';
 import { sectionIds } from '../shared/paths.ts';
-import { headSnapshotSteps, headPhysicsStep, nineAxisSteps, headDeliverySteps, legacyHeadSteps, legacyHeadArtifacts } from '../shared/nine-axis.ts';
+import { headSnapshotSteps, headPhysicsStep, headHairStep, nineAxisSteps, headDeliverySteps, legacyHeadSteps, legacyHeadArtifacts } from '../shared/nine-axis.ts';
 import { hasPreparedHead, migratedHeadStep, preparedHeadAliases, preparedHeadRoll, preparedHeadSteps } from '../shared/head-archive.ts';
 import { bodyStages, bodyModels } from '../body-nine-axis/physics-stage.ts';
 import { stepExpressionFiles, stepMotionFiles } from '../shared/deformer/snapshot.js';
@@ -35,7 +35,7 @@ const deliverySections = (run: TaskRun) => exportSectionIds.filter(id =>
 const optionalSections = (prepared: boolean) => [
   prepared ? { id: 'nine-axis', steps: preparedHeadSteps, readySteps: preparedHeadSteps.slice(6) } :
   { id: 'nine-axis', steps: headDeliverySteps.filter(id => !id.includes('/')) as readonly string[],
-    readySteps: [...nineAxisSteps.slice(4), ...legacyHeadArtifacts, 'step05_angle-xy'] as readonly string[] },
+    readySteps: [...nineAxisSteps.slice(nineAxisSteps.indexOf(headHairStep)), ...legacyHeadArtifacts, 'step05_angle-xy'] as readonly string[] },
   { id: 'body-nine-axis', steps: bodyModels.ids, readySteps: bodyModels.ids },
 ] as const;
 const inside = (root: string, path: string) => path === root || path.startsWith(root + sep);

@@ -188,8 +188,8 @@ function applySnapshot(next) {
   stage.status=data.sections[index]?.status||'pending';
   const mark=steps=>steps.forEach(step=>{
    step.status=data.sections[index]?.states[step.id]||'pending';
-   if(index===6&&['step05_hair','step03_angles'].includes(step.id)) {
-    const progress=step.id==='step05_hair'?data.sections[index]?.hair:data.sections[index]?.angles;
+   if(index===6&&['step04_hair','step03_angles'].includes(step.id)) {
+    const progress=step.id==='step04_hair'?data.sections[index]?.hair:data.sections[index]?.angles;
     if(progress) {
      step.rounds=Object.keys(progress.rounds).flatMap(id=>{
       const round=step.rounds.find(item=>item.id===id);
@@ -453,7 +453,7 @@ function nineAxisContent(step) {
    :{...item,path};
  }):files);
  const preview=section?.previews?.[step.id];
- if((['step07_head-roll','step08_jaw-line','step05_hair','step06_head-accessories','step09_head-pitch','step10_head-angle-xy','step09_head-physics'].includes(step.id)||step.id.startsWith('step09_head-pitch/'))&&preview?.path.endsWith('.kra')) {
+ if((['step06_head-roll','step07_jaw-line','step04_hair','step05_head-accessories','step09_head-pitch','step10_head-angle-xy','step08_head-physics'].includes(step.id)||step.id.startsWith('step09_head-pitch/'))&&preview?.path.endsWith('.kra')) {
   items=items.filter(item=>item.kind!=='image');
   items.unshift({path:preview.path,label:'最新保存画面',kind:'image'});
   if(!items.some(item=>item.path===preview.path&&item.kind==='file'))items.push({path:preview.path,label:'分层 KRA',kind:'file'});

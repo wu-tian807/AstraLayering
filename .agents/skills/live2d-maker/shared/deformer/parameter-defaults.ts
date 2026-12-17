@@ -16,7 +16,7 @@ export function standardParameter(id: string, current: readonly ParameterSpec[])
     for (const axis of Object.values(axes)) {
       if (id !== axis.id && id !== axis.driver) continue;
       const target = current.find(p => p.id === axis.id);
-      if (target) return { ...target, id };
+      if (target) return { id, min: target.min, max: target.max, default: target.default };
       if (axis === POSE_AXES.head.X || axis === POSE_AXES.head.Y) {
         const [min, max] = angleScale()[axis === POSE_AXES.head.X ? 'x' : 'y'];
         return { id, min, max, default: 0 };

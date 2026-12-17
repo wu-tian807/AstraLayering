@@ -249,7 +249,9 @@ test('subdivision uses held keys, rejects invalid slices and preserves shared fo
   s.parameters.bindings[1].keyforms = { 0: 'rest', 1: 'p1' };
   freeze(s);
   const mid = k.insertKeyform(s, 'motion', 0, .25);
-  assert.equal(mid.parameters.bindings[0].keyforms['1'], 'rest');
+  const held = mid.parameters.bindings[0].keyforms['1'];
+  assert.notEqual(held, 'rest');
+  assert.deepEqual(mid.forms.get('motion')!.poses[held], {});
   sameCurve(s, mid);
   for (const v of [-1, 2, NaN]) assert.throws(() => k.insertKeyform(s, 'motion', 0, v), code('RANGE'));
   assert.throws(() => k.insertKeyform(s, 'motion', 0, 1), code('DUPLICATE'));

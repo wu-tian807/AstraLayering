@@ -24,7 +24,7 @@ export async function migrateHairDirectory(nine: string) {
   });
   if (!hasOld && !horizontal) return;
   if (horizontal && !horizontal.isFile()) throw Error('旧头发关键形须为普通文件。');
-  if (hasOld && await exists(current)) throw Error('存在两份原生头发模型，已保留 Step05 和旧 Step07。');
+  if (hasOld && await exists(current)) throw Error('存在两份原生头发模型，已保留 Step04 和旧 Step07。');
   const moveSession = await exists(oldSession);
   if (moveSession && await exists(session)) throw Error('存在两份头发会话，已保留原文件。');
   const completed = (await readStep(previous)).status === 'completed';

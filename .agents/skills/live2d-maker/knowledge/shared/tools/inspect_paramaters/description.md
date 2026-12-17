@@ -1,4 +1,4 @@
-只读查询标准参数目录、当前模型可直接调节的参数、参数绑定关系及已保存的面捕映射。参数查询中的 `standard` 按组列出全部标准 ID，含尚未写入快照的参数。当前可预览的参数以快照分组为准。
+只读查询标准参数目录、当前模型可直接调节的参数、参数绑定关系及已保存的面捕映射。参数查询中的 `standard` 按组列出全部标准 ID，含尚未写入快照的参数。suggestions 给出未启用参数的描述和建议起点。快照分组显示实际范围、默认值与描述，keys 汇总各绑定的真实键值。writableForms 列出可写姿势组，editableParameters 列出当前可改定义的参数，空数组表示沿用已有定义。
 
 - **目录总览（空参数或 `group` / `includeReadOnly`）**：按组返回参数 ID、范围、默认值、物理输入标记、有效面捕信号；已参与绑定的参数同时附带紧凑 `bindings` 指针（`id`、`mode`、`axes`、`shape` 及可选 `constraints`）。其中 `axes` 有 2 条及以上参数即多轴连级网格；`mode` 中 `primary` 为主姿态基线，`blend` 为相对基准关键形（`baseKeyIndex`，缺省以 `rest` 为基准）的增量叠加，`constraints` 为调节整条绑定权重的门控参数。
 - **按参数钻取（`parameterIds`）**：传入一个或多个参数 ID，返回它们参与的完整绑定（含 `axes`、`baseKeyIndex`、`constraints` 及同绑定伙伴参数定义），并将每个关键点展开为 `{ slot, params, pose, targets }`（含图层/变形器路径及同一目标上挂接的其他绑定 ID `otherBindings`）。可与 `sources` / `targetIds` 组合求交集。

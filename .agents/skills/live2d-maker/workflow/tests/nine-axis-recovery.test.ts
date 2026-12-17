@@ -1,3 +1,4 @@
+import { frameSelection } from '../../nine-axis/tests/head-fixture.ts';
 import assert from 'node:assert/strict';
 import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -6,7 +7,7 @@ import { test, type TestContext } from 'node:test';
 import { readStep } from '../../shared/step-chain.ts';
 import { sessionPath } from '../../shared/agents/step-session.ts';
 import { missingDeliveries, stepDeliveries } from '../../shared/step-deliveries.ts';
-import { headHairStep, headMouseMappingStep, nineAxisAngleRounds, nineAxisSteps, nineAxisBranchSteps } from '../../shared/nine-axis.ts';
+import { headHairStep, nineAxisAngleRounds, nineAxisSteps, nineAxisBranchSteps } from '../../shared/nine-axis.ts';
 import { applyStepAction, applyTaskAction, listSteps, validStepId } from '../step-actions.ts';
 import { sections } from '../sections.ts';
 
@@ -34,7 +35,7 @@ async function fixture(t: TestContext) {
   async function deliver(id: string) {
     for (const path of await stepDeliveries(root, 'nine-axis', id)) {
       if (!path.startsWith(join(root, id) + sep)) continue;
-      await put(path, path.endsWith('deformers.json') ? JSON.stringify({ parts: [{ texture: 'layers/face.png' }] }) : path);
+      await put(path, path.endsWith('selected-frames.json') ? frameSelection : path.endsWith('deformers.json') ? JSON.stringify({ parts: [{ texture: 'layers/face.png' }] }) : path);
     }
     // The document records the textures that are also required for recovery.
     for (const path of await stepDeliveries(root, 'nine-axis', id)) {
@@ -43,7 +44,6 @@ async function fixture(t: TestContext) {
     await put(join(root, id, '.completed'), '');
   }
   await deliver('step03_angles/model');
-  await deliver(headMouseMappingStep);
   await deliver('step01_video');
   await deliver('step05_angle-xy');
   await put(join(root, 'step05_angle-xy/face-xy.json'), 'existing XY author');
@@ -92,7 +92,6 @@ test('retired corner video receipts are preserved during workflow recovery', asy
   await assert.rejects(f.all('retry'), /没有中断或失败的步骤/);
   assert.deepEqual(await snapshot(video), before);
   assert.equal((await readStep(join(f.root, 'step03_angles/model'))).status, 'completed');
-  assert.equal((await readStep(join(f.root, headMouseMappingStep))).status, 'completed');
 });
 
 test('video and frame recovery do not probe the saved Krita path', async t => {
@@ -108,7 +107,7 @@ test('video and frame recovery do not probe the saved Krita path', async t => {
 
 test('Step 03 exposes its model session, without executable round or retired targets', async t => {
   for (const id of [...nineAxisSteps, ...nineAxisBranchSteps]) assert.equal(validStepId('nine-axis', id), true, id);
-  for (const id of ['step03_angles/model/left', 'step03_angles/model/up', 'step03_angles/model/down', 'step03_angles/model/xy',
+  for (const id of ['step04_mouse-mapping', 'step03_angles/model/left', 'step03_angles/model/up', 'step03_angles/model/down', 'step03_angles/model/xy',
     'step03_angles/video', 'step04_frames', 'step05_angle-xy',
     'step03_angles/model/merged', 'step03_outline', 'step06_retired-xy', '../step03_angles/model']) {
     assert.equal(validStepId('nine-axis', id), false, id);
@@ -116,7 +115,6 @@ test('Step 03 exposes its model session, without executable round or retired tar
   const f = await fixture(t), steps = await listSteps(f.root, 'nine-axis');
   assert.deepEqual(steps.map(step => [step.id, step.session]), [
     ['step01_video', false], ['step03_angles', false], ['step03_angles/model', true],
-    [headMouseMappingStep, false],
   ]);
   const before = await snapshot(f.root);
   await assert.rejects(f.act('step03_angles/model/up', 'retry'), Error);
@@ -141,11 +139,11 @@ test('the parent resume clears the pending model session and preserves rounds, v
 test('task retry preserves completed hair missing only an inherited table', async t => {
   const f = await fixture(t);
   await put(join(f.root, headHairStep, 'parameters.json'), '{}');
-  await put(join(f.root, headMouseMappingStep, 'physics.json'), '{}');
+  await put(join(f.root, 'step03_angles/model', 'physics.json'), '{}');
   await f.deliver(headHairStep);
   const hair = join(f.root, headHairStep);
   await rm(join(hair, 'physics.json'));
-  await put(join(f.root, headMouseMappingStep, 'motions.json'), JSON.stringify({ version: 1, kind: 'motions', motions: [] }));
+  await put(join(f.root, 'step03_angles/model', 'motions.json'), JSON.stringify({ version: 1, kind: 'motions', motions: [] }));
   const before = await snapshot(hair);
   await f.all('retry');
   assert.deepEqual(await snapshot(hair), before);
@@ -153,7 +151,7 @@ test('task retry preserves completed hair missing only an inherited table', asyn
   assert.equal((await readStep(hair)).status, 'absent');
 });
 
-test('retrying Step03 resets its native hair and mouse mapping and keeps the saved legacy video', async t => {
+test('retrying Step03 resets its native hair and keeps the saved legacy video', async t => {
   const f = await fixture(t);
   await f.deliver('step03_angles/video');
   await put(join(f.root, headHairStep, 'parameters.json'), '{}');
@@ -163,7 +161,6 @@ test('retrying Step03 resets its native hair and mouse mapping and keeps the sav
   await f.act('step03_angles', 'retry');
   assert.equal((await readStep(join(f.root, 'step03_angles/model'))).status, 'absent');
   assert.equal((await readStep(join(f.root, 'step03_angles/video'))).status, 'completed');
-  assert.equal((await readStep(join(f.root, headMouseMappingStep))).status, 'absent');
   assert.equal((await readStep(join(f.root, headHairStep))).status, 'absent');
   await absent(sessionPath(f.root, headHairStep));
   assert.equal((await readStep(join(f.root, 'step03_angles'))).status, 'running');
@@ -178,7 +175,6 @@ test('a missing completed model delivery is recoverable without regenerating its
   assert.deepEqual(await missingDeliveries(f.root, 'nine-axis', 'step03_angles/model'), [join(model, 'forms/head-xy.json')]);
   await f.all('retry');
   assert.equal((await readStep(model)).status, 'absent');
-  assert.equal((await readStep(join(f.root, headMouseMappingStep))).status, 'absent');
   assert.equal((await readStep(join(f.root, 'step03_angles'))).status, 'running');
   assert.deepEqual(await snapshot(video), preserved);
   await absent(sessionPath(f.root, 'step03_angles/model'));

@@ -1,6 +1,5 @@
 import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
-import { BODY_AXIS_LIMIT as limit } from '../shared/body-nine-axis-model.js';
 import { readShadowBindings } from '../shared/deformer/materials.ts';
 import { rigGeometry } from '../shared/deformer/mutate.js';
 import { POSE_AXES } from '../shared/deformer/parameter-catalog.js';
@@ -104,7 +103,10 @@ export function createStepGuideTool(context: RigToolContext) {
     }
     const rig = await readRig(context);
     const param = POSE_AXES.position.PosX.id;
-    const frames = args.frames ?? [-limit, -limit / 2, 0, limit / 2, limit]
+    const spec = rig.snapshot.parameters.parameters.find(p => p.id === param);
+    if (!spec) throw Error('缺少横移参数 ' + param);
+    const { min, max, default: center } = spec;
+    const frames = args.frames ?? [min, (min + center) / 2, center, (center + max) / 2, max]
       .map(x => ({ label: param + ' ' + x, params: { [param]: x } }));
     checkFrames(frames);
     const rest = rigGeometry(rig.snapshot);

@@ -14,6 +14,7 @@ export interface RigToolContext extends RigMaterialOptions {
   stepDir: string;
   previewDir?: string;
   writableForms?: readonly string[];
+  editableParameters?: readonly string[];
   writableAnimations?: readonly string[];
   writableExpressions?: readonly string[];
   latticeJacobianFloors?: ReadonlyMap<string, number>;

@@ -22,12 +22,25 @@
                 "properties": {
                   "id": { "type": "string", "minLength": 1 },
                   "name": { "type": "string" },
+                  "description": { "type": "string" },
                   "min": { "type": "number" },
                   "max": { "type": "number" },
                   "default": { "type": "number" },
                   "repeat": { "type": "boolean" }
                 }
               }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["op", "id", "parameterId", "value"],
+            "properties": {
+              "op": { "enum": ["insert_key", "remove_key", "move_key"] },
+              "id": { "type": "string", "minLength": 1 },
+              "parameterId": { "type": "string", "minLength": 1 },
+              "value": { "type": "number" },
+              "to": { "type": "number" }
             }
           },
           {
@@ -64,7 +77,7 @@
                         "parameterId": { "type": "string", "minLength": 1 },
                         "keys": {
                           "type": "array",
-                          "minItems": 2,
+                          "minItems": 1,
                           "items": { "type": "number" }
                         },
                         "interpolation": { "enum": ["linear", "step"] },

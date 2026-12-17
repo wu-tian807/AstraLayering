@@ -1,3 +1,4 @@
+import { insertKeyform, removeKeyform } from '../../deformer/mutate.js';
 import { STANDARD_PARAM_IDS } from '../../deformer/parameter-catalog.js';
 import { standardParameter } from '../../deformer/parameter-defaults.ts';
 import type { ParameterBinding, ParameterSpec, StepSnapshot } from '../../deformer/types.js';
@@ -8,6 +9,7 @@ type Operation =
   | { op: 'create_parameter' | 'set_parameter'; parameter: ParameterSpec }
   | { op: 'remove_parameter'; id: string }
   | { op: 'set_binding'; binding: ParameterBinding }
+  | { op: 'insert_key' | 'remove_key' | 'move_key'; id: string; parameterId: string; value: number; to?: number }
   | { op: 'remove_binding'; id: string };
 
 function upsertById<T extends { id: string }>(items: readonly T[], next: T): T[] {
@@ -51,7 +53,7 @@ function edit(snapshot: StepSnapshot, operation: Operation): StepSnapshot {
       if (operation.op === 'create_parameter') {
         if (known) throw Error(`参数 ${id} 已定义，请用 set_parameter 编辑`);
       } else if (!known) unknownParameter(id);
-      return { ...snapshot, parameters: { ...doc, parameters: upsertById(doc.parameters, operation.parameter) } };
+      return { ...snapshot, parameters: { ...doc, parameters: upsertById(doc.parameters, { ...doc.parameters.find(p => p.id === id), ...operation.parameter }) } };
     }
     case 'remove_parameter': {
       const id = operation.id;
@@ -65,6 +67,27 @@ function edit(snapshot: StepSnapshot, operation: Operation): StepSnapshot {
         exp.Parameters.some(param => param.Id === id));
       if (usedInExpressions) throw Error(`参数 ${id} 仍被 expressions 引用，不能删除`);
       return { ...snapshot, parameters: { ...doc, parameters: doc.parameters.filter(item => item.id !== id) } };
+    }
+    case 'insert_key':
+    case 'remove_key':
+    case 'move_key': {
+      const { id, parameterId, value, to } = operation;
+      const b = doc.bindings.find(item => item.id === id);
+      const axisIndex = b?.axes.findIndex(a => a.parameterId === parameterId) ?? -1;
+      if (!b || axisIndex < 0) throw Error('绑定中找不到指定轴 ' + id + '/' + parameterId);
+      if (operation.op !== 'move_key' && to !== undefined) throw Error('只有 move_key 接受 to');
+      if (operation.op === 'insert_key') return insertKeyform(snapshot, id, axisIndex, value);
+      const axis = b.axes[axisIndex], index = axis.keys.indexOf(value);
+      if (index < 0) throw Error('找不到键值 ' + value);
+      if (operation.op === 'move_key') {
+        if (to === undefined || !Number.isFinite(to)) throw Error('move_key 需要目标键值 to');
+        const axes = b.axes.with(axisIndex, { ...axis, keys: axis.keys.with(index, to) });
+        return edit(snapshot, { op: 'set_binding', binding: { ...b, axes } });
+      }
+      const next = removeKeyform(snapshot, id, axisIndex, index);
+      const forms = new Map(next.forms);
+      pruneOrphanedPoses(forms, next.parameters.bindings, b);
+      return { ...next, forms };
     }
     case 'set_binding': {
       const binding = operation.binding;
@@ -114,6 +137,7 @@ export function createEditParameterTool(context: RigToolContext) {
       const touchedParams = new Set<string>();
       for (const operation of edits) {
         if (operation.op === 'set_binding') touchedBindings.add(operation.binding.id);
+        else if ('parameterId' in operation) touchedBindings.add(operation.id);
         else if (operation.op === 'create_parameter' || operation.op === 'set_parameter') touchedParams.add(operation.parameter.id);
       }
       const bindings = snapshot.parameters.bindings

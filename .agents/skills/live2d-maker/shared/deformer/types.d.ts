@@ -80,6 +80,7 @@ export interface FormGroupDocument {
   poses: Record<string, Record<string, NodePoseForm>>;
 }
 export interface ParameterSpec {
+  description?: string;
   id: string;
   name?: string;
   min: number;

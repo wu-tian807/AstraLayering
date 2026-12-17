@@ -10,7 +10,7 @@ import { kraTaskPaths } from '../../shared/kra-paths.ts';
 import { parseKraCatalog } from '../../shared/deformer/materials.ts';
 import { saveStepSnapshot } from '../../shared/deformer/snapshot.js';
 import type { KraLayerSnapshot } from '../../shared/deformer/types.js';
-import { initialAngleSnapshot } from '../../nine-axis/angles-step.ts';
+import { initialAngleSnapshot } from '../../nine-axis/tests/head-fixture.ts';
 import { seedFacialSpecialOverlays } from '../../shared/facial-rig.ts';
 import {
   auditFacialParts, discoverFacialUpstream, facialArtworkKraName, facialCandidates,

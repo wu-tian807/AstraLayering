@@ -21,7 +21,7 @@ const videoEnvironment = () => loadWorkflowEnvironment({ video_base_url: 'https:
 const mockInput = async () => ({ color: '/unused/character.png', parts: [], source: { id: 'fixture', directory: '/unused' } });
 const mockFFmpeg = async () => process.execPath;
 
-for (const step of ['step01_video', 'step02_frames', 'step08_jaw-line', 'step05_hair']) {
+for (const step of ['step01_video', 'step07_jaw-line', 'step04_hair']) {
   test(`completed ${step} is kept even when a delivery is missing`, async t => {
     const root = await fixture(t), folder = join(root, 'case/nine-axis', step);
     await mkdir(folder, { recursive: true }); await writeFile(join(folder, '.completed'), '');
@@ -32,6 +32,16 @@ for (const step of ['step01_video', 'step02_frames', 'step08_jaw-line', 'step05_
     assert.equal(await readFile(join(folder, '.completed'), 'utf8'), '');
   });
 }
+
+test('an incomplete selection is reported without overwriting its completion marker', async t => {
+  const root = await fixture(t), folder = join(root, 'case/nine-axis/step02_frames');
+  await mkdir(folder, { recursive: true });
+  await writeFile(join(folder, '.completed'), '');
+  await assert.rejects(runWorkflow({ name: 'case', dir: root, step: 'step02_frames' }, {
+    environment: videoEnvironment(), prepareFFmpeg: mockFFmpeg,
+  }), /selected-frames\.json/);
+  assert.equal(await readFile(join(folder, '.completed'), 'utf8'), '');
+});
 
 test('saved MP4s are reused without a video service or summary; empty files do not', async t => {
   const root = await fixture(t), nine = join(root, 'case/nine-axis'), folder = join(nine, 'step01_video');

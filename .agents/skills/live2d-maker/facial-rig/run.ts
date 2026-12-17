@@ -26,9 +26,8 @@ import { prepareFacialVtube } from './facial-vtube.ts';
 import { prepareFacialExpressions } from './expressions.ts';
 import { loadStepSnapshot, readStepTable, saveStepSnapshot } from '../shared/deformer/snapshot.js';
 import type { StepSnapshot } from '../shared/deformer/types.js';
-import { FACE_PARAM_GROUPS } from '../shared/deformer/parameter-catalog.js';
 import {
-  facialFormGroups, facialMouthRest, facialRigSection, facialRigSteps,
+  facialScope, facialRigSection, facialRigSteps,
   seedFacialBrows, seedFacialEyes, seedFacialMouth, type FacialRigStage,
 } from '../shared/facial-rig.ts';
 import { writeAtomic } from '../shared/write-atomic.ts';
@@ -311,7 +310,7 @@ async function runFacialSection(task: string, root: string, sectionDir: string, 
     const upstreamParams = new Map(upstream.parameters.parameters.filter(p => !allowedParams.has(p.id)).map(p => [p.id, p]));
     const upstreamBindings = new Map(upstream.parameters.bindings.filter(b => !allowedForms.has(b.source)).map(b => [b.id, b]));
     return {
-      writableForms: writableFormIds,
+      writableForms: writableFormIds, editableParameters: allowedParameterIds,
       assertEdit(next: StepSnapshot): void {
         if (!equalMotions(upstream, next)) throw Error('本步不能修改上游动画');
         if (!equalExpressions(upstream, next)) throw Error('本步不能修改上游表情');
@@ -352,17 +351,12 @@ async function runFacialSection(task: string, root: string, sectionDir: string, 
   const runAgentStep = async (id: string, config: NonNullable<typeof agentSteps[string]>) => {
     const step = stepPath(id);
     const previous = previousStep(id)!;
-    const faceGroupIds = (groupId: string) => FACE_PARAM_GROUPS.find(group => group.id === groupId)?.ids ?? [];
-    const freeStep = id === 'step03_mouth'
-      ? { params: faceGroupIds('mouth'), forms: [facialFormGroups.mouth] }
-      : id === 'step04_brows'
-        ? { params: faceGroupIds('brows'), forms: [facialFormGroups.browLeft, facialFormGroups.browRight] }
-        : { params: [...faceGroupIds('eyes'), ...faceGroupIds('gaze')], forms: [facialFormGroups.eyeLeft, facialFormGroups.eyeRight, facialFormGroups.eyeBall] };
+    const freeStep = facialScope(id === 'step03_mouth' ? 'mouth' : id === 'step04_brows' ? 'brows' : 'eyes');
     const kraPath = await facialDocument(task, id) ?? toTaskPath(task, await resolveStepKraPath(task, stepPath(previous)));
     const materials = dependencies.agents && !options.materialBounds ? undefined
       : await loadRigMaterials(task, stepDirectory(id), { kraPath, krita: options.krita });
     const seed = id === 'step03_mouth'
-      ? (snapshot: StepSnapshot) => seedFacialMouth(snapshot, facialMouthRest(snapshot))
+      ? seedFacialMouth
       : id === 'step04_brows'
         ? seedFacialBrows
         : seedFacialEyes;
@@ -392,10 +386,8 @@ async function runFacialSection(task: string, root: string, sectionDir: string, 
     const validate = async (snapshot: StepSnapshot) => {
       wholeStep.assertEdit(snapshot);
       if (!(await readFile(notesPath, 'utf8').catch(() => '')).trim()) throw Error(`${config.title}缺少 notes.md 制作记录`);
-      const authoredPoses = freeStep.forms.flatMap(source => {
-        const group = snapshot.forms.get(source);
-        return Object.keys(group?.poses ?? {}).filter(name => name !== 'rest' && Object.keys(group!.poses[name] ?? {}).length > 0);
-      });
+      const authoredPoses = snapshot.parameters.bindings.filter(b => freeStep.forms.includes(b.source))
+        .flatMap(b => Object.values(b.keyforms).filter(name => Object.keys(snapshot.forms.get(b.source)?.poses[name] ?? {}).length));
       if (!authoredPoses.length) throw Error(`${config.title}尚未写入任何关键形`);
       await writeAtomic(reportPath, JSON.stringify({ stage: config.stage, authoredPoses }, null, 2) + '\n');
     };

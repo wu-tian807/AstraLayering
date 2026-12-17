@@ -7,7 +7,7 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { kraContents, kraLayers, validateProjectionLayers } from '../shadow/delivery.ts';
 import { createKritaRigExporter, parseKraCatalog, type RigLayerExporter } from '../shared/deformer/materials.ts';
-import { equalJson } from '../shared/deformer/mutate.js';
+import { createFormGroup, equalJson } from '../shared/deformer/mutate.js';
 import { openSnapshotStage, type SnapshotStage } from '../shared/deformer/snapshot-chain.ts';
 import { loadStepSnapshot, readStepTable } from '../shared/deformer/snapshot.js';
 import type { StepSnapshot } from '../shared/deformer/types.js';
@@ -17,7 +17,6 @@ import { hasFile } from '../shared/step-section.ts';
 import { safeTaskPath } from '../shared/task-paths.ts';
 import { writeAtomic } from '../shared/write-atomic.ts';
 import { shadowBindingsPath } from './angle-artwork.ts';
-import { initialHeadXY } from './hair-step.ts';
 
 export async function withArtwork(
   { root, task, directory, environment, progress, role, injected, exporter, ...options }: {
@@ -49,9 +48,9 @@ export async function prepareFinishingStep(root: string,
   const catalog = parseKraCatalog(artwork);
   const { base, check, seed, repairTables } = await openSnapshotStage(root, stage, catalog);
   const [source] = stage.writableForms;
-  const binding = [...stage.sources.keys()].find(key => !parent.sources.has(key))!;
   const assertEdit = (next: StepSnapshot) => {
     check(next);
+    if (!equalJson(next.parameters.parameters, base.parameters.parameters)) throw Error(id + ' 须沿用上游参数定义。');
     if (!equalJson(next.canvas, catalog.canvas)) throw Error(id + ' 须保留上游画布。');
   };
   const saved = await readStepTable(root, stage.path, 'deformers') !== undefined;
@@ -70,7 +69,7 @@ export async function prepareFinishingStep(root: string,
   await safeTaskPath(root, shadowPath);
   if (!saved) {
     if (mode !== 'start') throw Error(id + ' 缺少已保存的模型。');
-    const draft = typeof step === 'string' ? initialHeadXY(base, binding, source) : step.initial(base);
+    const draft = typeof step === 'string' ? { ...base, forms: new Map(base.forms).set(source, createFormGroup(source)) } : step.initial(base);
     await seed({ ...draft, ...current });
   } else {
     const snapshot = await loadStepSnapshot(root, stage.path, current.layers, { canvas: current.canvas });
@@ -78,7 +77,7 @@ export async function prepareFinishingStep(root: string,
       await repairTables({ ...snapshot, physics: base.physics });
     } else assertEdit(snapshot);
   }
-  const context = { taskRoot: root, stepDir, kraPath, writableForms: stage.writableForms, assertEdit };
+  const context = { taskRoot: root, stepDir, kraPath, editableParameters: [], writableForms: stage.writableForms, assertEdit };
   return { context, async verify() {
     const bytes = await read(stage.artwork!);
     const { canvas, layers } = parseKraCatalog(bytes);

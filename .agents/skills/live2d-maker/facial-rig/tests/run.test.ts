@@ -9,12 +9,24 @@ import { parseKraCatalog, resolveStepKraPath } from '../../shared/deformer/mater
 import { resolveGroup } from '../../shared/deformer/mutate.js';
 import { buildRestLattice } from '../../shared/deformer/uv-grid.js';
 import { saveStepSnapshot } from '../../shared/deformer/snapshot.js';
-import { facialBindingsForStage } from '../../shared/facial-rig.ts';
+import type { StepSnapshot as FixtureSnapshot } from '../../shared/deformer/types.js';
+
+function fixtureBindings(snapshot: FixtureSnapshot, stage: 'mouth' | 'brows') {
+  const plans = stage === 'mouth' ? [
+    { source: 'facial-mouth', id: 'mouth-shape', parameterId: 'ParamMouthOpenY', pose: 'mouth-open-a' },
+  ] : ['l', 'r'].map(side => ({ source: 'facial-brow-' + (side === 'l' ? 'left' : 'right'),
+    id: 'brow-' + side, parameterId: 'ParamBrow' + side.toUpperCase() + 'Y', pose: 'raised' }));
+  return plans.map(({ id, source, parameterId, pose }) => {
+    if (!snapshot.parameters.bindings.some(b => b.id === id)) snapshot.parameters.bindings.push({ id, source, mode: 'blend',
+      axes: [{ parameterId, keys: [0, 1], outOfRange: 'clamp' }], keyforms: { 0: 'rest', 1: pose } });
+    return { id, source, poses: [pose] };
+  });
+}
 import type { AgentResult, AgentTask } from '../../shared/agents/dispatcher.ts';
 import { defaultKnowledgeDirectory, stepKnowledge } from '../../shared/knowledge.ts';
 import { ToolCatalog } from '../../shared/harness/tool-config.ts';
 import { shadowBindingsPath } from '../../nine-axis/angle-artwork.ts';
-import { initialAngleSnapshot } from '../../nine-axis/angles-step.ts';
+import { initialAngleSnapshot } from '../../nine-axis/tests/head-fixture.ts';
 import { readFacialSnapshot } from '../preparation.ts';
 import { runWorkflow } from '../run.ts';
 
@@ -80,7 +92,7 @@ test('五官专用工具不进入共享目录，眼部三轮独立装配', () =>
   assert.ok(mouth.files('main').length > 0);
 });
 
-test('step01_artwork 与 step02_clean-overlays 自动传递累计表且不新增五官参数，step03_mouth 直接承接并制作 4×4 嘴形', async t => {
+test('step01_artwork 与 step02_clean-overlays 自动传递累计表且不新增五官参数，step03_mouth 直接承接并制作 自选嘴形', async t => {
   const root = await mkdtemp(join(tmpdir(), 'facial-rig-run-'));
   t.after(() => rm(root, { recursive: true, force: true }));
   const task = join(root, 'demo');
@@ -107,21 +119,21 @@ test('step01_artwork 与 step02_clean-overlays 自动传递累计表且不新增
   assert.equal(JSON.parse(await readFile(join(cleanDir, 'parameters.json'), 'utf8')).parameters.some((spec: { id: string }) => spec.id === 'ParamMouthOpenY'), false);
   assert.equal(shadowBindingsPath(task, 'facial-rig/step03_mouth'), 'facial-rig/step02_clean-overlays/shadows.json');
 
-  // step03_mouth 直接继承 step02_clean-overlays，只新增 ParamMouthOpenY + ParamMouthForm（4×4），不写 vtube.json。
+  // step03_mouth 直接继承 step02_clean-overlays，只新增 ParamMouthOpenY + ParamMouthForm，不写 vtube.json。
   const mouthSummary = await runWorkflow({ name: 'demo', dir: root, step: 'step03_mouth' }, {
     agents: {
       async run() {
         const { snapshot } = await readFacialSnapshot(task, 'facial-rig/step03_mouth', 'facial-rig/step02_clean-overlays/character-facial.kra');
         const layer = snapshot.layers.find(item => item.uuid === 'mouth-in')!;
         const points = Array.from(buildRestLattice(layer.bbox!, 2, 2), (v, i) => v + (i % 2 ? 3 : 0));
-        const [plan] = facialBindingsForStage('mouth', 0);
+        const [plan] = fixtureBindings(snapshot, 'mouth');
         const group = resolveGroup(snapshot.forms, plan.source);
         snapshot.forms.set(plan.source, {
           ...group,
           poses: Object.fromEntries(plan.poses.map(pose => [pose, { 'mouth-in': { cols: 2, rows: 2, points } }])),
         });
         await saveStepSnapshot(task, 'facial-rig/step03_mouth', snapshot);
-        await writeFile(join(task, 'facial-rig/step03_mouth/notes.md'), '4x4 mouth ok');
+        await writeFile(join(task, 'facial-rig/step03_mouth/notes.md'), 'mouth ok');
         return { text: '{"error":null}' } as AgentResult;
       },
     },
@@ -138,7 +150,7 @@ test('step01_artwork 与 step02_clean-overlays 自动传递累计表且不新增
     agents: {
       async run() {
         const { snapshot } = await readFacialSnapshot(task, 'facial-rig/step04_brows', 'facial-rig/step02_clean-overlays/character-facial.kra');
-        for (const plan of facialBindingsForStage('brows')) {
+        for (const plan of fixtureBindings(snapshot, 'brows')) {
           const uuid = plan.source === 'facial-brow-left' ? 'brow-l' : 'brow-r';
           const layer = snapshot.layers.find(item => item.uuid === uuid)!;
           const points = Array.from(buildRestLattice(layer.bbox!, 2, 2), (v, i) => v + (i % 2 ? 3 : 0));
@@ -194,7 +206,7 @@ test('上游嘴部变化时下游眉毛自动重新继承并保留已制作结�
   const makePoses = async (step: string, stage: 'mouth' | 'brows', shift = 3) => {
     const relative = 'facial-rig/' + step;
     const { snapshot } = await readFacialSnapshot(task, relative, document);
-    for (const plan of facialBindingsForStage(stage)) {
+    for (const plan of fixtureBindings(snapshot, stage)) {
       const targetUuid = stage === 'mouth' ? 'mouth-in' : (plan.id.startsWith('brow-r') ? 'brow-r' : 'brow-l');
       const layer = snapshot.layers.find(item => item.uuid === targetUuid)!;
       const points = Array.from(buildRestLattice(layer.bbox!, 2, 2), (value, index) => value + (index % 2 ? shift : 0));
@@ -452,7 +464,7 @@ test('step05_eye-detail 继承 step04_brows 后交接 step06_eyes 三轮自由�
         const { snapshot } = await readFacialSnapshot(task, 'facial-rig/step03_mouth', 'facial-rig/step02_clean-overlays/character-facial.kra');
         const layer = snapshot.layers.find(item => item.uuid === 'mouth-in')!;
         const points = Array.from(buildRestLattice(layer.bbox!, 2, 2), (v, i) => v + (i % 2 ? 3 : 0));
-        const [plan] = facialBindingsForStage('mouth', 0);
+        const [plan] = fixtureBindings(snapshot, 'mouth');
         const group = resolveGroup(snapshot.forms, plan.source);
         snapshot.forms.set(plan.source, { ...group, poses: Object.fromEntries(plan.poses.map(pose => [pose, { 'mouth-in': { cols: 2, rows: 2, points } }])) });
         await saveStepSnapshot(task, 'facial-rig/step03_mouth', snapshot);
@@ -461,7 +473,7 @@ test('step05_eye-detail 继承 step04_brows 后交接 step06_eyes 三轮自由�
       }
       if (agent.step === 'facial_rig_brows') {
         const { snapshot } = await readFacialSnapshot(task, 'facial-rig/step04_brows', 'facial-rig/step02_clean-overlays/character-facial.kra');
-        for (const plan of facialBindingsForStage('brows')) {
+        for (const plan of fixtureBindings(snapshot, 'brows')) {
           const uuid = plan.source === 'facial-brow-left' ? 'brow-l' : 'brow-r';
           const layer = snapshot.layers.find(item => item.uuid === uuid)!;
           const points = Array.from(buildRestLattice(layer.bbox!, 2, 2), (v, i) => v + (i % 2 ? 3 : 0));

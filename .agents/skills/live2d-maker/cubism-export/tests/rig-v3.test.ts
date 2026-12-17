@@ -9,8 +9,7 @@ import sharp from 'sharp';
 import { trackingMap } from '../../shared/deformer/tracking.ts';
 import { seedBodyDrives } from '../../body-nine-axis/body-drives.ts';
 import { parseRigCatalog } from '../../shared/deformer/kra-catalog.ts';
-import { initialAngleSnapshot } from '../../nine-axis/angles-step.ts';
-import { writeHeadMouseMapping } from '../../nine-axis/mouse-mapping.ts';
+import { initialAngleSnapshot } from '../../nine-axis/tests/head-fixture.ts';
 import { kraTaskPaths } from '../../shared/kra-paths.ts';
 import { saveStepSnapshot } from '../../shared/deformer/snapshot.js';
 import type { Motion3Document, NodePoseForm, StepSnapshot } from '../../shared/deformer/types.js';
@@ -230,6 +229,17 @@ test('completed v3 KRA, group masking, native parameters and physics reach the C
   const native = await runCubismWasm({ ...request, model: hybridModel, format: 'moc3', operation: 'encode' }, textures);
   assert.equal(native.bytes[4], 5);
   assert.ok(native.bytes.includes(Buffer.from(roll.runtimeId + '\0')));
+
+  const corrected = structuredClone(snapshot);
+  corrected.parameters.bindings.push({ id: 'cheek-correction', mode: 'blend', source: 'motion',
+          axes: [{ parameterId: 'ParamAngleX', keys: [0, 12.5, 25] }],
+          keyforms: { '0': 'rest', '1': 'middle', '2': 'rest' } });
+  const sampled = prepareRigPoses(corrected, [], 'bake');
+  const correctedMesh = { ...hairMesh, parentId: '', morphs: [] };
+  sampled.bake(new Map([[hair, { mesh: correctedMesh, bounds: [0, 0, 64, 64], paintBounds: [0, 0, 64, 64],
+    hidden: false, groupMask: false }]]), true);
+  const axis = correctedMesh.axes.find(a => a.parameter === sampled.parameters[0].id)!;
+  assert.deepEqual(axis.keys, [-30, 0, 12.5, 25]);
 
   // 65 authored head keys plus the clamped minimum, each with 9 × 9 physics keys.
   const layered = structuredClone(snapshot);
@@ -451,13 +461,8 @@ test('readCubismSources discovers nested step03_angles/model with completion gat
   const shadowedSources = await readCubismSources(root, runningHead);
   assert.equal(shadowedSources.document, shadow);
   assert.equal(shadowedSources.rig?.parameters.bindings[0].id, 'headXY');
-  const mapping = join(root, 'nine-axis/step04_mouse-mapping');
-  await writeHeadMouseMapping(join(root, 'nine-axis'));
-  await writeFile(join(mapping, '.completed'), '');
-  const mapped = await readCubismSources(root, runningHead);
-  assert.equal(mapped.document, shadow);
-  assert.equal(mapped.rig?.vtube, undefined);
-  assert.ok(mapped.rig?.forms.has(step + '/forms/head-xy.json'));
-  await rm(join(mapping, 'parameters.json'));
+  assert.equal(shadowedSources.rig?.vtube, undefined);
+  assert.ok(shadowedSources.rig?.forms.has('head-xy'));
+  await rm(join(root, step, 'parameters.json'));
   await assert.rejects(readCubismSources(root, runningHead), /parameters\.json/);
 });
