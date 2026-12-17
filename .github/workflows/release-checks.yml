@@ -28,9 +28,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { platform: Linux, os: ubuntu-24.04, timeout_minutes: 45 }
-          - { platform: Windows, os: windows-2025, timeout_minutes: 30 }
-          - { platform: macOS, os: macos-15, timeout_minutes: 30 }
+          - { platform: Linux, os: ubuntu-24.04, timeout_minutes: 65 }
+          - { platform: Windows, os: windows-2025, timeout_minutes: 50 }
+          - { platform: macOS, os: macos-15, timeout_minutes: 50 }
     env:
       ASTRA_TEST_REQUIRE_FILE_SYMLINK: '1'
     steps:
@@ -40,6 +40,14 @@ jobs:
       - uses: ./.github/actions/ci-environment
         with:
           runner-image: ${{ matrix.os }}
+      - name: Test workflows
+        timeout-minutes: 10
+        env:
+          ASTRA_TEST_KRITA: ''
+        run: node .github/ci-tests.mjs .agents/skills/live2d-maker test
+      - name: Test workbench
+        timeout-minutes: 10
+        run: node .github/ci-tests.mjs . test:web
       - name: Test real demo archives
         run: node --test scripts/tests/heavy/*.test.mjs
       # Krita initializes its resource database before the bridge is ready.

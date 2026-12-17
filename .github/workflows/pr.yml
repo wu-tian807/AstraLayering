@@ -14,22 +14,20 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  quick:
-    name: Quick (${{ matrix.platform }})
-    if: github.event.action != 'labeled' || github.event.label.name == 'release'
-    runs-on: ${{ matrix.os }}
+  linux:
+    name: Linux ${{ matrix.suite }}
+    if: &run-quick github.event.action != 'labeled' || github.event.label.name == 'release'
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { platform: Linux, os: ubuntu-24.04 }
-          - { platform: Windows, os: windows-2025 }
-          - { platform: macOS, os: macos-15 }
+        suite: [workflows, workbench]
     env:
       ASTRA_TEST_REQUIRE_FILE_SYMLINK: '1'
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - &checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
           sparse-checkout: |
@@ -39,10 +37,10 @@ jobs:
             web
       - uses: ./.github/actions/ci-environment
         with:
-          runner-image: ${{ matrix.os }}
+          runner-image: ubuntu-24.04
           full: 'false'
       - name: Check publication shell syntax
-        if: runner.os == 'Linux'
+        if: matrix.suite == 'workbench'
         run: |
           node --input-type=module <<'NODE'
           import { readFileSync } from 'node:fs';
@@ -62,10 +60,13 @@ jobs:
           console.log('Publication shell scripts checked:', checked);
           NODE
       - name: Check workflow types
+        if: matrix.suite == 'workflows'
         run: pnpm --dir .agents/skills/live2d-maker check
       - name: Check workbench types
+        if: matrix.suite == 'workbench'
         run: pnpm check:web
-      - name: Resolve Python for workflow fixtures
+      - &python
+        name: Resolve Python for workflow fixtures
         shell: bash
         run: |
           python=python3
@@ -73,19 +74,87 @@ jobs:
           executable=$("$python" -c 'import sys; print(sys.executable, end="")')
           printf 'ASTRA_TEST_PYTHON=%s\n' "$executable" >> "$GITHUB_ENV"
       - name: Test workflows
+        if: matrix.suite == 'workflows'
         timeout-minutes: 10
         env:
           ASTRA_TEST_KRITA: ''
         run: node .github/ci-tests.mjs .agents/skills/live2d-maker test
       - name: Test workbench
+        if: matrix.suite == 'workbench'
         timeout-minutes: 10
         run: node .github/ci-tests.mjs . test:web
       - name: Test launcher and packaging fixtures
+        if: matrix.suite == 'workbench'
         run: node --test scripts/start-workbench.test.mjs scripts/tests/*.test.mjs
-      - uses: ./.github/actions/record-verified-tree
-        if: >-
+
+  # Keep the required check name and propagate a failed or skipped matrix leg.
+  linux-result:
+    name: Quick (Linux)
+    needs: linux
+    if: always() && (github.event.action != 'labeled' || github.event.label.name == 'release')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Require both Linux suites
+        run: test "${{ needs.linux.result }}" = success
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        if: &release-pr >-
           github.event_name == 'pull_request' &&
           (startsWith(github.head_ref, 'codex/release-') || startsWith(github.head_ref, 'release/') ||
           contains(github.event.pull_request.labels.*.name, 'release'))
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/actions/record-verified-tree
+      - uses: ./.github/actions/record-verified-tree
+        if: *release-pr
+        with:
+          platform: Linux
+
+  quick:
+    name: Quick (${{ matrix.platform }})
+    if: *run-quick
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { platform: Windows, os: windows-2025 }
+          - { platform: macOS, os: macos-15 }
+    env:
+      ASTRA_TEST_REQUIRE_FILE_SYMLINK: '1'
+    steps:
+      - *checkout
+      - uses: ./.github/actions/ci-environment
+        with:
+          runner-image: ${{ matrix.os }}
+          full: 'false'
+          chromium: 'false'
+      - name: Check workflow types
+        run: pnpm --dir .agents/skills/live2d-maker check
+      - name: Check workbench types
+        run: pnpm check:web
+      - *python
+      - name: Test paths, launch, Git history and recovery
+        working-directory: .agents/skills/live2d-maker
+        env:
+          ASTRA_TEST_KRITA: ''
+        run: >-
+          node --test --test-timeout=120000 --import ./shared/tests/ignore-local-env.ts
+          shared/tests/task-paths.test.ts shared/tests/windows-cli.test.ts
+          shared/tests/windows-krita-launch.test.ts shared/tests/assignments.test.ts
+          default-motion/tests/plan.test.ts workflow/tests/layout.test.ts
+          workflow/tests/task-history.test.ts workflow/tests/executions.test.ts
+          workflow/tests/step-actions.test.ts workflow/tests/nine-axis-recovery.test.ts
+          workflow/tests/runner.test.ts
+      - name: Test workbench paths, discovery and execution state
+        run: >-
+          node --test --test-timeout=120000
+          web/tests/file-paths.test.ts web/tests/software-scan.test.ts
+          web/tests/project-metadata.test.ts web/tests/execution-state.test.ts
+      - name: Test launcher and packaging fixtures
+        run: node --test scripts/start-workbench.test.mjs scripts/tests/*.test.mjs
+      - uses: ./.github/actions/record-verified-tree
+        if: *release-pr
         with:
           platform: ${{ matrix.platform }}
