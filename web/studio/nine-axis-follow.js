@@ -20,8 +20,8 @@ export function nineAxisPresetEntries(catalog) {
     const inputs = [
       poseInput(catalog, POSE_AXES.head[axis]),
       poseInput(catalog, POSE_AXES.body[axis]),
-      poseInput(catalog, POSE_AXES.position['Pos' + axis]),
     ];
+    if (axis === 'X') inputs.push(poseInput(catalog, POSE_AXES.position.PosX));
     const gaze = 'ParamEyeBall' + axis;
     if (controllable(catalog, gaze)) inputs.push(gaze);
     for (const id of inputs) if (id) entries.set(id, { axis: axis.toLowerCase() });

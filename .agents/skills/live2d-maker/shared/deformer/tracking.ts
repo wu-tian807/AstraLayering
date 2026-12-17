@@ -3,9 +3,8 @@ import type { ParameterDocument, VTubeDocument, VTubeParameterSetting } from './
 import { equalJson } from './mutate.js';
 import { validateVTube } from './validate.js';
 
-const weights = { off: 0, minimal: 1, seated: 2 } as const;
-export const movementModes = Object.keys(weights) as (keyof typeof weights)[];
-export type BodyDirections = { reverseX: boolean; reverseZ: boolean; movement: keyof typeof weights };
+export const movementModes = ['off', 'model', 'host'] as const;
+export type BodyDirections = { reverseX: boolean; reverseZ: boolean; movement: typeof movementModes[number] };
 const angles = { X: [-25, 25], Y: [-18, 20], Z: [-25, 25] } as const;
 
 export function trackingMap(parameters: ParameterDocument, body: BodyDirections) {
@@ -23,12 +22,10 @@ export function trackingMap(parameters: ParameterDocument, body: BodyDirections)
     map('FaceAngle' + axis, POSE_AXES.body[axis].driver, axis === 'Y' ? [-30, 30] : angles[axis], 20,
       axis === 'X' ? body.reverseX : axis === 'Z' && body.reverseZ);
   }
-  map('FacePositionX', POSE_AXES.position.PosX.driver, [-3.5, 3.5], 18);
-  map('FacePositionY', POSE_AXES.position.PosY.driver, [-2.5, 2.5], 18);
-  map('FacePositionZ', POSE_AXES.position.Distance.driver, [-3, 3], 20, true);
-  const weight = weights[body.movement];
+  if (body.movement === 'model') map('FacePositionX', POSE_AXES.position.PosX.driver, [-3.5, 3.5], 18);
+  const host = body.movement === 'host';
   return validateVTube({ ParameterSettings, ModelPositionMovement: {
-    Use: weight > 0, X: weight, Y: weight, Z: 0, SmoothingX: 18, SmoothingY: 18, SmoothingZ: 20,
+    Use: host, X: host ? 2 : 0, Y: 0, Z: 0, SmoothingX: 18, SmoothingY: 18, SmoothingZ: 20,
   } }, parameters);
 }
 
@@ -38,7 +35,9 @@ export function checkBodyTracking(parameters: ParameterDocument, vtube?: VTubeDo
     return !!setting && setting.OutputRangeLower > setting.OutputRangeUpper;
   };
   const reverseX = reversed('X'), reverseZ = reversed('Z');
-  if (!movementModes.some(movement => equalJson(vtube, trackingMap(parameters, { reverseX, reverseZ, movement })))) {
+  const hasShift = parameters.parameters.some(p => p.id === POSE_AXES.position.PosX.driver);
+  if (!movementModes.some(movement => (movement !== 'model' || hasShift)
+    && equalJson(vtube, trackingMap(parameters, { reverseX, reverseZ, movement })))) {
     throw Error('身体面捕映射缺失或与当前参数不符，请重试身体面捕收尾。');
   }
 }

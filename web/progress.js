@@ -73,10 +73,9 @@ export const nativeBodySteps = [
   bodyStage('step01_body-x', '身体 X', 'bodyX', '原地转身，建立腰胯、胸肩和手臂的前后关系。'),
   bodyStage('step02_body-y', '身体 Y', 'bodyY', '胸肩俯仰，按需修正与转身叠加时的姿势。'),
   bodyStage('step03_body-z', '身体 Z', 'bodyZ', '侧倾、承重与肩颈衔接。'),
-  bodyStage('step04_body-distance', '前后倾', 'bodyDistance', '上身探近与后仰透视。'),
-  bodyStage('step05_body-translation', '身体平移', 'bodyTranslation', '左右换重心和轻度上下起落。'),
-  bodyStage('step06_body-shading', '身体明暗', 'bodyShading', '下蹲腿部遮蔽和必要的画稿修补。'),
-  bodyStage('step07_body-physics', '身体物理', 'physics', '分六轮制作头身与末梢惯性。'),
+  bodyStage('step05_xpos', '角色横移', 'bodyPosX', '按姿势条件选择是否让角色整体横移，复查转身和侧倾组合。'),
+  bodyStage('step06_body-shading', '身体明暗', 'bodyShading', '姿态明暗和必要的画稿修补。'),
+  bodyStage('step07_body-physics', '身体物理', 'physics', '头身联动与末梢惯性。'),
   bodyStage('step08_body-vtube', '头身面捕映射', null, '头身方向、位置与平滑度。'),
 ];
 export const sectionSteps = [

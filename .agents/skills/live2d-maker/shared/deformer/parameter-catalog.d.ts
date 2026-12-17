@@ -8,7 +8,7 @@ interface Axis { id: string; driver: string; label: string }
 export const POSE_AXES: {
   head: Record<'X' | 'Y' | 'Z', Axis>;
   body: Record<'X' | 'Y' | 'Z', Axis>;
-  position: Record<'PosX' | 'PosY' | 'Distance', Axis>;
+  position: { PosX: Axis };
 };
 export type ParameterGroup = 'face' | 'head' | 'body' | 'position' | 'other';
 export function standardParameterIds(group?: ParameterGroup | 'vtube'): Partial<Record<ParameterGroup, string[]>>;

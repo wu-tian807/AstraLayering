@@ -1,4 +1,7 @@
 import { recoverExpressionTable, recoverMotionTable, snapshotFiles } from '../shared/deformer/snapshot-chain.ts';
+import { readStepTable } from '../shared/deformer/snapshot.js';
+import { validateParameters } from '../shared/deformer/validate.js';
+import { POSE_AXES } from '../shared/deformer/parameter-catalog.js';
 import { movementModes } from '../shared/deformer/tracking.ts';
 import { acquireTaskLock } from '../workflow/state.ts';
 import { clearAgentAttempts } from '../workflow/step-actions.ts';
@@ -7,6 +10,7 @@ import { dirname, join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { resolveInput, resolveRunsDirectory, taskDirectory } from '../shared/paths.ts';
 import { rangeSummary, runSection } from '../shared/step-section.ts';
+import { stepNumber } from '../shared/step-paths.js';
 import { resolveStepRange, type StepSelection } from '../shared/step-range.ts';
 import { readStep } from '../shared/step-chain.ts';
 import { loadWorkflowEnvironment, type WorkflowEnvironment } from '../shared/harness/environment.ts';
@@ -24,7 +28,7 @@ import { createFitFormTool, createInspectPhysicsTool, type RigToolContext } from
 import { prepareFinishingStep, withArtwork } from '../nine-axis/finishing-step.ts';
 import { seedBodyShading } from './body-poses.ts';
 import { createBitmapTool } from '../shared/tools/view_bitmap/index.ts';
-import { bodyShadingStep, bodyPhysicsStep, bodyVerticalStep, bodyTurnStep, bodyTiltStep, bodyDistanceStep, bodyTranslationStep, bodyVtubeStep,
+import { bodyShadingStep, bodyPhysicsStep, bodyVerticalStep, bodyTurnStep, bodyTiltStep, bodyXposStep, bodyVtubeStep,
   isNativeBodyStep, nativeBodyFiles, type NativeBodyStep } from '../shared/body-nine-axis.ts';
 import { createEditPhysicsTool } from '../shared/tools/edit_physics/index.ts';
 import { createEditParameterTool } from '../shared/tools/edit_parameter/index.ts';
@@ -36,7 +40,7 @@ import { createInspectRigTool } from '../shared/tools/inspect_rig/index.ts';
 import { prepareBodyStage } from './physics-step.ts';
 import { bodyModels } from './physics-stage.ts';
 import type { RigMaterialOptions } from '../shared/deformer/materials.ts';
-import { createBodyGuideTool } from './guide-tool.ts';
+import { createBodyGuideTool, createStepGuideTool } from './guide-tool.ts';
 
 export const help = `body-nine-axis — 身体九轴
 pnpm body-nine-axis --name <任务名> [--krita <可执行文件>] [--dir <绝对运行根目录>]
@@ -45,10 +49,9 @@ pnpm body-nine-axis --name <任务名> [--krita <可执行文件>] [--dir <绝�
 ${bodyTurnStep}：全身转向、近远透视与支撑。
 ${bodyVerticalStep}：胸肩俯仰和必要的 XY 四角修形。
 step03_body-z：身体侧倾和承重。
-step04_body-distance：独立前倾与后仰。
-step05_body-translation：横移换重心和上下平移，自查轮验收身体姿势组合。
-step06_body-shading：腿部遮蔽与按需补画。
-step07_body-physics：六轮无源物理。
+step05_xpos：按姿势条件选择是否让角色整体横移，复查转身和侧倾组合。
+step06_body-shading：姿态明暗与按需补画。
+step07_body-physics：头身联动与末梢惯性。
 step08_body-vtube：头身面捕映射。
 `;
 
@@ -114,7 +117,7 @@ export async function runWorkflow(options: BodyNineAxisOptions, dependencies: Bo
   const task = taskDirectory(options.name, root);
   const directory = join(task, 'body-nine-axis');
   const range = resolveStepRange(bodyModels.ids, selection);
-  const steps = bodyModels.ids.map((id, i) => ({ number: i + 1, id, requiredFiles: nativeBodyFiles[id] }));
+  const steps = bodyModels.ids.map(id => ({ number: stepNumber(id)!, id, requiredFiles: nativeBodyFiles[id] }));
   if (options.recovery && (!options.step || !range || options.dryRun)) {
     throw Error('恢复或重试需指定单个原生身体步骤 --step，不能与 --dry-run 同用。');
   }
@@ -150,6 +153,12 @@ export async function runWorkflow(options: BodyNineAxisOptions, dependencies: Bo
     const checkpoint = join(output, '.rounds.json');
     const saved = await savedContinuation(checkpoint);
     const plan = saved ?? { version: 1 as const, rounds: knowledge.rounds('main'), completed: [] as string[] };
+    if (!saved && id === bodyPhysicsStep) {
+      const upstream = await readStepTable(task, bodyModels.stage(id).previous!.path, 'parameters');
+      if (upstream && !validateParameters(upstream).parameters.some(p => p.id === POSE_AXES.position.PosX.id)) {
+        plan.rounds = plan.rounds.filter(round => round.id !== 'xpos');
+      }
+    }
     const prompt = (round: typeof plan.rounds[number]) => knowledge.render('main', {}, { taskRoot: task, round }).trim();
     if (options.dryRun) return plan.rounds.slice(plan.completed.length)
       .map(round => `[dry-run] body-nine-axis/${id} · ${round.id}\n${prompt(round)}`).join('\n');
@@ -157,11 +166,10 @@ export async function runWorkflow(options: BodyNineAxisOptions, dependencies: Bo
       [bodyTurnStep]: ['body_nine_axis_turn', '身体 X'],
       [bodyVerticalStep]: ['body_nine_axis_vertical', '身体 Y'],
       [bodyTiltStep]: ['body_nine_axis_tilt', '身体 Z'],
-      [bodyTranslationStep]: ['body_nine_axis_translation', '身体平移'],
+      [bodyXposStep]: ['body_nine_axis_xpos', '角色横移'],
       [bodyVtubeStep]: ['body_nine_axis_vtube', '头身面捕映射'],
-      [bodyShadingStep]: ['body_nine_axis_shading', '腿部遮蔽与身体明暗'],
+      [bodyShadingStep]: ['body_nine_axis_shading', '身体明暗'],
       [bodyPhysicsStep]: ['body_nine_axis_physics', '身体物理'],
-      [bodyDistanceStep]: ['body_nine_axis_distance', '身体前倾'],
     } as const)[id];
     const done = 'body-nine-axis/' + id + ' 已完成：' + name;
     const pending = plan.completed.length < plan.rounds.length;
@@ -173,9 +181,9 @@ export async function runWorkflow(options: BodyNineAxisOptions, dependencies: Bo
       }
       if (!saved) await saveContinuation(checkpoint, plan);
       const paths = await prepareWorkspace({ cwd: directory, outputDirectory: output }, directory);
-      const guide = id === bodyTurnStep || id === bodyTiltStep ? 'draw_body_axis'
-        : id === bodyDistanceStep ? 'draw_hip_line' : undefined;
-      const tools = knowledge.tools('main', [...specific, ...(guide ? [createBodyGuideTool(context, guide)] : []), createInspectRigTool(context),
+      const guides = id === bodyTurnStep || id === bodyTiltStep ? [createBodyGuideTool(context, 'draw_body_axis')]
+        : id === bodyXposStep ? [createStepGuideTool(context)] : [];
+      const tools = knowledge.tools('main', [...specific, ...guides, createInspectRigTool(context),
         createInspectParametersTool(context), createViewRigTool(context, { bodyMapping: id === bodyVtubeStep,
           editablePhysics: id === bodyPhysicsStep ? bodyModels.stage(id).blendForm : undefined }),
         ...(id === bodyPhysicsStep || id === bodyVtubeStep ? [] : [createEditFormTool(context), createEditDeformerTool(context)]),
@@ -227,7 +235,8 @@ export async function runWorkflow(options: BodyNineAxisOptions, dependencies: Bo
   const release = !options.dryRun ? await acquireTaskLock(task) : undefined;
   try {
     if (options.recovery && range) {
-      const id = bodyModels.ids[range.from - 1];
+      const index = steps.findIndex(step => step.number === range.from);
+      const id = steps[index].id;
       const stage = bodyModels.stage(id);
       const status = (await readStep(join(directory, id))).status;
       if (status === 'absent') throw Error(id + ' 尚未开始，请直接运行。');
@@ -238,7 +247,7 @@ export async function runWorkflow(options: BodyNineAxisOptions, dependencies: Bo
         const parent = stage.previous!;
         if ((await readStep(join(task, parent.path))).status !== 'completed') throw Error('请先完成 ' + parent.path);
         await snapshotFiles(task, parent, true);
-        for (const child of bodyModels.ids.slice(range.from - 1).reverse()) {
+        for (const child of bodyModels.ids.slice(index).reverse()) {
           await clearAgentAttempts(directory, join(directory, child));
           await rm(join(directory, 'agents', 'steps', child), { recursive: true, force: true });
           await rm(join(directory, child), { recursive: true, force: true });

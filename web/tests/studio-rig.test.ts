@@ -338,14 +338,14 @@ test('Model Parameters combines signal simulation with per-target overrides, fil
   if (!page) return;
   const f = await createCubismFixture(t, { withVTube: true });
   const { snapshot } = f;
-  for (const id of ['ParamBodyAngleX', 'ParamBodyAngleY', 'ParamBodyAngleZ', 'ParamBodyDistance', 'ParamBodyPosX', 'ParamBodyPosY']) {
+  for (const id of ['ParamBodyAngleX', 'ParamBodyAngleY', 'ParamBodyAngleZ', 'ParamBodyPosX']) {
     snapshot.parameters.parameters.push({ id, min: -10, max: 10, default: 0 });
     snapshot.parameters.bindings.push({ id, source: 'head', mode: 'blend',
       axes: [{ parameterId: id, keys: [-10, 0, 10] }], keyforms: { 0: 'left', 1: 'rest', 2: 'right' } });
   }
   snapshot.parameters.parameters.push({ id: 'ParamAngleZ', min: -30, max: 30, default: 0 });
   const driven = seedBodyDrives(snapshot);
-  driven.vtube = trackingMap(driven.parameters, { reverseX: false, reverseZ: false, movement: 'off' });
+  driven.vtube = trackingMap(driven.parameters, { reverseX: false, reverseZ: false, movement: 'model' });
   await saveStepSnapshot(f.project, f.stepDir, driven, { writableForms: [] });
   const { url } = await startWorkbench(t, { defaultDir: f.dir, settingsPath: join(f.root, 'settings.json') });
   // Legacy body-nine-axis URL redirects into consolidated Model Parameters (rig)
@@ -417,54 +417,48 @@ test('Model Parameters combines signal simulation with per-target overrides, fil
   await page.click('#rig-pose-reset');
   assert.equal(await page.locator('#rig-workspace .rig-pad').count(), 0);
 
-  // Cubism-style inline linking merges ParamBodyPosX / ParamBodyPosY into an inline 2D matrix and persists in localStorage
-  await page.locator('.rig-link-btn[data-pair="ParamBodyPosX|ParamBodyPosY"]').click();
-  assert.equal(await page.locator('.rig-linked-pair[data-linked-pair="ParamBodyPosX|ParamBodyPosY"] .rig-pad').isVisible(), true);
+  // Cubism-style inline linking merges ParamBodyAngleX / ParamBodyAngleY into an inline 2D matrix and persists in localStorage
+  await page.locator('.rig-link-btn[data-pair="ParamBodyAngleX|ParamBodyAngleY"]').click();
+  assert.equal(await page.locator('.rig-linked-pair[data-linked-pair="ParamBodyAngleX|ParamBodyAngleY"] .rig-pad').isVisible(), true);
   assert.ok(await page.locator('#rig-signal-FaceAngleX').isVisible());
-  assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('astra-studio-linked-param-pairs') || '[]').includes('ParamBodyPosX|ParamBodyPosY')), true);
-  await page.locator('.rig-link-btn[data-pair="ParamBodyPosX|ParamBodyPosY"]').click();
+  assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('astra-studio-linked-param-pairs') || '[]').includes('ParamBodyAngleX|ParamBodyAngleY')), true);
+  await page.locator('.rig-link-btn[data-pair="ParamBodyAngleX|ParamBodyAngleY"]').click();
   assert.equal(await page.locator('#rig-workspace .rig-pad').count(), 0);
   await page.locator('#effect-physics').uncheck();
   await page.locator('#rig-param-ParamBodyAngleX').press('End');
-  await page.locator('#rig-param-ParamBodyDistance').press('End');
   await page.locator('#rig-param-ParamBodyPosX').press('End');
-  await page.locator('#rig-param-ParamBodyPosY').press('Home');
   assert.equal((await values()).ParamBodyAngleX, 10);
   assert.equal((await values()).ParamBodyAngleY, 0);
-  assert.equal((await values()).ParamBodyDistance, 10);
   assert.equal((await values()).ParamBodyPosX, 10);
-  assert.equal((await values()).ParamBodyPosY, -10);
   await page.click('#rig-pose-reset');
   assert.equal((await values()).ParamBodyAngleX, 0);
-  assert.equal((await values()).ParamBodyDistance, 0);
   assert.equal((await values()).ParamBodyPosX, 0);
-  assert.equal((await values()).ParamBodyPosY, 0);
-  assert.equal(await page.locator('[data-param-id="ParamBodyDistance"] .chip-oor').count(), 0);
+  assert.equal(await page.locator('[data-param-id="ParamBodyPosX"] .chip-oor').count(), 0);
   await page.locator('#effect-physics').check();
 
   // A VTube target uses the same controls, values and pairings as any input.
   await filter('inputs').click();
   assert.deepEqual(await visibleIds(), catalog.inputs.map(e => e.spec.id));
-  await page.locator('#rig-param-ParamBodyPosInputX').press('End');
-  assert.equal((await values()).ParamBodyPosInputX, 10);
-  const pair = page.locator('.rig-link-btn[data-pair="ParamBodyPosInputX|ParamBodyPosInputY"]');
+  await page.locator('#rig-param-ParamBodyInputX').press('End');
+  assert.equal((await values()).ParamBodyInputX, 10);
+  const pair = page.locator('.rig-link-btn[data-pair="ParamBodyInputX|ParamBodyInputY"]');
   await pair.click();
-  const matrix = page.locator('[data-linked-pair="ParamBodyPosInputX|ParamBodyPosInputY"]');
+  const matrix = page.locator('[data-linked-pair="ParamBodyInputX|ParamBodyInputY"]');
   assert.ok(await matrix.locator('.rig-pad').isVisible());
-  const posNumber = matrix.locator('[data-param-id="ParamBodyPosInputX"] input[type="number"]');
+  const posNumber = matrix.locator('[data-param-id="ParamBodyInputX"] input[type="number"]');
   assert.equal(await posNumber.inputValue(), '10');
   await posNumber.fill('4');
   await posNumber.press('Tab');
-  const posPill = matrix.locator('[data-mouse-param="ParamBodyPosInputX"][data-mouse-axis="x"]');
+  const posPill = matrix.locator('[data-mouse-param="ParamBodyInputX"][data-mouse-axis="x"]');
   await posPill.click();
   await page.click('#vtube-tab');
   await page.click('#rig-tab');
   assert.equal(await posNumber.inputValue(), '4');
   assert.equal(await posPill.getAttribute('aria-pressed'), 'true');
   await pair.click();
-  assert.equal(await page.locator('#rig-param-ParamBodyPosInputX').inputValue(), '4');
+  assert.equal(await page.locator('#rig-param-ParamBodyInputX').inputValue(), '4');
   await page.click('#rig-pose-reset');
-  assert.equal(await page.locator('[data-mouse-param="ParamBodyPosInputX"][data-mouse-axis="x"]').getAttribute('aria-pressed'), 'true');
+  assert.equal(await page.locator('[data-mouse-param="ParamBodyInputX"][data-mouse-axis="x"]').getAttribute('aria-pressed'), 'true');
   await page.click('#rig-mouse-map-bar > summary');
   await page.click('#rig-mouse-clear');
   const signalX = page.locator('[data-mouse-signal="FaceAngleX"][data-mouse-axis="x"]');
@@ -502,7 +496,7 @@ test('Model Parameters combines signal simulation with per-target overrides, fil
     for (const axis of ['X', 'Y']) {
       const active = page.locator('[data-mouse-param][aria-pressed="true"][data-mouse-axis="' + axis.toLowerCase() + '"]');
       assert.deepEqual(await active.evaluateAll(nodes => nodes.map(el => el.getAttribute('data-mouse-param')).sort()),
-        ['ParamBodyInput' + axis, 'ParamBodyPosInput' + axis, 'ParamHeadInput' + axis]);
+        ['ParamBodyInput' + axis, ...(axis === 'X' ? ['ParamBodyPosInputX'] : []), 'ParamHeadInput' + axis]);
     }
   };
   // Clearing stops follow. One click with no bindings restores the direct preset.
@@ -514,7 +508,7 @@ test('Model Parameters combines signal simulation with per-target overrides, fil
   await page.waitForFunction(() => {
     const p = (window as any).studioDiagnostics().rig.params;
     return p.ParamHeadInputX > 1 && p.ParamBodyInputX > 1 && p.ParamBodyPosInputX > 1
-      && p.ParamHeadInputY < -1 && p.ParamBodyInputY < -1 && p.ParamBodyPosInputY < -1;
+      && p.ParamHeadInputY < -1 && p.ParamBodyInputY < -1;
   });
   // Reassign one member of the preset without changing the other bindings.
   await headY.click();
@@ -548,7 +542,7 @@ test('Model Parameters combines signal simulation with per-target overrides, fil
   await page.click('.rig-mouse-pill[data-mouse-param="ParamBodyPosInputX"][data-mouse-axis="x"]');
   await page.click('.rig-mouse-pill[data-mouse-param="ParamBodyInputX"][data-mouse-axis="x"]');
   await page.click('.rig-mouse-pill[data-mouse-param="ParamBodyInputX"][data-mouse-axis="x"]'); // invert -> -X
-  await page.click('.rig-mouse-pill[data-mouse-param="ParamBodyPosInputY"][data-mouse-axis="y"]');
+  await page.click('.rig-mouse-pill[data-mouse-param="ParamBodyInputY"][data-mouse-axis="y"]');
   assert.equal(await page.getAttribute('#rig-body-x-flip', 'aria-pressed'), 'true');
   await page.locator('#effect-nine-axis').check();
   // Filtering to outputs must not silence hidden input bindings.
@@ -558,7 +552,7 @@ test('Model Parameters combines signal simulation with per-target overrides, fil
   await page.mouse.move(720, 140);
   await page.waitForFunction(() => {
     const p = (window as any).studioDiagnostics().rig.params;
-    return p.ParamBodyPosInputX > 0.5 && p.ParamBodyInputX < -0.5 && p.ParamBodyPosInputY > 0.5;
+    return p.ParamBodyPosInputX > 0.5 && p.ParamBodyInputX < -0.5 && p.ParamBodyInputY > 0.5;
   }, null, { timeout: 6000 });
 
   await filter('inputs').click();

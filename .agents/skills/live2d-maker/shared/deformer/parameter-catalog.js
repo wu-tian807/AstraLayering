@@ -34,9 +34,7 @@ export const POSE_AXES = {
     Z: { id: 'ParamBodyAngleZ', driver: 'ParamBodyInputZ', label: 'Z 侧倾' },
   },
   position: {
-    PosX: { id: 'ParamBodyPosX', driver: 'ParamBodyPosInputX', label: 'X 左右平移' },
-    PosY: { id: 'ParamBodyPosY', driver: 'ParamBodyPosInputY', label: 'Y 上下平移' },
-    Distance: { id: 'ParamBodyDistance', driver: 'ParamBodyDistanceInput', label: '前后倾' },
+    PosX: { id: 'ParamBodyPosX', driver: 'ParamBodyPosInputX', label: 'X 角色横移' },
   },
 };
 
@@ -48,8 +46,7 @@ for (const id of FACE_PARAM_IDS) definitions.set(id, { group: 'face' });
 for (const [group, axes] of Object.entries(POSE_AXES)) {
   for (const { id, driver } of Object.values(axes)) definitions.set(id, { group, driver });
   for (const { driver } of Object.values(axes)) {
-    const role = group !== 'position' ? '九轴输入'
-      : driver === POSE_AXES.position.Distance.driver ? '前倾输入' : '平移输入';
+    const role = group === 'position' ? '平移输入' : '九轴输入';
     definitions.set(driver, { group, role });
   }
 }

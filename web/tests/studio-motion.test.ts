@@ -115,7 +115,7 @@ test('flow preview follows actual model ranges without a tracking file and leave
   const f = followFixture(t);
   f.move(968, 32);
   assert.equal(f.input.tick(0), false);
-  f.configure(['ParamAngleX', 'ParamAngleY', 'ParamAngleZ', 'ParamBodyAngleZ', 'ParamBodyDistance']);
+  f.configure(['ParamAngleX', 'ParamAngleY', 'ParamAngleZ', 'ParamBodyAngleZ']);
   f.move(968, 216);
   assert.deepEqual(f.settle(), { ParamAngleX: 30, ParamAngleY: 15 });
   f.move(32, 584);
@@ -130,13 +130,13 @@ test('changing snapshots routes through drivers and excludes locked inputs and s
   f.move(968, 32);
   f.input.tick(10);
   f.configure(['ParamAngleX', 'ParamAngleY', 'ParamHeadInputX', 'ParamBodyInputX',
-    'ParamBodyAngleX', 'ParamBodyPosInputX', 'ParamBodyPosY', 'ParamEyeBallX', 'ParamEyeBallY'],
+    'ParamBodyAngleX', 'ParamBodyPosInputX', 'ParamEyeBallX', 'ParamEyeBallY'],
     ['ParamAngleX', 'ParamBodyAngleX', 'ParamEyeBallX'], ['ParamAngleY']);
   assert.equal(f.input.pending, false, 'discard the previous target on a snapshot change');
   f.move(32, 32);
   assert.deepEqual(f.settle(), {
     ParamHeadInputX: -30, ParamBodyInputX: -30, ParamBodyPosInputX: -30,
-    ParamBodyPosY: 30, ParamEyeBallY: 30,
+    ParamEyeBallY: 30,
   });
 });
 

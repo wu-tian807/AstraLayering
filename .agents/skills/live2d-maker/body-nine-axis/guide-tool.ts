@@ -2,25 +2,33 @@ import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
 import { readShadowBindings } from '../shared/deformer/materials.ts';
 import { rigGeometry } from '../shared/deformer/mutate.js';
-import type { Vec2 } from '../shared/deformer/types.js';
+import { POSE_AXES } from '../shared/deformer/parameter-catalog.js';
+import type { Bbox, Vec2 } from '../shared/deformer/types.js';
 import { textResult } from '../shared/harness/function-tools.ts';
 import { readRig, rigResultTool, type RigToolContext } from '../shared/tools/rig-context.ts';
-import { labeledSheet, previewImage, previewSize, project, readCrop, renderRigFrames, savePreview, selectedLayers,
-  svgOverlay, type Crop, type RenderFrame } from '../shared/tools/rig-preview.ts';
+import { labeledSheet, previewImage, previewSize, project, readCrop, renderSequence, savePreview, selectedLayers,
+  svgOverlay, type Crop, type RenderFrame, type Rig } from '../shared/tools/rig-preview.ts';
+import { strideKeys } from './body-poses.ts';
 
+const tools = fileURLToPath(new URL('./tools/', import.meta.url));
 type Landmark = { id: string; point: Vec2 };
-type Args = {
-  frames: RenderFrame[];
-  crop?: Crop;
-  size?: number | Vec2;
-  axis?: Landmark[];
-  support?: Landmark[];
-  hipY?: number;
-};
+type Pair = [Landmark, Landmark];
+type View = { crop?: Crop; size?: number | Vec2; only?: string[]; hidden?: string[] };
+type Args = View & { frames: RenderFrame[]; axis?: Landmark[]; support?: Landmark[]; hipY?: number };
+type StepArgs = View & { hips: Pair; knees?: Pair; feet: Pair; frames?: RenderFrame[] };
+type Locate = (mark: Landmark) => Vec2;
 
 function valid(mark: Landmark) {
   return typeof mark?.id === 'string' && mark.id.length > 0 && Array.isArray(mark.point) &&
     mark.point.length === 2 && mark.point.every(Number.isFinite);
+}
+
+function checkFrames(frames: RenderFrame[]) {
+  if (!Array.isArray(frames) || !frames.length || frames.length > 15 ||
+    frames.some(f => !f?.params || typeof f.params !== 'object' || Array.isArray(f.params) ||
+      !Object.values(f.params).every(Number.isFinite) || (f.label !== undefined && typeof f.label !== 'string'))) {
+    throw Error('Expected 1–15 frames with finite parameter values');
+  }
 }
 
 function trace(points: Vec2[], color: string, dashed = false) {
@@ -30,58 +38,86 @@ function trace(points: Vec2[], color: string, dashed = false) {
   return line('#101824', 3.5) + line(color, 1.8);
 }
 
+function dots(points: Vec2[]) {
+  return points.map(([x, y]) =>
+    `<circle cx="${x}" cy="${y}" r="3" fill="#fffcfb" stroke="#172430"/>`).join('');
+}
+
+function midpoint(a: Vec2, b: Vec2): Vec2 {
+  return [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+}
+
+async function guideSheet(context: RigToolContext, name: string, rig: Rig, view: View, frames: RenderFrame[],
+  overlay: (locate: Locate, crop: Bbox, size: Vec2, index: number) => string, signal: AbortSignal, columns?: number) {
+  const crop = readCrop(rig.snapshot, view.crop), size = previewSize(crop, view.size ?? 960);
+  const shadows = await readShadowBindings(context.taskRoot, context.stepDir);
+  const selection = selectedLayers(rig.snapshot, view.only, view.hidden, shadows);
+  const images: Buffer[] = [];
+  // The renderer already stabilized the snapshot. Project marks with its exact parameters.
+  const posed = { ...rig.snapshot, physics: undefined };
+  for await (const frame of renderSequence(rig, frames, selection, crop, size, signal, shadows)) {
+    signal.throwIfAborted();
+    const geometry = rigGeometry(posed, frame.parameters);
+    const locate = ({ id, point }: Landmark) => project(geometry.point(id, point), crop, size);
+    const drawing = overlay(locate, crop, size, images.length);
+    images.push(await sharp(frame.png).composite([{ input: svgOverlay(size, drawing) }]).png().toBuffer());
+  }
+  const labels = frames.map(f => f.label ?? Object.entries(f.params).map(([k, v]) => k + ' ' + v).join(' · '));
+  const sheet = await labeledSheet(images, labels, size, columns);
+  const image = await previewImage(sheet);
+  const savedPath = await savePreview(context, sheet, undefined, name, signal);
+  const result = textResult({ revision: rig.revision, savedPath, crop, size });
+  result.contentItems.push(image);
+  return result;
+}
+
 export function createBodyGuideTool(context: RigToolContext, name: 'draw_body_axis' | 'draw_hip_line') {
-  return rigResultTool<Args>(name, async ({ axis, support = [], hipY, frames, crop: cropArg, size: sizeArg }, signal) => {
-    if (!Array.isArray(frames) || !frames.length || frames.length > 15 ||
-      frames.some(f => !f?.params || typeof f.params !== 'object' || Array.isArray(f.params) ||
-        !Object.values(f.params).every(Number.isFinite) || (f.label !== undefined && typeof f.label !== 'string'))) {
-      throw Error('Expected 1–15 frames with finite parameter values');
+  return rigResultTool<Args>(name, async (args, signal) => {
+    const { axis, support = [], hipY, frames } = args;
+    checkFrames(frames);
+    const rig = await readRig(context);
+    const sequence = [{ params: {}, label: 'Rest' }, ...frames];
+    if (name === 'draw_hip_line') {
+      if (typeof hipY !== 'number' || !Number.isFinite(hipY) || hipY < 0 || hipY > rig.snapshot.canvas[1]) {
+        throw Error('Expected hipY in original canvas pixels');
+      }
+      return guideSheet(context, name, rig, args, sequence, (_, crop, size) =>
+        trace([project([crop[0], hipY], crop, size), project([crop[2], hipY], crop, size)], '#ffd655', true), signal);
+    }
+    if (!Array.isArray(axis) || axis.length < 2 || !axis.every(valid) ||
+      !Array.isArray(support) || support.length > 2 || !support.every(valid)) throw Error('Expected canvas landmarks with target IDs');
+    let reference = '';
+    return guideSheet(context, name, rig, args, sequence, (locate, _crop, _size, i) => {
+      const points = axis.map(locate), feet = support.map(locate);
+      if (feet.length) points.push(midpoint(feet[0], feet[1] ?? feet[0]));
+      if (!i) reference = trace(points, '#ffd655', true);
+      return reference + (feet.length === 2 ? trace(feet, '#ffffff', true) : '') + trace(points, '#30e8ff') + dots([...points, ...feet]);
+    }, signal);
+  }, tools);
+}
+
+export function createStepGuideTool(context: RigToolContext) {
+  return rigResultTool<StepArgs>('draw_step_guide', async (args, signal) => {
+    const { hips, knees, feet } = args;
+    for (const pair of [hips, feet, ...(knees === undefined ? [] : [knees])]) {
+      if (!Array.isArray(pair) || pair.length !== 2 || !pair.every(valid)) throw Error('Expected a left/right pair of canvas landmarks');
     }
     const rig = await readRig(context);
-    const crop = readCrop(rig.snapshot, cropArg), size = previewSize(crop, sizeArg ?? 960);
-    const isAxis = name === 'draw_body_axis';
-    if (isAxis) {
-      if (!Array.isArray(axis) || axis.length < 2 || !axis.every(valid) ||
-        !Array.isArray(support) || support.length > 2 || !support.every(valid)) throw Error('Expected canvas landmarks with target IDs');
-    } else if (typeof hipY !== 'number' || !Number.isFinite(hipY) || hipY < 0 || hipY > rig.snapshot.canvas[1]) {
-      throw Error('Expected hipY in original canvas pixels');
-    }
-
-    // Evaluate the same cumulative pose as the renderer, including the
-    // stabilized parameters. Only the guide is projected into preview space.
-    const shadows = await readShadowBindings(context.taskRoot, context.stepDir);
-    const sequence: RenderFrame[] = [{ params: {}, label: 'Rest' }, ...frames];
-    const rendered = await renderRigFrames(rig, sequence, selectedLayers(rig.snapshot, undefined, undefined, shadows),
-      crop, size, signal, shadows);
-    const images: Buffer[] = [];
-    let reference = '';
-    for (const [i, frame] of rendered.entries()) {
-      signal.throwIfAborted();
-      const screen = (point: Vec2) => project(point, crop, size);
-      let overlay: string;
-      if (isAxis) {
-        const geometry = rigGeometry(rig.snapshot, frame.parameters);
-        const locate = ({ id, point }: Landmark) => screen(geometry.point(id, point));
-        const points = axis!.map(locate), feet = support.map(locate);
-        if (feet.length) {
-          const [a, b = a] = feet;
-          points.push([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]);
-        }
-        if (!i) reference = trace(points, '#ffd655', true);
-        const markers = [...points, ...feet].map(([x, y]) =>
-          `<circle cx="${x}" cy="${y}" r="3" fill="#fffcfb" stroke="#172430"/>`).join('');
-        overlay = reference + (feet.length === 2 ? trace(feet, '#ffffff', true) : '') + trace(points, '#30e8ff') + markers;
-      } else {
-        overlay = trace([screen([crop[0], hipY!]), screen([crop[2], hipY!])], '#ffd655', true);
-      }
-      images.push(await sharp(frame.png).composite([{ input: svgOverlay(size, overlay) }]).png().toBuffer());
-    }
-    const labels = sequence.map(f => f.label ?? Object.entries(f.params).map(([k, v]) => k + ' ' + v).join(' · '));
-    const sheet = await labeledSheet(images, labels, size);
-    const image = await previewImage(sheet);
-    const savedPath = await savePreview(context, sheet, undefined, name, signal);
-    const result = textResult({ revision: rig.revision, savedPath, crop, size });
-    result.contentItems.push(image);
-    return result;
-  }, fileURLToPath(new URL('./tools/', import.meta.url)));
+    const param = POSE_AXES.position.PosX.id;
+    const frames = args.frames ?? strideKeys.map(x => ({ label: param + ' ' + x, params: { [param]: x } }));
+    checkFrames(frames);
+    const rest = rigGeometry(rig.snapshot);
+    return guideSheet(context, 'draw_step_guide', rig, args, frames, (locate, crop, size) => {
+      const neutral = ({ id, point }: Landmark) => project(rest.point(id, point), crop, size);
+      const hip = hips.map(locate), foot = feet.map(locate), knee = knees?.map(locate);
+      const center = midpoint(hip[0], hip[1]);
+      const ground = feet.map(neutral);
+      const reference = trace(hips.map(neutral), '#ffd655', true) + trace(ground, '#ffd655', true) +
+        ground.map(([x, y]) => trace([[x, y - 7], [x, y + 7]], '#ffd655')).join('');
+      const stance = trace(hip, '#30e8ff') + trace(foot, '#ffffff') +
+        trace([center, [center[0], midpoint(ground[0], ground[1])[1]]], '#30e8ff', true);
+      const legs = foot.map((p, i) => trace(knee ? [hip[i], knee[i], p] : [hip[i], p], '#30e8ff')).join('');
+      return reference + stance + legs + dots([...hip, center, ...(knee ?? []), ...foot]);
+    }, signal, Math.min(5, frames.length));
+  }, tools);
 }
