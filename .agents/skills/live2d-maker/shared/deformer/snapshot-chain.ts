@@ -323,15 +323,22 @@ function assertInheritance(stage: SnapshotStage, base: StepSnapshot, next: StepS
   }
   // Compare protected geometry without the stage's additive motion.
   const additive = stage.blendForm ?? stage.formGroup;
-  const inherited = additive ? { ...next,
-    parameters: { ...next.parameters, bindings: next.parameters.bindings.filter(b => b.source !== additive || b.mode !== 'blend') },
-    forms: new Map([...next.forms].map(([source, group]) => {
-      if (stepFormSource(stage.path, source) !== stepFormSource(stage.path, additive)) return [source, group] as const;
-      const names = new Set(next.parameters.bindings.filter(b => b.source === source && b.mode === 'primary')
-        .flatMap(b => Object.values(b.keyforms)));
-      return [source, { ...group, poses: Object.fromEntries(Object.entries(group.poses).filter(([name]) => names.has(name))) }] as const;
-    })),
-  } : next;
+  let inherited = next;
+  if (additive) {
+    const local = stepFormSource(stage.path, additive);
+    const bindings = next.parameters.bindings.filter(b => b.mode !== 'blend' || stepFormSource(stage.path, b.source) !== local);
+    const names = new Set(bindings.filter(b => stepFormSource(stage.path, b.source) === local)
+      .flatMap(b => Object.values(b.keyforms)));
+    const forms = new Map(next.forms);
+    for (const [source, group] of forms) {
+      if (stepFormSource(stage.path, source) !== local) continue;
+      // An empty local group would mask an inherited group of the same name
+      // when the source is resolved by ID (e.g. head and body physics).
+      if (!names.size) forms.delete(source);
+      else forms.set(source, { ...group, poses: Object.fromEntries(Object.entries(group.poses).filter(([name]) => names.has(name))) });
+    }
+    inherited = { ...next, parameters: { ...next.parameters, bindings }, forms };
+  }
   const upstream = { ...base, parameters: { ...base.parameters, bindings: retained }, forms: protectedForms };
   assertStepPolicy(upstream, inherited, { protectedBindingIds: retained.map(binding => binding.id),
     protectedFormSources: [...protectedForms.keys()], protectedTargetIds: [...targets] });

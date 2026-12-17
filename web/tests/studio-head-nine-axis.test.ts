@@ -75,18 +75,18 @@ test('head visibility matches top-level components and excludes the neck from ev
   assert.equal(visibility.visibilityMap(), null);
 });
 
-test('hair preview unlocks Y only when the four corners and both pitch poses are available', () => {
+test('hair preview unlocks Y when a bound pitch key has geometry, independent of pose names and key count', () => {
   const layers = ['face', 'hair'].map(id => ({ id, name: id + '/part', uuid: id, visible: true }));
   const controller = new HeadVisibility();
-  const poses = Object.fromEntries(['left', 'right', 'up', 'down', 'left-up', 'right-up', 'left-down']
-    .map(id => [id, { hair: {} }]));
+  const poses = { turn: { hair: {} }, pitch: {} };
   const snapshot: StepSnapshot = {
     canvas: [32, 32],
     layers: layers.map((layer, order) => ({ ...layer, order, parentUuid: null, nodeType: 'paintlayer',
       effectiveVisible: true, opacity: 1, effectiveOpacity: 1, blendMode: 'normal', alphaInherit: false, alphaInheritedFrom: [] })),
     parameters: { version: 1, kind: 'parameters',
-      bindings: [{ id: 'hairXY', source: 'hair-xy', mode: 'primary', keyforms: {},
-        axes: ['ParamAngleX', 'ParamAngleY'].map(parameterId => ({ parameterId, keys: [-30, 0, 30] })) }],
+      bindings: [{ id: 'hairXY', source: 'hair-xy', mode: 'primary',
+        keyforms: { '0,0': 'rest', '0,1': 'pitch', '1,0': 'turn', '1,1': 'rest' },
+        axes: [{ parameterId: 'ParamAngleX', keys: [0, 30] }, { parameterId: 'ParamAngleY', keys: [0, 7.25] }] }],
       parameters: ['ParamAngleX', 'ParamAngleY'].map(id => ({ id, min: -30, default: 0, max: 30 })) },
     forms: new Map([['hair-xy', { version: 1, kind: 'form-group', id: 'hair-xy', poses }]]),
     deformers: { version: 3, kind: 'deformer-tree', deformers: [] },
@@ -96,7 +96,7 @@ test('hair preview unlocks Y only when the four corners and both pitch poses are
   controller.select('face');
   assert.equal(controller.locksParameter('ParamAngleY'), false);
   controller.select('face-hair');
-  poses['right-down'] = { hair: {} };
+  poses.pitch = { hair: {} };
   controller.update(layers, 'nine-axis/step04_hair', { ...snapshot });
   assert.equal(controller.locksParameter('ParamAngleY'), false);
   assert.equal(controller.constrainPose({ ParamAngleY: 20 }).ParamAngleY, 20);

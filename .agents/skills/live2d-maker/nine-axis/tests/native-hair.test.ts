@@ -221,8 +221,9 @@ test('native hair continues the same seven-round snapshot after interruption wit
   await rm(hair, { recursive: true });
   const upFrame = join(nine, 'step02_frames', 'up.png');
   await rm(upFrame);
+  const yawProgress = await readHairProgress(oldDir);
   await assert.rejects(runWorkflow({ ...options, step: old }, dependencies), /up.png/);
-  assert.equal((await readHairProgress(hair)).next, 'up');
+  assert.deepEqual(await readHairProgress(hair), yawProgress);
   assert.equal(JSON.parse(await readFile(sessionPath(nine, headHairStep), 'utf8')).threadId, 'hair-thread');
   const session = await resolveSession(agents, taskRoot, (await readSessions(agents))['hair-thread']);
   assert.equal(session.workspace, join(hair, 'workspace'));
