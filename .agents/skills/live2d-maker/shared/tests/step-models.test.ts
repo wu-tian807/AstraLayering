@@ -119,7 +119,7 @@ test('template defaults resolve all role efforts and native images without extra
     body_nine_axis_xyz: 'gpt-6.3-astra-high', body_nine_axis_xpos: 'gpt-6.2-sol-medium',
     body_nine_axis_shading: 'gpt-6.2-sol-medium', body_nine_axis_physics: 'gpt-6.2-sol-medium', body_nine_axis_vtube: 'gpt-6.2-sol-medium',
     facial_rig_artwork: 'gpt-6.3-astra-high', facial_rig_clean_overlays: 'gpt-6.3-astra-low', facial_rig_mouth: 'gpt-6.3-astra-medium', facial_rig_brows: 'gpt-6.3-astra-medium', facial_rig_eye_detail: 'gpt-6.3-astra-high', facial_rig_eyes: 'gpt-6.3-astra-medium', facial_rig_eye_physics: 'gpt-6.3-astra-high', facial_rig_vtube: 'gpt-6.3-astra-medium', facial_rig_expressions: 'gpt-6.3-astra-medium',
-    default_motion_plan: 'gpt-6.3-astra-medium',
+    default_motion_plan: 'gpt-6.3-astra-medium', default_motion_active_idle: 'gpt-6.3-astra-high',
   };
   for (const [step, role] of Object.entries(stepModelSlots)) {
     assert.deepEqual(settings.stepModels[step as keyof typeof stepModelSlots], parseAgentModel(expected[role], 'fixture'), step);

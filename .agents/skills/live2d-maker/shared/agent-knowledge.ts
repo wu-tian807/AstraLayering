@@ -55,6 +55,7 @@ const agents: Record<AgentStep, { section: string; step: string; role?: Knowledg
   facial_rig_vtube: { section: 'facial-rig', step: 'step08_facial-vtube' },
   facial_rig_expressions: { section: 'facial-rig', step: 'step09_expressions' },
   default_motion_plan: { section: 'default-motion', step: 'step01_plan' },
+  default_motion_active_idle: { section: 'default-motion', step: 'step02_active-idle' },
 };
 
 export function agentImageGeneration(step: AgentStep, directory?:string): boolean {

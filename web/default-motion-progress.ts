@@ -8,6 +8,7 @@ import { aggregateStatus, executionStatus } from './execution-state.js';
 
 const stepFiles: Record<string, readonly string[]> = {
   step01_plan: ['source.json', 'plan.json', 'notes.md'],
+  'step02_active-idle': ['source.json', 'deformers.json', 'parameters.json', 'physics.json', 'motions.json', 'notes.md'],
 };
 
 /**

@@ -108,7 +108,8 @@ export const sectionSteps = [
     step('step08_facial-vtube', '五官面捕映射', 'pending', [], '继承眼部物理与上游头身映射，为可控五官参数校准 VTube Studio 面捕映射（vtube.json）。'),
     step('step09_expressions', '基础表情预设', 'pending', [], '继承五官几何、物理与面捕映射，基于现有五官参数制作基础情绪 .exp3.json 表情包（支持后续增量扩展）。')],
   [{ ...step('step01', '生成与验收贴图', 'pending'), processDirectory: 'normal-depth/step01_normal-depth' }],
-  [step('step01_plan', '部件盘点与需求分类', 'pending', [], '只读盘点角色全身与现有物理链，按描述输出呼吸、有源物理、默认动画与跳过清单（plan.json）。')],
+  [step('step01_plan', '部件盘点与分工规划', 'pending', [], '只读盘点角色全身与现有物理链，按有源物理 / 纯动画 / 协同 / 跳过输出 plan.json。'),
+    step('step02_active-idle', '有源物理与默认动画制作', 'pending', [], '同会话两轮制作：先逐部件完成呼吸与有源物理，再叠着物理逐条制作默认循环动画。')],
 ];
 
 export function groupLayers(groups) {
@@ -271,6 +272,11 @@ stepArtifacts.push({
 });
 stepArtifacts.push({
   step01_plan: [file('default-motion/step01_plan/plan.json', '部件与动画规划'), file('default-motion/step01_plan/notes.md', '盘点说明')],
+  'step02_active-idle': [
+    file('default-motion/step02_active-idle/physics.json', '有源物理配置'),
+    file('default-motion/step02_active-idle/motions.json', '默认动画清单'),
+    file('default-motion/step02_active-idle/notes.md', '制作与联检记录'),
+  ],
 });
 
 export function workflowSectionVisible(id, run, observed) {

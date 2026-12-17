@@ -1,14 +1,20 @@
-import type { ParameterSpec } from './deformer/types.js';
+import { createFormGroup, validateSnapshot } from './deformer/mutate.js';
+import type { ParameterSpec, StepSnapshot } from './deformer/types.js';
 
 /** 默认动画与有源物理的独立 section 标识。 */
 export const defaultMotionSection = 'default-motion' as const;
 
-/** 默认动画与有源物理的步骤顺序：当前开放 step01_plan（部件盘点与需求分类）。 */
+/** 默认动画与有源物理的步骤顺序：step01 部件盘点与分工规划（medium）、step02 单上下文双 repeat 制作有源物理与默认动画（high）。 */
 export const defaultMotionPlanStep = 'step01_plan' as const;
-export const defaultMotionSteps = [defaultMotionPlanStep] as const;
+export const defaultMotionActiveIdleStep = 'step02_active-idle' as const;
+export const defaultMotionSteps = [defaultMotionPlanStep, defaultMotionActiveIdleStep] as const;
 export type DefaultMotionStep = typeof defaultMotionSteps[number];
 
 export const defaultMotionPlanPath = `${defaultMotionSection}/${defaultMotionPlanStep}` as const;
+export const defaultMotionStepPath = `${defaultMotionSection}/${defaultMotionActiveIdleStep}` as const;
+
+/** 本步局部新增叠加关键形组名，保存为 forms/default-motion.json。 */
+export const defaultMotionBlendForm = 'default-motion' as const;
 
 /** 标准呼吸参数定义。 */
 export const defaultMotionBreathSpec: ParameterSpec = {
@@ -123,4 +129,32 @@ export function validateDefaultMotionPlan(raw: unknown): DefaultMotionPlan {
   });
 
   return { version: 1, summary, activeParts, motionClips, skippedParts };
+}
+
+/**
+ * 幂等初始化 step02_active-idle 快照：
+ * 1. 确保标准参数 ParamBreath（0..1，默认 0）存在；
+ * 2. 确保局部叠加关键形组 forms/default-motion.json 存在；
+ * 3. 确保 motions 清单、animations 映射与 physics 表已初始化（保留上游已有资产）。
+ */
+export function seedDefaultMotionSnapshot(upstream: StepSnapshot): StepSnapshot {
+  const existingBreath = upstream.parameters.parameters.find(spec => spec.id === defaultMotionBreathSpec.id);
+  const parameters = existingBreath
+    ? upstream.parameters.parameters
+    : [...upstream.parameters.parameters, { ...defaultMotionBreathSpec }];
+  const forms = new Map(upstream.forms);
+  if (!forms.has(defaultMotionBlendForm)) {
+    forms.set(defaultMotionBlendForm, createFormGroup(defaultMotionBlendForm, {}));
+  }
+  const motions = upstream.motions ?? { version: 1 as const, kind: 'motions' as const, motions: [] };
+  const animations = new Map(upstream.animations ?? []);
+  const physics = upstream.physics ?? { version: 2 as const, kind: 'physics3' as const, fps: 60, groups: [] };
+  return validateSnapshot({
+    ...upstream,
+    forms,
+    parameters: { ...upstream.parameters, parameters },
+    physics,
+    motions,
+    animations,
+  });
 }

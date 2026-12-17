@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { mkdir, readFile, rename } from 'node:fs/promises';
+import { mkdir, readFile, rename, rm } from 'node:fs/promises';
 import { join, posix } from 'node:path';
 import { parseArgs } from 'node:util';
 import { AgentDispatcher, type AgentResult, type AgentTask } from '../shared/agents/dispatcher.ts';
@@ -8,6 +8,7 @@ import { preflightAgentSteps } from '../shared/agents/preflight.ts';
 import { clearStepSession, readStepSession, writeStepSession } from '../shared/agents/step-session.ts';
 import { prepareWorkspace, workspacePrompt } from '../shared/agents/workspace.ts';
 import {
+  defaultMotionActiveIdleStep,
   defaultMotionPlanStep,
   defaultMotionSection,
   defaultMotionSteps,
@@ -18,9 +19,15 @@ import { loadWorkflowEnvironment, type WorkflowEnvironment } from '../shared/har
 import { selectKnowledge, stepKnowledge } from '../shared/knowledge.ts';
 import { resolveRunsDirectory, taskDirectory } from '../shared/paths.ts';
 import { readStep } from '../shared/step-chain.ts';
+import { runContinuation, saveContinuation, savedContinuation } from '../shared/step-continuation.ts';
 import { resolveStepRange, type StepSelection } from '../shared/step-range.ts';
 import { rangeSummary, runSection, type SectionStep } from '../shared/step-section.ts';
+import { createEditPhysicsTool } from '../shared/tools/edit_physics/index.ts';
 import {
+  createEditDeformerTool,
+  createEditFormTool,
+  createEditMotionTool,
+  createEditParameterTool,
   createInspectParametersTool,
   createInspectPhysicsTool,
   createInspectRigTool,
@@ -28,7 +35,13 @@ import {
 } from '../shared/tools/rig.ts';
 import { createBitmapTool } from '../shared/tools/view_bitmap/index.ts';
 import { acquireTaskLock } from '../workflow/state.ts';
-import { discoverDefaultMotionUpstream, prepareDefaultMotionPlan, readDefaultMotionPlan, readDefaultMotionSource } from './preparation.ts';
+import {
+  discoverDefaultMotionUpstream,
+  prepareDefaultMotionActiveIdle,
+  prepareDefaultMotionPlan,
+  readDefaultMotionPlan,
+  readDefaultMotionSource,
+} from './preparation.ts';
 import { createSubmitDefaultMotionPlanTool } from './tools.ts';
 
 type Agents = Pick<AgentDispatcher, 'run'> & Partial<Pick<AgentDispatcher, 'createSession'>>;
@@ -56,18 +69,26 @@ type Dependencies = {
 
 const stepSpecs: readonly SectionStep[] = [
   { number: 1, id: defaultMotionPlanStep, note: 'plan', requiredFiles: ['source.json', 'plan.json', 'notes.md'] },
+  {
+    number: 2,
+    id: defaultMotionActiveIdleStep,
+    note: 'active-idle',
+    needs: [1],
+    requiredFiles: ['source.json', 'deformers.json', 'parameters.json', 'physics.json', 'motions.json', 'notes.md'],
+  },
 ];
 
 export const help = `用法：pnpm default-motion --name <任务名> [选项]
 
 默认动画与有源物理独立入口（位于五官绑定之后，自动沿用最新原生模型与画稿）：
-- step01_plan  部件盘点与需求分类（默认 medium 模型，产出 plan.json 与 notes.md）
+- step01_plan         部件盘点与分工规划（默认 medium 模型，产出 plan.json 与 notes.md）
+- step02_active-idle  单上下文两轮制作：先逐部件完成有源物理，再叠着物理逐条制作默认动画（默认 high 模型）
 
 常用选项：
   --dir <绝对路径>         自定义运行根目录
   --krita <路径>           Krita 可执行文件路径（默认回退读取 ASTRA_STUDIO_KRITA）
   --upstream-step <路径>   显式指定上游原生模型步骤（默认自动发现最新五官/九轴模型）
-  --step <步骤>            只运行指定一步（step01_plan）
+  --step <步骤>            只运行指定一步（step01_plan / step02_active-idle）
   --from-step / --to-step  指定步骤范围
   --resume                 清除会话后保留产物续跑
   --retry                  清除目标步骤产物与会话后重做
@@ -255,6 +276,113 @@ export async function runWorkflow(options: DefaultMotionOptions, dependencies: D
             summary = `${defaultMotionSection}/${id} 已完成：${title}`;
           };
         }
+
+        if (id === defaultMotionActiveIdleStep) {
+          return async () => {
+            const stepDir = stepPath(id);
+            const planDir = stepPath(defaultMotionPlanStep);
+            const { context, verifyPhysicsRound, verifyFinal } = await prepareDefaultMotionActiveIdle(task, stepDir, planDir, {
+              upstreamStep: options.upstreamStep,
+              krita: options.krita ?? environment.env.ASTRA_STUDIO_KRITA,
+              materialBounds: options.materialBounds,
+              injectedAgents: Boolean(dependencies.agents),
+            });
+            const knowledge = stepKnowledge(defaultMotionSection, id);
+            const configuredRounds = knowledge.rounds('main');
+            const paths = await prepareWorkspace({ cwd: sectionDir, outputDirectory: stepDirectory(id) }, sectionDir);
+            const notesPath = join(stepDirectory(id), 'notes.md');
+            const roundsPath = join(stepDirectory(id), 'rounds.json');
+            const role: AgentStep = 'default_motion_active_idle';
+            if (options.resume) await clearStepSession(sectionDir, id, 'resume');
+            if (!dependencies.agents) {
+              await preflightAgentSteps(environment, [role], { runsRoot: root, progress, env: environment.env });
+            }
+            const provided = [
+              createInspectRigTool(context),
+              createInspectParametersTool(context),
+              createInspectPhysicsTool(context),
+              createEditDeformerTool(context),
+              createEditParameterTool(context),
+              createEditFormTool(context),
+              createEditPhysicsTool(context),
+              createEditMotionTool(context),
+              createViewRigTool(context),
+              createBitmapTool(task, join(stepDirectory(id), 'observations')),
+            ];
+            const tools = knowledge.tools('main', provided);
+            const saved = await savedContinuation(roundsPath);
+            const state = saved ?? { version: 1 as const, rounds: configuredRounds, completed: [] as string[] };
+            let stateDirty = !saved;
+            if (state.completed.includes(state.rounds[0]?.id ?? 'initial')) {
+              try {
+                await verifyPhysicsRound();
+              } catch {
+                state.completed = [];
+                stateDirty = true;
+              }
+            }
+            if (stateDirty) await saveContinuation(roundsPath, state);
+
+            const initialPrompt = workspacePrompt(
+              knowledge.render('main', {}, { taskRoot: task, round: state.rounds[0] }).trim(),
+              paths,
+            );
+            const started = performance.now();
+            await withStepSession(agents(), sectionDir, id, async runner => {
+              await runContinuation({
+                rounds: state.rounds,
+                completed: state.completed,
+                signal: options.signal,
+                async run(round, { first, last }) {
+                  const title = first ? '有源物理与呼吸底座制作' : '默认循环动画制作与联检';
+                  const prompt = first
+                    ? initialPrompt
+                    : workspacePrompt(knowledge.render('main', {}, { taskRoot: task, round }).trim(), paths);
+                  progress(`${defaultMotionSection}/${id} 开始轮次：${title} (${round.id})`);
+                  await checkedTurn({
+                    agents: runner,
+                    signal: options.signal,
+                    records: join(stepDirectory(id), 'checks', round.id),
+                    task: {
+                      step: role,
+                      name: title,
+                      cwd: sectionDir,
+                      outputDirectory: stepDirectory(id),
+                      outputSchema,
+                      tools,
+                      prompt,
+                      ...(!first ? { resumeContext: initialPrompt } : {}),
+                    },
+                    async check(result) {
+                      checkResult(title, result);
+                      await asCheck('invalid-output', async () => {
+                        if (last) {
+                          await verifyFinal();
+                          if (!(await readFile(notesPath, 'utf8').catch(() => '')).trim()) {
+                            throw Error('默认动画与有源物理完成后，缺少最终制作记录 notes.md');
+                          }
+                        } else {
+                          await verifyPhysicsRound();
+                        }
+                      });
+                    },
+                  });
+                  progress(`${defaultMotionSection}/${id} 完成轮次：${title} (${round.id})`);
+                },
+                async commit(round) {
+                  state.completed.push(round.id);
+                  if (state.completed.length < state.rounds.length) {
+                    await saveContinuation(roundsPath, state);
+                  }
+                },
+              });
+            });
+            await rm(roundsPath, { force: true });
+            progress(`${defaultMotionSection}/${id} 全部通过验收，${Math.round((performance.now() - started) / 1000)} 秒`);
+            summary = `${defaultMotionSection}/${id} 已完成：有源物理与默认动画制作`;
+          };
+        }
+
         throw Error(`未知的默认动画与有源物理步骤：${id}`);
       },
     });

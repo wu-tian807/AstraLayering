@@ -64,6 +64,12 @@ export const knowledgeSteps: readonly KnowledgeStep[] = [
     required: ['edit_expression', 'inspect_rig', 'inspect_paramaters', 'view_rig'] },
   { section: 'default-motion', step: 'step01_plan',
     required: ['inspect_rig', 'inspect_paramaters', 'inspect_physics', 'view_rig', 'submit_default_motion_plan'] },
+  { section: 'default-motion', step: 'step02_active-idle', mainContinuation: ['motions'],
+    required: [
+      'inspect_rig', 'inspect_paramaters', 'inspect_physics',
+      'edit_deformer', 'edit_parameter', 'edit_form', 'edit_physics', 'edit_motion',
+      'view_rig',
+    ] },
   { section: 'part-layering', step: 'step03_subject', required: ['reuse_reference', 'imagegen'] },
   { section: 'part-layering', step: 'step04_standard' },
   { section: 'part-layering', step: 'step04_cutout' },
