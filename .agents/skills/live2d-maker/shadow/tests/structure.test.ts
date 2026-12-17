@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
-import {test} from 'node:test';
-import {mkdtemp,mkdir,writeFile,rm} from 'node:fs/promises';
-import {join} from 'node:path';
-import {tmpdir} from 'node:os';
-import {zipSync,strToU8} from 'fflate';
-import {kraLayers,validateClipBase,validateMaskStructure} from '../delivery.ts';
-import {inputIndex} from '../preparation.ts';
+import { test } from 'node:test';
+import { mkdtemp, writeFile, rm } from 'node:fs/promises';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
+import { zipSync, strToU8 } from 'fflate';
+import { kraLayers, validateClipBase, validateMaskStructure } from '../delivery.ts';
+import { inputIndex } from '../preparation.ts';
 const xml = (extra='',reverse=false) => `<layers><layer uuid="group" name="Clipping" nodetype="grouplayer" passthrough="0"><layers>${reverse?'<layer uuid="base" name="Base" nodetype="grouplayer"/>':''}<layer uuid="shadow" name="Shadow" nodetype="paintlayer" colorspacename="RGBA" channelflags="1110" compositeop="normal"/>${!reverse?'<layer uuid="base" name="Base" nodetype="grouplayer"><layers><layer uuid="left" name="人物 | 001 legs/left" nodetype="paintlayer"/><layer uuid="right" name="人物 | 002 legs/right" nodetype="paintlayer"/></layers></layer>':''}${extra}</layers></layer></layers>`;
 const relation = {id:'skirt',casterPartId:'clothing:skirt',receiverPartIds:['character:legs/left','character:legs/right'],casterLayerUuids:['right'],receiverLayerUuids:['left','right'],shadowLayerUuid:'shadow',clipBaseLayerUuid:'base',follow:'caster',blendMode:'normal',testOffsets:[[0,0],[10,0]],notes:'test'};
 test('合法阴影名的 > 与 XML 实体不会漏掉 UUID；真实缺失和重复仍报错',()=>{
@@ -49,10 +49,10 @@ test('部件索引保留多深度，命名空间明确时匹配，模糊名称�
  const source=join(root,'source.kra');await writeFile(source,zipSync({'maindoc.xml':strToU8(xml().replace('人物 | 002 legs/right','legs/right')),'mergedimage.png':new Uint8Array([1])}));
  const structureFiles=[];
  for(const namespace of ['part-layering','clothing-part-layering']){
-  const p=join(root,namespace);await mkdir(p);
-  await writeFile(join(p,'groups.json'),JSON.stringify({groups:[{id:'legs',groups:[{id:'legs/left'},{id:'legs/right'}]}]}));
-  await writeFile(join(p,'occlusion.json'),JSON.stringify({layers:[{id:'legs/left',levels:[{level:1,region:'front'},{level:3,region:'back'}]}]}));
-  structureFiles.push(join(p,'groups.json'),join(p,'occlusion.json'));
+  const p=root,prefix=namespace.startsWith('clothing')?'clothing-':'';
+  await writeFile(join(p,prefix+'groups.json'),JSON.stringify({groups:[{id:'legs',groups:[{id:'legs/left'},{id:'legs/right'}]}]}));
+  await writeFile(join(p,prefix+'occlusion.json'),JSON.stringify({layers:[{id:'legs/left',levels:[{level:1,region:'front'},{level:3,region:'back'}]}]}));
+  structureFiles.push(join(p,prefix+'groups.json'),join(p,prefix+'occlusion.json'));
  }
  const index=await inputIndex({characterKra:source,characterColor:source,simplifiedCharacter:source,structureFiles});
  assert.equal(index.layers.find(l=>l.uuid==='left')?.nameMatch,'character:legs/left');

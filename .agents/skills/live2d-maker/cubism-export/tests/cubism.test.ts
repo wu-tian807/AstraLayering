@@ -1,15 +1,14 @@
+import { seedModel } from '../../shared/tests/managed-task.ts';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { join } from 'node:path';
 import { test } from 'node:test';
 import { strToU8, zipSync } from 'fflate';
 import sharp from 'sharp';
 import { lattice, meshIndices, type HeadNineAxis, type Point } from '../../shared/nine-axis-model.js';
 import type { PhysicsDocument } from '../../shared/physics.js';
-import { nineAxisArtifacts } from '../../shared/nine-axis.ts';
-import type { TaskRun } from '../../workflow/state.ts';
 import { buildCubismIR } from '../ir-builder.ts';
 import { lowerModelForMoc3V5 } from '../export-cubism.ts';
 import { trimMesh } from '../mesh-trim.ts';
@@ -20,22 +19,6 @@ import { packCubismTextures } from '../texture-atlas.ts';
 import { runCubismWasm } from '../wasm-runner.ts';
 
 type CubismIR = Parameters<typeof packCubismTextures>[0];
-
-function completedRun(to: 'shadow' | 'nine-axis'): TaskRun {
-  return {
-    version: 1,
-    from: 'part-layering',
-    to,
-    jobs: 1,
-    standard: false,
-    normalDepth: false,
-    clothingMode: 'auto',
-    status: 'completed',
-    createdAt: '',
-    updatedAt: '',
-    sections: { [to]: { status: 'completed', updatedAt: '' } },
-  };
-}
 
 function atlasTestIr(
   assets: CubismIR['model']['assets'],
@@ -269,14 +252,12 @@ test('selective Offscreen creation only targets groups needing isolation, masks,
       <layer uuid="{${ids.clippedShadow}}" name="ClippedShadow" nodetype="paintlayer" visible="1" opacity="255" compositeop="multiply" alphainherit="1"/>
     </layers></layer>
   </layers></IMAGE></DOC>`;
-  await mkdir(join(root, 'shadow/step01_mask'), { recursive: true });
-  await writeFile(join(root, 'shadow/step01_mask/.completed'), '{}');
-  await writeFile(join(root, 'shadow/step01_mask/character-shadowed.kra'), zipSync({ 'maindoc.xml': strToU8(xml) }));
-  await writeFile(join(root, 'shadow/step01_mask/shadows.json'), JSON.stringify({
+  await writeFile(join(root, 'character.kra'), zipSync({ 'maindoc.xml': strToU8(xml) }));
+  await writeFile(join(root, 'shadows.json'), JSON.stringify({
     version: 2,
     shadows: [{ id: 's1', shadowLayerUuid: ids.clippedShadow, casterLayerUuids: [ids.clippedBase], receiverLayerUuids: [ids.clippedBase] }],
   }));
-  const sources = await readCubismSources(root, completedRun('shadow'));
+  const sources = await readCubismSources(root, (await seedModel(t, root, 'shadow', 'step01_mask')).state);
   const ir = await buildCubismIR(sources, 'hybrid', false);
   assert.deepEqual(ir.model.parts.map(p => p.name).sort(),
     ['ClippedShadowGroup', 'InheritGroup', 'MaskGroup', 'OpacityGroup', 'PassGroup', 'PlainGroup']);
@@ -285,32 +266,12 @@ test('selective Offscreen creation only targets groups needing isolation, masks,
   assert.equal(ir.diagnostics.some(d => d.objectId === ids.passMask), false);
 });
 
-test('readCubismSources emits physics approximation diagnostics when group.enabled is omitted', async t => {
-  const root = await mkdtemp(join(tmpdir(), 'astra-cubism-physics-diag-'));
-  t.after(() => rm(root, { recursive: true, force: true }));
-  const { partUuid, head, physics } = syntheticHeadFixture();
-  head.source = { document: 'shadow/step01_mask/character-shadowed.kra' };
-  physics.groups[0].inputs = [{ param: 'ParamAngleY', type: 'y', weight: 0.8, scale: 1.5 }];
+test('physics export retains enabled-by-default groups without an enabled field', () => {
+  const { head, physics } = syntheticHeadFixture();
   delete physics.groups[0].enabled;
-  const xml = `<DOC><IMAGE width="128" height="128"><layers>
-    <layer uuid="{${partUuid}}" name="hair/bangs" nodetype="paintlayer" visible="1" opacity="255" compositeop="normal"/>
-  </layers></IMAGE></DOC>`;
-  const angleStep = dirname(nineAxisArtifacts.angleXYDeformers);
-  const physicsStep = dirname(nineAxisArtifacts.headPhysics);
-  await mkdir(join(root, 'shadow/step01_mask'), { recursive: true });
-  await mkdir(join(root, angleStep), { recursive: true });
-  await mkdir(join(root, physicsStep), { recursive: true });
-  await writeFile(join(root, 'shadow/step01_mask/.completed'), '{}');
-  await writeFile(join(root, 'shadow/step01_mask/shadows.json'), JSON.stringify({ version: 2, shadows: [] }));
-  await writeFile(join(root, 'shadow/step01_mask/character-shadowed.kra'), zipSync({ 'maindoc.xml': strToU8(xml) }));
-  await writeFile(join(root, angleStep, '.completed'), '{}');
-  await writeFile(join(root, nineAxisArtifacts.angleXYDeformers), JSON.stringify(head));
-  await writeFile(join(root, physicsStep, '.completed'), '{}');
-  await writeFile(join(root, nineAxisArtifacts.headPhysics), JSON.stringify(physics));
-  const sources = await readCubismSources(root, completedRun('nine-axis'));
-  const codes = new Set(sources.diagnostics.map(d => d.code));
-  assert.equal(codes.has('PHYSICS_Y_APPROXIMATED'), true);
-  assert.equal(codes.has('PHYSICS_ENGINE_APPROXIMATED'), true);
+  const parameters = [{ id: randomUUID(), runtime_id: 'ParamAngleX', name: 'X', minimum: -30, maximum: 30, default_value: 0 }];
+  const result = bakePhysics(head, physics, parameters);
+  assert.ok(result?.wire?.PhysicsSettings.length);
 });
 
 test('deformer modes (bake vs fit) and parameter range options encode and roundtrip through WASM', async () => {
@@ -574,11 +535,9 @@ test('mask-only groups drop both their Part and orphan group mask without blocki
       <layer uuid="{${maskId}}" name="OrphanMask" nodetype="transparencymask" visible="1" opacity="255"/>
     </layers></layer>
   </layers></IMAGE></DOC>`;
-  await mkdir(join(root, 'shadow/step01_mask'), { recursive: true });
-  await writeFile(join(root, 'shadow/step01_mask/.completed'), '{}');
-  await writeFile(join(root, 'shadow/step01_mask/character-shadowed.kra'), zipSync({ 'maindoc.xml': strToU8(xml) }));
-  await writeFile(join(root, 'shadow/step01_mask/shadows.json'), JSON.stringify({ version: 2, shadows: [] }));
-  const sources = await readCubismSources(root, completedRun('shadow'));
+  await writeFile(join(root, 'character.kra'), zipSync({ 'maindoc.xml': strToU8(xml) }));
+  await writeFile(join(root, 'shadows.json'), JSON.stringify({ version: 2, shadows: [] }));
+  const sources = await readCubismSources(root, (await seedModel(t, root, 'shadow', 'step01_mask')).state);
   assert.equal(sources.diagnostics.some(d => d.code === 'KRA_GROUP_MASK_SAMPLED'), false);
   const ir = await buildCubismIR(sources, 'bake', false);
   assert.equal(ir.model.parts.length, 0);

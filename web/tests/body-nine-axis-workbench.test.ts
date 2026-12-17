@@ -1,53 +1,38 @@
 import assert from 'node:assert/strict';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { join } from 'node:path';
 import { test } from 'node:test';
 import { runInNewContext } from 'node:vm';
-import { sectionIds } from '../../.agents/skills/live2d-maker/shared/paths.ts';
+import { sectionIds } from '../../.agents/skills/live2d-maker/shared/workflow-graph.ts';
 import { snapshot } from '../snapshot.ts';
 import { bodyNineAxisProgress } from '../body-nine-axis-progress.ts';
 import { inventory } from '../files.ts';
 import { nineAxisStepCard } from '../nine-axis-flow.js';
 import { nativeBodySteps, sectionSteps, statusLabel, stepArtifacts } from '../progress.js';
 import { bodyModels, firstBodyStage } from '../../.agents/skills/live2d-maker/body-nine-axis/physics-stage.ts';
-import { nativeBodyFiles } from '../../.agents/skills/live2d-maker/shared/body-nine-axis.ts';
+import { recordStep, putFile } from './execution-fixture.ts';
 
 test('native body X shows the inherited artwork and only its own progress', async t => {
   const root = await mkdtemp(join(tmpdir(), 'body-physics-workbench-'));
   t.after(() => rm(root, { recursive: true, force: true }));
   const empty = await bodyNineAxisProgress(root, new Set(), []);
   assert.deepEqual(Object.keys(empty.states), bodyModels.ids);
-  const files = new Set([firstBodyStage.artwork!, firstBodyStage.path + '/.completed',
-    ...stepArtifacts[7][nativeBodySteps[0].id].map(item => item.path)]);
-  for (const file of files) {
-    await mkdir(dirname(join(root, file)), { recursive: true });
-    await writeFile(join(root, file), '{}');
-  }
+  const outputs = ['character.kra','deformers.json','parameters.json'];
+  for (const path of outputs) await putFile(root, path);
   const errors: string[] = [];
-  const section = await bodyNineAxisProgress(root, files, errors);
-  assert.deepEqual(errors, []);
-  assert.equal(section.status, 'available');
   assert.deepEqual(nativeBodySteps.map(step => step.id), bodyModels.ids);
   assert.equal(firstBodyStage.previous?.path, 'nine-axis/step08_head-physics');
-  assert.deepEqual(nativeBodySteps.flatMap(({ id }) => stepArtifacts[7][id]
-    .filter(item => item.path.endsWith('/vtube.json')).map(item => item.path)), ['body-nine-axis/step08_body-vtube/vtube.json']);
-  assert.deepEqual(Object.values(section.states), ['done', ...Array(bodyModels.ids.length - 1).fill('pending')]);
-  assert.equal(section.previews[nativeBodySteps[0].id].path, firstBodyStage.artwork);
-  for (const id of bodyModels.ids.slice(1)) {
-    const prefix = bodyModels.stage(id).path + '/';
-    const paths = nativeBodyFiles[id].map(file => prefix + file);
-    assert.deepEqual(new Set(stepArtifacts[7][id].map(item => item.path)), new Set(paths));
-    for (const file of [...paths, prefix + '.completed']) {
-      files.add(file);
-      await mkdir(dirname(join(root, file)), { recursive: true });
-      await writeFile(join(root, file), '{}');
-    }
+  for (const [i,id] of bodyModels.ids.entries()) {
+    assert.ok(stepArtifacts[7][id].some(item => item.path === 'deformers.json'));
+    assert.equal(stepArtifacts[7][id].some(item => item.path === 'vtube.json'), id === 'step08_body-vtube');
+    await recordStep(root, 'body-nine-axis/' + id, 'completed', {outputs});
+    const progress = await bodyNineAxisProgress(root, new Set(await inventory(root)), errors);
+    assert.equal(progress.status, i === bodyModels.ids.length-1 ? 'done' : 'available');
+    assert.equal(progress.previews[id].path, 'character.kra');
+    assert.deepEqual(Object.values(progress.states), bodyModels.ids.map((_,k) => k<=i ? 'done' : 'pending'));
   }
-  const completed = await bodyNineAxisProgress(root, files, errors);
   assert.deepEqual(errors, []);
-  assert.equal(completed.status, 'done');
-  for (const id of bodyModels.ids) assert.equal(completed.previews[id].path, bodyModels.stage(id).artwork);
 });
 
 test('web presents body-nine-axis right after head nine-axis without registering it in orchestrator sectionIds', () => {
@@ -65,36 +50,29 @@ test('web presents body-nine-axis right after head nine-axis without registering
   }
 });
 
-test('an interrupted pitch keeps the completed turn, inherited artwork and its own report', async t => {
+test('身体俯仰中断会保留已完成的横转和在途预览', async t => {
   const root = await mkdtemp(join(tmpdir(), 'body-pitch-'));
   t.after(() => rm(root, { recursive: true, force: true }));
   const [x, y, z] = bodyModels.ids;
-  const turn = bodyModels.stage(x), pitch = bodyModels.stage(y);
-  assert.equal(pitch.previous, turn);
-  assert.equal(bodyModels.stage(z).previous, pitch);
-  for (const file of [turn.artwork!, turn.path + '/.completed', turn.path + '/deformers.json',
-    pitch.path + '/.running', pitch.path + '/deformers.json', pitch.path + '/forms/bodyY.json', pitch.path + '/notes.md']) {
-    await mkdir(dirname(join(root, file)), { recursive: true });
-    await writeFile(join(root, file), '{}');
-  }
-  const files = new Set(await inventory(root)), errors: string[] = [];
-  const paused = await bodyNineAxisProgress(root, files, errors);
-  assert.deepEqual([paused.states[x], paused.states[y], paused.states[z]], ['done', 'interrupted', 'pending']);
-  assert.equal(paused.products[y], true);
-  assert.equal(paused.previews[y]?.path, turn.artwork);
-  assert.equal(paused.reports[y]?.path, pitch.path + '/notes.md');
-  assert.equal((await bodyNineAxisProgress(root, files, errors, true)).states[y], 'running');
-  assert.deepEqual(errors, []);
+  const outputs = ['character.kra', 'parameters.json', 'deformers.json'];
+  for (const file of outputs) await putFile(root, file);
+  await recordStep(root, 'body-nine-axis/'+x, 'completed', {outputs});
+  const work = await recordStep(root, 'body-nine-axis/'+y, 'interrupted', {outputs, name:'pitch'});
+  await putFile(root, work.workspace+'/view.png');
+  const progress = await bodyNineAxisProgress(root, new Set(await inventory(root)), []);
+  assert.deepEqual([x,y,z].map(id => progress.states[id]), ['done','interrupted','pending']);
+  assert.equal(progress.products[y], true);
+  assert.equal(progress.previews[y].path, 'character.kra');
 });
 
-test('body-nine-axis .running is active only while an independent Krita reservation is live', async t => {
+test('body-nine-axis execution is active only while an independent Krita reservation is live', async t => {
   const root = await mkdtemp(join(tmpdir(), 'body-nine-running-'));
   t.after(() => rm(root, { recursive: true, force: true }));
   const directory = join(root, 'demo');
   const section = join(directory, 'body-nine-axis');
   const step = join(directory, firstBodyStage.path);
   await mkdir(step, { recursive: true });
-  await writeFile(join(step, '.running'), '');
+  await recordStep(directory, firstBodyStage.path, 'running');
   const status = async () => (await snapshot(directory, 'demo', root)).sections
     .find(section => section.id === 'body-nine-axis')?.status;
   assert.equal(await status(), 'interrupted');

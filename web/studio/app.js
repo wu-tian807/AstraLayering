@@ -1094,7 +1094,10 @@ async function deliverModels(session, project) {
   }, snapshot);
 
   await deliveries([vtubeTask, physicsTask]);
-  if (controlsChanged && session.active && rig.snapshot === snapshot) rig.buildControls();
+  if (controlsChanged && session.active && rig.snapshot === snapshot) {
+    rig.buildControls();
+    syncHeadVisibility();
+  }
 }
 
 function reportArtifacts(session) {

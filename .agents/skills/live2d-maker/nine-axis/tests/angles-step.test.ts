@@ -1,6 +1,10 @@
+import { managedTask, mockRequest } from '../../shared/tests/managed-task.ts';
+import { rounds } from './head-fixture.ts';
+import { frameFiles } from '../../shared/step-deliveries.ts';
+import { writeExecution } from '../../workflow/executions.ts';
 import { initialAngleSnapshot, xyBinding, writeFrameSelection } from './head-fixture.ts';
 import assert from 'node:assert/strict';
-import { copyFile, mkdir, mkdtemp, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, mkdtemp, realpath, readFile, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { test, type TestContext } from 'node:test';
@@ -9,44 +13,46 @@ import { evaluateRig } from '../../shared/deformer/evaluate.js';
 import { loadStepSnapshot, saveStepSnapshot } from '../../shared/deformer/snapshot.js';
 import { buildRestLattice } from '../../shared/deformer/uv-grid.js';
 import type { AgentTask } from '../../shared/agents/dispatcher.ts';
-import { readStepSession } from '../../shared/agents/step-session.ts';
 import { loadWorkflowEnvironment } from '../../shared/harness/environment.ts';
 import type { FunctionTool } from '../../shared/harness/function-tools.ts';
 import { kraTaskPaths } from '../../shared/kra-paths.ts';
-import { nineAxisAngleRounds } from '../../shared/nine-axis.ts';
 import { readStep } from '../../shared/step-chain.ts';
 import { contourBounds, contourComposite, contourKra, exportContourLayer } from '../../shared/tests/contour-fixture.ts';
 import { readRig } from '../../shared/tools/rig-context.ts';
 import { createEditFormTool } from '../../shared/tools/edit_form/index.ts';
-import { applyStepAction } from '../../workflow/step-actions.ts';
-import { angleRoundLabel, angleRounds, readAngleProgress } from '../angle-progress.ts';
+import { angleRoundLabel, angleRounds } from '../angle-progress.ts';
 import { angleModelStep, headAngleSource, seedAngleModel, verifyAngleRound } from '../angles-step.ts';
 import { angleScale } from '../angles.ts';
-import { runWorkflow } from '../run.ts';
+import { runWorkflow as start } from '../run.ts';
 
 const signal = new AbortController().signal;
-const success = (threadId: string) => ({ text: '{"error":null}', threadId, images: [], harness: 'codex' as const });
 
 async function put(file: string, data: string | Buffer) {
   await mkdir(dirname(file), { recursive: true });
   await writeFile(file, data);
 }
 
+const key = 'nine-axis/step03_angles';
 async function fixture(t: TestContext) {
-  const root = await mkdtemp(join(tmpdir(), 'astra-angle-model-')), taskRoot = join(root, 'case'), nine = join(taskRoot, 'nine-axis');
+  const root = await realpath(await mkdtemp(join(tmpdir(), 'astra-angle-model-'))), taskRoot = join(root, 'case'), nine = join(taskRoot, 'nine-axis');
   t.after(() => rm(root, { recursive: true, force: true }));
-  const stepDir = join(nine, angleModelStep), video = join(nine, 'step03_angles/video');
+  const stepDir = taskRoot, video = join(taskRoot, 'videos');
   const kraPath = join(taskRoot, kraTaskPaths.characterAssembled);
   await mkdir(dirname(kraPath), { recursive: true });
   await copyFile(contourKra, kraPath);
-  const crop = join(nine, 'step01_video/crop.json');
+  const crop = join(video, 'crop.json');
   await put(crop, JSON.stringify({ box: { x: 0, y: -2, size: 24 }, axis: 11 }));
   const png = await contourComposite(kraPath);
   await writeFrameSelection(nine, png);
   const options = { name: 'case', dir: root };
   const context = { taskRoot, stepDir, kraPath, exporter: exportContourLayer };
   const upstream = await readFile(kraPath);
-  return { options, context, nine, crop, video, upstream };
+  const manager = await managedTask(taskRoot);
+  await manager.seed('shadow', ['character.kra'], 'step01_mask');
+  await manager.seed('nine-axis', await frameFiles(taskRoot), 'step02_frames');
+  const runWorkflow = (...args: Parameters<typeof start>) => manager.run(() => start(...args));
+  const progress = () => rounds(manager, angleModelStep, angleRounds);
+  return { options, context, nine, crop, video, upstream, manager, runWorkflow, progress };
 }
 
 async function call(tool: FunctionTool, args: object) {
@@ -70,27 +76,28 @@ function formEdit(revision: string, pose: string, x: number, y: number) {
 
 test('Step 03 uses one agent session to author and repair the full headXY table', async t => {
   const f = await fixture(t), seen: string[] = [];
-  await assert.rejects(runWorkflow({ ...f.options, step: angleModelStep + '/up' }), /已定义的九轴步骤或分支/);
+  await assert.rejects(f.runWorkflow({ ...f.options, step: angleModelStep + '/up' }), /已定义的九轴步骤或分支/);
   const scale = angleScale();
   let sessions = 0, repair = false;
-  await runWorkflow({ ...f.options, step: 'step03_angles' }, {
+  await f.runWorkflow({ ...f.options, step: 'step03_angles' }, {
     environment: loadWorkflowEnvironment({}),
     angleRig: { exporter: exportContourLayer },
     async generate() { assert.fail('Step 03 never generates corner videos'); },
     angleAgent: {
       async run() { throw Error('Expected persisted model session'); },
       createSession(thread) {
-        assert.equal(thread, undefined);
+        assert.equal(thread, sessions ? 'model-thread' : undefined);
         sessions++;
         return {
           async run(task) {
             seen.push(task.name);
-            assert.equal(task.outputDirectory, f.context.stepDir);
+            const finish = await mockRequest(task, 'model-thread');
+            assert.equal(task.outputDirectory, join(f.context.taskRoot, 'workspace', key, '001'));
             assert.equal(task.step, 'nine_axis_head');
-            const state = await readAngleProgress(f.context.stepDir);
+            const state = await f.progress();
             assert.notEqual(state.next, 'done');
             assert.equal(task.name, angleRoundLabel(state.next as typeof angleRounds[number]));
-            assert.equal(await readStep(f.context.stepDir).then(s => s.status), 'running');
+            assert.equal(await readStep(join(f.nine, angleModelStep)).then(s => s.status), 'running');
             const inspect = tool(task, 'inspect_paramaters'), edit = tool(task, 'edit_form');
             let rig = await call(inspect, { include: ['layers', 'deformers', 'parameters'] });
             if (!rig.bindings.length) {
@@ -113,7 +120,7 @@ test('Step 03 uses one agent session to author and repair the full headXY table'
                 { op: 'apply_deformation', sourcePose: 'up' },
                 { op: 'transform', targetId: 'face', translate: [1, 0] },
               ] });
-              return success('model-thread');
+              return finish();
             }
             assert.deepEqual(task.tools?.map(tool => tool.name), [
               'inspect_rig', 'edit_deformer', 'edit_parameter', 'edit_form', 'fit_form', 'inspect_paramaters', 'view_rig',
@@ -132,7 +139,7 @@ test('Step 03 uses one agent session to author and repair the full headXY table'
               });
               if (!repair) {
                 repair = true;
-                return success('model-thread'); // no pose yet; checkedTurn requests a repair
+                return finish(); // no pose yet; checkedTurn requests a repair
               }
               rig = await call(deformer, { revision: rig.revision,
                 operations: [{ op: 'create_warp', id: 'face', bbox: contourBounds, targets: [rig.layers[0].uuid] }] });
@@ -186,23 +193,19 @@ test('Step 03 uses one agent session to author and repair the full headXY table'
               assert.deepEqual(state.completed, ['left', 'up']);
               await call(edit, formEdit(rig.revision, 'down', 0, 2));
             }
-            await put(join(f.context.stepDir, 'notes.md'), seen.join('\n'));
-            return success('model-thread');
+            return finish();
           },
           async close() {},
         };
       },
     },
   });
-  assert.equal(sessions, 1);
+  assert.equal(sessions, 4);
   assert.deepEqual(seen, ['左右转头', '左右转头', '抬头', '低头', '二维关键形']);
   assert.equal((await readStep(join(f.nine, 'step03_angles'))).status, 'completed');
-  assert.equal((await readStep(f.video)).status, 'absent');
-  assert.equal((await readStep(f.context.stepDir)).status, 'completed');
-  assert.deepEqual(await readAngleProgress(f.context.stepDir), { version: 2, order: angleRounds, completed: angleRounds, next: 'done' });
-  assert.equal((await readStepSession(f.nine, angleModelStep))?.threadId, 'model-thread');
+  assert.equal((await readStep(join(f.nine, angleModelStep))).status, 'completed');
+  assert.deepEqual(await f.progress(), { completed: angleRounds, next: 'done' });
   assert.deepEqual(await readFile(f.context.kraPath), f.upstream);
-  await assert.rejects(readFile(join(f.context.stepDir, 'character.kra')), { code: 'ENOENT' });
   const { snapshot } = await readRig(f.context);
   const frame = (x: number, y: number) => evaluateRig(snapshot, { ParamAngleX: x, ParamAngleY: y }).drawables[0].positions;
   const rest = frame(0, 0);
@@ -214,22 +217,20 @@ test('Step 03 uses one agent session to author and repair the full headXY table'
   }
   assert.equal(frame(scale.x[0] / 2, scale.y[1] / 2)[0], rest[0] - 1.5);
   assert.equal(frame(scale.x[0] / 2, scale.y[1] / 2)[1], rest[1] - 2);
-  // If the final branch marker was interrupted after progress was committed,
-  // finish it with the existing documents and without another model turn.
-  await rename(join(f.context.stepDir, '.completed'), join(f.context.stepDir, '.running'));
-  await rename(join(f.nine, 'step03_angles/.completed'), join(f.nine, 'step03_angles/.running'));
-  await runWorkflow({ ...f.options, step: angleModelStep }, { environment: loadWorkflowEnvironment({}),
+  // Reconcile an interruption after the last checked turn without rerunning it.
+  const completed = await f.manager.execution(key);
+  await writeExecution(f.context.taskRoot, { ...completed, state: 'interrupted' });
+  await f.runWorkflow({ ...f.options, step: angleModelStep }, { environment: loadWorkflowEnvironment({}),
     angleAgent: { async run() { throw Error('completed rounds must not be dispatched'); } } });
-  assert.equal((await readStep(f.context.stepDir)).status, 'completed');
+  assert.equal((await readStep(join(f.nine, angleModelStep))).status, 'completed');
 });
 
 test('continue resumes the current round with its thread, resume detaches the thread and retry retains the video', async t => {
   const f = await fixture(t), observed: (string | undefined)[] = [];
   const options = { ...f.options, step: angleModelStep };
-  const recovery = (action: string) => applyStepAction({ ...options, section: 'nine-axis', action });
+  const recovery = (action: 'retry' | 'resume' | 'continue') => f.manager.recover(key, action);
   await put(join(f.video, 'left-up.mp4'), 'completed video');
-  await put(join(f.video, '.completed'), '');
-  const deps: NonNullable<Parameters<typeof runWorkflow>[1]> = {
+  const deps: NonNullable<Parameters<typeof start>[1]> = {
     environment: loadWorkflowEnvironment({}), angleRig: { exporter: exportContourLayer },
     angleAgent: {
       async run() { throw Error('Expected step session'); },
@@ -237,6 +238,7 @@ test('continue resumes the current round with its thread, resume detaches the th
         observed.push(thread);
         return {
           async run(task) {
+            const finish = await mockRequest(task, 'left-thread');
             if (task.name === '抬头') throw Error('interrupt up');
             let { revision, layers } = await call(tool(task, 'inspect_rig'), {});
             ({ revision } = await call(tool(task, 'edit_parameter'), { revision, operations: [{ op: 'set_binding', binding: xyBinding() }] }));
@@ -244,26 +246,24 @@ test('continue resumes the current round with its thread, resume detaches the th
               operations: [{ op: 'create_warp', id: 'face', bbox: contourBounds, targets: [layers[0].uuid] }] }));
             ({ revision } = await call(tool(task, 'edit_form'), formEdit(revision, 'left', -1, 0)));
             await call(tool(task, 'edit_form'), formEdit(revision, 'right', 1, 0));
-            await put(join(f.context.stepDir, 'notes.md'), 'saved left');
-            return success('left-thread');
+            return finish();
           },
           async close() {},
         };
       },
     },
   };
-  await assert.rejects(runWorkflow(options, deps), /interrupt up/);
-  assert.equal((await readAngleProgress(f.context.stepDir)).next, 'up');
+  await assert.rejects(f.runWorkflow(options, deps), /interrupt up/);
+  assert.equal((await f.progress()).next, 'up');
   await recovery('continue');
-  await assert.rejects(runWorkflow(options, deps), /interrupt up/);
+  await assert.rejects(f.runWorkflow(options, deps), /interrupt up/);
   await recovery('resume');
-  await assert.rejects(runWorkflow(options, deps), /interrupt up/);
-  assert.deepEqual(observed, [undefined, 'left-thread', undefined]);
-  assert.equal((await readAngleProgress(f.context.stepDir)).next, 'up');
+  await assert.rejects(f.runWorkflow(options, deps), /interrupt up/);
+  assert.deepEqual(observed, [undefined, 'left-thread', 'left-thread', undefined]);
+  assert.equal((await f.progress()).next, 'up');
   await recovery('retry');
-  assert.equal((await readStep(f.context.stepDir)).status, 'absent');
-  assert.equal((await readAngleProgress(f.context.stepDir)).next, 'left');
-  assert.equal(await readStepSession(f.nine, angleModelStep), undefined);
+  assert.equal((await f.manager.execution(key)).state, 'pending');
+  assert.equal((await f.progress()).next, 'left');
   assert.equal(await readFile(join(f.video, 'left-up.mp4'), 'utf8'), 'completed video');
 });
 
@@ -272,7 +272,6 @@ test('delivery checks reject missing and folded primary deformations', async t =
   await mkdir(f.context.stepDir, { recursive: true });
   const draft = await seedAngleModel(f.context, f.crop);
   await saveStepSnapshot(f.context.taskRoot, f.context.stepDir, initialAngleSnapshot(draft.canvas, draft.layers, draft.deformers.axis));
-  await put(join(f.context.stepDir, 'notes.md'), 'round notes');
   await assert.rejects(verifyAngleRound(f.context, 'left'), /缺少已绑定/);
   const { snapshot, revision, layers } = await readRig(f.context), uuid = layers[0].uuid;
   const edit = createEditFormTool(f.context);
@@ -290,19 +289,4 @@ test('delivery checks reject missing and folded primary deformations', async t =
   await assert.rejects(verifyAngleRound(f.context, 'left'), /Inverted, folded or degenerate/);
   const loaded = await loadStepSnapshot(f.context.taskRoot, f.context.stepDir, layers, { canvas: snapshot.canvas });
   assert.deepEqual(loaded.parameters.bindings, snapshot.parameters.bindings);
-});
-
-test('legacy completed models are reused and legacy unfinished models resume the full table', async t => {
-  const f = await fixture(t);
-  await seedAngleModel(f.context, f.crop);
-  const progress = join(f.context.stepDir, 'angle-progress.json');
-  await put(progress, JSON.stringify({ version: 1, order: nineAxisAngleRounds, completed: nineAxisAngleRounds, next: 'done' }));
-  assert.equal((await readAngleProgress(f.context.stepDir)).next, 'xy');
-  await put(join(f.context.stepDir, 'notes.md'), 'legacy model');
-  await put(join(f.context.stepDir, '.completed'), '');
-  await runWorkflow({ ...f.options, step: angleModelStep }, {
-    environment: loadWorkflowEnvironment({}),
-    angleAgent: { async run() { assert.fail('completed models are reused'); } },
-  });
-  assert.equal(JSON.parse(await readFile(progress, 'utf8')).version, 1);
 });

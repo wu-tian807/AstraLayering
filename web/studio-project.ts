@@ -1,34 +1,48 @@
+import { isModelStep } from '../.agents/skills/live2d-maker/shared/workflow-graph.ts';
 import { createReadStream } from 'node:fs';
-import { lstat, open, readFile } from 'node:fs/promises';
+import { lstat, open } from 'node:fs/promises';
 import { posix } from 'node:path';
-import { cacheFileRevisions, previewFileHash } from '../.agents/skills/live2d-maker/shadow/preview-cache.ts';
+import { cacheFileRevisions } from '../.agents/skills/live2d-maker/shadow/preview-cache.ts';
 import { studioArtifacts } from '../.agents/skills/live2d-maker/shared/studio-artifacts.ts';
-import { legacyNormalDepthDirectory, normalDepthDirectory, shadowArtifacts, shadowMode } from '../.agents/skills/live2d-maker/shared/shadow.ts';
+import { requireCurrentLayout } from '../.agents/skills/live2d-maker/workflow/layout.ts';
+import { readExecution } from '../.agents/skills/live2d-maker/workflow/executions.ts';
+import { normalDepthDirectory, shadowArtifacts } from '../.agents/skills/live2d-maker/shared/shadow.ts';
 import { inspectDraftPreview } from '../.agents/skills/live2d-maker/shadow/preview.ts';
 import { STEP_FILES } from '../.agents/skills/live2d-maker/shared/deformer/snapshot.js';
 import { shadowBindingsPath } from '../.agents/skills/live2d-maker/nine-axis/angle-artwork.ts';
 import { computeRigVersion, discoverRigSteps, resolveStepKraPath } from './rig-materials.ts';
+import { modelVersion } from '../.agents/skills/live2d-maker/workflow/model-files.ts';
 import { safePath } from './files.ts';
 
 type Selection = { version: number; mode: 'mask' | 'normal-depth'; sourceKraHash: string; sourceColorHash: string };
 const previewModes = ['mask', 'normal-depth', 'mixed'] as const;
 const { selection: _selection, ...shadowOutputs } = shadowArtifacts;
 
-// Fixed outputs + any Cubism v3 5-file step artifacts inside the project folder.
 export const studioPaths = new Set<string>([
   ...Object.values(studioArtifacts),
   ...Object.values(shadowOutputs),
-  ...['normal.png', 'depth.png'].map(name => legacyNormalDepthDirectory + '/' + name),
 ]);
 
-const CUBISM_ARTIFACT_RE = /^(?:(?:nine-axis\/[\w.-]+(?:\/[\w.-]+)?|body-nine-axis\/[\w.-]+|facial-rig\/[\w.-]+|default-motion\/[\w.-]+)\/)?(?:deformers\.json|parameters\.json|physics\.json|vtube\.json|motions\.json|expressions\.json|shadows\.json|animations\/[\p{L}\p{N}_.-]+\.motion3\.json|expressions\/[\p{L}\p{N}_.-]+\.exp3\.json|character\.kra|[\w.-]+\.kra|forms\/[\w.-]+\.json)$/u;
+const CUBISM_ARTIFACT_RE = /^(?:deformers\.json|parameters\.json|physics\.json|vtube\.json|motions\.json|expressions\.json|shadows\.json|animations\/[\p{L}\p{N}_.-]+\.motion3\.json|expressions\/[\p{L}\p{N}_.-]+\.exp3\.json|character\.kra|[\w.-]+\.kra|forms\/[\w.-]+\.json)$/u;
 
-export const isStudioPath = (path: string) => {
-  if (path.split(/[\\/]/).includes('..')) return false;
+// Parse once for both URL validation and version selection. A step is a
+// logical revision, never a directory to look up on the current filesystem.
+function studioTarget(path: string) {
+  if (path.split(/[\\/]/).includes('..')) return;
   const clean = posix.normalize(path.replace(/\\/g, '/'));
-  if (clean.startsWith('..') || clean.startsWith('/')) return false;
-  return studioPaths.has(clean) || CUBISM_ARTIFACT_RE.test(clean);
-};
+  if (studioPaths.has(clean) || CUBISM_ARTIFACT_RE.test(clean)) return { file: clean };
+  const [section, step, ...tail] = clean.split('/');
+  const key = section + '/' + step, file = tail.join('/');
+  if (isModelStep(key) && CUBISM_ARTIFACT_RE.test(file)) return { key, file };
+}
+
+export const isStudioPath = (path: string) => !!studioTarget(path);
+
+export async function studioFile(directory: string, selected: string) {
+  const target = studioTarget(selected);
+  if (!target) throw Error('无效的工作台产物');
+  return safePath(target.key ? await modelVersion(directory, target.key) : directory, target.file);
+}
 
 export const artifactVersion = (info: { mtimeMs: number; size: number }) => `${info.mtimeMs}:${info.size}`;
 export type Artifact = {
@@ -86,46 +100,25 @@ export async function studioProject(
   if (preview && !previewModes.includes(preview as (typeof previewModes)[number])) {
     throw Error('预览方式必须为 mask、normal-depth 或 mixed');
   }
-  const errors: Record<string, string> = {};
-  async function record(path: string, expectedMode?: Selection['mode']): Promise<Selection | undefined> {
-    try {
-      const value = JSON.parse(await readFile(await safePath(directory, path), 'utf8'));
-      if (value?.version !== 1 || !/^[a-f0-9]{64}$/.test(value.sourceKraHash) || !/^[a-f0-9]{64}$/.test(value.sourceColorHash)) {
-        throw Error('无效的阴影交付记录');
-      }
-      shadowMode(value.mode);
-      if (expectedMode && value.mode !== expectedMode) throw Error('阴影交付记录与分支不一致');
-      return value;
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') errors[path] = (error as Error).message;
-    }
-  }
   const file = (path: string) => artifactFile(directory, path);
-  const [selection, maskRecord, mapsRecord] = await Promise.all([
-    record(shadowArtifacts.selection),
-    record('shadow/step01_mask/source.json', 'mask'),
-    record(normalDepthDirectory + '/source.json', 'normal-depth').then(
-      value => value ?? record(legacyNormalDepthDirectory + '/source.json', 'normal-depth'),
-    ),
-  ]);
-  async function hash(path: string) {
-    try { return await previewFileHash(await safePath(directory, path)); }
-    catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') errors[path] = (error as Error).message;
-      return null;
-    }
-  }
-  const maskSource = maskRecord ?? (selection?.mode === 'mask' ? selection : undefined);
-  const mapsSource = mapsRecord ?? (selection?.mode === 'normal-depth' ? selection : undefined);
-  const sourceHashes = maskSource || mapsSource
-    ? await Promise.all([studioArtifacts.document, studioArtifacts.color].map(hash))
-    : [];
-  const stale = (r: Selection | undefined) => !!r && (sourceHashes[0] !== r.sourceKraHash || sourceHashes[1] !== r.sourceColorHash);
-  const maskStale = stale(maskSource), mapsStale = stale(mapsSource);
-  let mapError = errors[normalDepthDirectory + '/source.json']
-    ?? errors[legacyNormalDepthDirectory + '/source.json']
-    ?? (!mapsRecord && errors[shadowArtifacts.selection]);
-  const maskError = errors['shadow/step01_mask/source.json'] ?? (!maskRecord && errors[shadowArtifacts.selection]);
+  const atStep = async (step: string, path: string) => {
+    const base = await modelVersion(directory, step);
+    const artifact = await artifactFile(base, path);
+    return base === directory ? artifact : { ...artifact, path: posix.join(step, path) };
+  };
+  const run = await requireCurrentLayout(directory);
+  const assembly = 'character-assembly/step01';
+  const source = run?.executions?.[assembly];
+  const version = async (key: string) => {
+    const id = run?.executions?.[key];
+    if (!id) return;
+    const execution = await readExecution(directory, id);
+    if (execution.step !== key) throw new Error('交付记录与步骤不匹配 ' + key);
+    return execution;
+  };
+  const [mask, maps] = await Promise.all([version('shadow/step01_mask'), version(normalDepthDirectory)]);
+  const maskStale = !!mask && mask.sources?.[assembly] !== source;
+  const mapsStale = !!maps && maps.sources?.[assembly] !== source;
   const paths = {
     ...studioArtifacts,
     maskDocument: shadowArtifacts.maskDocument,
@@ -135,29 +128,16 @@ export async function studioProject(
     draftDepth: shadowArtifacts.draftDepth,
   };
   const all = Object.fromEntries(await Promise.all(Object.entries(paths).map(async ([key, path]) => [key, await file(path)])));
-  const maskAvailable = !!maskSource && !maskError && !maskStale && all.maskDocument.available && all.bindings.available;
-  const publishedMaps = !mapError && !mapsStale && (!!mapsSource || !selection) && (all.normal.available || all.depth.available);
-  let draftRecord;
-  if (!mapsSource && !publishedMaps) {
-    const draftDirectory = all.draftNormal.available && all.draftDepth.available ? normalDepthDirectory : legacyNormalDepthDirectory;
-    if (draftDirectory === legacyNormalDepthDirectory) {
-      [all.draftNormal, all.draftDepth] = await Promise.all(
-        ['normal.png', 'depth.png'].map(fileName => file(draftDirectory + '/' + fileName)),
-      );
-    }
-    if (all.draftNormal.available && all.draftDepth.available) {
-      try {
-        await safePath(directory, 'part-layering/references');
-        draftRecord = await inspectDraftPreview(name, dir, draftDirectory);
-      } catch (error) {
-        if ((error as NodeJS.ErrnoException).code !== 'ENOENT') mapError = (error as Error).message;
-      }
+  const maskAvailable = (!run || run.archive || mask?.state === 'completed') && !maskStale && all.maskDocument.available && all.bindings.available;
+  const publishedMaps = !mapsStale && (!run || run.archive || maps?.state === 'completed') && (all.normal.available || all.depth.available);
+  let draftRecord, mapError: string | undefined;
+  if (maps && !publishedMaps && !mapsStale && all.normal.available && all.depth.available) {
+    try { draftRecord = await inspectDraftPreview(name, dir); }
+    catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') mapError = (error as Error).message;
     }
   }
-  if (draftRecord && !sourceHashes.length) {
-    sourceHashes.push(...await Promise.all([studioArtifacts.document, studioArtifacts.color].map(hash)));
-  }
-  const draftValid = !mapError && !!draftRecord && !stale(draftRecord);
+  const draftValid = !!draftRecord;
   const mapsAvailable = (publishedMaps && all.normal.available && all.depth.available) || draftValid;
   const availableModes = { mask: maskAvailable, 'normal-depth': mapsAvailable, mixed: maskAvailable && mapsAvailable };
   const mode = preview || (maskAvailable ? mapsAvailable ? 'mixed' : 'mask' : 'normal-depth');
@@ -199,24 +179,25 @@ export async function studioProject(
       if (rigStep && !discoveredSteps.includes(selectedStep)) {
         throw Error('指定的模型步骤不存在或不是有效的 Cubism v3 快照：' + selectedStep);
       }
-      const kraRel = await resolveStepKraPath(directory, selectedStep);
-      const docEntry = await file(kraRel);
+      const selectedRoot = await modelVersion(directory, selectedStep);
+      const kraRel = await resolveStepKraPath(selectedRoot, '.');
+      const docEntry = await atStep(selectedStep, kraRel);
       if (!docEntry.available) throw Error('模型步骤引用的 KRA 不可用：' + kraRel);
-      files.bindings = await file(shadowBindingsPath(directory, selectedStep));
-      const rigVer = await computeRigVersion(directory, selectedStep, kraRel);
+      files.bindings = await atStep(selectedStep, 'shadows.json');
+      const rigVer = await computeRigVersion(selectedRoot, '.', kraRel);
       rig = {
-        path: posix.join(selectedStep, STEP_FILES.deformers),
+        path: (await atStep(selectedStep, STEP_FILES.deformers)).path,
         stepDir: selectedStep,
         available: true,
         version: rigVer,
       };
-      if (kraRel !== files.document.path) {
+      if (docEntry.path !== files.document.path) {
         files.document = docEntry;
-        files.color = await file(kraRel.replace(/\.kra$/i, '.png'));
+        files.color = await atStep(selectedStep, kraRel.replace(/\.kra$/i, '.png'));
         rigDocument = true;
         const attachments = ['normal', 'depth'] as const;
         if (attachments.some(key => files[key].available)) {
-          const presented = await safePath(directory, kraRel);
+          const presented = await safePath(selectedRoot, kraRel);
           const matches = async (path: string) => {
             try { return await sameArtwork(presented, await safePath(directory, path)); }
             catch { return false; }
@@ -235,10 +216,10 @@ export async function studioProject(
         }
       }
       [physics, vtube, motions, expressions] = await Promise.all([
-        file(posix.join(selectedStep, STEP_FILES.physics)),
-        file(posix.join(selectedStep, STEP_FILES.vtube)),
-        file(posix.join(selectedStep, STEP_FILES.motions)),
-        file(posix.join(selectedStep, STEP_FILES.expressions)),
+        atStep(selectedStep, STEP_FILES.physics),
+        atStep(selectedStep, STEP_FILES.vtube),
+        atStep(selectedStep, STEP_FILES.motions),
+        atStep(selectedStep, STEP_FILES.expressions),
       ]);
     } catch (error) {
       rig = { ...rig, available: false, status: 'error', error: (error as Error).message };
@@ -251,15 +232,12 @@ export async function studioProject(
   const rigStepVersions: Record<string, string> = {};
   const rigStepVTube: Record<string, Artifact> = {};
   const rigStepBindings: Record<string, Artifact> = {};
-  for (const step of discoveredSteps) {
-    try {
-      const stepKra = await resolveStepKraPath(directory, step);
-      rigStepVersions[step] = await computeRigVersion(directory, step, stepKra);
-    } catch {
-      // Individual step errors are surfaced when selected
-    }
-    rigStepBindings[step] = step === selectedStep ? files.bindings : await file(shadowBindingsPath(directory, step));
-    rigStepVTube[step] = step === selectedStep ? vtube : await file(posix.join(step, STEP_FILES.vtube));
+  // Materialize only the selected model. Inline section previews request their own
+  // selection when needed, instead of extracting every revision during polling.
+  if (selectedStep && rig.available) {
+    rigStepVersions[selectedStep] = rig.version!;
+    rigStepBindings[selectedStep] = files.bindings;
+    rigStepVTube[selectedStep] = vtube;
   }
   return {
     name,
@@ -282,6 +260,7 @@ export async function studioProject(
     mapsStale,
     previewDraft: useDraft,
     ...(useDraft ? { previewReview: draftRecord!.status, previewReviewReason: draftRecord!.reason } : {}),
-    ...(selection ? { shadowMode: selection.mode, shadowStale: stale(selection) } : {}),
+    ...(maskAvailable ? { shadowMode: 'mask', shadowStale: maskStale }
+      : publishedMaps ? { shadowMode: 'normal-depth', shadowStale: mapsStale } : {}),
   };
 }

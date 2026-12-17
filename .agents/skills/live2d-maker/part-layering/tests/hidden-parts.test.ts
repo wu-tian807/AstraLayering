@@ -30,7 +30,7 @@ test('hidden 标签可选，类型验证保留；历史未知字段不参与语�
 test('历史字段在续跑和保存中原样保留，但不进入 agent 输入', async t => {
   const f = await fixture(t);
   await seedInitialGroups(f.directory, [{ id: 'face', kind: 'part' }]);
-  await writeAtomic(join(f.directory, 'groups.json'), JSON.stringify({ groups: [{ id: 'face', kind: 'part',
+  await writeAtomic(join(f.directory, '..', 'groups.json'), JSON.stringify({ groups: [{ id: 'face', kind: 'part',
     allowOutsideParent: 'legacy value', customHistorical: { kept: true } }] }));
   const store = await GroupStore.open(f.directory);
   const node = store.snapshot().groups[0];
@@ -38,7 +38,7 @@ test('历史字段在续跑和保存中原样保留，但不进入 agent 输入'
   assert.equal('allowOutsideParent' in nodeSeed(node), false);
   assert.equal('customHistorical' in nodeSeed(node), false);
   await store.update(document => { document.groups[0].note = 'edited'; });
-  const saved = JSON.parse(await readFile(join(f.directory, 'groups.json'), 'utf8')).groups[0];
+  const saved = JSON.parse(await readFile(join(f.directory, '..', 'groups.json'), 'utf8')).groups[0];
   assert.equal(saved.allowOutsideParent, 'legacy value');
   assert.deepEqual(saved.customHistorical, { kept: true });
   assert.equal(saved.note, 'edited');

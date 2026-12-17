@@ -1,18 +1,25 @@
+import { traceStep } from './prompt-bindings.ts';
 import { deliveryTargets, pendingDeliveries } from './artifact-plan.ts';
 import { stat } from 'node:fs/promises';
-import { join, resolve } from 'node:path';
-import { readStep, runStep, type ChainStep, type StepStatus } from './step-chain.ts';
+import { basename, dirname, join, resolve } from 'node:path';
+import { activeExecution, readExecution, steps as stepService } from '../workflow/executions.ts';
+import { requireCurrentLayout } from '../workflow/layout.ts';
+import { findBlocker } from './agents/system-tools.ts';
+import { toTaskPath } from './task-paths.ts';
+import { readStep, type ChainStep, type StepStatus } from './step-chain.ts';
 import { stepName } from './step-paths.js';
 import { includesStep, resolveStepRange, type StepRange, type StepSelection } from './step-range.ts';
 
-// A section is one part of the pipeline: a directory of steps stepNN or
-// stepNN_<note> (step-paths.js), each run by its own marker (step-chain.ts).
+// Sections order logical steps. Only the execution index determines progress.
 // Numbers are fixed per step, so a step that a run does not use leaves a gap,
 // and steps sharing a number are alternatives a run picks one of. An explicit
 // id keeps a saved directory stable when a new step is inserted before it.
 export { stepName };
-export type SectionStep = { number: number; note?: string; id?: string; requiredFiles?: readonly string[]; needs?: readonly number[] };
-type PlannedStep = ChainStep & Pick<SectionStep, 'number' | 'requiredFiles' | 'needs'>;
+export type StepInput = string | { path: string; source?: string; check?(path: string): void | Promise<void> };
+type Inputs = readonly StepInput[] | (() => readonly StepInput[] | Promise<readonly StepInput[]>);
+type Outputs = readonly string[] | (() => readonly string[] | Promise<readonly string[]>);
+export type SectionStep = { number: number; note?: string; id?: string; sources?: readonly string[]; inputs?: Inputs; outputs?: Outputs; branch?(): Promise<string>; occurrence?: string; optionalOutputs?: string[]; requiredFiles?: readonly string[]; needs?: readonly number[] };
+type PlannedStep = ChainStep & Pick<SectionStep, 'number' | 'sources' | 'inputs' | 'outputs' | 'branch' | 'occurrence' | 'optionalOutputs' | 'requiredFiles' | 'needs'>;
 export type SectionPlan = { statuses: Map<string, StepStatus>; chain: PlannedStep[]; defined: Set<string> };
 export type SectionRunPlan = SectionPlan & { selected: PlannedStep[] };
 
@@ -24,16 +31,15 @@ export function sectionChain(directory: string, steps: readonly SectionStep[]): 
     }
     previous = step.number;
   }
-  return steps.map(({ number, note, id = stepName(number, note), requiredFiles, needs }) => {
-    return { id, number, directory: join(directory, id), ...(requiredFiles ? { requiredFiles } : {}), ...(needs ? { needs } : {}) };
-  });
+  return steps.map(({ number, note, id = stepName(number, note), ...contract }) =>
+    ({ id, number, directory: join(directory, id), ...contract }));
 }
 
 export async function inspectSection(directory: string, steps: readonly SectionStep[], through = Infinity): Promise<SectionPlan> {
   const chain = sectionChain(directory, steps), statuses = new Map<string, StepStatus>();
   for (const step of chain) {
     if (step.number > through) break;
-    statuses.set(step.id, (await readStep(step.directory)).status);
+    statuses.set(step.id, (await readStep(step.occurrence ? join(step.directory, step.occurrence) : step.directory)).status);
   }
   return { statuses, chain, defined: new Set(chain.map(step => step.id)) };
 }
@@ -52,10 +58,10 @@ export type SectionRun = {
   // Right before steps run; not in a dry run.
   prepare?(plan: SectionRunPlan): Promise<void>;
   // The work a step still needs, or nothing for a completed step that is kept.
-  // A dry run calls the work without touching markers, so it only previews.
+  // A dry run previews work without registering an execution.
   step(step: ChainStep, status: StepStatus, plan: SectionRunPlan): Promise<(() => Promise<void>) | undefined>;
   // A round or targeted child may return while the step still waits for more
-  // work. Keep its running marker and stop before any dependent next step.
+  // work. Keep this execution open and stop before any dependent next step.
   finished?(step: ChainStep): Promise<boolean>;
 };
 
@@ -66,18 +72,24 @@ export async function hasFile(path: string): Promise<boolean> {
   return Boolean(info?.isFile() && info.size > 0);
 }
 
-export async function requireStepInputs(consumer: string, directory: string, files: readonly string[]): Promise<void> {
-  for (const file of files) {
-    const path = resolve(directory, file);
-    if (!await hasFile(path)) throw new Error(`${consumer} 缺少输入：${path}`);
-  }
-}
+// Consumer checks run outside the agent repair loop. Resolve dynamic inputs
+// only at dispatch, after the upstream delivery and branch choice are known.
+export class StepInputError extends Error {}
 
-async function requireDeliveries(step: PlannedStep): Promise<void> {
-  for (const file of step.requiredFiles ?? []) {
-    const path = resolve(step.directory, file);
-    if (!await hasFile(path)) throw new Error(`${step.id} 缺少有效交付：${path}。请恢复文件，或重试该步骤。`);
+export async function requireStepInputs(consumer: string, directory: string, inputs: Inputs) {
+  const paths: string[] = [];
+  for (const input of typeof inputs === 'function' ? await inputs() : inputs) {
+    const file = typeof input === 'string' ? { path: input } : input;
+    const path = resolve(directory, file.path);
+    const origin = file.source ? `（来自 ${file.source}）` : '';
+    if (!await hasFile(path)) throw new StepInputError(`${consumer} 缺少输入：${path}${origin}`);
+    paths.push(toTaskPath(directory, path));
+    try { await file.check?.(path); }
+    catch (cause) {
+      throw new StepInputError(`${consumer} 输入无效：${path}${origin}，${cause instanceof Error ? cause.message : cause}`, { cause });
+    }
   }
+  return paths;
 }
 
 // Preflight and execution must agree on which upstream deliveries can be reused.
@@ -107,7 +119,7 @@ export async function planSection(run: Pick<SectionRun, 'directory' | 'steps' | 
       if (!wanted.has(source) && !reusable.has(source)) {
         throw new Error(`前置步骤 ${source.id} 缺少有效交付：${source.directory}`);
       }
-      if (inspected.statuses.get(source.id) === 'completed' && !reusable.has(source)) await requireDeliveries(source);
+      if (inspected.statuses.get(source.id) === 'completed' && !reusable.has(source)) await requireStepInputs(source.id, source.directory, source.requiredFiles ?? []);
     }
   }
   const plan = { ...inspected, selected };
@@ -140,16 +152,51 @@ export async function runSection(run: SectionRun): Promise<SectionRunPlan> {
       if (!work) throw new Error(`${step.id} 尚未完成，不能跳过`);
       await work();
     };
-    if (run.dryRun || status === 'completed') { await execute(); continue; }
-    const outcome = await runStep(step.directory, status, async () => {
+    const root = dirname(run.directory);
+    const prefix = basename(run.directory) + '/' + step.id;
+    const key = prefix + (step.occurrence ? '/' + step.occurrence : '');
+    if (status === 'completed') { await execute(); continue; }
+    if (run.dryRun) {
+      const id = (await requireCurrentLayout(root))?.executions?.[key];
+      if (id) await activeExecution.run({ root, execution: await readExecution(root, id) }, execute);
+      else await execute();
+      continue;
+    }
+    const dispatch = stepService.getStore();
+    if (!dispatch || !step.outputs) throw Error('步骤需要任务调度和明确的交付范围：' + key);
+    // Saving is resumable without executing the step again. In-place outputs
+    // may already have replaced an earlier version of the input.
+    const saved = (await requireCurrentLayout(root))?.executions?.[key];
+    const prior = saved ? await readExecution(root, saved) : undefined;
+    const inputs = prior?.state !== 'saving' && step.inputs ? await requireStepInputs(step.id, root, step.inputs) : [];
+    const outputs = [...(typeof step.outputs === 'function' ? [] : step.outputs), ...step.optionalOutputs ?? []];
+    const dir = prior && prior.state !== 'pending' ? prior.dir : step.branch ? basename(run.directory) + '/' + await step.branch() : prefix;
+    const { execution } = await dispatch({ kind: 'begin', dir, step: key, sources: step.sources, inputs, outputs });
+    if (execution.state !== 'completed') {
       plan.statuses.set(step.id, 'running');
-      await execute();
-      run.signal?.throwIfAborted();
-      if (await run.finished?.(step) === false) return false;
-      await requireDeliveries(step);
-    });
-    plan.statuses.set(step.id, outcome);
-    if (outcome === 'running') break;
+      let files: string[];
+      const optional: string[] = [];
+      try {
+        run.signal?.throwIfAborted();
+        await activeExecution.run({ root, execution }, () => traceStep(execution, execute));
+        run.signal?.throwIfAborted();
+        if (await run.finished?.(step) === false) break;
+        files = [...(typeof step.outputs === 'function' ? await step.outputs() : step.outputs)];
+        for (const file of files) {
+          if (!await hasFile(resolve(root, file))) throw new Error(`${step.id} 缺少有效交付：${file}`);
+        }
+        for (const file of step.optionalOutputs ?? []) if (!files.includes(file) && await hasFile(resolve(root, file))) {
+          files.push(file);
+          optional.push(file);
+        }
+      } catch (error) {
+        await dispatch({ kind: 'stop', executionId: execution.executionId,
+          state: findBlocker(error) ? 'blocked' : run.signal?.aborted ? 'interrupted' : 'failed' });
+        throw error;
+      }
+      await dispatch({ kind: 'save', executionId: execution.executionId, files, optional, summary: '完成 ' + step.id });
+    }
+    plan.statuses.set(step.id, 'completed');
   }
   return plan;
 }

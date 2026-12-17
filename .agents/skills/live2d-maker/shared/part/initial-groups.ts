@@ -1,3 +1,5 @@
+import { reserveWork } from '../agents/work.ts';
+import { partPath } from './artifact-facts.ts';
 import { partStep } from '../agents/models.ts';
 import { checkedTurn, missingSubmit } from '../harness/checked-turn.ts';
 import { toolDefinition } from '../harness/tool-config.ts';
@@ -39,7 +41,9 @@ export async function recognizeInitialGroups(
   const knowledge = partKnowledge(profile, 'initial');
   // The tool writes the step output directly, so a turn that fails after saving
   // continues from the saved grouping instead of asking again.
-  const path = join(context.directory, partSteps.initial, 'groups.json');
+  const path = partPath(context.directory, 'groups');
+  const agent = await reserveWork('initial');
+  const workspace = agent?.workspace ?? join(context.directory, partSteps.initial, 'workspace');
   const root = taskRootOf(context.directory), task = (path: string) => toAgentPath(root, path);
   let submitted = false;
   const writeGroups: FunctionTool = {
@@ -55,11 +59,11 @@ export async function recognizeInitialGroups(
       return textResult({ path: await task(path), ids: result.groups.map(group => group.id) });
     },
   };
-  return checkedTurn({ agents, records: join(context.directory, partSteps.initial, 'checks'),
-    task: { step: partStep(context.profile.id, 'initial_groups'),
+  return checkedTurn({ agents, records: join(workspace, 'checks'),
+    task: { assignment: agent?.assignment, step: partStep(context.profile.id, 'initial_groups'),
       name: '首次分组识别', cwd: context.directory, outputDirectory: join(context.directory, partSteps.initial),
       prompt: knowledge.render('main', {}, { taskRoot: root }),
-      tools: knowledge.tools('main', [createBitmapTool(context.directory, join(context.directory, 'observations', 'initial-groups')), writeGroups]) },
+      tools: knowledge.tools('main', [createBitmapTool(context.directory, join(workspace, 'observations', 'initial-groups')), writeGroups]) },
     check: async () => {
       if (!submitted) throw missingSubmit('write_groups', '首次分组未通过 write_groups 保存');
       const stored = await readInitialGroups(context.directory);

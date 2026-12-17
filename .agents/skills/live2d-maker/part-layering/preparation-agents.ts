@@ -59,9 +59,7 @@ async function prepareImage(agents: Pick<AgentDispatcher, 'run'>, knowledge: Ret
       if (result.images.length) throw new Error('本次参考同时执行了复制与生图，请只选择一种交付方式。');
       return { image: undefined, reason: reusedReason };
     }
-    const reason: unknown = task.outputSchema ? JSON.parse(result.text).reason : '';
-    if (typeof reason !== 'string' || (task.outputSchema && !reason.trim())) throw new Error('参考准备须说明复制或生图的判断依据。');
-    return { image: await readableImage(result.images.at(-1)), reason };
+    return { image: await readableImage(result.images.at(-1)), reason: result.text.trim() || '已生成参考图' };
   }) });
   if (checked.image) {
     await saveImage(checked.image, output);
@@ -71,10 +69,6 @@ async function prepareImage(agents: Pick<AgentDispatcher, 'run'>, knowledge: Ret
 }
 
 export function createPreparationSteps(agents: Pick<AgentDispatcher, 'run'>, { subjectSelection = false } = {}): PreparationSteps {
-  const referenceOutputSchema = {
-    type: 'object', properties: { error: { type: ['string', 'null'] }, reason: { type: 'string' } },
-    required: ['error', 'reason'], additionalProperties: false,
-  };
   const standard = stepKnowledge('part-layering', 'step04_standard');
   const cutout = stepKnowledge('part-layering', 'step04_cutout');
   const simplified = stepKnowledge('part-layering', 'step05_simplified'), base = stepKnowledge('part-layering', 'step06_base');
@@ -89,12 +83,11 @@ export function createPreparationSteps(agents: Pick<AgentDispatcher, 'run'>, { s
     simplify: async (image, output, prompt, processGenerated) => {
       await prepareImage(agents, simplified, {
         step: 'part_simplify', name: '参考判断与简化', prompt,
-        outputSchema: referenceOutputSchema,
       }, image, output, { processGenerated });
     },
     baseSubject: async (image, output, prompt, processGenerated) => {
       return prepareImage(agents, base, {
-        step: 'part_base_subject', name: '素体换装', prompt, outputSchema: referenceOutputSchema,
+        step: 'part_base_subject', name: '素体换装', prompt,
       }, image, output, { processGenerated });
     },
   };

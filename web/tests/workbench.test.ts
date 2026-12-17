@@ -1,6 +1,11 @@
+import { managedTask } from '../../.agents/skills/live2d-maker/shared/tests/managed-task.ts';
+import { workspaceKey } from '../../.agents/skills/live2d-maker/shared/run-layout.ts';
+import { partFiles } from '../../.agents/skills/live2d-maker/shared/step-paths.js';
+import { recordStep, putFile } from './execution-fixture.ts';
+import { stubHistoryReader } from '../../.agents/skills/live2d-maker/shared/tests/managed-task.ts';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { appendFile, mkdir, mkdtemp, realpath, readFile, rename, rm, symlink, utimes, writeFile } from 'node:fs/promises';
+import { appendFile, mkdir, mkdtemp, realpath, readFile, rename, rm, symlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import sharp from 'sharp';
@@ -17,13 +22,13 @@ import { stopRequestPath } from '../../.agents/skills/live2d-maker/workflow/cont
 import { fixtureEnvironment, layerInputs, mockAgents, seedGeometry, seedInitialGroups, workingTurn } from '../../.agents/skills/live2d-maker/part-layering/tests/layering-fixture.ts';
 import { profile } from '../../.agents/skills/live2d-maker/part-layering/profile.ts';
 import { runSvgLayering } from '../../.agents/skills/live2d-maker/shared/part/layer-scheduler.ts';
-import { readRoleSession } from '../../.agents/skills/live2d-maker/shared/part/role-session.ts';
 import { seedReusablePart } from '../../.agents/skills/live2d-maker/shared/tests/upstream-fixture.ts';
 import { saveSvgChildren } from '../../.agents/skills/live2d-maker/shared/part/svg-layer-agents.ts';
 
 type WorkbenchOptions = NonNullable<Parameters<typeof createWorkbench>[0]>;
 async function fixture(t: any, start?: WorkbenchOptions['start'], preflight: WorkbenchOptions['preflight'] = async () => {}, initialKrita?: string,
   upscale: WorkbenchOptions['upscale'] = async () => ({ supported: true })) {
+  stubHistoryReader(t);
   const base = await realpath(await mkdtemp(join(tmpdir(), 'layering-web-')));
   const dir = join(base, 'runs'), settingsPath = join(base, 'settings.json');
   if (initialKrita) await writeFile(settingsPath, JSON.stringify({ directory: dir, krita: initialKrita }));
@@ -55,7 +60,7 @@ test('已有任务保存参数不启动也不改产物，继续恢复重试读�
   assert.equal(preflights, 1); assert.equal(starts.length, 0);
   assert.equal(await readFile(join(task, 'nine-axis/step01_video/author-note.txt'), 'utf8'), '保留已有作者内容');
   for (const action of ['continue', 'resume', 'retry']) {
-    await put(task, 'character-assembly/step01/.running', '');
+    await recordStep(task, 'character-assembly/step01','running');
     assert.equal((await f.post('task-action', { name: 'test', action })).status, 202);
     const run = starts.at(-1);
     assert.equal(run.jobs, 4); assert.equal(run.live, false); assert.equal(run.to, 'nine-axis'); assert.equal(run.size, '2K');
@@ -141,8 +146,8 @@ test('保存参数不要求当前 Krita 在线，仅在运行期间拒绝修改'
   finally { await release(); }
   assert.deepEqual(await readFile(join(task, 'run.json')), before);
   await writeFile(join(task, 'run.json'), JSON.stringify({ ...JSON.parse(before.toString()), archive: true }));
-  assert.equal((await f.post('task-options', { name: 'test', jobs: 5 })).status, 200);
-  assert.equal((await readRun(task))!.jobs, 5);
+  assert.equal((await f.post('task-options', { name: 'test', jobs: 5 })).status, 400);
+  assert.equal((await readRun(task))!.jobs, 3);
 });
 
 test('调整完成路线后只登记待启动步骤，不删除或倒退已完成 section', async t => {
@@ -235,15 +240,17 @@ test('workbench saves the optional maps switch and observes mask and map section
   assert.equal((await f.post('start', { name })).status, 202);
   assert.equal(received.normalDepth, true);
   assert.equal(received.from, 'shadow');
-  await put(root, 'shadow/step01_mask/.running');
-  for (const path of ['normal.png', 'depth.png', 'report.md', '.completed']) await put(root, 'normal-depth/step01_normal-depth/' + path);
+  await recordStep(root, 'shadow/step01_mask','interrupted');
+  const outputs = ['lighting/normal.png','lighting/depth.png'];
+  for (const path of outputs) await put(root, path);
+  await recordStep(root, 'normal-depth/step01_normal-depth','completed',{outputs});
   const value = await snapshot(root, name, f.dir);
   const stage = (id: string) => value.sections.find(section => section.id === id)!;
   assert.equal(stage('shadow').states.step01, 'interrupted');
   assert.equal(stage('normal-depth').states.step01, 'done');
   assert.equal((await f.post('task-options', { name, normalDepth: false })).value.normalDepth, false);
   assert.equal((await snapshot(root, name, f.dir)).run?.normalDepth, false);
-  assert.equal(await readFile(join(root, 'normal-depth/step01_normal-depth/depth.png'), 'utf8'), 'content');
+  assert.equal(await readFile(join(root, 'lighting/depth.png'), 'utf8'), 'content');
 });
 
 test('task assets reject traversal and symlinks; SVG is served sandboxed; version browsing remains read only', async t => {
@@ -255,18 +262,19 @@ test('task assets reject traversal and symlinks; SVG is served sandboxed; versio
   const artifact = (path: string) => f.url + '/artifact?' + new URLSearchParams({ name: 'test', dir: f.dir, path });
   assert.equal((await fetch(artifact('../private.json'))).status, 400);
   assert.equal((await fetch(artifact('leak/private.json'))).status, 400);
-  // Agent records stay server-side; a legacy request workspace is process output.
-  await put(f.dir, 'test/part-layering/agents/draw/auth-settings.json', '{"env":{"ANTHROPIC_API_KEY":"secret"}}');
-  await put(f.dir, 'test/part-layering/agents/draw/request.json', '{}');
-  await put(f.dir, 'test/part-layering/agents/draw/workspace/draft.png');
-  await put(f.dir, 'test/part-layering/step09_outline/body/workspace/agents/note.txt');
-  assert.equal((await fetch(artifact('part-layering/agents/draw/auth-settings.json'))).status, 400);
-  assert.equal((await fetch(artifact('part-layering/agents/draw/request.json'))).status, 400);
-  assert.equal((await fetch(artifact('part-layering/agents/draw/workspace/draft.png'))).status, 200);
-  assert.equal((await fetch(artifact('part-layering/step09_outline/body/workspace/agents/note.txt'))).status, 200);
+  const draft = 'workspace/part-layering/step09_outline/001/draft.png';
+  const note = 'workspace/part-layering/step09_outline/001/agents/note.txt';
+  const privateFiles = ['agents/s1/requests/r1/request.json', 'agents/s1/workspace/draft.png',
+    'agents/progress/e1.json', 'agents/s1/cli-data/auth-settings.json', '.git/config.json'];
+  for (const path of privateFiles) await put(f.dir, 'test/' + path, '{}');
+  for (const path of [...privateFiles, 'run.json']) assert.equal((await fetch(artifact(path))).status, 400);
+  for (const path of [draft, note]) {
+    await put(f.dir, 'test/' + path);
+    assert.equal((await fetch(artifact(path))).status, 200);
+  }
   const listed = (await snapshot(join(f.dir, 'test'), 'test', f.dir)).files;
-  assert.ok(!listed.some(path => /agents\/draw\/(auth-settings|request)\.json$/.test(path)));
-  assert.ok(listed.includes('part-layering/agents/draw/workspace/draft.png'));
+  assert.ok(!listed.some(path => privateFiles.includes(path) || path === 'run.json'));
+  assert.ok(listed.includes(draft) && listed.includes(note));
   const svg = await fetch(artifact('out.svg'));
   assert.equal(svg.status, 200); assert.match(svg.headers.get('content-security-policy')!, /sandbox/);
   // The config page lists the knowledge directory, relative to it, in the worktree and at a commit.
@@ -284,53 +292,23 @@ test('task assets reject traversal and symlinks; SVG is served sandboxed; versio
   assert.doesNotThrow(() => JSON.parse(schema.text));
 });
 
-test('snapshots distinguish part markers, raster review outcomes, missing outputs and dead runners', async t => {
+test('任务快照分开显示中断、返修、缺件和死亡进程', async t => {
   const f = await fixture(t), task = join(f.dir, 'test');
-  await mkdir(task);
-  await put(task, 'part-layering/groups.json', JSON.stringify({ groups: [{ id: 'body', groups: [] }] }));
-  await put(task, 'part-layering/parts/body.svg', '<svg xmlns="http://www.w3.org/2000/svg"></svg>');
-  await put(task, 'part-layering/preview.svg');
-  let value = await snapshot(task, 'test', f.dir);
-  assert.equal(value.sections[0].states.merge, 'pending', 'a merge output without its step marker is a leftover');
-  await put(task, 'part-layering/step09_outline/body/.completed');
-  await put(task, 'part-layering/step13_merge/.running');
-  value = await snapshot(task, 'test', f.dir);
-  assert.equal(value.status, 'untracked');
-  assert.equal(value.sections[0].states.standard, 'pending');
-  assert.equal(value.sections[0].states.merge, 'interrupted');
-  assert.deepEqual(value.sections[0].groups[0].webPhases, { outline: 'done', children: 'pending' });
-  const prefix = 'clothing-raster-layering/step01/';
-  for (const path of ['.completed', 'clothing-depth.kra', 'report.md']) await put(task, prefix + path);
-  await put(task, prefix + 'review-01.md', '结论：通过\n逐层核对完毕。');
-  value = await snapshot(task, 'test', f.dir);
-  assert.equal(value.sections[3].states.step01, 'done');
-  assert.equal(value.sections[3].states['review-02'], 'skipped');
-  await rm(join(task, prefix, 'clothing-depth.kra'));
-  value = await snapshot(task, 'test', f.dir);
-  assert.equal(value.sections[3].states.step01, 'done');
-  assert.equal(value.sections[3].messages.step01, undefined);
-  await put(task, prefix + 'clothing-depth.kra');
-  await put(task, prefix + 'review-01.md', '结论：需要修复\n修复轮廓。');
-  value = await snapshot(task, 'test', f.dir);
-  assert.equal(value.sections[3].states.step01, 'done');
-  for (const phase of ['01', '02']) {
-    await put(task, prefix + 'review-' + phase + '.md', '结论：需要修复\n修复轮廓。');
-    await put(task, prefix + 'repair-' + phase + '.md', '结论：已修复\n完成逐层检查。');
-  }
-  value = await snapshot(task, 'test', f.dir);
-  assert.equal(value.sections[3].states.step01, 'done');
-  // An unmarked step directory is a leftover the next run deletes and redoes.
-  await put(task, 'clothing-raster-layering/step02/clothing-depth.kra');
-  value = await snapshot(task, 'test', f.dir);
-  assert.equal(value.sections[3].states.step02, 'pending');
-  assert.equal(value.sections[3].messages.step02, undefined);
-  await rm(join(task, 'clothing-raster-layering/step02'), { recursive: true });
-  const run = await configureRun({ name: 'test', dir: f.dir, from: 'clothing-raster-layering', to: 'clothing-raster-layering' }, task);
+  await recordStep(task, 'part-layering/step08_initial', 'completed', {outputs:['groups.json']});
+  const { run } = await recordStep(task,'clothing-raster-layering/step01','interrupted',{units:[
+    {id:'draw', state:'completed'}, {id:'review-01',role:'review',state:'completed'}, {id:'repair-01',state:'interrupted'},
+  ]});
   run.status = 'running'; run.runner = { id: 'dead', pid: 2147483647, startedAt: new Date().toISOString() };
   await saveRun(task, run);
-  assert.equal((await snapshot(task, 'test', f.dir)).status, 'interrupted');
-  await put(task, 'part-layering/groups.json', '{broken');
-  assert.match((await snapshot(task, 'test', f.dir)).errors.join(), /groups.json/);
+  const state = await snapshot(task,'test',f.dir);
+  assert.equal(state.status,'interrupted');
+  assert.deepEqual(state.sections[0].steps[0].missing,['groups.json']);
+  const raster = state.sections[3];
+  assert.equal(raster.states['review-01'],'done');
+  assert.equal(raster.states['repair-01'],'interrupted');
+  assert.equal(raster.states['review-02'],'pending');
+  await put(task, 'groups.json', '{broken');
+  assert.match((await snapshot(task,'test',f.dir)).errors.join(), /groups.json/);
 });
 
 test('real coordinator owns web execution: locking, failure diagnostics, resume, cancellation, thread preservation', async t => {
@@ -402,83 +380,43 @@ test('shadow reference routes serve only bundled guides, and mask previews use t
   assert.equal((await fetch(f.url+'/shadow-reference/native_worker.py')).status,404);
   const {stepArtifacts}=await import('../progress.js');
   const paths=stepArtifacts[5].step01.map(item=>item.path);
-  assert.ok(paths.includes('shadow/step01_mask/face-review.png'));
+  assert.ok(paths.includes('face-review.png'));
   assert.ok(paths.every(path=>!path.includes('/inspection')));
 });
 
-test('raster step output stays available until that step has a current agent call', async t => {
-  const f = await fixture(t), task = join(f.dir, 'case');
-  await mkdir(task);
-  const run = await configureRun({ name: 'case', dir: f.dir, from: 'character-assembly', to: 'character-assembly' }, task);
-  run.status = 'running'; run.activeSections = ['character-assembly'];
-  run.runner = { id: 'assembly-runner', pid: process.pid, startedAt: new Date(Date.now() - 1000).toISOString() };
-  await saveRun(task, run);
-  const release = await acquireTaskLock(task); t.after(async () => { await release(); });
-  await put(task, 'character-assembly/step01/.running');
-  await put(task, 'character-assembly/step01/character-assembled.kra');
-  let value = await snapshot(task, 'case', f.dir);
-  assert.equal(value.sections.find(section => section.id === 'character-assembly')!.states.step01, 'available');
-  await put(task, 'character-assembly/agents/steps/step01/request.json', JSON.stringify({ task: { step: 'step01', name: 'assembly' } }));
-  value = await snapshot(task, 'case', f.dir);
-  assert.equal(value.sections.find(section => section.id === 'character-assembly')!.states.step01, 'running');
-  await put(task, 'character-assembly/agents/steps/step01/result.json', JSON.stringify({ status: 'completed' }));
-  value = await snapshot(task, 'case', f.dir);
-  const settling = value.sections.find(section => section.id === 'character-assembly')!;
-  assert.equal(settling.states.step01, 'running');
-  assert.ok(settling.messages.step01);
-  await put(task, 'character-assembly/step01/.completed');
-  value = await snapshot(task, 'case', f.dir);
-  assert.equal(value.sections.find(section => section.id === 'character-assembly')!.states.step01, 'done');
-});
-
-
-test('shadow keeps a finished current call running until its step delivery is committed', async t => {
-  const f = await fixture(t), task = join(f.dir, 'case'); await mkdir(task);
-  const run = await configureRun({ name: 'case', dir: f.dir, from: 'shadow', to: 'shadow' }, task);
-  run.status = 'running'; run.activeSections = ['shadow'];
-  run.runner = { id: 'shadow-runner', pid: process.pid, startedAt: new Date(Date.now() - 1000).toISOString() };
-  await saveRun(task, run); const release = await acquireTaskLock(task); t.after(async () => { await release(); });
-  await put(task, 'shadow/step01_mask/.running'); await put(task, 'shadow/step01_mask/report.md.tmp', 'draft');
-  await put(task, 'shadow/agents/draw/request.json', JSON.stringify({ task: { outputDirectory: 'shadow/step01_mask' } }));
-  await put(task, 'shadow/agents/draw/result.json', JSON.stringify({ status: 'completed' }));
-  const value = (await snapshot(task, 'case', f.dir)).sections.find(section => section.id === 'shadow')!;
-  assert.equal(value.states.step01, 'running'); assert.ok(value.messages.step01);
-});
-
-test('raster review shows activity only for its live call, including retry waits', async t => {
-  const f = await fixture(t), task = join(f.dir, 'case');
-  await mkdir(task);
-  const run = await configureRun({ name: 'case', dir: f.dir, from: 'clothing-raster-layering', to: 'clothing-raster-layering' }, task);
-  run.status = 'running'; run.activeSections = ['clothing-raster-layering'];
-  run.runner = { id: 'clothing-runner', pid: process.pid, startedAt: new Date(Date.now() - 1000).toISOString() };
-  await saveRun(task, run);
-  const release = await acquireTaskLock(task); t.after(async () => { await release(); });
-  const section = 'clothing-raster-layering', attempts = `${section}/agents/steps/step01/attempts.jsonl`;
-  await put(task, `${section}/step01/.running`);
-  await put(task, `${section}/step01/report.md`, '绘制完成');
-  const get = async () => (await snapshot(task, 'case', f.dir)).sections.find(item => item.id === section)!;
-  let value = await get();
-  assert.equal(value.states.step01, 'available'); assert.equal(value.states['review-01'], 'pending');
-
-  const attempt = (phase: string) => JSON.stringify({ phase, startedAt: new Date(Date.now() - 100).toISOString() }) + '\n';
-  await put(task, attempts, attempt('repair-check-1'));
-  await put(task, `${section}/agents/check/request.json`, JSON.stringify({ task: { outputDirectory: `${section}/step01` } }));
-  value = await get();
-  assert.equal(value.states.step01, 'running'); assert.equal(value.states['review-01'], 'pending');
-
-  await put(task, `${section}/agents/check/result.json`, '{}');
-  await appendFile(join(task, attempts), attempt('review-01'));
-  await put(task, `${section}/agents/review/request.json`, JSON.stringify({ task: { outputDirectory: `${section}/step01` } }));
-  value = await get();
-  assert.equal(value.states['review-01'], 'running');
-  await put(task, `${section}/agents/review/retry-wait.json`, JSON.stringify({ until: new Date(Date.now() + 60000).toISOString(), error: '429 review' }));
-  value = await get();
-  assert.equal(value.states['review-01'], 'throttled'); assert.equal(value.messages['review-01'], '429 review');
-  await put(task, `${section}/agents/review/result.json`, '{}');
-  value = await get();
-  assert.equal(value.states['review-01'], 'running');
-  assert.ok(value.messages['review-01']);
-});
+for (const [section, step] of [['character-assembly','step01'],['shadow','step01_mask'],['clothing-raster-layering','step01']] as const) {
+  test(section+' 只展示生效请求的限流、结束校验和最终提交状态', async t => {
+    const f = await fixture(t), task = join(f.dir,'case');
+    await mkdir(task);
+    const run = await configureRun({name:'case',dir:f.dir,from:section,to:section},task);
+    run.status='running'; run.activeSections=[section];
+    run.runner={id:'live',pid:process.pid,startedAt:new Date(Date.now()-1000).toISOString()};
+    await saveRun(task,run);
+    const release = await acquireTaskLock(task);
+    t.after(async () => { await release(); });
+    const review=section==='clothing-raster-layering';
+    const current=await recordStep(task,section+'/'+step,'running',{units:review?[{id:'draw',state:'completed'}]:[]});
+    const get=async()=> (await snapshot(task,'case',f.dir)).sections.find(item=>item.id===section)!;
+    await putFile(task,current.workspace+'/draft.kra');
+    assert.equal((await get()).states.step01,'available');
+    const {request,member}=await current.agent('production',review?'review-01':'draw');
+    if(review){ member.role='review'; await current.save(); }
+    assert.equal((await get()).states.step01,'running');
+    await putFile(task,request+'/retry-wait.json',{error:'rate limit',until:new Date(Date.now()+60000).toISOString()});
+    const waiting=await get();
+    assert.equal(waiting.states.step01,'throttled');
+    if(review) {
+      assert.equal(waiting.states['review-01'],'throttled');
+      assert.equal(waiting.states['review-02'],'pending');
+    }
+    await rm(join(task,request,'retry-wait.json'));
+    await putFile(task,request+'/result.json',{status:'completed',finalResponse:'done'});
+    const settling=await get();
+    assert.equal(settling.states.step01,'running'); assert.ok(settling.messages.step01);
+    member.state='completed';current.execution.state='completed';await current.save();
+    assert.equal((await get()).states.step01,'done');
+  });
+}
 
 test('开始、继续、恢复、重试先检查 Krita：不可用则 409 且不改动步骤，填写新路径后按同一操作运行', async t => {
   const started: any[] = [];
@@ -487,48 +425,38 @@ test('开始、继续、恢复、重试先检查 Krita：不可用则 409 且不
   const oldKrita = join(f.base, 'old-krita'), newKrita = join(f.base, 'good-krita');
   await mkdir(task);
   await saveRun(task, await configureRun({ name: 'case', dir: f.dir, standard: false, krita: oldKrita }, task));
-  await put(task, 'part-layering/step09_outline/head/.running', JSON.stringify({ inputs: {} }));
-  await put(task, 'part-layering/agents/sessions/draw.json', JSON.stringify({ threadId: 'thread-1' }));
+  const interrupted = await recordStep(task, 'part-layering/step09_outline/depth01','running',{name:'drawing',thread:'thread-1',targets:['head']});
   for (const [path, value] of [['start', {}], ['task-action', { action: 'retry' }], ['task-action', { action: 'resume' }]] as const) {
     const refused = await f.post(path, { name: 'case', ...value });
     assert.equal(refused.status, 409, path); assert.deepEqual(refused.value.krita, { path: oldKrita });
     assert.ok(refused.value.error.includes(oldKrita));
   }
   assert.equal(started.length, 0);
-  assert.equal(JSON.parse(await readFile(join(task, 'part-layering/agents/sessions/draw.json'), 'utf8')).threadId, 'thread-1');
+  assert.equal((await snapshot(task,'case', f.dir)).sections[0].threadId, 'thread-1');
   const resumed = await f.post('task-action', { name: 'case', action: 'resume', krita: newKrita });
-  assert.equal(resumed.status, 202); assert.match(resumed.value.message, /thread-1/);
+  assert.equal(resumed.status, 202); assert.match(resumed.value.message, /新会话/);
   assert.equal(started.length, 1); assert.equal(started[0].krita, newKrita);
 });
 
-test('任务操作接口：恢复、重试人物与衣服分块的未完成步骤后按保存的路线重新运行，快照列出未完成步骤', async t => {
-  const started: any[] = [];
-  const f = await fixture(t, async options => { started.push(options); return 456; }), task = join(f.dir, 'case');
+test('任务操作接口按保存的路线重启两条分件线，恢复保留临时文件，重试只撤回交付', async t => {
+  const started: any[]=[];
+  const f=await fixture(t,async options=>{started.push(options); return 456;});
+  const task=join(f.dir,'case');
   await mkdir(task);
-  await saveRun(task, await configureRun({ name: 'case', dir: f.dir, standard: false }, task));
-  for (const section of ['part-layering', 'clothing-part-layering']) {
-    await put(task, `${section}/step09_outline/head/.running`, JSON.stringify({ inputs: {} }));
-    await put(task, `${section}/agents/sessions/draw.json`, JSON.stringify({ threadId: 'thread-' + section }));
+  const manager=await managedTask(task);
+  for (const section of ['part-layering','clothing-part-layering']) {
+    const file=partFiles(section).groups;
+    await manager.agent(section+'/step08_initial',section,[file],false);
+    await putFile(task,file,{groups:[]});
   }
-  const sections = (await snapshot(task, 'case', f.dir)).sections;
-  for (const id of ['part-layering', 'clothing-part-layering']) {
-    assert.deepEqual(sections.find(section => section.id === id)!.steps, [{ id: 'step09_outline/head', status: 'running', session: true }]);
-  }
-  const resumed = await f.post('task-action', { name: 'case', action: 'resume' });
-  assert.equal(resumed.status, 202); assert.equal(resumed.value.pid, 456);
-  assert.match(resumed.value.message, /thread-part-layering/); assert.match(resumed.value.message, /thread-clothing-part-layering/);
-  for (const section of ['part-layering', 'clothing-part-layering']) {
-    await assert.rejects(readFile(join(task, `${section}/agents/sessions/draw.json`)), { code: 'ENOENT' });
-  }
-  const retried = await f.post('task-action', { name: 'case', action: 'retry' });
-  assert.equal(retried.status, 202);
-  for (const section of ['part-layering', 'clothing-part-layering']) {
-    await assert.rejects(readFile(join(task, `${section}/step09_outline/head/.running`)), { code: 'ENOENT' });
-  }
-  assert.equal(started.length, 2); assert.equal(started[0].name, 'case'); assert.equal(started[0].from, undefined);
-  const refused = await f.post('task-action', { name: 'case', action: 'retry' });
-  assert.equal(refused.status >= 400, true);
-  assert.equal(started.length, 2);
+  const resumed=await f.post('task-action',{name:'case',action:'resume'});
+  assert.equal(resumed.status,202);assert.equal(resumed.value.pid,456);
+  for (const name of ['groups.json','clothing-groups.json']) await readFile(join(task,name));
+  const retried=await f.post('task-action',{name:'case',action:'retry'});
+  assert.equal(retried.status,202);
+  for (const name of ['groups.json','clothing-groups.json']) await assert.rejects(readFile(join(task,name)),{code:'ENOENT'});
+  assert.equal(started.length,2);
+  assert.equal((await f.post('task-action',{name:'case',action:'retry'})).status,400);
 });
 
 for (const action of ['continue', 'resume', 'retry'] as const) {
@@ -541,41 +469,43 @@ for (const action of ['continue', 'resume', 'retry'] as const) {
       await seedGeometry(directory, root);
       await saveSvgChildren(directory, root, [{ id: root + '/piece', kind: 'part' }], 'split');
     }
-    const refs = join(directory, 'references'), baseSubject = join(refs, 'base-subject.png');
-    await mkdir(refs);
+    const refs = task, baseSubject = join(refs, 'base-subject.png');
     await sharp({ create: { width: 100, height: 100, channels: 4, background: '#fff' } }).png().toFile(baseSubject);
     const run = await configureRun({ name: 'case', dir: f.dir, standard: false, from: 'part-layering', to: 'part-layering', jobs: 3 }, task);
     await saveRun(task, run);
     const delivered = workingTurn(directory), restarted: string[] = [];
+    const manager = await managedTask(task);
+    const sessions = new Map<string,string>(), workspaces = new Map<string,string>();
     let initial = true;
     const agents = mockAgents(async (turn, signal) => {
       const [id] = layerInputs(turn).todo, root = id.split('/')[0];
-      const workspace = join(directory, 'step09_outline', root, 'children/piece/workspace');
+      const workspace = join(task,workspaceKey(turn.assignment!),'parts',id);
+      sessions.set(root,turn.assignment!.sessionId);
       if (initial && root !== 'body') {
+        workspaces.set(root,workspace);
         await put(workspace, 'note.txt', id);
         throw new Error('interrupted root');
       }
       if (!initial) {
         restarted.push(root);
-        const note = readFile(join(workspace, 'note.txt'), 'utf8');
-        if (action === 'retry') await assert.rejects(note, { code: 'ENOENT' });
-        else assert.equal(await note, id);
+        assert.equal(await readFile(join(workspaces.get(root)!, 'note.txt'),'utf8'),id);
+        assert.equal(workspace===workspaces.get(root), action==='continue');
       }
       return delivered(turn, signal);
     });
-    const draw = () => runSvgLayering({ profile, directory, groups: null, range: { from: 9, to: 9 },
+    const draw = () => manager.run(() => runSvgLayering({ profile, directory, groups: null, range: { from: 9, to: 9 },
       references: { directory: refs, baseSubject, simplifiedSubject: baseSubject }, agentConcurrency: run.jobs },
-      agents, fixtureEnvironment(directory));
+      agents, fixtureEnvironment(directory)));
     await assert.rejects(draw(), /interrupted root/);
-    const sessions = () => Promise.all(roots.slice(0, 2).map(async id => (await readRoleSession(directory, 'draw', 'depth02-' + id))?.threadId));
-    const previous = await sessions();
+    const owners = () => roots.slice(0,2).map(id=>sessions.get(id));
+    const previous = owners();
     assert.ok(previous.every(Boolean) && previous[0] !== previous[1]);
-    const sibling = join(directory, 'parts/body/piece.svg'), saved = await readFile(sibling);
+    const sibling = join(task, 'parts/character/body/piece.svg'), saved = await readFile(sibling);
     initial = false;
     const result = await f.post('task-action', { name: 'case', action });
     assert.equal(result.status, 202, JSON.stringify(result.value));
     assert.deepEqual(restarted.sort(), ['face', 'hair']);
-    const current = await sessions();
+    const current = owners();
     assert.ok(current.every(Boolean) && current[0] !== current[1]);
     for (const [index, id] of current.entries()) assert.equal(id === previous[index], action === 'continue');
     assert.deepEqual(await readFile(sibling), saved);
@@ -583,35 +513,27 @@ for (const action of ['continue', 'resume', 'retry'] as const) {
   });
 }
 
-test('single-step HTTP retry resets only the requested branch and refreshes the snapshot', async t => {
-  const f = await fixture(t, async () => assert.fail('single-step recovery must wait for an explicit start'));
-  const task = join(f.dir, 'case'), section = 'part-layering', root = join(task, section);
-  await seedInitialGroups(root, [{ id: 'face' }, { id: 'hair', kind: 'part' }]);
-  await seedGeometry(root, 'face');
-  await seedGeometry(root, 'face/eyes', undefined, false);
-  await saveSvgChildren(root, 'face', [{ id: 'face/eyes', kind: 'part' }], 'fixture');
-  const hair = await seedReusablePart(root, 'hair');
-  await put(root, 'agents/sessions/draw.json', JSON.stringify({ threadId: 'shared-draw', harness: 'codex' }));
-  const retry = (step: string) => f.post('step-action', { name: 'case', section, step, action: 'retry' });
-  const release = await acquireTaskLock(task);
-  try {
-    assert.equal((await retry('step09_outline/face')).status, 400);
-    assert.equal((await retry('step09_outline/../step08_initial')).status, 400);
-    await readFile(join(root, 'parts/face.svg'));
-  } finally { await release(); }
-
-  assert.deepEqual(await retry('step09_outline/face'), {
-    status: 200, value: { message: 'step09_outline/face：已删除步骤产物、会话；下次运行重做该步骤。' },
-  });
-  const response = await fetch(f.url + '/api/snapshot?' + new URLSearchParams({ dir: f.dir, name: 'case' }));
-  assert.equal(response.status, 200);
-  const current = await response.json() as Awaited<ReturnType<typeof snapshot>>;
-  const lane = current.sections.find(lane => lane.id === section)!;
-  assert.deepEqual(lane.groups.map(group => [group.id, group.groups.length, group.webPhases.outline]), [
-    ['face', 0, 'pending'], ['hair', 0, 'done'],
-  ]);
-  assert.equal(lane.threadId, null);
-  assert.deepEqual(await readFile(hair.published), hair.png);
+test('单步重试保留其他分件，持锁时不改写', async t => {
+  const f=await fixture(t,async()=>assert.fail('不能自动启动'));
+  const task=join(f.dir,'case'), section='part-layering';
+  await mkdir(task);
+  const manager=await managedTask(task);
+  const groups=['face','hair'].map(id=>({id,kind:'part'}));
+  await putFile(task,'groups.json',{groups});
+  await manager.seed(section,['groups.json'],'step08_initial');
+  const files=groups.map(({id})=>'parts/character/'+id+'.svg');
+  for(const file of files)await putFile(task,file);
+  await manager.agent(section+'/step09_outline/depth01','draw',files,true,'outline',['face','hair']);
+  const retry=(step:string)=>f.post('step-action',{name:'case',section,step,action:'retry'});
+  assert.equal((await retry('../outside')).status,400);
+  const release=await acquireTaskLock(task);
+  try { assert.ok((await retry('step09_outline/face')).status>=400); await readFile(join(task,files[0])); }
+  finally {await release();}
+  assert.equal((await retry('step09_outline/face')).status,200);
+  await assert.rejects(readFile(join(task,files[0])),{code:'ENOENT'});
+  assert.equal(await readFile(join(task,files[1]),'utf8'),'fixture');
+  const lane=(await snapshot(task,'case',f.dir)).sections[0];
+  assert.deepEqual(lane.groups.map(group=>group.webPhases.outline),['pending','done']);
 });
 
 test('a completed outline requires its formal SVG and shows the published PNG when present', { timeout: 45_000 }, async t => {
@@ -620,6 +542,8 @@ test('a completed outline requires its formal SVG and shows the published PNG wh
   await seedInitialGroups(root, [{ id: 'hair', kind: 'part' }]);
   const hair = await seedReusablePart(root, 'hair');
   await saveRun(task, await configureRun({ name: 'case', dir: f.dir, standard: false, from: 'part-layering', to: 'part-layering' }, task));
+  const manager = await managedTask(task);
+  await manager.agent('part-layering/step09_outline/depth01','draw',['parts/character/hair.svg'],true,'draw',['hair']);
   const page = await openPage(t);
   if (!page) return;
   await page.route('**/api/version', route => route.fulfill({ json: { label: 'test' } }));
@@ -633,8 +557,8 @@ test('a completed outline requires its formal SVG and shows the published PNG wh
   await phase.getByAltText('已发布部件 PNG').waitFor({ state: 'hidden' });
   assert.equal(await retry.isEnabled(), false);
 
-  await rm(join(root, 'parts/hair.svg'));
-  const missing = phase.getByText('缺少交付产物：parts/hair.svg', { exact: true });
+  await rm(join(task, 'parts/character/hair.svg'));
+  const missing = phase.getByText('缺少交付产物：parts/character/hair.svg', { exact: true });
   await missing.waitFor();
   assert.equal(await retry.isEnabled(), true);
   assert.equal(await page.locator('[data-step-toolbar="resume"]').isEnabled(), false);
@@ -643,49 +567,25 @@ test('a completed outline requires its formal SVG and shows the published PNG wh
   const response = page.waitForResponse(value => value.url().endsWith('/api/task-action'));
   await retry.click();
   assert.equal((await response).status(), 202);
-  assert.match(confirmation, /人物分块 step09_outline\/hair/);
+  assert.match(confirmation, /人物分块 step09_outline\/depth01/);
   await phase.getByText('待执行', { exact: true }).waitFor();
-  assert.equal(await missing.count(), 0);
-  await assert.rejects(readFile(join(root, 'step09_outline/hair/.completed')), { code: 'ENOENT' });
+  await missing.waitFor({state:'detached'});
+  const retained = (await snapshot(task, 'case', f.dir)).sections[0].steps;
+  assert.deepEqual(retained.map(step => [step.id, step.status]), [['step08_initial', 'completed']]);
   assert.deepEqual(starts, ['case']);
-});
-
-test('part snapshots select the current role thread and fall back to preparation sessions in both sections', async t => {
-  const f = await fixture(t), task = join(f.dir, 'case');
-  const sections = ['part-layering', 'clothing-part-layering'] as const;
-  const thread = async (section: typeof sections[number]) => (await snapshot(task, 'case', f.dir))
-    .sections.find(lane => lane.id === section)!.threadId;
-  for (const section of sections) {
-    const prep = section === 'part-layering' ? 'step06_base' : 'step01_preparation';
-    const marker = `${section}/${prep}/.running`;
-    await put(task, marker, '');
-    await put(task, `${section}/agents/steps/${prep}/session.json`, JSON.stringify({ threadId: `${section}-prep` }));
-    assert.equal(await thread(section), `${section}-prep`);
-
-    await rename(join(task, marker), join(task, `${section}/${prep}/.completed`));
-    await put(task, `${section}/step09_outline/body/.completed`, '');
-    await put(task, `${section}/agents/sessions/draw.json`, JSON.stringify({ threadId: `${section}-draw` }));
-    assert.equal(await thread(section), `${section}-draw`);
-
-    await put(task, `${section}/step12_children/body/.running`, '');
-    await put(task, `${section}/agents/sessions/groups.json`, JSON.stringify({ threadId: `${section}-groups` }));
-    assert.equal(await thread(section), `${section}-groups`);
-  }
 });
 
 for (const [section, index] of [['part-layering', 0], ['clothing-part-layering', 2]] as const) {
   test(`${section}: the workbench displays the SVG, published PNG and extraction as separate artifacts`, { timeout: 45_000 }, async t => {
     const f = await fixture(t), task = join(f.dir, 'case');
-    const outline = `${section}/step09_outline/body`, children = `${section}/step12_children/body`;
-    const draft = `${outline}/workspace/outline.draft.svg`, extracted = `${outline}/workspace/extracted.png`;
-    const incoming = `${outline}/workspace/extracted.incoming.png`;
-    const final = `${section}/parts/body.svg`, published = `${section}/parts/body.png`, childrenReport = `${children}/children.json`;
-    await put(task, `${section}/groups.json`, JSON.stringify({ groups: [{ id: 'body', kind: 'part' }] }));
-    await put(task, 'part-layering/step06_base/decision.json', JSON.stringify({ version: 1, dressed: true, reason: '衣服需要拆分', source: 'agent' }));
-    await put(task, 'part-layering/step06_base/.completed', '');
-    await put(task, `${outline}/.running`, '');
-    await put(task, `${section}/agents/sessions/draw.json`, JSON.stringify({ threadId: `thread-${section}`, harness: 'codex' }));
-    await put(task, childrenReport, JSON.stringify({ groupId: 'body', groups: [] }));
+    const paths = partFiles(section);
+    await putFile(task,paths.groups,{groups:[{id:'body',kind:'part'}]});
+    await putFile(task,'dressup.json',{version:1,dressed:true,reason:'衣服需要拆分',source:'agent'});
+    await recordStep(task,'part-layering/step06_base','completed',{outputs:['dressup.json']});
+    const work=await recordStep(task,section+'/step09_outline/depth01','running',{name:'draw',thread:'thread-'+section,targets:['body']});
+    const folder=work.workspace+'/parts/body';
+    const draft=folder+'/outline.draft.svg', extracted=folder+'/extracted.png', incoming=folder+'/extracted.incoming.png';
+    const final=paths.parts+'/body.svg',published=paths.parts+'/body.png';
     const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100"><rect x="10" y="10" width="80" height="80" fill="blue"/></svg>';
     await put(task, draft, svg);
     await writeFile(join(task, incoming), Buffer.from(await imageUpload(), 'base64'));
@@ -711,16 +611,15 @@ for (const [section, index] of [['part-layering', 0], ['clothing-part-layering',
     await outlinePhase.locator(buttonFor(incoming)).getByAltText('提取草稿 PNG').waitFor();
     assert.equal(await outlinePhase.locator(buttonFor(published)).count(), 0);
     assert.equal(await outlinePhase.locator(buttonFor(draft)).count(), 0);
-    assert.equal(await cycle.locator(`[data-phase="${index}:children"] ${buttonFor(childrenReport)}`).count(), 1);
     await panel.locator(buttonFor(draft)).evaluate(button => (button as HTMLButtonElement).click());
     const inspector = page.locator('.output-inspector');
     await inspector.locator('img[data-svg-artifact]').waitFor({ state: 'attached' });
 
-    await mkdir(join(task, section, 'parts'), { recursive: true });
+    await mkdir(join(task, paths.parts), { recursive: true });
     await rename(join(task, draft), join(task, final));
     await writeFile(join(task, published), Buffer.from(await imageUpload(), 'base64'));
     await writeFile(join(task, extracted), Buffer.from(await imageUpload(), 'base64'));
-    await rename(join(task, outline, '.running'), join(task, outline, '.completed'));
+    work.execution.state=work.execution.units[0].state='completed'; await work.save();
     await panel.locator(buttonFor(final)).waitFor({ state: 'attached' });
     await inspector.locator('.artifact-source').filter({ hasText: final }).waitFor();
     await outlinePhase.locator('.phase-state.done').waitFor({ state: 'attached' });
@@ -737,17 +636,16 @@ test('existing task-action accepts the nine-axis section ID and keeps another la
   const f = await fixture(t, async options => { started.push(options); return 456; }), task = join(f.dir, 'case');
   await mkdir(task);
   await saveRun(task, await configureRun({ name: 'case', dir: f.dir, standard: false }, task));
-  await put(task, 'nine-axis/step03_angles/model/.running', '');
-  await put(task, 'nine-axis/step03_angles/model/deformers.json', 'up author');
-  await put(task, 'nine-axis/agents/steps/step03_angles/model/session.json', JSON.stringify({ threadId: 'up-thread' }));
-  await put(task, 'part-layering/step09_outline/head/.running', '');
-  await put(task, 'part-layering/agents/sessions/draw.json', JSON.stringify({ threadId: 'part-thread' }));
+  await put(task, 'deformers.json','up author');
+  await recordStep(task,'nine-axis/step03_angles','interrupted',{name:'head',thread:'up-thread'});
+  await recordStep(task,'part-layering/step09_outline/depth01','interrupted',{name:'part',thread:'part-thread',targets:['head']});
   const response = await f.post('task-action', { name: 'case', action: 'resume', section: 'nine-axis' });
   assert.equal(response.status, 202);
   assert.equal(started[0].from, 'nine-axis'); assert.equal(started[0].to, 'nine-axis');
-  assert.equal(await readFile(join(task, 'nine-axis/step03_angles/model/deformers.json'), 'utf8'), 'up author');
-  assert.equal((await jsonFile(task, 'part-layering/agents/sessions/draw.json'))!.threadId, 'part-thread');
-  assert.equal(await jsonFile(task, 'nine-axis/agents/steps/step03_angles/model/session.json'), undefined);
+  assert.equal(await readFile(join(task,'deformers.json'),'utf8'),'up author');
+  const state = await snapshot(task,'case',f.dir);
+  assert.equal(state.sections[0].threadId,'part-thread');
+  assert.equal(state.sections.find(section=>section.id==='nine-axis')?.threadId,null);
   const wrongSection = await f.post('task-action', { name: 'case', action: 'retry', section: '6' });
   assert.equal(wrongSection.status, 400);
   const wrongScope = await f.post('task-action', { name: 'case', action: 'retry', section: 'nine-axis', step: 'step03_angles/model/up' });
@@ -790,13 +688,13 @@ test('web rejects --live while allowing legacy live tasks to turn live off or ru
   const previous = await readFile(join(directory, 'run.json'), 'utf8');
   assert.equal((await f.post('start', { name, live: true })).status, 409);
   for (const action of ['continue', 'resume', 'retry']) {
-    await put(directory, 'raster-layering/step02/.running', '{}');
+    await recordStep(directory, 'raster-layering/step02','running');
     assert.equal((await f.post('task-action', { name, action, live: true })).status, 409);
     const recovery = await f.post('task-action', { name, action });
     assert.equal(recovery.status, 202, recovery.value.error);
     assert.equal(starts.at(-1)?.live, false);
   }
-  assert.equal(await readFile(join(directory, 'run.json'), 'utf8'), previous);
+  assert.equal((await readRun(directory))?.live, false);
   assert.equal((await f.post('start', { name })).status, 202);
   assert.equal(starts.at(-1)?.options.live, undefined);
   assert.equal(starts.at(-1)?.live, false);
@@ -824,9 +722,9 @@ test('衣服拆分开关保存后生效，自动判断标记在素体参考完�
   assert.equal((await snapshot(root, name, f.dir)).clothingSkipReason, '已关闭衣服拆分');
   assert.equal((await f.post('start', { name, clothingMode: 'auto' })).status, 409);
   assert.equal((await f.post('task-options', { name, clothingMode: 'auto' })).status, 200);
-  await put(root, 'part-layering/step06_base/decision.json', JSON.stringify({ version: 1, dressed: false, reason: '当前画幅只有脸部', source: 'agent' }));
+  await put(root, 'dressup.json', JSON.stringify({ version: 1, dressed: false, reason: '当前画幅只有脸部', source: 'agent' }));
   assert.equal((await snapshot(root, name, f.dir)).clothingSkipReason, undefined);
-  await put(root, 'part-layering/step06_base/.completed');
+  await recordStep(root, 'part-layering/step06_base','completed',{outputs:['dressup.json']});
   const state = await snapshot(root, name, f.dir);
   assert.equal(state.clothingSkipReason, '当前画幅只有脸部');
   for (const lane of state.sections.filter(section => section.id.startsWith('clothing-'))) {

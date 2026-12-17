@@ -2,6 +2,8 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { runtimePrompt, type KnowledgeValues } from '../knowledge.ts';
 import { agentOutcomeError } from './diagnostics.ts';
+import { registerWork, type AgentWork } from '../agents/work.ts';
+import { findBlocker } from '../agents/system-tools.ts';
 import type { AgentResult, AgentSession, AgentTask, AgentDispatcher } from '../agents/dispatcher.ts';
 
 // Program checks after an agent turn. A check that finds something the agent can
@@ -41,6 +43,7 @@ export type CheckedTurn<T> = {
   // repair then continues it.
   agents: Runner;
   task: AgentTask;
+  work?: AgentWork;
   check: (response: AgentResult) => T | Promise<T>;
   // <records>/<round>/{problems.txt,prompt.txt}
   records?: string;
@@ -48,17 +51,25 @@ export type CheckedTurn<T> = {
 };
 
 export async function checkedTurn<T>(turn: CheckedTurn<T>): Promise<T> {
+  const record = await registerWork(turn.task, turn.work);
   const session: Pick<AgentSession, 'run'> & Partial<Pick<AgentSession, 'close'>> = turn.agents.createSession
-    ? turn.agents.createSession() : { run: (task, signal) => (turn.agents.run as AgentSession['run'])(task, signal) };
+    ? turn.agents.createSession(record?.session?.threadId, { resumeHarness: record?.session?.harness }) : { run: (task, signal) => (turn.agents.run as AgentSession['run'])(task, signal) };
   try {
-    let response = await session.run(turn.task, turn.signal);
-    for (let round = 1; ; round++) {
-      try { return await turn.check(response); }
+    const used = record?.repairsUsed ?? 0;
+    const run = (task: AgentTask, repairs: number) => session.run(record?.bind(task, repairs) ?? task, turn.signal);
+    let response = record?.saved ?? await run(turn.task, used);
+    for (let round = used + 1; ; round++) {
+      try {
+        const result = await turn.check(response);
+        await record?.finish('completed');
+        return result;
+      }
       catch (error) {
         if (!(error instanceof CheckFailure)) throw error;
         if (round > maxRepairs) {
-          // Only the user reads this: the agent's prompts never mention it.
-          throw agentOutcomeError(`${error.message}（已返修 ${maxRepairs} 次仍未通过；继续仍接回同一会话，会话已无法推进时请用“恢复”换新会话）`, response, error);
+          const failure = agentOutcomeError(response.text.trim() || error.message, response, error);
+          failure.details = { check: error.code, reason: error.message, repairs: maxRepairs };
+          throw failure;
         }
         const problems = runtimePrompt(`checks/${error.code}`, error.values);
         const repair = runtimePrompt('check-repair', { problems, round: String(round), max: String(maxRepairs) });
@@ -68,9 +79,12 @@ export async function checkedTurn<T>(turn: CheckedTurn<T>): Promise<T> {
           await writeFile(join(directory, 'problems.txt'), problems);
           await writeFile(join(directory, 'prompt.txt'), repair);
         }
-        response = await session.run({ ...turn.task, prompt: repair, recoveryPrompt: undefined,
-          resumeContext: turn.task.resumeContext ?? turn.task.recoveryPrompt ?? turn.task.prompt }, turn.signal);
+        response = await run({ ...turn.task, prompt: repair, recoveryPrompt: undefined,
+          resumeContext: turn.task.resumeContext ?? turn.task.recoveryPrompt ?? turn.task.prompt }, round);
       }
     }
+  } catch (error) {
+    await record?.finish(findBlocker(error) ? 'blocked' : turn.signal?.aborted ? 'interrupted' : 'failed');
+    throw error;
   } finally { await session.close?.(); }
 }

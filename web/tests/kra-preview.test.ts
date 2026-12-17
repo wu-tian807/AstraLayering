@@ -1,3 +1,4 @@
+import { recordStep } from './execution-fixture.ts';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { mkdir, mkdtemp, realpath, readFile, rm, utimes, writeFile } from 'node:fs/promises';
@@ -15,7 +16,7 @@ test('蒙版阶段等待并显示最新 KRA，模拟光照阶段没有 KRA 预�
   const { latestKraPreview } = await import(new URL('../progress.js', import.meta.url).href);
   const source = await readFile(new URL('../app.js', import.meta.url), 'utf8');
   const helpers = source.slice(source.indexOf('const isRasterSection ='), source.indexOf('async function post('));
-  const renderer = source.slice(source.indexOf('function kraPreviewPanel('), source.indexOf('function reportEvidence('));
+  const renderer = source.slice(source.indexOf('function kraPreviewPanel('), source.indexOf('function reviewNodes('));
   const section: { previews: Record<string, { path: string; savedAt: string }> } = { previews: {} };
   const context = {
     stages: [{ id: 'shadow', name: '阴影蒙版' }], data: { sections: [section] }, sectionSteps: [sectionSteps[5]],
@@ -54,18 +55,19 @@ test('raster review 位于 step01，step02 只有边缘精修', () => {
 });
 
 test('最新 KRA 保存画面通过真实 HTTP 预览，不采用过期导出或控制图；重写后刷新', async t => {
-  const base = await realpath(await mkdtemp(join(tmpdir(), 'kra-workbench-'))), task = join(base, 'case'), step = join(task, 'raster-layering/step02');
+  const base = await realpath(await mkdtemp(join(tmpdir(), 'kra-workbench-'))), task = join(base, 'case'), step = join(task, 'workspace/raster-layering/step02/001');
+  await recordStep(task, 'raster-layering/step02', 'running', {name:'draw'});
   await mkdir(step, { recursive: true });
   t.after(() => rm(base, { recursive: true, force: true }));
   const png = async (color: string) => sharp({ create: { width: 16, height: 20, channels: 4, background: color } }).png().toBuffer();
   const old = await png('#ff0000'), current = await png('#00ff00');
-  const main = join(step, 'character-soft-edges.kra'), draft = join(step, 'working.kra');
+  const main = join(task, 'character.kra'), draft = join(step, 'working.kra');
   await writeFile(main, zipSync({ 'mergedimage.png': old })); await utimes(main, 1, 1);
   await writeFile(draft, zipSync({ 'mergedimage.png': current, 'huge-unused-entry': new Uint8Array(1024) }));
   await writeFile(join(step, 'old-export.png'), old);
   const before = await readFile(draft), value = await snapshot(task, 'case', base);
-  assert.equal(value.sections[1].previews.step02.path, 'raster-layering/step02/working.kra');
-  assert.ok(value.fileVersions['raster-layering/step02/working.kra']);
+  assert.equal(value.sections[1].previews.step02.path, 'workspace/raster-layering/step02/001/working.kra');
+  assert.ok(value.fileVersions['workspace/raster-layering/step02/001/working.kra']);
   const { url: origin } = await startWorkbench(t, { defaultDir: base, settingsPath: join(base, 'settings.json') });
   const url = `${origin}/artifact?` + new URLSearchParams({ name: 'case', dir: base,
     path: value.sections[1].previews.step02.path, preview: 'kra' });

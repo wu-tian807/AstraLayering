@@ -1,3 +1,4 @@
+import { recordStep } from './execution-fixture.ts';
 import assert from 'node:assert/strict';
 import { copyFile, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -22,12 +23,11 @@ function assertPattern(pixels: number[]) {
 test('video covers decode real frames, and unscaled output playback survives zoom and progress polling', { timeout: 30_000 }, async t => {
   const root = await mkdtemp(join(tmpdir(), 'video-preview-'));
   t.after(() => rm(root, { recursive: true, force: true }));
-  for (const [step, name] of [['step01_video', 'left'], ['step01_video', 'up'], ['step01_video', 'down']]) {
-    const directory = join(root, 'case/nine-axis', step);
-    await mkdir(directory, { recursive: true });
-    await copyFile(fixtureVideo, join(directory, name + '.mp4'));
-    await writeFile(join(directory, '.completed'), '');
-  }
+  const task = join(root, 'case');
+  const files = ['left', 'up', 'down'].map(name => 'videos/' + name + '.mp4');
+  await mkdir(join(task, 'videos'), { recursive: true });
+  for (const file of files) await copyFile(fixtureVideo, join(task, file));
+  await recordStep(task, 'nine-axis/step01_video', 'completed', { outputs: files });
   const { url: origin } = await startWorkbench(t, { defaultDir: root, settingsPath: join(root, 'settings.json') });
   const page = await openPage(t, { viewport: { width: 1400, height: 1000 } });
   if (!page) return;
@@ -58,7 +58,7 @@ test('video covers decode real frames, and unscaled output playback survives zoo
   await page.waitForFunction(() => (document.querySelector('.output-inspector video') as HTMLVideoElement)?.currentTime > .2);
   const before = await player.evaluate(video => (video as HTMLVideoElement).currentTime);
   await page.getByRole('button', { name: '缩小画布', exact: true }).click();
-  const workspace = join(root, 'case/nine-axis/step01_video/workspace');
+  const workspace = join(root, 'case/workspace/nine-axis/step01_video/001');
   await mkdir(workspace, { recursive: true }); await writeFile(join(workspace, 'poll.md'), 'Saved progress');
   await page.waitForFunction(() => document.querySelector('[data-details="process:6:step01_video"]')?.textContent?.includes('1 个过程文件'));
   const playback = await player.evaluate(video => {

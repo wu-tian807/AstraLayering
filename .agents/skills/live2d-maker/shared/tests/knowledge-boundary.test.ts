@@ -117,9 +117,6 @@ test('head knowledge uses the explicit namespace, resolves its shared prompts an
 
 test('knowledge startup requires the Step03 full-table prompt and ignores retired corner steps', async t => {
   const root = await temporaryKnowledge(t);
-  for (const id of ['step03_angles/video', 'step04_frames', 'step05_angle-xy']) {
-    await rm(join(root, 'head-nine-axis', id), { recursive: true });
-  }
   checkKnowledge(root);
   const step = stepKnowledge('nine-axis', 'step03_angles', root);
   const round = step.rounds('main').find(round => round.id === 'xy');

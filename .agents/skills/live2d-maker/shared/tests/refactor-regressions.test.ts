@@ -4,7 +4,8 @@ import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { sectionDirectory, sectionIds } from '../paths.ts';
+import { sectionDirectory } from '../paths.ts';
+import { sectionIds } from '../workflow-graph.ts';
 import { AgentCallError, AgentRuntime, rateLimitedAgentError, retryableAgentError, type AgentRetry } from '../agents/runtime.ts';
 import { AgentLog, retryWaitFile } from '../harness/agent-log.ts';
 import { recognizeInitialGroups } from '../part/initial-groups.ts';
@@ -76,6 +77,7 @@ test('每次临时错误都记录等待截止时间供限流等待显示，429 �
 test('首次分组拒绝 groups 以外的字段，错误参数不能写坏首次分组记录', async t => {
   for (const profile of [character, clothing]) {
     const f = await fixture(t);
+    f.directory = join(f.directory, '..', profile.id);
     // Clothing preparation always provides the original clothed character.
     const references = profile === clothing ? { ...f.references, originalImage: f.references.baseSubject } : f.references;
     await recognizeInitialGroups({ ...f, profile, references }, { run: async task => {
@@ -83,11 +85,11 @@ test('首次分组拒绝 groups 以外的字段，错误参数不能写坏首次
       const signal = new AbortController().signal;
       const groups = [{ name: 'shape', groups: [], note: '独立实体' }];
       await assert.rejects(write.execute({ subject: 'other', groups }, signal), Error);
-      await assert.rejects(readFile(join(f.directory, 'step08_initial/groups.json')), { code: 'ENOENT' });
+      await assert.rejects(readFile(join(f.directory, '..', profile === clothing ? 'clothing-groups.json' : 'groups.json')), { code: 'ENOENT' });
       await write.execute({ groups }, signal);
       return { text: 'saved', images: [] };
     } });
-    assert.deepEqual(Object.keys(JSON.parse(await readFile(join(f.directory, 'step08_initial/groups.json'), 'utf8'))), ['groups']);
+    assert.deepEqual(Object.keys(JSON.parse(await readFile(join(f.directory, '..', profile === clothing ? 'clothing-groups.json' : 'groups.json'), 'utf8'))), ['groups']);
   }
 });
 
@@ -100,7 +102,7 @@ test('两套 raster 的缺失输入提示各自指向对应的 part 管线', asy
     const dependencies = { runsDirectory: join(root, 'runs'), preflight: async () => { throw new Error('preflight must not run'); } };
     await assert.rejects(run({ name: 'case' }, dependencies), error => {
       assert.ok(error instanceof Error);
-      assert.ok(error.message.includes(join(dependencies.runsDirectory, 'case', inputId, 'occlusion.json')));
+      assert.ok(error.message.includes(join(dependencies.runsDirectory, 'case', inputId === 'part-layering' ? 'base-subject.png' : 'clothing.png')));
       return true;
     });
   }

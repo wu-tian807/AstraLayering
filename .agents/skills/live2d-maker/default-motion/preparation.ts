@@ -1,26 +1,24 @@
 import { readFile } from 'node:fs/promises';
-import { join, posix } from 'node:path';
-import { shadowBindingsPath } from '../nine-axis/angle-artwork.ts';
+import { join } from 'node:path';
 import {
-  defaultMotionBlendForm,
-  defaultMotionBreathSpec,
-  defaultMotionPlanPath,
-  seedDefaultMotionSnapshot,
-  validateDefaultMotionPlan,
-  type DefaultMotionPlan,
-  type DefaultMotionSource,
+defaultMotionBlendForm,
+defaultMotionBreathSpec,
+defaultMotionPlanPath,
+seedDefaultMotionSnapshot,
+validateDefaultMotionPlan,
+type DefaultMotionPlan,
+type DefaultMotionSource,
 } from '../shared/default-motion.ts';
-import { discoverRigSteps, isOfficialNineAxisStep, resolveStepKraPath } from '../shared/deformer/kra-catalog.ts';
 import { loadRigMaterials, parseKraCatalog } from '../shared/deformer/materials.ts';
 import { FACE_PARAM_IDS, POSE_AXES } from '../shared/deformer/parameter-catalog.js';
-import { inheritStepSnapshot, loadStepSnapshot, readStepTable, saveStepSnapshot } from '../shared/deformer/snapshot.js';
+import { loadStepSnapshot, saveStepSnapshot } from '../shared/deformer/snapshot.js';
 import type { StepSnapshot } from '../shared/deformer/types.js';
-import { readStep } from '../shared/step-chain.ts';
-import { hasFile } from '../shared/step-section.ts';
-import { fromTaskPath, toTaskPath } from '../shared/task-paths.ts';
+import { safeTaskPath } from '../shared/task-paths.ts';
 import type { PhysicsContext } from '../shared/tools/edit_physics/author.ts';
 import { isWritableForm } from '../shared/tools/rig-scope.ts';
-import { writeAtomic } from '../shared/write-atomic.ts';
+import { modelSteps, modelVersion } from '../workflow/model-files.ts';
+import { readExecution } from '../workflow/executions.ts';
+import { requireCurrentLayout } from '../workflow/layout.ts';
 
 /** 面捕主轴参数集合：默认待机（role=idle）动画禁止覆盖这些参数，防止与实时面捕打架。 */
 export const TRACKING_MAIN_PARAM_IDS: ReadonlySet<string> = new Set([
@@ -44,172 +42,51 @@ async function readOptionalJson<T>(path: string): Promise<T | undefined> {
   }
 }
 
-export async function readDefaultMotionSource(taskRoot: string, stepDir: string): Promise<DefaultMotionSource | undefined> {
-  const raw = await readOptionalJson<Record<string, unknown>>(join(taskRoot, stepDir, 'source.json'));
-  if (!raw || typeof raw.upstream !== 'string' || typeof raw.document !== 'string') return undefined;
-  return {
-    upstream: raw.upstream,
-    document: raw.document,
-    ...(typeof raw.shadows === 'string' ? { shadows: raw.shadows } : {}),
-  };
+export async function readDefaultMotionSource(taskRoot: string, _step?: string): Promise<DefaultMotionSource | undefined> {
+  const id = (await requireCurrentLayout(taskRoot))?.executions?.[defaultMotionPlanPath];
+  if (!id) return;
+  const execution = await readExecution(taskRoot, id);
+  if (execution.state === 'pending') return;
+  const upstream = Object.keys(execution.sources ?? {})[0];
+  if (upstream) return { upstream, document: 'character.kra', shadows: 'shadows.json' };
 }
 
-export async function readDefaultMotionPlan(taskRoot: string, planStepDir: string = defaultMotionPlanPath): Promise<DefaultMotionPlan | undefined> {
-  const raw = await readOptionalJson<unknown>(join(taskRoot, planStepDir, 'plan.json'));
+export async function readDefaultMotionPlan(taskRoot: string, _dir?: string): Promise<DefaultMotionPlan | undefined> {
+  const raw = await readOptionalJson<unknown>(join(taskRoot, 'motion-plan.json'));
   return raw === undefined ? undefined : validateDefaultMotionPlan(raw);
 }
 
-async function sectionStatus(taskRoot: string): Promise<Record<string, { status?: string } | undefined>> {
-  const raw = await readOptionalJson<{ sections?: Record<string, { status?: string } | undefined> }>(join(taskRoot, 'run.json'));
-  return raw?.sections ?? {};
+export async function discoverDefaultMotionUpstream(root: string, explicit?: string) {
+  const models = (await modelSteps(root)).filter(model => !model.step.startsWith('default-motion/'));
+  const selected = explicit ? models.find(model => model.step === explicit) : models.find(model => model.state === 'completed');
+  if (!selected) throw Error('未找到有效的上游原生模型：' + (explicit ?? '请先完成九轴或五官绑定'));
+  if (selected.state !== 'completed') throw Error('指定的上游步骤尚未完成：' + explicit);
+  return selected.step;
 }
 
-async function isCompletedUpstream(
-  taskRoot: string,
-  step: string,
-  sections: Record<string, { status?: string } | undefined>,
-): Promise<boolean> {
-  if (step === '.') return true;
-  if (step.startsWith('facial-rig/')) {
-    return (await readStep(join(taskRoot, step))).status === 'completed';
-  }
-  return isOfficialNineAxisStep(taskRoot, step, sections);
+async function currentModel(root: string, options: DefaultMotionPrepareOptions) {
+  const path = await safeTaskPath(root, 'character.kra');
+  const catalog = options.injectedAgents && !options.materialBounds ? parseKraCatalog(await readFile(path))
+    : await loadRigMaterials(root, '.', { kraPath: path, krita: options.krita });
+  return loadStepSnapshot(root, '.', catalog.layers, { canvas: catalog.canvas, includeLocalForms: true });
 }
 
-/**
- * 发现最新已完成的上游原生模型步骤（不含 default-motion 自身）：
- * 优先 facial-rig/step09_expressions -> 最新已完成的 facial-rig/* -> 官方 body-nine-axis / nine-axis。
- * 未完成或处于运行中的上游快照不会被误选。
- */
-export async function discoverDefaultMotionUpstream(taskRoot: string, explicitStep?: string): Promise<string> {
-  const candidates = (await discoverRigSteps(taskRoot)).filter(step => !step.startsWith('default-motion/'));
-  const sections = await sectionStatus(taskRoot);
-  if (explicitStep) {
-    const normalized = posix.normalize(explicitStep.replace(/\\/g, '/')).replace(/^\/+|\/+$/g, '');
-    if (!candidates.includes(normalized)) throw Error(`指定的上游步骤不存在或不是有效原生模型：${normalized}`);
-    if (!await isCompletedUpstream(taskRoot, normalized, sections)) {
-      throw Error(`指定的上游步骤尚未完成，不能作为默认动画规划基准：${normalized}`);
-    }
-    return normalized;
-  }
-  const completed: string[] = [];
-  for (const step of candidates) {
-    if (await isCompletedUpstream(taskRoot, step, sections)) completed.push(step);
-  }
-  const preferred = completed.find(step => step === 'facial-rig/step09_expressions')
-    ?? completed.find(step => step.startsWith('facial-rig/'))
-    ?? completed[0];
-  if (!preferred) {
-    throw Error(`未找到已完成的上游原生模型${candidates.length ? '（未完成：' + candidates.join('、') + '）' : ''}，请先完成九轴或五官绑定。`);
-  }
-  return preferred;
+export async function prepareDefaultMotionPlan(taskRoot: string, planStepDir: string, options: DefaultMotionPrepareOptions = {}) {
+  const upstream = await discoverDefaultMotionUpstream(taskRoot, options.upstreamStep);
+  const source = { upstream, document: 'character.kra', shadows: 'shadows.json' };
+  const root = await modelVersion(taskRoot, upstream);
+  const context: PhysicsContext = { taskRoot, stepDir: root, previewDir: planStepDir, kraPath: join(root, source.document),
+    krita: options.krita, base: await currentModel(root, options), source: '', drivers: {} };
+  return { source, context };
 }
 
-/**
- * 只读准备 step01_plan：解析上游模型与 KRA，记录 source.json，并将预览目录指向本步 workspace。
- */
-export async function prepareDefaultMotionPlan(
-  taskRoot: string,
-  planStepDir: string,
-  options: DefaultMotionPrepareOptions = {},
-) {
-  const existingSource = await readDefaultMotionSource(taskRoot, planStepDir);
-  let upstream: string;
-  if (options.upstreamStep) {
-    upstream = await discoverDefaultMotionUpstream(taskRoot, options.upstreamStep);
-    if (existingSource && existingSource.upstream !== upstream) {
-      throw Error(`当前步骤草稿对应上游 ${existingSource.upstream}，切换为 ${upstream} 请使用 --retry 重新规划。`);
-    }
-  } else {
-    upstream = existingSource
-      ? await discoverDefaultMotionUpstream(taskRoot, existingSource.upstream)
-      : await discoverDefaultMotionUpstream(taskRoot);
-  }
-  const kraPath = toTaskPath(taskRoot, await resolveStepKraPath(taskRoot, upstream));
-  const shadows = toTaskPath(taskRoot, shadowBindingsPath(taskRoot, upstream));
-  const sourceRecord: DefaultMotionSource = { upstream, document: kraPath, shadows };
-  await writeAtomic(join(taskRoot, planStepDir, 'source.json'), JSON.stringify(sourceRecord, null, 2) + '\n');
-
-  const materials = options.injectedAgents && !options.materialBounds
-    ? undefined
-    : await loadRigMaterials(taskRoot, join(taskRoot, upstream), { kraPath, krita: options.krita });
-  const catalog = materials ?? parseKraCatalog(await readFile(fromTaskPath(taskRoot, kraPath)));
-  const base = await loadStepSnapshot(
-    taskRoot,
-    upstream,
-    catalog.layers,
-    { canvas: catalog.canvas, includeLocalForms: true },
-  );
-
-  // step01_plan 仅只读观察上游快照，不写入任何模型表，预览落盘到本步 workspace。
-  const readOnlyContext: PhysicsContext = {
-    taskRoot,
-    stepDir: upstream,
-    previewDir: planStepDir,
-    kraPath,
-    krita: options.krita,
-    base,
-    source: '',
-    drivers: {},
-  };
-
-  return { source: sourceRecord, context: readOnlyContext };
-}
-
-/**
- * 准备 step02_active-idle：
- * - 读取 step01_plan 的 plan.json 与 source.json，核验上游已完成；
- * - 继承上游完整快照，幂等 seed ParamBreath、局部 blend 关键形组 default-motion 与 motions 清单；
- * - 注册增量保护 assertEdit（保护上游资产，允许插入局部子变形器、参数、有源物理与默认动画）。
- */
-export async function prepareDefaultMotionActiveIdle(
-  taskRoot: string,
-  stepDir: string,
-  planStepDir: string = defaultMotionPlanPath,
-  options: DefaultMotionPrepareOptions = {},
-) {
-  const plan = await readDefaultMotionPlan(taskRoot, planStepDir);
-  if (!plan) throw Error(`缺少规划清单 ${planStepDir}/plan.json，请先完成 step01_plan。`);
-  const planSource = await readDefaultMotionSource(taskRoot, planStepDir);
-  const existingSource = await readDefaultMotionSource(taskRoot, stepDir);
-
-  let upstream: string;
-  if (options.upstreamStep) {
-    upstream = await discoverDefaultMotionUpstream(taskRoot, options.upstreamStep);
-    if (planSource && planSource.upstream !== upstream) {
-      throw Error(`规划清单 ${planStepDir} 基于上游 ${planSource.upstream}，与指定上游 ${upstream} 不一致，请先重跑 step01_plan。`);
-    }
-    if (existingSource && existingSource.upstream !== upstream) {
-      throw Error(`当前步骤草稿对应上游 ${existingSource.upstream}，切换为 ${upstream} 请使用 --retry 重做。`);
-    }
-  } else if (existingSource) {
-    upstream = await discoverDefaultMotionUpstream(taskRoot, existingSource.upstream);
-    if (planSource && planSource.upstream !== existingSource.upstream) {
-      throw Error(`当前步骤草稿对应上游 ${existingSource.upstream}，与规划上游 ${planSource.upstream} 不一致，请加 --retry 重做。`);
-    }
-  } else if (planSource) {
-    upstream = await discoverDefaultMotionUpstream(taskRoot, planSource.upstream);
-  } else {
-    upstream = await discoverDefaultMotionUpstream(taskRoot);
-  }
-
-  const kraPath = toTaskPath(taskRoot, await resolveStepKraPath(taskRoot, upstream));
-  const shadows = toTaskPath(taskRoot, shadowBindingsPath(taskRoot, upstream));
-  const sourceRecord: DefaultMotionSource = { upstream, document: kraPath, shadows };
-  await writeAtomic(join(taskRoot, stepDir, 'source.json'), JSON.stringify(sourceRecord, null, 2) + '\n');
-
-  const materials = options.injectedAgents && !options.materialBounds
-    ? undefined
-    : await loadRigMaterials(taskRoot, join(taskRoot, stepDir), { kraPath, krita: options.krita });
-  const catalog = materials ?? parseKraCatalog(await readFile(fromTaskPath(taskRoot, kraPath)));
-  const rawUpstream = await loadStepSnapshot(
-    taskRoot,
-    upstream,
-    catalog.layers,
-    { canvas: catalog.canvas, includeLocalForms: true },
-  );
-  const inherited = await inheritStepSnapshot(taskRoot, upstream, rawUpstream);
-  const base = seedDefaultMotionSnapshot(inherited);
+export async function prepareDefaultMotionActiveIdle(taskRoot: string, _stepDir: string, _planStepDir = defaultMotionPlanPath as string,
+  options: DefaultMotionPrepareOptions = {}) {
+  const plan = await readDefaultMotionPlan(taskRoot);
+  if (!plan) throw Error('缺少规划清单 motion-plan.json，请先完成 step01_plan。');
+  const sourceRecord = await readDefaultMotionSource(taskRoot);
+  if (!sourceRecord || options.upstreamStep && sourceRecord.upstream !== options.upstreamStep) throw Error('请按所选的上游重新规划默认动画。');
+  const base = seedDefaultMotionSnapshot(await currentModel(taskRoot, options));
 
   const localFormSource = defaultMotionBlendForm;
   const localFormFile = `forms/${localFormSource}.json`;
@@ -258,11 +135,10 @@ export async function prepareDefaultMotionActiveIdle(
     }
   }
 
-  const writeExpressions = await readStepTable(taskRoot, upstream, 'expressions') !== undefined;
   const context: PhysicsContext = {
     taskRoot,
-    stepDir,
-    kraPath,
+    stepDir: taskRoot,
+    kraPath: sourceRecord.document,
     krita: options.krita,
     base,
     source: localFormSource,
@@ -278,48 +154,8 @@ export async function prepareDefaultMotionActiveIdle(
     },
   };
 
-  const loadCurrent = () => loadStepSnapshot(taskRoot, stepDir, base.layers, { canvas: base.canvas, includeLocalForms: true });
-  const hasDeformers = await hasFile(join(taskRoot, stepDir, 'deformers.json'));
-  const hasParameters = await hasFile(join(taskRoot, stepDir, 'parameters.json'));
-  const hasSnapshot = hasDeformers && hasParameters;
-
-  if (!hasSnapshot) {
-    const partialFiles = await Promise.all(
-      ['deformers.json', 'parameters.json', 'physics.json', 'motions.json', 'rounds.json', 'notes.md']
-        .map(async file => (await hasFile(join(taskRoot, stepDir, file)) ? file : undefined)),
-    );
-    const existing = partialFiles.filter((file): file is string => Boolean(file));
-    if (existing.length > 0) {
-      throw Error(`步骤目录 ${stepDir} 存在残缺草稿（缺少 deformers.json/parameters.json，但已有 ${existing.join('、')}），请使用 --retry 清理后重做，避免覆盖已有成果`);
-    }
-    await saveStepSnapshot(taskRoot, stepDir, base, {
-      writableForms: [localFormSource],
-      writeMotions: true,
-      writableAnimations: [],
-      writeExpressions,
-      writableExpressions: [],
-    });
-  } else {
-    const current = await loadCurrent();
-    const missingMotions = await readStepTable(taskRoot, stepDir, 'motions') === undefined;
-    const missingExpressions = writeExpressions && await readStepTable(taskRoot, stepDir, 'expressions') === undefined;
-    const missingBreath = !current.parameters.parameters.some(p => p.id === defaultMotionBreathSpec.id);
-    if (missingMotions || missingExpressions || missingBreath) {
-      const recovered = seedDefaultMotionSnapshot({
-        ...current,
-        ...(missingMotions ? { motions: base.motions, animations: base.animations } : {}),
-        ...(missingExpressions ? { expressions: base.expressions, expressionDocs: base.expressionDocs } : {}),
-      });
-      await saveStepSnapshot(taskRoot, stepDir, recovered, {
-        writableForms: [localFormSource],
-        writeMotions: true,
-        writableAnimations: [],
-        writeExpressions,
-        writableExpressions: [],
-      });
-    }
-  }
-
+  const loadCurrent = () => loadStepSnapshot(taskRoot, '.', base.layers, { canvas: base.canvas, includeLocalForms: true });
+  await saveStepSnapshot(taskRoot, '.', base, { writableForms, writeMotions: true, writableAnimations: [], writableExpressions: [] });
   assertEdit(await loadCurrent(), 'edit');
 
   return {

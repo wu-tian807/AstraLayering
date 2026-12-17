@@ -8,7 +8,8 @@ export const steps = [{
   title: '分层、补全与 Krita 交付',
   modelStep: 'raster_step01',
   knowledge: { section: 'raster-layering', step: 'step01' },
-  requiredFiles: [kraFileNames.characterDepth, 'report.md'],
+  optionalOutputs: ['occlusion.json', 'groups.json', 'occlusion.svg'],
+  requiredFiles: [kraFileNames.characterDepth],
   review: {
     modelStep: 'raster_step01_review', repairModelStep: 'raster_step01_repair',
   },
@@ -17,13 +18,14 @@ export const steps = [{
   title: '边缘柔化与去锯齿',
   modelStep: 'raster_step02',
   knowledge: { section: 'raster-layering', step: 'step02' },
-  inputFiles: [`step01/${kraFileNames.characterDepth}`, 'step01/report.md'],
-  requiredFiles: [kraFileNames.characterSoftEdges, companionPngPath(kraFileNames.characterSoftEdges), 'report.md'],
+  inputFiles: [kraFileNames.characterDepth],
+  optionalOutputs: ['occlusion.json', 'groups.json', 'occlusion.svg'],
+  requiredFiles: [kraFileNames.characterSoftEdges, companionPngPath(kraFileNames.characterSoftEdges)],
 }, {
   id: 'step03',
   title: '优化素体内衬与防穿帮',
   modelStep: 'raster_step03',
   knowledge: { section: 'raster-layering', step: 'step03' },
-  inputFiles: [`step02/${kraFileNames.characterSoftEdges}`, 'step02/report.md'],
-  requiredFiles: [kraFileNames.characterDressupBase, companionPngPath(kraFileNames.characterDressupBase), 'report.md'],
+  inputFiles: [kraFileNames.characterSoftEdges],
+  requiredFiles: [kraFileNames.characterDressupBase, companionPngPath(kraFileNames.characterDressupBase)],
 }] as const satisfies readonly StepDefinition[];

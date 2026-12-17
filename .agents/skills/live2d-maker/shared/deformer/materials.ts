@@ -1,19 +1,17 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { lstat, mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
-import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
+import { mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import sharp from 'sharp';
 import lockfile from 'proper-lockfile';
 import { unzipSync, strFromU8 } from 'fflate';
 import { kraLayers } from '../kra-catalog.ts';
-export { normalizeKraUuid as normalizeUuid } from '../kra-catalog.ts';
 import { parseXml } from '../xml.ts';
 import { SectionKrita } from '../krita/section-krita.ts';
 import { submitJob } from '../krita/bridge/client.mjs';
-import { studioArtifacts } from '../studio-artifacts.ts';
-import { shadowArtifacts } from '../shadow.ts';
-import { fromTaskPath, toTaskPath } from '../task-paths.ts';
-import { headModelArtwork, shadowBindingsPath } from '../../nine-axis/angle-artwork.ts';
+import { fromTaskPath, safeTaskPath } from '../task-paths.ts';
+import { shadowBindingsPath } from '../../nine-axis/angle-artwork.ts';
 import type { Bbox, KraLayerSnapshot, Vec2 } from './types.js';
+export { normalizeKraUuid as normalizeUuid } from '../kra-catalog.ts';
 
 export const RIG_CACHE_VERSION = 2;
 
@@ -252,40 +250,8 @@ async function available<T>(operation: Promise<T>): Promise<T | undefined> {
   }
 }
 
-/** Declared head stages share one artwork policy. Other rigs prefer step-local artwork. */
-export async function resolveStepKraPath(root: string, stepDir: string, upstreamStepDirs: readonly string[] = []): Promise<string> {
-  const head = await headModelArtwork(root, toTaskPath(root, stepDir));
-  if (head) return join(root, head);
-  async function inStep(directory: string) {
-    const dir = fromTaskPath(root, directory);
-    if (isAbsolute(toTaskPath(root, dir))) throw Error('Step directory is outside the task: ' + directory);
-    const entries = await available(readdir(dir, { withFileTypes: true }));
-    const files = entries?.filter(e => e.isFile() && e.name.toLowerCase().endsWith('.kra')).map(e => e.name) ?? [];
-    if (files.includes('character.kra')) return join(dir, 'character.kra');
-    if (files.length === 1) return join(dir, files[0]);
-    if (files.length > 1) throw Error('Multiple KRA files in ' + dir + '; specify kraPath');
-  }
-  for (const directory of [stepDir, ...upstreamStepDirs]) {
-    const found = await inStep(directory);
-    if (found) return found;
-  }
-  const current = fromTaskPath(root, stepDir), name = basename(current);
-  if (/^step\d+/.test(name)) {
-    const siblings = await available(readdir(dirname(current), { withFileTypes: true }));
-    for (const sibling of (siblings ?? []).filter(e => e.isDirectory() && /^step\d+/.test(e.name) && e.name < name)
-      .map(e => e.name).sort().reverse()) {
-      const found = await inStep(join(dirname(current), sibling));
-      if (found) return found;
-    }
-  }
-  for (const candidate of [shadowArtifacts.maskDocument, studioArtifacts.document]) {
-    const path = join(root, candidate);
-    const info = await available(lstat(path));
-    if (info?.isFile() && info.size > 0) return path;
-  }
-  const found = await inStep(root);
-  if (found) return found;
-  throw Error('No KRA artwork found for ' + stepDir);
+export async function resolveStepKraPath(root: string, _stepDir: string, _upstream?: readonly string[]): Promise<string> {
+  return safeTaskPath(root, 'character.kra');
 }
 
 export async function readShadowBindings(root: string, step?: string): Promise<unknown> {

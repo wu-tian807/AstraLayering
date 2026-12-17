@@ -124,7 +124,7 @@ if (process.argv.includes('login') && process.argv.includes('--status')) process
   })).json()).result;
   const tools = (await req('tools/list')).tools;
   const delivery = tools.find(t => t.name === 'deliver_agy_image');
-  if (!delivery || tools.length !== 2 || !tools.some(t => t.name === 'video_view')) throw Error(JSON.stringify(tools));
+  if (!delivery || !tools.some(t => t.name === 'report_blocker') || tools.some(t => t.name === 'submit_review') || !tools.some(t => t.name === 'video_view')) throw Error(JSON.stringify(tools));
   if (text.includes('TypeName') || text.includes('本轮指定交付目录：')) throw Error(text);
   const directory = delivery.description.split('本轮指定交付目录：').at(-1);
   const artifact = path.join(directory, 'native.png');

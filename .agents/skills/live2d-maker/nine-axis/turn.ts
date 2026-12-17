@@ -1,3 +1,4 @@
+import { activeExecution, stepDraft } from '../workflow/executions.ts';
 import { selectedHeadFrames } from '../shared/head-references.ts';
 import { readFile, rm } from 'node:fs/promises';
 import { savedVideoBytes } from './video-inputs.ts';
@@ -6,19 +7,17 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import sharp from 'sharp';
 import { kraContents } from '../shadow/delivery.ts';
-export { ffmpegPath } from '../shared/ffmpeg.ts';
-import { requireUpstream } from '../shared/upstream.ts';
 import { readStep, type ChainStep } from '../shared/step-chain.ts';
 import { runStepBatch } from '../shared/step-dispatch.ts';
-import { companionPngPath, kraFileNames } from '../shared/kra-paths.ts';
 import { taskDirectory } from '../shared/paths.ts';
 import { toTaskPath } from '../shared/task-paths.ts';
 import { writeAtomic } from '../shared/part/groups.ts';
 import { videoFrameBackground as background } from '../shared/tools/extract_video_frame/frame.ts';
-export { extractVideoFrame, normalizeView, translateFrame } from '../shared/tools/extract_video_frame/frame.ts';
 import type { VideoApi } from '../shared/harness/environment.ts';
 import { sha256 } from './internal.ts';
 import { exists } from './source.ts';
+export { ffmpegPath } from '../shared/ffmpeg.ts';
+export { extractVideoFrame, normalizeView, translateFrame } from '../shared/tools/extract_video_frame/frame.ts';
 
 // Video production and frame selection have separate step directories. Left crops
 // the front once; pitch and corners reuse that registration without recropping.
@@ -30,25 +29,13 @@ const atomicWriteOptions = { cleanupTemporary: false };
 export type TurnInput = { color: string; document?: string; source: ChainStep; parts: string[] };
 export type Box = { x: number; y: number; size: number };
 
-// The same colour the workbench shows: the delivered shadow mask when it is
-// complete, otherwise the assembled character.
 export async function resolveTurnInput(name: string, root: string): Promise<TurnInput> {
-  const task = taskDirectory(name, root), shadow = join(task, 'shadow/step01_mask');
-  const shadowKra = kraFileNames.characterShadowed;
-  const assembledKra = kraFileNames.characterAssembled;
-  const color = join(shadow, companionPngPath(shadowKra));
-  let source: ChainStep;
-  if ((await readStep(shadow)).status === 'completed' && await exists(join(shadow, shadowKra), { ignoreErrors: true })) {
-    source = { id: 'shadow/step01_mask', directory: shadow };
-  } else {
-    const assembly = join(await requireUpstream(name, 'character-assembly', [{ path: `step01/${assembledKra}` }], root), 'step01');
-    source = { id: 'character-assembly/step01', directory: assembly };
-  }
-  const parts = await requireUpstream(name, 'part-layering', [{ path: 'parts/face.svg' }], root);
-  const optional = ['hair.svg', 'head_accessories.svg'].map(file => join(parts, 'parts', file));
-  return { document: join(source.directory, source.id.startsWith('shadow') ? shadowKra : assembledKra),
-    color: source.id.startsWith('shadow') ? color : join(source.directory, companionPngPath(assembledKra)), source,
-    parts: [join(parts, 'parts/face.svg'), ...(await Promise.all(optional.map(async path => await exists(path, { ignoreErrors: true }) ? path : ''))).filter(Boolean)] };
+  const task = taskDirectory(name, root), directory = join(task, 'parts/character');
+  const optional = ['hair.svg', 'head_accessories.svg'].map(file => join(directory, file));
+  const shadowed = (await readStep(join(task, 'shadow/step01_mask'))).status === 'completed';
+  const source = { id: shadowed ? 'shadow/step01_mask' : 'character-assembly/step01', directory: task };
+  return { document: join(task, 'character.kra'), color: join(task, 'character.png'), source,
+    parts: [join(directory, 'face.svg'), ...(await Promise.all(optional.map(async path => await exists(path, { ignoreErrors: true }) ? path : ''))).filter(Boolean)] };
 }
 
 async function alphaBounds(svg: string, width: number, height: number) {
@@ -224,7 +211,7 @@ async function videoRecords(directory: string): Promise<(Partial<Record<VideoNam
 }
 
 export async function frameOverlay(frame: Buffer, task: string, size: number): Promise<Buffer> {
-  const video = join(task, 'nine-axis/step01_video');
+  const video = join(task, 'videos');
   const [cropText, front] = await Promise.all([
     readFile(join(video, 'crop.json'), 'utf8'),
     readFile(join(video, 'upper-body.png')),
@@ -245,11 +232,16 @@ export async function frameOverlay(frame: Buffer, task: string, size: number): P
   return sharp(blend, { raw: { width: size, height: size, channels: 3 } }).png().toBuffer();
 }
 
+async function videoJobs(directory: string) {
+  const current = activeExecution.getStore();
+  return current ? stepDraft(join(current.root, 'nine-axis'), 'step01_video') : directory;
+}
+
 // One video saved as <video>.mp4 in the step directory; the record's paths are
 // relative to it.
 async function takeVideo(directory: string, video: string, prompt: string, image: () => Promise<Buffer>, first: string, generate: GenerateVideo, { signal, progress }: Run, previous?: VideoRecord): Promise<VideoRecord> {
   const mp4 = join(directory, `${video}.mp4`);
-  const checkpointFile = join(directory, `${video}.job.json`);
+  const checkpointFile = join(await videoJobs(directory), `${video}.job.json`);
   const checkpoint: VideoJobStore = {
     read: async () => {
       try { return checkVideoJob(JSON.parse(await readFile(checkpointFile, 'utf8'))); }
@@ -276,7 +268,8 @@ async function takeVideo(directory: string, video: string, prompt: string, image
 // Keep each checkpoint until the aggregate metadata is durable. A sibling may
 // fail after this video's MP4 is saved; continue can then recover its job ID.
 async function clearVideoJobs(directory: string, names: readonly string[]) {
-  await Promise.all(names.map(name => rm(join(directory, `${name}.job.json`), { force: true })));
+  const jobs = await videoJobs(directory);
+  await Promise.all(names.map(name => rm(join(jobs, `${name}.job.json`), { force: true })));
 }
 
 export const viewsY = ['up', 'down'] as const;
@@ -291,7 +284,7 @@ export async function produceLeftVideo(directory: string, loadInput: () => Promi
   { signal, progress, model }: Run & { model?: string }) {
   const upperBody = join(directory, 'upper-body.png'), crop = join(directory, 'crop.json');
   if (!await exists(crop, { ignoreErrors: true }) || !await exists(upperBody, { ignoreErrors: true })) {
-    const input = await loadInput(), task = dirname(dirname(directory));
+    const input = await loadInput(), task = dirname(directory);
     const source = toTaskPath(task, input.document ?? input.color);
     const composite = input.document === undefined ? await readFile(input.color) : kraContents(await readFile(input.document)).merged;
     const { width = 0, height = 0 } = await sharp(composite).metadata();
@@ -392,7 +385,7 @@ export async function checkSelectedFrames(directory: string, names: readonly str
 }
 
 export async function finishViews(directory: string, videoDirectory = directory) {
-  const task = dirname(dirname(directory)), upperBody = join(videoDirectory, 'upper-body.png');
+  const task = dirname(directory), upperBody = join(videoDirectory, 'upper-body.png');
   const { width = 0 } = await sharp(upperBody).metadata();
   const frames = await checkSelectedFrames(directory, turnViews, width, videoDirectory);
   // Keep the selection portable when the agent used absolute tool receipts.

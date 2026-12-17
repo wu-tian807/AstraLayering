@@ -1,7 +1,9 @@
-import { appendFile, mkdir, mkdtemp, writeFile } from 'node:fs/promises';
+import { appendFile, mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { basename, dirname, join, resolve } from 'node:path';
-import { sectionIds } from '../paths.ts';
+import { sectionIds } from '../workflow-graph.ts';
 import { retryDelays } from '../agents/runtime.ts';
+import { promptMetadata } from '../prompt-bindings.ts';
+import { atomicJson } from '../atomic-json.ts';
 import { toTaskPath, toTaskPaths } from '../task-paths.ts';
 import type { ThreadEvent } from '@openai/codex-sdk';
 import { appendWorkflowLog, retryLogOpen } from '../../workflow/log.ts';
@@ -115,13 +117,23 @@ export class AgentLog {
     await mkdir(root, { recursive: true });
     const timestamp = new Date().toISOString().replace(/[:.]/g, '-');
     const log = new AgentLog(await mkdtemp(join(root, `${timestamp}-`)), name, root, taskRoot);
-    if (taskRoot) request = toTaskPaths(taskRoot, request);
+    if (taskRoot && request && typeof request === 'object') {
+      const prompt = 'prompt' in request && typeof request.prompt === 'string' ? request.prompt : undefined;
+      request = { ...toTaskPaths(taskRoot, request), ...(prompt !== undefined && { prompt, ...await promptMetadata(taskRoot, log.directory, prompt) }) };
+    }
     await writeFile(join(log.directory, 'request.json'), JSON.stringify(request, null, 2) + '\n', 'utf8');
     if (request && typeof request === 'object' && 'prompt' in request && typeof request.prompt === 'string')
       await writeFile(join(log.directory, 'prompt.md'), request.prompt, 'utf8');
     await writeFile(join(log.directory, 'events.jsonl'), '', 'utf8');
     await log.write('请求记录：' + (taskRoot ? toTaskPath(taskRoot, log.directory) : log.directory), log.startedAt);
     return log;
+  }
+
+  async sent(root: string, prompt: string) {
+    const file = join(this.directory, 'request.json');
+    const request = JSON.parse(await readFile(file, 'utf8'));
+    await atomicJson(file, { ...request, prompt, ...await promptMetadata(root, this.directory, prompt) });
+    await writeFile(join(this.directory, 'prompt.md'), prompt);
   }
 
   static async retry(directory: string, event: { attempt: number; nextAttempt: number; delayMs: number; error: string; rateLimited?: boolean },
@@ -180,9 +192,9 @@ export class AgentLog {
   async finish(result: Record<string, unknown>): Promise<void> {
     const finishedAt = new Date().toISOString();
     if (this.taskRoot && Array.isArray(result.images)) result = { ...result, images: toTaskPaths(this.taskRoot, result.images) };
-    await writeFile(join(this.directory, 'result.json'), JSON.stringify({
+    await atomicJson(join(this.directory, 'result.json'), {
       startedAt: this.startedAt, finishedAt, elapsedMs: Date.now() - this.startedMs, ...result,
-    }, null, 2) + '\n', 'utf8');
+    });
     await this.write(String(result.status) + (result.error ? '：' + result.error : ''), finishedAt);
     if (result.errorDetails !== undefined) await this.write('错误详情：\n' + JSON.stringify(result.errorDetails, null, 2), finishedAt);
   }
@@ -192,6 +204,8 @@ export class AgentLog {
 // Unstructured/test callers keep their log inside their own supplied log root.
 export function workflowLogPath(root: string): string {
   for (let path = resolve(root); dirname(path) !== path; path = dirname(path)) {
+    if (basename(path) === 'requests' && basename(dirname(dirname(path))) === 'agents')
+      return join(dirname(dirname(dirname(path))), 'workflow.log');
     if ((sectionIds as readonly string[]).includes(basename(path))) return join(dirname(path), 'workflow.log');
   }
   return join(resolve(root), 'workflow.log');

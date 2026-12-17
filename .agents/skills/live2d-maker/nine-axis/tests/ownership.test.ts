@@ -1,8 +1,36 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { checkOwnedEdit, nodeOwners, ownsNode, previewAvailability } from '../ownership.ts';
-import { hairPreviewScope } from '../hair.ts';
-import { accessoryPreviewScope } from '../accessories.ts';
+import type { HeadDeformer, HeadNineAxis } from '../../shared/nine-axis-model.js';
+import { hairRoundLabel, type HairRound } from '../hair-progress.ts';
+import { withinPart, partVisible } from '../ownership.ts';
+
+const isFrontHair = (partId: string) => withinPart(partId,'hair/bangs') || withinPart(partId,'hair/front_hair');
+const isSideHair = (partId: string) => withinPart(partId,'hair/side_hair');
+const isBackHair = (partId: string) => withinPart(partId,'hair/back_hair');
+const isHeadHair = (id: string) => isFrontHair(id) || isSideHair(id) || isBackHair(id);
+const isHairId = (partId:string) => withinPart(partId,'hair');
+// Remaining hair is selected from the actual document, not a fixed list of styles.
+const hairRoundAllows = (round: HairRound) => round === 'front' ? isFrontHair : round === 'side' ? isSideHair : round === 'back' ? isHeadHair : isHairId;
+const hairPreviewScope = (round: HairRound) => ({
+  allows:hairRoundAllows(round),
+  includes: (part: { id: string; level: string; partId?: string; context?: boolean; shadow?: HeadDeformer['shadow'] }, doc?: HeadNineAxis): boolean => {
+    const visible=(partId:string)=>withinPart(partId,'face')||withinPart(partId,'neck')||isFrontHair(partId)
+      ||round!=='front'&&isSideHair(partId)||round==='back'&&isBackHair(partId)||round==='remaining'&&isHairId(partId);
+    return partVisible(part,doc,visible);
+  },
+  allowsPose: (_x: number, y: number) => y === 0,
+  label: `${hairRoundLabel(round)}轮次 left/right 预览只允许 Y=0`,
+});
+const isAccessoryId = (partId:string) => withinPart(partId,'head_accessories');
+const accessoryPreviewScope = {
+  allows:isAccessoryId,
+  includes:(part:Parameters<typeof partVisible>[0],doc?:HeadNineAxis)=>partVisible(part,doc,
+    partId=>['face','neck','hair','head_accessories'].some(root=>withinPart(partId,root))),
+  allowsPose:(_x:number,y:number)=>y===0,
+  label:'头部饰品 left/right 预览只允许 Y=0',
+};
+
 
 const grid = { bbox:[0,0,10,10],cols:1,rows:1,keyforms:{'0':[[0,0],[10,0],[0,10],[10,10]]} };
 function fixture(): any {
@@ -57,7 +85,7 @@ test('a projection is deferred until both endpoints are available and belongs to
 });
 test('hair-to-accessory projection becomes editable at the accessory endpoint while the hair remains protected',()=>{
   const doc=fixture(),ornament={...structuredClone(grid),id:'object-X',partId:'character:head_accessories/object',level:'accessory'};
-  const shadow={...structuredClone(grid),id:'projection-Y',partId:'character:hair/bangs',level:'hair',shadow:{casters:['paint-A'],receivers:['object-X']}};
+  const shadow={...structuredClone(grid),id:'projection-Y',partId:'character:hair/bangs',level:'hair' as const,shadow:{casters:['paint-A'],receivers:['object-X']}};
   doc.parts.push(ornament,shadow);
   assert.equal(ownsNode(doc,shadow,hairPreviewScope('remaining')),false);
   assert.equal(ownsNode(doc,shadow,accessoryPreviewScope),true);

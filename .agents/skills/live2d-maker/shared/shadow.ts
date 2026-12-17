@@ -7,14 +7,13 @@ export function shadowMode(value: unknown = 'mask'): ShadowMode {
   return value as ShadowMode;
 }
 export const normalDepthDirectory = 'normal-depth/step01_normal-depth';
-export const legacyNormalDepthDirectory = 'shadow/step01_normal-depth';
 export const shadowArtifacts = {
   selection: 'shadow/selection.json',
   maskDocument: kraTaskPaths.characterShadowed,
   maskColor: companionPngPath(kraTaskPaths.characterShadowed),
-  bindings: 'shadow/step01_mask/shadows.json',
-  draftNormal: normalDepthDirectory + '/normal.png',
-  draftDepth: normalDepthDirectory + '/depth.png',
+  bindings: 'shadows.json',
+  draftNormal: 'lighting/normal.png',
+  draftDepth: 'lighting/depth.png',
 } as const;
 
 export type ShadowDraftPreview = {

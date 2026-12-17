@@ -364,7 +364,10 @@ const meta=`);
     assert.equal(result.text, '完成');
     const child = JSON.parse(await readFile(join(cwd, 'workspace', 'child-node.json'), 'utf8'));
     assert.equal(child.childNode, process.execPath);
-    assert.deepEqual(child.path.split(delimiter), [dirname(process.execPath), inheritedPath]);
+    const path = child.path.split(delimiter) as string[];
+    const nodeDir = dirname(process.execPath);
+    assert.equal(path.filter(entry => entry === nodeDir).length, 1);
+    assert.ok(path.indexOf(nodeDir) < path.indexOf(inheritedPath));
   }
   assert.equal(settings.env.PATH, inheritedPath);
   assert.equal(process.env.PATH, hostPath);
@@ -524,7 +527,7 @@ try { await readFile(flag); } catch {
   await writeFile(flag,'yes');
   console.log(JSON.stringify({type:'result',session_id:id,is_error:true,api_error_status:503,error:'503 service unavailable'}));process.exit(1);
 }
-const meta=`).replace("result:'完成'", "result:'{\"status\":\"completed\",\"summary\":\"recovered\"}'");
+const meta=`).replace("result:'完成'", "result:'recovered'");
   await writeFile(cli, script, { mode: 0o700 });
   const settings = loadWorkflowEnvironment({ claude_path: cli, raster_step02_agent_model: 'claude-sonnet-5-5-high',
     raster_step02_image_model: 'gemini-nano-banana-2.1', google_image_base_url: 'https://image.example/v1beta', google_image_api_key: 'fixture' }, root);
@@ -562,7 +565,7 @@ const generated=await rpc('tools/call',{name:imageTool.name,arguments:{prompt:'f
 if(generated.isError)throw new Error(generated.content[0].text);
 const outside=await rpc('tools/call',{name:imageTool.name,arguments:{prompt:'fixture',input_images:[process.env.LAYERING_TEST_OTHER_REFERENCE]}});
 if(outside.isError)throw new Error(outside.content[0].text);
-const id=resumed||randomUUID();`).replace("result:'完成'", "result:'{\"status\":\"completed\",\"summary\":\"generated\"}'");
+const id=resumed||randomUUID();`).replace("result:'完成'", "result:'generated'");
   await writeFile(cli, script, { mode: 0o700 });
   const settings = loadWorkflowEnvironment({ claude_path: cli, raster_step01_agent_model: 'claude-sonnet-5-5-high',
     raster_step01_image_model: 'gpt-image-2.5-flare', openai_image_base_url: `http://127.0.0.1:${(server.address() as { port: number }).port}/v1`,

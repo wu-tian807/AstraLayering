@@ -2,7 +2,9 @@ import { chmod, readFile, realpath, rename, rm, stat, writeFile } from 'node:fs/
 import { isAbsolute, join, relative, resolve } from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';
 import type { Harness } from './models.ts';
-import { fromTaskPath } from '../task-paths.ts';
+import { fromTaskPath, safeTaskPath } from '../task-paths.ts';
+import { atomicJson } from '../atomic-json.ts';
+import type { ExecutionPaths } from './workspace.ts';
 
 export type StoredSession = { harness: Harness; data: string; workspace: string; rollout?: string };
 
@@ -22,6 +24,41 @@ export async function rememberSession(root: string, id: string, session: StoredS
   });
   writes.set(root, next);
   try { await next; } finally { if (writes.get(root) === next) writes.delete(root); }
+}
+
+export type NativeSession = StoredSession & { threadId: string };
+
+export async function readNativeSession(directory: string): Promise<NativeSession | undefined> {
+  const path = await safeTaskPath(directory, 'session.json', { allowMissing: true });
+  const value = await readFile(path, 'utf8').catch(error => { if (error.code !== 'ENOENT') throw error; });
+  if (value === undefined) return;
+  const record: NativeSession = JSON.parse(value);
+  if (!record.threadId || !['codex', 'agv', 'claude'].includes(record.harness)) throw new Error('原生会话记录无效');
+  return record;
+}
+
+// Each assigned agent owns one native history, independent of its number of requests.
+export function sessionStore(paths: ExecutionPaths, logDirectory?: string) {
+  const local = paths.session;
+  const root = local ?? resolve(logDirectory ?? join(paths.directory, 'agents'));
+  return {
+    root,
+    requests: local ? join(local, 'requests') : root,
+    data: (request: string) => join(local ?? request, 'cli-data'),
+    async lookup(id: string | undefined) {
+      if (!local) return id ? (await readSessions(root))[id] : undefined;
+      const saved = await readNativeSession(local);
+      if (saved?.threadId !== id) throw new Error('请求与已分配的原生会话不匹配');
+      return saved;
+    },
+    async save(id: string, value: StoredSession) {
+      if (!local) return rememberSession(root, id, value);
+      const prior = await readNativeSession(local);
+      if (prior && (prior.harness !== value.harness || prior.threadId !== id))
+        throw new Error('更换原生会话必须分配新的 Agent 编号');
+      await atomicJson(join(local, 'session.json'), { ...value, threadId: id });
+    },
+  };
 }
 
 function within(root: string, path: string, allowRoot = false) {

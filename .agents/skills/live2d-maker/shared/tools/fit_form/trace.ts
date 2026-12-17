@@ -31,9 +31,9 @@ const markerPositions = [0, 0.25, 0.5, 0.75, 1];
 
 async function readTrace(context: RigToolContext, path: string): Promise<Trace> {
   if (typeof path !== 'string' || !path.trim()) throw Error('traceFile must be a JSON file path');
-  const file = await open(fromTaskPath(context.taskRoot, path), 'r').catch(error => {
+  const file = await open(fromTaskPath(context.previewDir ? fromTaskPath(context.taskRoot, context.previewDir) : context.taskRoot, path), 'r').catch(error => {
     if (error.code !== 'ENOENT' || isAbsolute(path)) throw error;
-    return open(fromTaskPath(stepPath(context), path), 'r');
+    return open(fromTaskPath(context.previewDir ? context.taskRoot : stepPath(context), path), 'r');
   });
   let text: string;
   try {
@@ -86,9 +86,9 @@ function checkPaths({ source, target }: Pick<Curve, 'source' | 'target'>, label:
 
 async function readSvgPath(context: RigToolContext, path: string, label: string): Promise<string> {
   if (typeof path !== 'string' || !path.trim()) throw Error(label + ' must be an SVG file path');
-  const text = await readFile(fromTaskPath(context.taskRoot, path), 'utf8').catch(error => {
+  const text = await readFile(fromTaskPath(context.previewDir ? fromTaskPath(context.taskRoot, context.previewDir) : context.taskRoot, path), 'utf8').catch(error => {
     if (error.code !== 'ENOENT' || isAbsolute(path)) throw error;
-    return readFile(fromTaskPath(stepPath(context), path), 'utf8');
+    return readFile(fromTaskPath(context.previewDir ? context.taskRoot : stepPath(context), path), 'utf8');
   });
   const match = text.match(/\sd="([^"]+)"/);
   if (!match) throw Error(label + ' does not contain an SVG path');

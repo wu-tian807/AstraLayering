@@ -3,8 +3,8 @@ import { link, lstat, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from '
 import { tmpdir } from 'node:os';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { zipSync } from 'fflate';
-import { acquireTaskLock, directoryFor, readRun, taskStatus, type TaskRun } from '../workflow/state.ts';
-import { completeRun, sourceFile } from '../workflow/export.ts';
+import { acquireTaskLock, directoryFor, readRun, type TaskRun } from '../workflow/state.ts';
+import { assertExportReady, completeRun, sourceFile } from '../workflow/export.ts';
 import { workflowKrita } from '../workflow/krita.ts';
 import { buildCubismIR } from './ir-builder.ts';
 import { readCubismSources, type Diagnostic } from './sources.ts';
@@ -47,9 +47,7 @@ async function withTask<T>(options: CubismOptions, action: (root: string, run: T
   if (info.isSymbolicLink() || !info.isDirectory()) throw Error('任务必须是实际目录');
   const root = await realpath(path);
   await sourceFile(root, 'run.json');
-  const status = await taskStatus(options);
-  if (status.runnerAlive || status.lockHeld) throw Error('任务仍在运行或被占用，请在任务结束后导出');
-  if (!completeRun(await readRun(root))) throw Error('Cubism 导出需要已完成的正式任务');
+  await assertExportReady(root, 'Cubism 导出需要已完成的正式任务');
   const unlock = await acquireTaskLock(root);
   try {
     const run = await readRun(root);

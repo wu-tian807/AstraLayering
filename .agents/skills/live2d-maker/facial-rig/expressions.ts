@@ -1,16 +1,8 @@
-import { join, posix } from 'node:path';
 import { FACE_PARAM_IDS, physicsOutputIds } from '../shared/deformer/parameter-catalog.js';
-import { loadRigMaterials, resolveStepKraPath } from '../shared/deformer/materials.ts';
-import { inheritStepSnapshot, loadStepSnapshot, readStepTable, saveStepSnapshot } from '../shared/deformer/snapshot.js';
+import { loadStepSnapshot } from '../shared/deformer/snapshot.js';
 import type { StepSnapshot } from '../shared/deformer/types.js';
-import { hasFile } from '../shared/step-section.ts';
-import { toTaskPath } from '../shared/task-paths.ts';
 import type { RigToolContext } from '../shared/tools/rig-context.ts';
-import { writeAtomic } from '../shared/write-atomic.ts';
-import { readInheritance } from './inheritance.ts';
-import {
-  facialArtworkSource, facialCleanOverlaysSource, facialDocument, facialSource, readFacialSnapshot, stepContentVersion,
-} from './preparation.ts';
+import { readFacialModel } from './preparation.ts';
 
 export type FacialExpressionsOptions = {
   krita?: string;
@@ -26,18 +18,8 @@ export async function prepareFacialExpressions(
   previousStep: string,
   options: FacialExpressionsOptions = {},
 ) {
-  const stepId = posix.basename(stepDir);
-  const kraPath = await facialDocument(taskRoot, stepId)
-    ?? toTaskPath(taskRoot, await resolveStepKraPath(taskRoot, previousStep));
-  const materials = options.injectedAgents && !options.materialBounds
-    ? undefined
-    : await loadRigMaterials(taskRoot, join(taskRoot, stepDir), { kraPath, krita: options.krita });
-  const { snapshot: rawUpstream } = await readFacialSnapshot(taskRoot, previousStep, kraPath);
-  const inherited = await inheritStepSnapshot(taskRoot, previousStep, rawUpstream);
-  const base: StepSnapshot = {
-    ...inherited,
-    ...(materials ? { layers: materials.layers, canvas: materials.canvas } : {}),
-  };
+  const kraPath = 'character.kra';
+  const base = await readFacialModel(taskRoot, options);
 
   const physOutputs = physicsOutputIds(base.physics);
   const allowedParameters = new Set(
@@ -67,7 +49,7 @@ export async function prepareFacialExpressions(
 
   const context: RigToolContext = {
     taskRoot,
-    stepDir,
+    stepDir: taskRoot,
     kraPath,
     krita: options.krita,
     writableForms: [],
@@ -75,48 +57,7 @@ export async function prepareFacialExpressions(
     assertEdit,
   };
 
-  const version = await stepContentVersion(taskRoot, previousStep);
-  const receipt = await readInheritance(taskRoot, stepDir);
-  const artworkSource = await facialSource(taskRoot, stepId)
-    ?? await facialCleanOverlaysSource(taskRoot)
-    ?? await facialArtworkSource(taskRoot);
-  const artwork = artworkSource?.document ?? kraPath;
-  const artworkVersion = artworkSource?.artworkVersion;
-  const writeMotions = await readStepTable(taskRoot, previousStep, 'motions') !== undefined;
-
-  const canResume = receipt?.version === version
-    && receipt.artwork === artwork
-    && (!receipt.artworkVersion || receipt.artworkVersion === artworkVersion)
-    && await hasFile(join(taskRoot, stepDir, 'deformers.json'));
-
-  const loadCurrent = () => loadStepSnapshot(taskRoot, stepDir, base.layers, { canvas: base.canvas, includeLocalForms: true });
-
-  if (!canResume) {
-    await saveStepSnapshot(taskRoot, stepDir, base, {
-      writableForms: [],
-      writeMotions,
-      writableAnimations: [],
-      writeExpressions: true,
-    });
-    await writeAtomic(join(taskRoot, stepDir, 'inheritance.json'),
-      JSON.stringify({ version, artwork, artworkVersion }) + '\n');
-  } else {
-    const missingMotions = writeMotions && await readStepTable(taskRoot, stepDir, 'motions') === undefined;
-    const missingExpressions = await readStepTable(taskRoot, stepDir, 'expressions') === undefined;
-    if (missingMotions || missingExpressions) {
-      const current = await loadCurrent();
-      await saveStepSnapshot(taskRoot, stepDir, {
-        ...current,
-        ...(missingMotions ? { motions: base.motions, animations: base.animations } : {}),
-        ...(missingExpressions ? { expressions: base.expressions, expressionDocs: base.expressionDocs } : {}),
-      }, {
-        writableForms: [],
-        writeMotions,
-        writableAnimations: [],
-        writeExpressions: true,
-      });
-    }
-  }
+  const loadCurrent = () => loadStepSnapshot(taskRoot, '.', base.layers, { canvas: base.canvas, includeLocalForms: true });
 
   assertEdit(await loadCurrent());
 

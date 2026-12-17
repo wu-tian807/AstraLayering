@@ -15,8 +15,7 @@
   },
   "review": {
     "initial": [
-      "prompts/01-review.md",
-      "shared/prompts/raster-review-status.md"
+      "prompts/01-review.md"
     ],
     "tools": [
       "annotate_review_regions",
@@ -24,8 +23,7 @@
     ],
     "repair": {
       "initial": [
-        "prompts/01-repair.md",
-        "shared/prompts/raster-review-status.md"
+        "prompts/01-repair.md"
       ]
     }
   }

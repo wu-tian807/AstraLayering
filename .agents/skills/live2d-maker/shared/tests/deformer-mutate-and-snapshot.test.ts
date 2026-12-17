@@ -6,8 +6,10 @@ import test from 'node:test';
 import * as k from '../deformer/index.js';
 import { defineSnapshotChain, openSnapshotStage, snapshotFiles } from '../deformer/snapshot-chain.ts';
 import { inheritStepSnapshot, loadStepSnapshot, saveStepSnapshot, STEP_FILES, assertStepPolicy } from '../deformer/snapshot.js';
-import type { Bbox, BindingAxis, FormGroupDocument, NodePoseForm, ParameterBinding, PhysicsDocument, PhysicsGroupDef,
-  StepSnapshot, VTubeParameterSetting, Vec2 } from '../deformer/index.js';
+import type {
+Bbox, BindingAxis, FormGroupDocument, NodePoseForm, ParameterBinding, PhysicsDocument, PhysicsGroupDef,
+StepSnapshot, VTubeParameterSetting, Vec2
+} from '../deformer/index.js';
 
 function freeze<T>(value: T): T {
   if (value && typeof value === 'object' && !Object.isFrozen(value)) {
@@ -396,11 +398,9 @@ test('independent stages retain original owners and accumulate optional tables a
   ]), /already owned/);
   const s = rig();
   drive(s, binding('pose'), { on: { mesh: { opacity: .5 } } });
-  const mark = (path: string) => writeFile(join(root, path, '.completed'), '');
   const first = chain.stage('start/rig'), mapping = chain.stage('mapping'), motion = chain.stage('motion');
-  await saveStepSnapshot(root, first.path, s);
-  await assert.rejects(openSnapshotStage(root, mapping, s), /start\/rig/);
-  await mark(first.path);
+  await assert.rejects(openSnapshotStage(root, mapping, s), /deformers.json/);
+  await saveStepSnapshot(root, '.', s);
   const second = await openSnapshotStage(root, mapping, s);
   const preview = await second.seed(second.base);
   assert.equal(preview.vtube, undefined);
@@ -408,40 +408,35 @@ test('independent stages retain original owners and accumulate optional tables a
   const mapped = { ...second.base, vtube: { ParameterSettings: [setting] } };
   await second.repairTables(mapped);
   await snapshotFiles(root, mapping, true);
-  await mark(mapping.path);
   const third = await openSnapshotStage(root, motion, s);
   const draft = third.base;
   drive(draft, binding('sway', 'y'), { on: {} });
   draft.physics = emptyPhysics;
-  const pose = 'models/start/rig/forms/pose.json';
-  draft.parameters.bindings[0].source = 'pose';
-  await assert.rejects(third.seed(draft), /start\/rig\/forms\/pose.json/);
+  const pose = 'pose';
+  draft.parameters.bindings[0].source = 'other';
+  await assert.rejects(third.seed(draft), /forms\/pose.json/);
   draft.parameters.bindings[0].source = pose;
   draft.parameters.parameters[0].max = 2;
-  await assert.rejects(third.seed(draft), /上游参数/);
-  draft.parameters.parameters[0].max = 1;
-  await assert.rejects(third.seed({ ...draft, vtube: { ParameterSettings: [] } }), /vtube.json/);
   draft.forms.set('sway', k.createFormGroup('sway', { on: { mesh: { opacity: .8 } } }));
-  await assert.rejects(third.seed(draft), code('POLICY'));
+  await assert.rejects(third.seed(draft), /already driven/);
   draft.forms.set('sway', k.createFormGroup('sway', { on: {} }));
-  await assert.rejects(third.seed(draft), /edited.kra/);
-  await mkdir(join(root, motion.path), { recursive: true });
+  await third.seed(draft);
+  await assert.rejects(snapshotFiles(root, motion, true), /edited.kra/);
   await writeFile(join(root, motion.artwork!), 'artwork');
   const motionSnapshot = await third.seed(draft);
-  await unlink(join(root, motion.path, STEP_FILES.deformers));
+  await unlink(join(root, STEP_FILES.deformers));
   assert.deepEqual(await third.seed(draft), motionSnapshot);
-  await mark(motion.path);
   const last = chain.stage('final');
   const fourth = await openSnapshotStage(root, last, s);
   const saved = await fourth.seed(fourth.base);
-  assert.deepEqual([...saved.forms.keys()], [pose, 'models/motion/forms/sway.json']);
+  assert.deepEqual([...saved.forms.keys()], [pose, 'sway']);
   assert.deepEqual(saved.vtube, mapped.vtube);
   assert.deepEqual(saved.physics, motionSnapshot.physics);
-  assert.deepEqual(await readdir(join(root, motion.path, 'forms')), ['sway.json']);
-  assert.deepEqual((await readdir(join(root, last.path))).sort(),
-    ['deformers.json', 'parameters.json', 'physics.json', 'vtube.json']);
+  assert.deepEqual(await readdir(join(root, 'forms')), ['pose.json', 'sway.json']);
+  assert.equal(saved.parameters.parameters[0].max, 2);
+  assert.equal((await readdir(root)).includes('models'), false);
   assert.ok((await snapshotFiles(root, last, true)).includes(join(root, motion.artwork!)));
-  await unlink(join(root, motion.path, 'vtube.json'));
+  await unlink(join(root, 'vtube.json'));
   await assert.rejects(openSnapshotStage(root, last, s), /vtube.json/);
 });
 

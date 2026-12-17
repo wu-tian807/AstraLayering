@@ -22,12 +22,6 @@ export async function atomicJSON(path: string, value: unknown) {
   await rename(temp, path);
 }
 export const artifactExtensions = /\.(png|jpe?g|webp|svg|mp4|kra|psd|ora|json|md(?:\.tmp)?|py|[cm]?js|ts|txt)$/i;
-// agents/ keeps requests, logs and CLI sessions/credentials; the server reads them,
-// the browser never does. Only a legacy agents/<request>/workspace is process output.
-export function agentRecord(path: string): boolean {
-  const parts = path.split('/'), index = parts.indexOf('agents'), workspace = parts.indexOf('workspace');
-  return index >= 0 && (workspace < 0 || workspace > index) && parts[index + 2] !== 'workspace';
-}
 export async function inventory(root: string, versions?: Record<string, string>) {
   const files: string[] = [];
   const excluded = new Set(['node_modules']);
@@ -38,6 +32,7 @@ export async function inventory(root: string, versions?: Record<string, string>)
     // Krita's bundled brushes/patterns are software resources, not generated art.
     if (entries.some(entry => /^Krita_.*_Default_Resources\.bundle$/.test(entry.name))) return;
     for (const entry of entries) {
+      if (!path && entry.name === 'agents') continue;
       if (entry.name.startsWith('.') || excluded.has(entry.name) || entry.isSymbolicLink()) continue;
       if (path.split('/').includes('agents') && !path.split('/').includes('workspace') && entry.name === 'cli-data') continue;
       if (path.includes('agents/') && !path.split('/').includes('workspace') && ['tmp', 'bridge-results'].includes(entry.name)) continue;

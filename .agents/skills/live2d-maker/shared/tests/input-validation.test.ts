@@ -1,6 +1,6 @@
 import { rasterAppServer } from './raster-app-server.ts';
 import assert from 'node:assert/strict';
-import { readFile, writeFile } from 'node:fs/promises';
+import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { normalizeGroups } from '../part/groups.ts';
@@ -49,14 +49,17 @@ test('直属拆分拒绝无效结构，只生成当前父组的子 ID', () => {
     ['coat/front', 'coat/back']);
 });
 
-test('raster 拒绝数组完成状态，返回格式错误不进入临时服务重试', async t => {
+test('raster 不从文本声明推断完成或阻断', async t => {
   const execute = async (status: unknown) => {
     const server = await rasterAppServer(t, JSON.stringify({ status, summary: '步骤结果' }));
     return runAgent({ prompt: 'test', directory: server.directory, model: 'gpt-6.1-sol', effort: 'xhigh', environment: server.environment,
       onEvent: async () => {} }, new AgentRuntime(1, async () => assert.fail('invalid result must not retry')));
   };
   for (const status of ['completed', 'blocked']) {
-    await assert.rejects(execute([status]), Error);
-    assert.equal((await execute(status)).status, status);
+    for (const value of [status, [status]]) {
+      const result = await execute(value);
+      assert.equal(result.status, 'completed');
+      assert.equal(result.summary, JSON.stringify({ status: value, summary: '步骤结果' }));
+    }
   }
 });

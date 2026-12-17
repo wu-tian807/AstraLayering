@@ -5,28 +5,17 @@ import { toTaskPath } from './task-paths.ts';
 
 // Single source of truth for canonical step KRA filenames and task-relative paths.
 export const kraFileNames = {
-  characterDepth: 'character-depth.kra',
-  characterSoftEdges: 'character-soft-edges.kra',
-  characterDressupBase: 'character-dressup-base.kra',
-  clothingDepth: 'clothing-depth.kra',
-  clothingSoftEdges: 'clothing-soft-edges.kra',
-  characterAssembled: 'character-assembled.kra',
-  characterShadowed: 'character-shadowed.kra',
-  characterNineAxis: 'character-nine-axis.kra',
+  characterDepth: 'base-character.kra',
+  characterSoftEdges: 'base-character.kra',
+  characterDressupBase: 'base-character.kra',
+  clothingDepth: 'clothing.kra',
+  clothingSoftEdges: 'clothing.kra',
+  characterAssembled: 'character.kra',
+  characterShadowed: 'character.kra',
+  characterNineAxis: 'character.kra',
 } as const;
 
-export const kraTaskPaths = {
-  characterDepth: `raster-layering/step01/${kraFileNames.characterDepth}`,
-  characterSoftEdges: `raster-layering/step02/${kraFileNames.characterSoftEdges}`,
-  characterDressupBase: `raster-layering/step03/${kraFileNames.characterDressupBase}`,
-  clothingDepth: `clothing-raster-layering/step01/${kraFileNames.clothingDepth}`,
-  clothingSoftEdges: `clothing-raster-layering/step02/${kraFileNames.clothingSoftEdges}`,
-  characterAssembled: `character-assembly/step01/${kraFileNames.characterAssembled}`,
-  characterShadowed: `shadow/step01_mask/${kraFileNames.characterShadowed}`,
-  nineAxisJawLine: `nine-axis/step07_jaw-line/${kraFileNames.characterNineAxis}`,
-  nineAxisHair: `nine-axis/step04_hair/${kraFileNames.characterNineAxis}`,
-  nineAxisAccessories: `nine-axis/step05_head-accessories/${kraFileNames.characterNineAxis}`,
-} as const;
+export const kraTaskPaths = kraFileNames;
 
 export function companionPngPath(kraPath: string): string {
   return kraPath.replace(/\.kra$/i, '.png');

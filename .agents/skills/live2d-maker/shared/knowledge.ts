@@ -1,4 +1,5 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { type Binding, recordTemplate } from './prompt-bindings.ts';
 import { basename, isAbsolute, join, resolve, win32 } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { AsyncLocalStorage } from 'node:async_hooks';
@@ -10,7 +11,7 @@ import { isPromptRounds, type PromptRound } from './prompt-rounds.ts';
 // Prior knowledge (prompts, references, tool descriptions) lives outside the
 // code. `--knowledge <dir>` replaces the whole directory; there is no fallback.
 export const defaultKnowledgeDirectory = fileURLToPath(new URL('../knowledge/', import.meta.url));
-const knowledgeVersion = 1;
+const knowledgeVersion = 2;
 const selected = new AsyncLocalStorage<string>();
 export function useKnowledge(directory: string): void { selected.enterWith(resolve(directory)); }
 // A run checks the whole knowledge directory before it uses it, so a missing
@@ -26,7 +27,8 @@ export function sectionKnowledgeDirectory(section: string, directory = knowledge
 }
 
 export type KnowledgeValues = Record<string, string>;
-export type KnowledgeRenderOptions = { taskRoot?: string; section?: string; knowledge?: string };
+export type KnowledgeRenderOptions = { taskRoot?: string; section?: string; knowledge?: string; source?: string;
+  versions?: Readonly<Record<string, { path: string; commit: string }>> };
 export type KnowledgeRole = 'main' | 'review' | 'repair';
 
 const variable = /\{([a-z][a-z0-9_]*)\}/g;
@@ -37,20 +39,32 @@ const token = /\{(?:(uri|reference|shared_reference):((?:[^{}]|\{[a-z][a-z0-9_]*
 // interpreted again. Path prefixes render absolute paths.
 export function renderKnowledge(template: string, values: KnowledgeValues, options: KnowledgeRenderOptions = {}): string {
   const directory = options.knowledge ?? knowledgeDirectory();
-  const known = (match: string, name: string) => Object.hasOwn(values, name) ? values[name] : match;
-  return template.replace(token, (match, prefix: string | undefined, path: string, name: string | undefined) => {
+  const bindings: Binding[] = [];
+  const bind = (token: string, value: string, extra: Partial<Binding> = {}) => {
+    bindings.push({ token, value, ...extra });
+    return value;
+  };
+  const known = (match: string, name: string) => Object.hasOwn(values, name) ? bind(match, values[name])
+    : name === 'image_generation_tool_name' ? bind(match, match) : match;
+  const rendered = template.replace(token, (match, prefix: string | undefined, path: string, name: string | undefined) => {
     if (name) return known(match, name);
     const relative = path.replace(variable, known);
+    if (win32.parse(relative).root || relative.split(/[\\/]/).includes('..') || relative.includes('\0')) throw new Error('模板路径越界 ' + match);
     if (prefix === 'uri') {
       if (!options.taskRoot) throw new Error(`${match} 需要任务目录`);
-      return join(options.taskRoot, relative);
+      if (options.source && /\{[a-z][a-z0-9_]*\}/.test(relative)) throw new Error('模板路径变量未解析 ' + match);
+      const selected = Object.hasOwn(options.versions ?? {}, relative) ? options.versions![relative] : undefined;
+      return bind(match, selected?.path ?? join(options.taskRoot, relative),
+        { taskPath: relative, ...(selected && { inputRevision: selected.commit }) });
     }
     if (prefix === 'reference') {
       if (!options.section) throw new Error(`${match} 需要所属管线`);
-      return join(sectionKnowledgeDirectory(options.section, directory), relative);
+      return bind(match, join(sectionKnowledgeDirectory(options.section, directory), relative));
     }
-    return join(directory, 'shared', 'references', relative);
+    return bind(match, join(directory, 'shared', 'references', relative));
   });
+  recordTemplate(directory, options.source, template, rendered, bindings);
+  return rendered;
 }
 
 function read(path: string): string {
@@ -65,7 +79,7 @@ export function runtimePromptPath(name: string, directory = knowledgeDirectory()
 export function runtimePrompt(name: string, values: KnowledgeValues = {}, options: KnowledgeRenderOptions = {}): string {
   const text = read(runtimePromptPath(name, options.knowledge));
   if (!text.trim()) throw new Error(`先验知识文件为空：${runtimePromptPath(name, options.knowledge)}`);
-  return renderKnowledge(text, values, options);
+  return renderKnowledge(text, values, { ...options, source: runtimePromptPath(name, options.knowledge) });
 }
 
 type AgentRole = { initial: string[]; tools?: string[] };
@@ -210,13 +224,13 @@ export function stepKnowledge(section: string, step: string, root = knowledgeDir
     imageGeneration: (role: KnowledgeRole) => toolNames(role).includes('imagegen'),
     reference: (name: string) => join(directory, 'references', name),
     render(role: KnowledgeRole, values: KnowledgeValues, options: {
-      taskRoot?: string; group?: string; groups?: readonly string[]; round?: PromptRound;
+      taskRoot?: string; group?: string; groups?: readonly string[]; round?: PromptRound; versions?: KnowledgeRenderOptions['versions'];
     } = {}): string {
       const { paths, expandedPriors } = resolveFiles(role, options.groups ?? options.group, options.round);
       const contents = paths.map(path => {
         const text = read(path);
         if (!text.trim()) throw new Error(`先验知识文件为空：${path}`);
-        return renderKnowledge(text, values, { taskRoot: options.taskRoot, section, knowledge: root });
+        return renderKnowledge(text, values, { taskRoot: options.taskRoot, section, knowledge: root, source: path, versions: options.versions });
       });
       if (!expandedPriors) return contents.join('');
       return contents.map((body, index) => index === contents.length - 1 ? body : body.replace(/[\r\n]*$/, '\n\n')).join('');

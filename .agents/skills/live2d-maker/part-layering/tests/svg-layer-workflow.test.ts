@@ -1,17 +1,20 @@
+import { workspaceKey } from '../../shared/run-layout.ts';
+import { mockRequest } from '../../shared/tests/managed-task.ts';
+import { managedTask, stubHistoryReader } from '../../shared/tests/managed-task.ts';
 import assert from 'node:assert/strict';
 import { basename, dirname, join } from 'node:path';
 import { readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { test } from 'node:test';
 import sharp from 'sharp';
 import type { AgentDispatcher, AgentTask } from '../../shared/agents/dispatcher.ts';
-import { readRoleSession } from '../../shared/part/role-session.ts';
+import { readRoleSession } from '../../shared/tests/isolated.ts';
 import { loadWorkflowEnvironment } from '../../shared/harness/environment.ts';
 import { toolDefinition } from '../../shared/harness/tool-config.ts';
 import { stepKnowledge } from '../../shared/knowledge.ts';
 import { artifactPath } from '../../shared/part/artifact-facts.ts';
 import { writeAtomic } from '../../shared/part/groups.ts';
 import { blankPartition, editPartition, readPartition, traceAlpha } from '../../shared/part/layer-geometry.ts';
-import { runSvgLayering } from '../../shared/part/layer-scheduler.ts';
+import { runSvgLayering } from '../../shared/tests/isolated.ts';
 import { groupStep, readStepTree, reconcileLayer } from '../../shared/part/part-steps.ts';
 import { missingDeliveries, stepDeliveries } from '../../shared/step-deliveries.ts';
 import { readStep } from '../../shared/step-chain.ts';
@@ -123,7 +126,7 @@ test('逐层角色复用会话和已付费提取，补形与擦除交付遮挡�
     createSession(saved, options) {
       const id = saved ?? `thread-${++sessions}`;
       return { async close() {}, async run(task) {
-        await options?.onSessionStarted?.(id, 'codex');
+        await mockRequest(task, id);
         turns.push([task.name, id]);
         if (task.step === 'part_occlusion') await submitDepth(task, f.directory);
         else if (task.step === 'part_initial_groups') {
@@ -153,7 +156,7 @@ test('逐层角色复用会话和已付费提取，补形与擦除交付遮挡�
           assert.equal(fetchMock.mock.callCount(), 1);
           const revised = await generate(task, 'body', expectedGuidance[1]);
           assert.deepEqual(await readFile(revised.savedPath), revisedImage);
-          const current = join(groupStep(f.directory, 'body', 'outline').directory, 'workspace', 'extracted.png');
+          const current = join(f.references.directory, workspaceKey(task.assignment!), 'parts/body/extracted.png');
           assert.deepEqual(await readFile(current), fixtureImage);
           await call(task, 'trace_part_alpha', { groupId: 'body' });
           assert.deepEqual(await readFile(current), revisedImage);
@@ -197,11 +200,14 @@ test('逐层角色复用会话和已付费提取，补形与擦除交付遮挡�
   assert.equal((await readPartition(artifactPath(f.directory, 'body/lining', 'completion'), canvas)).regenerate[50 * 100 + 85], 255);
   assert.equal((await readStep(join(f.directory, 'step10_reduce'))).status, 'absent');
   assert.equal((await readStep(join(f.directory, 'step11_completion'))).status, 'absent');
+  stubHistoryReader(t);
+  const task = await managedTask(dirname(f.directory));
+  const targets = ['body/lining', 'body/torso'];
   await applyStepAction({ name: basename(dirname(f.directory)), dir: dirname(dirname(f.directory)),
     section: 'part-layering', step: groupStep(f.directory, 'body/lining', 'outline').id, action: 'retry' });
-  assert.equal((await readStep(groupStep(f.directory, 'body/torso', 'outline').directory)).status, 'completed');
-  assert.equal((await readStep(join(f.directory, 'step13_merge'))).status, 'absent');
-  assert.equal(await readRoleSession(f.directory, 'draw'), undefined);
+  await assert.rejects(readFile(artifactPath(f.directory, targets[0], 'completion')), {code:'ENOENT'});
+  assert.ok(await readFile(artifactPath(f.directory, targets[1], 'completion')));
+  await assert.rejects(readFile(join(dirname(f.directory),'preview.svg')), {code:'ENOENT'});
 });
 
 test('提交追踪稿时发布画布对齐 PNG，参考图只依赖正式 SVG', async t => {
@@ -246,15 +252,13 @@ test('提交追踪稿时发布画布对齐 PNG，参考图只依赖正式 SVG', 
           assert.ok(!task.tools?.some(tool => tool.name === 'read_part_prior'));
           const tool = task.tools?.find(tool => tool.name === 'imagegen');
           assert.deepEqual(tool?.inputSchema, toolDefinition('imagegen').inputSchema);
-          for (const id of ['face', 'badge']) {
-            assert.equal((await readStep(groupStep(f.directory, id, 'outline').directory)).status, 'running');
-          }
+          assert.equal((await readStep(join(f.directory, 'step09_outline/depth01'))).status, 'running');
           await generate(task, 'face', guidance);
           const { path: draft } = await call(task, 'trace_part_alpha', { groupId: 'face', alignment: { x: 4, y: 1, scale: 0.9 } });
           await call(task, 'preview_svg', { path: draft, mode: 'svg' });
           await call(task, 'preview_svg', { path: draft, mode: 'blend' });
           await call(task, 'preview_svg', { path: draft, mode: 'edge' });
-          const savedPath = join(groupStep(f.directory, 'face', 'outline').directory, 'workspace', 'extracted.png');
+          const savedPath = join(f.references.directory, workspaceKey(task.assignment!), 'parts/face/extracted.png');
           await writeFile(savedPath, Buffer.concat([png, Buffer.from('changed after tracing')]));
           await assert.rejects(call(task, 'submit_part_svg', { groupId: 'face', reuseExtraction: true }), /追踪后发生变化/);
           await writeFile(savedPath, png);
@@ -281,7 +285,7 @@ test('提交追踪稿时发布画布对齐 PNG，参考图只依赖正式 SVG', 
   };
   await runSvgLayering({ ...f, groups: null, range: { from: 8, to: 9 } }, agents, environment);
   assert.deepEqual(sent, [guidance, otherGuidance]);
-  const tool = createPartReferenceTool({ directory: f.directory, parts: join(f.directory, 'parts') }, f.references.baseSubject);
+  const tool = createPartReferenceTool({ directory: f.directory, parts: join(f.references.directory, 'parts/character') }, f.references.baseSubject);
   const prepare = (name: string) => call({ tools: [tool] } as AgentTask, 'prepare_part_reference',
     { part_id: 'face', output_dir: join(f.directory, 'workspace', name) });
   const reference = await prepare('reused');
@@ -290,7 +294,7 @@ test('提交追踪稿时发布画布对齐 PNG，参考图只依赖正式 SVG', 
   for (const path of [reference.referencePath, reference.controlPath]) assert.equal((await sharp(path).metadata()).format, 'png');
   const step = groupStep(f.directory, 'face', 'outline');
   const formal = artifactPath(f.directory, 'face', 'completion');
-  assert.deepEqual((await readdir(step.directory)).sort(), ['.completed', 'workspace']);
+  await assert.rejects(readdir(step.directory), { code: 'ENOENT' });
   assert.deepEqual(await stepDeliveries(f.directory, 'part-layering', step.id), [formal]);
   assert.deepEqual(await missingDeliveries(f.directory, 'part-layering', step.id), []);
   await writeFile(published, await sharp({ create: { ...canvas, channels: 3, background: 'white' } }).png().toBuffer());
@@ -300,7 +304,7 @@ test('提交追踪稿时发布画布对齐 PNG，参考图只依赖正式 SVG', 
   assert.deepEqual(await reconcileLayer(f.directory, 'face', canvas), { status: 'completed', complete: true });
   const tree = await readStepTree(f.directory, new Map());
   assert.deepEqual((tree.groups.find((group: any) => group.id === 'face') as { steps: object }).steps,
-    { outline: { status: 'completed', output: { path: formal } } });
+    { outline: { status: 'completed', output: { path: formal } }, children: { status: 'pending' } });
   const redraw = await prepare('redraw');
   assert.deepEqual(await readFile(redraw.referencePath), await readFile(reference.referencePath));
   assert.deepEqual(await readFile(redraw.controlPath), await readFile(reference.controlPath));
@@ -365,7 +369,7 @@ test('局部裁剪提取按 crop 自动回贴原画布，纯 erase 清理可复�
     createSession(saved, options) {
       const threadId = saved ?? `scoped-thread-${++threadSeq}`;
       return { async close() {}, async run(task) {
-        await options?.onSessionStarted?.(threadId, 'codex');
+        await mockRequest(task, threadId);
         if (task.step === 'part_initial_groups') {
           await call(task, 'write_groups', { groups: [
             { name: 'arms', groups: [], note: 'arms' }, { name: 'legs', groups: [], note: 'legs' },
@@ -421,8 +425,12 @@ test('局部裁剪提取按 crop 自动回贴原画布，纯 erase 清理可复�
   assert.equal(new Set(outlineBatches.map(b => b.threadId)).size, 3);
   assert.ok((await readRoleSession(f.directory, 'draw', 'depth02-arms'))?.threadId);
   assert.ok((await readRoleSession(f.directory, 'draw', 'depth02-legs'))?.threadId);
+  stubHistoryReader(t);
+  const task = await managedTask(dirname(f.directory));
+  const targets = ['arms/arms_a', 'legs/legs_a'];
   await applyStepAction({ name: basename(dirname(f.directory)), dir: dirname(dirname(f.directory)),
     section: 'part-layering', step: groupStep(f.directory, 'arms/arms_a', 'outline').id, action: 'retry' });
-  assert.equal(await readRoleSession(f.directory, 'draw', 'depth02-arms'), undefined);
-  assert.equal(await readRoleSession(f.directory, 'draw', 'depth02-legs'), undefined);
+  await assert.rejects(readFile(artifactPath(f.directory, targets[0], 'completion')), {code:'ENOENT'});
+  assert.ok(await readFile(artifactPath(f.directory, targets[1], 'completion')));
+  await assert.rejects(readFile(join(dirname(f.directory),'preview.svg')), {code:'ENOENT'});
 });

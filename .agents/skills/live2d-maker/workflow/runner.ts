@@ -1,12 +1,12 @@
 import { fork, spawn, type ChildProcess } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { dirname, join } from 'node:path';
+import { dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createTaskLog, readTaskLog } from './log.ts';
 import { formatAgentError } from '../shared/harness/diagnostics.ts';
+import { AgentBlocked, findBlocker } from '../shared/agents/system-tools.ts';
 import { fromTaskPath, toTaskPath } from '../shared/task-paths.ts';
-import { sectionDependencies, sectionIds, type SectionDependency, type SectionId } from '../shared/paths.ts';
-export { sectionDependencies };
+import { sectionDependencies, sectionIds, type SectionDependency, type SectionId } from '../shared/workflow-graph.ts';
 import { deliveryTargets, pendingDeliveries } from '../shared/artifact-plan.ts';
 import { characterReferencesAvailable, sectionDeliveryAvailable } from './readiness.ts';
 import { preflightTurnVideo } from '../nine-axis/video-inputs.ts';
@@ -21,6 +21,8 @@ import { section as clothingPart } from '../clothing-part-layering/run.ts';
 import { clearTaskStop, watchTaskStop } from './control.ts';
 import { requireKrita } from './krita.ts';
 import { ensureFFmpeg } from '../shared/ffmpeg.ts';
+import { prepareHistory } from './task-history.ts';
+import { coordinator, attachSteps, type Coordinator } from './executions.ts';
 import { defaultKnowledgeDirectory, selectKnowledge } from '../shared/knowledge.ts';
 import { MissingDependencyError } from '../shared/missing-dependency.ts';
 import { readClothingDecision, readDressupDecision } from '../shared/part/dressup.ts';
@@ -32,15 +34,17 @@ import { ensureUpscayl } from '../shared/upscayl.ts';
 import { sectionSize } from '../shared/section-size.ts';
 import { resolveUpscaleSize, type UpscaleEnvironmentCheck } from '../shared/upscale-environment.ts';
 import type { ReportPreparation } from '../shared/preparation-progress.ts';
+export { sectionDependencies };
 
 export type SectionExecution = (id: SectionId, run: TaskRun, context: {
   // The task directory, <runs root>/<task name>.
   directory: string;
   signal: AbortSignal; progress(message: string): void; started(pid: number): Promise<void>;
   // The task's agent slots, shared by every section worker it starts.
-  slots?: AgentSlotPool; catalog?: SharedCatalog;
+  slots?: AgentSlotPool; catalog?: SharedCatalog; coordinator?: Coordinator;
   // part-layering has its references: the sections waiting for them may start.
   prepared?(): void;
+  blocked?(error: AgentBlocked): void;
 }) => Promise<SectionResult>;
 
 function terminate(child: ChildProcess, force = false) {
@@ -64,14 +68,20 @@ export const executeChild: SectionExecution = async (id, run, context) => {
         [sharedCatalogVariable]: context.catalog ? JSON.stringify(context.catalog) : undefined },
     });
     context.slots?.attach(child);
+    if (context.coordinator) attachSteps(child, context.coordinator);
     let result: SectionResult | undefined, failure = '', output = '', killTimer: NodeJS.Timeout | undefined;
+    let blocker: AgentBlocked | undefined;
     const abort = () => { terminate(child); killTimer = setTimeout(() => terminate(child, true), 10_000); killTimer.unref(); };
     context.signal.addEventListener('abort', abort, { once: true });
     for (const stream of [child.stdout, child.stderr]) stream!.on('data', data => {
       const text = String(data); output = (output + text).slice(-64 * 1024); context.progress(text.trimEnd());
     });
     child.on('message', message => {
-      const value = message as { type?: string; result?: SectionResult; message?: string };
+      const value = message as { type?: string; result?: SectionResult; message?: string; files?: string[] };
+      if (value.type === 'blocked' && value.message && !blocker) {
+        blocker = new AgentBlocked(value.message, value.files);
+        context.blocked?.(blocker);
+      }
       if (value.type === 'result') result = value.result;
       if (value.type === 'failure') failure = value.message ?? '';
       if (value.type === 'prepared') context.prepared?.();
@@ -81,7 +91,8 @@ export const executeChild: SectionExecution = async (id, run, context) => {
     child.once('close', (code, signal) => {
       context.signal.removeEventListener('abort', abort);
       if (killTimer) clearTimeout(killTimer);
-      if (context.signal.aborted) reject(context.signal.reason);
+      if (blocker) reject(blocker);
+      else if (context.signal.aborted) reject(context.signal.reason);
       else if (code === 0 && result && !failure) resolve(result);
       else reject(new Error(failure || ('管线退出但未交付完成结果：' + id + ' (code=' + code + ', signal=' + signal + ')\n' + output)));
     });
@@ -114,6 +125,7 @@ export async function runTask(options: TaskOptions, dependencies: {
   preparePython?: typeof ensurePython;
   prepareUpscale?: typeof ensureUpscayl;
   prepareFFmpeg?: typeof ensureFFmpeg;
+  prepareHistory?: typeof prepareHistory;
   upscaleEnvironment?: UpscaleEnvironmentCheck;
   prepareCatalog?: typeof prepareRunCatalog;
   save?: typeof saveRun;
@@ -121,6 +133,12 @@ export async function runTask(options: TaskOptions, dependencies: {
   const directory = directoryFor(options);
   const release = await acquireTaskLock(directory);
   const stopController = new AbortController();
+  let blockedSection: SectionId | undefined;
+  const block = (id: SectionId, error: AgentBlocked) => {
+    if (stopController.signal.aborted) return;
+    blockedSection = id;
+    stopController.abort(error);
+  };
   const signal = dependencies.signal ? AbortSignal.any([dependencies.signal, stopController.signal]) : stopController.signal;
   let stopWatching: (() => void) | undefined;
   let run: TaskRun | undefined, pending = Promise.resolve();
@@ -193,6 +211,10 @@ export async function runTask(options: TaskOptions, dependencies: {
     if (environment && steps.length) {
       await (dependencies.preflightAgents ?? preflightAgentSteps)(environment, steps, { runsRoot: dirname(directory), progress });
     }
+    const history = planned.length && (!dependencies.execute || dependencies.prepareHistory)
+      ? await (dependencies.prepareHistory ?? prepareHistory)(directory, { signal, report, preparing: () => dependencies.preparing?.(run!) })
+      : undefined;
+    const dispatchStep = history && await coordinator(directory, history, run, persist);
     if (planned.length && (!dependencies.execute || dependencies.preparePython)) {
       await (dependencies.preparePython ?? ensurePython)({ signal, report, preparing: () => dependencies.preparing?.(run!) });
     }
@@ -235,10 +257,10 @@ export async function runTask(options: TaskOptions, dependencies: {
       }
       run!.sections[id] = { status: 'running', updatedAt: now() };
       active(); await persist();
-      progress('启动或恢复：' + id + '；由该管线校验已有产物和完成标记。');
+      progress('启动或恢复 ' + id + '，核对执行记录与已有产物。');
       try {
         const result = await (dependencies.execute ?? executeChild)(id, run!, {
-          directory, signal, progress, slots, catalog,
+          directory, signal, progress, slots, catalog, coordinator: dispatchStep, blocked: error => block(id, error),
           started: async pid => { (run!.runner!.childPids ??= {})[id] = pid; await persist(); },
           prepared: () => { if (!prepared.has(id)) { prepared.add(id); schedule(); } },
         });
@@ -253,7 +275,10 @@ export async function runTask(options: TaskOptions, dependencies: {
         progress(id + '：已完成');
       } catch (error) {
         stopped.add(id);
-        run!.sections[id] = { status: signal.aborted ? 'interrupted' : 'failed', updatedAt: now(), summary: formatAgentError(error) };
+        const blocker = findBlocker(error);
+        if (blocker) block(id, blocker);
+        run!.sections[id] = { status: blockedSection === id ? 'blocked' : signal.aborted ? 'interrupted' : 'failed',
+          updatedAt: now(), summary: formatAgentError(blocker ?? error) };
         throw error;
       } finally {
         delete run!.runner!.childPids?.[id];
@@ -296,7 +321,7 @@ export async function runTask(options: TaskOptions, dependencies: {
     return run;
   } catch (error) {
     if (run) {
-      run.status = signal.aborted ? 'interrupted' : 'failed';
+      run.status = blockedSection ? 'blocked' : signal.aborted ? 'interrupted' : 'failed';
       run.error = formatAgentError(error);
       progress(run.error);
     } else log.write(formatAgentError(error));

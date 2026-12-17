@@ -1,11 +1,11 @@
 // Display-only definitions, matched to the existing preparation, part and raster runners.
 // Execution states are supplied by the read-only task snapshot; these are labels only.
-import { groupStepId } from './step-paths.js';
+import { partFiles, groupStepId } from './step-paths.js';
 import { aggregateStatus } from './execution-state.js';
 export const groupPhases = [['outline', '提取与修刻 SVG'], ['children', '直属结构拆分']];
 // throttled: waiting to retry after a 429 or other temporary error; the agent keeps its slot and resumes on its own.
 // A summary stays running or throttled while any part still is, and only then shows a failure.
-export const statusNames = {pending:'待执行', running:'进行中', throttled:'限流等待', available:'已有产物', done:'已完成', failed:'执行失败', interrupted:'已中断', unconfirmed:'待续跑'};
+export const statusNames = {pending:'待执行', running:'进行中', throttled:'限流等待', available:'已有产物', done:'已完成', failed:'执行失败', blocked:'上游阻断', interrupted:'已中断', unconfirmed:'待续跑'};
 export const displayStatus = (status, hasArtifacts = false) => status === 'skipped' ? 'done'
   : Object.hasOwn(statusNames, status) ? status : hasArtifacts ? 'available' : 'pending';
 export const statusLabel = status => statusNames[displayStatus(status)];
@@ -81,12 +81,11 @@ export const nativeBodySteps = [
 export const sectionSteps = [
   partSteps(false), rasterSteps(false), partSteps(true), rasterSteps(true),
   [step('step01', '人物与衣服 KRA 组装', 'pending', [],
-    '同一 agent 调整穿戴关系、必要遮罩与局部笔触，重开验收并导出 KRA、合成 PNG 和报告。')],
-  [{ ...step('step01', 'Live2D 蒙版', 'pending'), processDirectory: 'shadow/step01_mask' }],
+    '同一 agent 调整穿戴关系、必要遮罩与局部笔触，重开验收并导出 KRA 和合成 PNG。')],
+  [{ ...step('step01', 'Live2D 蒙版', 'pending') }],
   [step('step01_video', '单轴视频生成', 'pending'),
     step('step02_frames', '转面参考帧', 'pending', [], '选取各方向主参考和过渡帧，供脸部、头发与头饰共用。'),
     { ...step('step03_angles', '头部二维模型', 'pending', [], '同一会话制作单轴和斜角，并检查整个二维参数表。'),
-      processDirectory: 'nine-axis/step03_angles/model',
       rounds: Object.entries({ left: '左右转头', up: '抬头', down: '低头', xy: '二维关键形' })
         .map(([id, title]) => ({ id, title, status: 'pending' })) },
     { ...step('step04_hair', '头发制作', 'pending', [], '同一会话完成四轮左右转头、整头发抬头、低头与二维斜角。'),
@@ -106,7 +105,7 @@ export const sectionSteps = [
     step('step07_eye-physics', '眼部果冻与光效物理', 'pending', [], '继承眼部几何与累计模型，制作上眼睑/真睫毛与眼内光影的果冻与晶体液体物理（支持 opacity 明灭）。'),
     step('step08_facial-vtube', '五官面捕映射', 'pending', [], '继承眼部物理与上游头身映射，为可控五官参数校准 VTube Studio 面捕映射（vtube.json）。'),
     step('step09_expressions', '基础表情预设', 'pending', [], '继承五官几何、物理与面捕映射，基于现有五官参数制作基础情绪 .exp3.json 表情包（支持后续增量扩展）。')],
-  [{ ...step('step01', '生成与验收贴图', 'pending'), processDirectory: 'normal-depth/step01_normal-depth' }],
+  [{ ...step('step01', '生成与验收贴图', 'pending') }],
   [step('step01_plan', '部件盘点与分工规划', 'pending', [], '只读盘点角色全身与现有物理链，按有源物理 / 纯动画 / 协同 / 跳过输出 plan.json。'),
     step('step02_active-idle', '有源物理与默认动画制作', 'pending', [], '同会话两轮制作：先逐部件完成呼吸与有源物理，再叠着物理逐条制作默认循环动画。')],
 ];
@@ -128,99 +127,78 @@ const image = (path, label) => ({ path, label, kind: 'image' });
 const file = (path, label) => ({ path, label, kind: 'file' });
 const video = (path, label) => ({ path, label, kind: 'video' });
 const viewName = name => ({ left: '左右转头', up: '抬头', down: '低头', 'left-up': '左上', 'left-down': '左下' })[name] || name;
-const rasterDelivery = (section, stepId, png, kra) => [
-  image(`${section}/${stepId}/${png}`, '合成 PNG'),
-  file(`${section}/${stepId}/${kra}`, '分层 KRA'),
-  file(`${section}/${stepId}/report.md`, '绘制报告'),
+const rasterDelivery = (kra, png) => [
+  ...(png ? [image(png, '合成 PNG')] : []), file(kra, '分层 KRA'),
 ];
 export const stepArtifacts = [
   {
     preparation: [],
-    standard: [image('part-layering/references/standard.png', '标准参考图')],
-    simplified: [image('part-layering/references/simplified-subject.png', '简化角色')],
-    base: [image('part-layering/references/base-subject.png', '素体参考')],
-    initial: [file('part-layering/groups.json', '分组树')],
-    merge: [image('part-layering/preview.draft.svg', '分块合成 · 中间产物'), image('part-layering/preview.svg', '分块合成 SVG')],
-    occlusion: [image('part-layering/step14_occlusion/preview.svg', '遮挡深度预览'), file('part-layering/occlusion.json', '遮挡深度表')],
+    standard: [image('standard.png', '标准参考图')],
+    simplified: [image('simplified-subject.png', '简化角色')],
+    base: [image('base-subject.png', '素体参考')],
+    initial: [file(partFiles('part-layering').groups, '分组树')],
+    merge: [image('part-layering/preview.draft.svg', '分块合成 · 中间产物'), image(partFiles('part-layering').preview, '分块合成 SVG')],
+    occlusion: [image(partFiles('part-layering').depth, '遮挡深度预览'), file(partFiles('part-layering').occlusion, '遮挡深度表')],
   },
   {
-    step01: rasterDelivery('raster-layering', 'step01', 'composite.png', 'character-depth.kra'),
-    step02: rasterDelivery('raster-layering', 'step02', 'character-soft-edges.png', 'character-soft-edges.kra'),
-    step03: rasterDelivery('raster-layering', 'step03', 'character-dressup-base.png', 'character-dressup-base.kra'),
+    step01: rasterDelivery('base-character.kra'),
+    step02: rasterDelivery('base-character.kra', 'base-character.png'),
+    step03: rasterDelivery('base-character.kra', 'base-character.png'),
   },
   {
-    clothing: [image('clothing-part-layering/references/clothing.png', '纯衣服参考')],
-    initial: [file('clothing-part-layering/groups.json', '分组树')],
-    merge: [image('clothing-part-layering/preview.draft.svg', '衣服分块 · 中间产物'), image('clothing-part-layering/preview.svg', '衣服分块 SVG')],
-    occlusion: [image('clothing-part-layering/step14_occlusion/preview.svg', '遮挡深度预览'), file('clothing-part-layering/occlusion.json', '遮挡深度表')],
+    clothing: [image('clothing.png', '纯衣服参考')],
+    initial: [file(partFiles('clothing-part-layering').groups, '分组树')],
+    merge: [image('clothing-part-layering/preview.draft.svg', '衣服分块 · 中间产物'), image(partFiles('clothing-part-layering').preview, '衣服分块 SVG')],
+    occlusion: [image(partFiles('clothing-part-layering').depth, '遮挡深度预览'), file(partFiles('clothing-part-layering').occlusion, '遮挡深度表')],
   },
   {
-    step01: rasterDelivery('clothing-raster-layering', 'step01', 'composite.png', 'clothing-depth.kra'),
-    step02: rasterDelivery('clothing-raster-layering', 'step02', 'composite.png', 'clothing-soft-edges.kra'),
+    step01: rasterDelivery('clothing.kra'),
+    step02: rasterDelivery('clothing.kra'),
   },
   {
-    step01: [...rasterDelivery('character-assembly', 'step01', 'character-assembled.png', 'character-assembled.kra'),
-      image('character-assembly/step01/final-overall-comparison.jpg', '最终参考对照')],
+    step01: [...rasterDelivery('character.kra', 'character.png'), image('final-overall-comparison.jpg', '最终参考对照')],
   },
 ];
 
 stepArtifacts.push({
-  step01: [image('shadow/step01_mask/character-shadowed.png', '投影阴影'), image('shadow/step01_mask/face-review.png', '头脸投影 · 原尺寸对照'), file('shadow/step01_mask/character-shadowed.kra', '阴影 KRA'), file('shadow/step01_mask/shadows.json', '跟随与裁切关系'), file('shadow/step01_mask/report.md', '绘制报告')],
+  step01: [image('character.png', '投影阴影'), image('face-review.png', '头脸投影 · 原尺寸对照'), file('character.kra', '阴影 KRA'), file('shadows.json', '跟随与裁切关系')],
 });
-const nineFrameArtifacts = (stepId, names) => [...names.flatMap(name => [image(`nine-axis/${stepId}/${name}.png`, `${viewName(name)}参考帧`)]), file(`nine-axis/${stepId}/selected-frames.json`, '选帧记录')];
+const modelArtifacts = (source, extra = []) => [
+  ...extra, ...source ? [file('forms/' + source + '.json', '关键形')] : [],
+  file('parameters.json', '参数与绑定'), file('deformers.json', '累计模型'),
+];
+const artwork = [file('character.kra', '分层画稿'), file('shadows.json', '投影关系')];
+const directions = ['left', 'up', 'down'];
 stepArtifacts.push({
-  step01_video: ['left', 'up', 'down'].map(name => video(`nine-axis/step01_video/${name}.mp4`, `${viewName(name)}视频`)),
-  step02_frames: nineFrameArtifacts('step02_frames', ['left', 'up', 'down']),
-  step03_angles: [
-    file('nine-axis/step03_angles/model/deformers.json', '变形器'),
-    file('nine-axis/step03_angles/model/parameters.json', '参数与绑定'),
-    file('nine-axis/step03_angles/model/forms/head-xy.json', '头部关键形'),
-    file('nine-axis/step03_angles/model/notes.md', '制作说明'),
-  ],
-  'step07_jaw-line': [file('nine-axis/step07_jaw-line/shadows.json','投影关系'),file('nine-axis/step07_jaw-line/forms/jaw-xy.json','二维关键形'),file('nine-axis/step07_jaw-line/deformers.json', '脸部九轴模型'), image('nine-axis/step07_jaw-line/character-nine-axis.png', '合成图'), file('nine-axis/step07_jaw-line/character-nine-axis.kra', '分层 KRA'), file('nine-axis/step07_jaw-line/notes.md', '制作说明')],
-  'step04_hair': [file('nine-axis/step04_hair/deformers.json','头发累计模型'),file('nine-axis/step04_hair/parameters.json','参数与绑定'),file('nine-axis/step04_hair/forms/hair-xy.json','头发二维关键形'),file('nine-axis/step04_hair/character-nine-axis.kra','分层 KRA'),file('nine-axis/step04_hair/notes.md','制作说明')],
-  'step05_head-accessories': [file('nine-axis/step05_head-accessories/shadows.json','投影关系'),file('nine-axis/step05_head-accessories/forms/accessories-xy.json','二维关键形'),file('nine-axis/step05_head-accessories/deformers.json','头部累计模型'),file('nine-axis/step05_head-accessories/character-nine-axis.kra','分层 KRA'),file('nine-axis/step05_head-accessories/notes.md','制作说明')],
-  'step09_head-pitch': [file('nine-axis/step09_head-pitch/deformers.json','完整头部上下模型'),file('nine-axis/step09_head-pitch/notes.md','制作说明')],
-  'step06_head-roll': [file('nine-axis/step06_head-roll/deformers.json','头部 Z 轴模型'), file('nine-axis/step06_head-roll/forms/head-z.json','歪头关键形')],
-  'step08_head-physics': [file('nine-axis/step08_head-physics/deformers.json','头部模型'), file('nine-axis/step08_head-physics/physics.json','头部物理配置'), file('nine-axis/step08_head-physics/forms/head-physics.json','物理关键形'), file('nine-axis/step08_head-physics/parameters.json','物理参数与绑定'), file('nine-axis/step08_head-physics/notes.md','制作说明')],
-  'step10_head-angle-xy': [file('nine-axis/step10_head-angle-xy/deformers.json','完整头部斜角模型'),file('nine-axis/step10_head-angle-xy/head-xy.json','斜角作者模型'),file('nine-axis/step10_head-angle-xy/notes.md','制作说明')],
-  ...Object.fromEntries(['up','down'].map(direction=>[`step09_head-pitch/${direction}`,[file(`nine-axis/step09_head-pitch/${direction}/deformers.json`,'本方向累计模型'),file(`nine-axis/step09_head-pitch/${direction}/notes.md`,'制作说明')]])),
+  step01_video: directions.map(name => video('videos/' + name + '.mp4', viewName(name) + '视频')),
+  step02_frames: [...directions.map(name => image('frames/' + name + '.png', viewName(name) + '参考帧')), file('frames/selected-frames.json', '选帧记录')],
+  step03_angles: modelArtifacts('head-xy'),
+  step04_hair: modelArtifacts('hair-xy', artwork),
+  'step05_head-accessories': modelArtifacts('accessories-xy', artwork),
+  'step06_head-roll': modelArtifacts('head-z'),
+  'step07_jaw-line': modelArtifacts('jaw-xy', artwork),
+  'step08_head-physics': modelArtifacts('head-physics', [file('physics.json', '头部物理')]),
 });
-stepArtifacts.push({
-  ...Object.fromEntries(nativeBodySteps.map(({ id, title, source }) => {
-    const dir = 'body-nine-axis/' + id;
-    return [id, [
-      ...(source === 'bodyShading' ? [file(dir + '/character-nine-axis.kra', '身体画稿'), file(dir + '/shadows.json', '投影关系')] : []),
-      file(dir + '/physics.json', '累计物理'),
-      ...(source ? [file(dir + '/forms/' + source + '.json', title + '关键形')] : []),
-      file(dir + '/parameters.json', '参数与绑定'),
-      file(dir + '/deformers.json', '累计模型'),
-      ...(id === 'step08_body-vtube' ? [file(dir + '/vtube.json', '头身面捕映射')] : []),
-    ]];
-  })),
-});
-for (const index of [1, 3]) {
-  const section = index === 1 ? "raster-layering" : "clothing-raster-layering";
-  for (const phase of ["review-01", "repair-01", "review-02", "repair-02"])
-    stepArtifacts[index][phase] = [file(`${section}/step01/${phase}.md`, phase + " 报告")];
-}
-
+stepArtifacts.push(Object.fromEntries(nativeBodySteps.map(({ id, source }) => [id, modelArtifacts(source, [
+  ...source === 'bodyShading' ? artwork : [], file('physics.json', '累计物理'),
+  ...id === 'step08_body-vtube' ? [file('vtube.json', '头身面捕映射')] : [],
+])])));
 export function groupArtifacts(section, group, files = new Set()) {
   const svg = (path, label, draft) => [
     image(path.replace(/\.svg$/, '.draft.svg'), `${label} · 中间产物`),
-    image(draft, `${label} · 中间产物`),
+    ...(workspace ? [image(draft, `${label} · 中间产物`)] : []),
     image(path, label),
   ];
-  const step = phase => `${section}/${groupStepId(group.id, phase)}`;
-  const extracted = `${step('outline')}/workspace/extracted.png`;
-  const incoming = `${step('outline')}/workspace/extracted.incoming.png`;
+  const workspace = group.webWorkspace;
+  const extracted = `${workspace}/extracted.png`;
+  const incoming = `${workspace}/extracted.incoming.png`;
   return {
     outline: [
-      ...svg(`${section}/parts/${group.id}.svg`, '三态 SVG', `${step('outline')}/workspace/outline.draft.svg`),
-      image(`${section}/parts/${group.id}.png`, '已发布部件 PNG'),
-      image(!files.has(extracted) && files.has(incoming) ? incoming : extracted, '提取草稿 PNG'),
+      ...svg(`${partFiles(section).parts}/${group.id}.svg`, '三态 SVG', `${workspace}/outline.draft.svg`),
+      image(`${partFiles(section).parts}/${group.id}.png`, '已发布部件 PNG'),
+      ...(workspace ? [image(!files.has(extracted) && files.has(incoming) ? incoming : extracted, '提取草稿 PNG')] : []),
     ],
-    children: [file(`${step('children')}/children.json`, '子组分析记录')],
+    children: [],
   };
 }
 
@@ -235,48 +213,24 @@ export function replacementGroupDraft(path, section, groups, files, versions = {
   return undefined;
 }
 
+const facialArtwork = [...artwork, file('facial_parts_manifest.json', '五官审计清单')];
 stepArtifacts.push({
-  step01_artwork: [
-    file('facial-rig/step01_artwork/character-facial.kra', '五官画稿 KRA'),
-    file('facial-rig/step01_artwork/shadows.json', '阴影绑定副本'),
-    file('facial-rig/step01_artwork/facial_parts_manifest.json', '五官审计清单'),
-    file('facial-rig/step01_artwork/notes.md', '审计与补绘说明'),
-  ],
-  'step02_clean-overlays': [
-    file('facial-rig/step02_clean-overlays/character-facial.kra', '清理后画稿 KRA'),
-    file('facial-rig/step02_clean-overlays/shadows.json', '阴影绑定副本'),
-    file('facial-rig/step02_clean-overlays/facial_parts_manifest.json', '清理后清单'),
-    file('facial-rig/step02_clean-overlays/notes.md', '隐藏核验说明'),
-  ],
-  step03_mouth: [file('facial-rig/step03_mouth/validation.json', '嘴部 4×4 验收'), file('facial-rig/step03_mouth/notes.md', '制作说明')],
-  step04_brows: [file('facial-rig/step04_brows/validation.json', '眉部六轴验收'), file('facial-rig/step04_brows/notes.md', '制作说明')],
-  'step05_eye-detail': [
-    file('facial-rig/step05_eye-detail/character-facial.kra', '眼部精修 KRA'),
-    file('facial-rig/step05_eye-detail/shadows.json', '阴影绑定副本'),
-    file('facial-rig/step05_eye-detail/facial_parts_manifest.json', '精修后清单'),
-    file('facial-rig/step05_eye-detail/notes.md', '精修说明'),
-  ],
-  step06_eyes: [file('facial-rig/step06_eyes/validation.json', '眼部几何验收'), file('facial-rig/step06_eyes/notes.md', '制作说明')],
-  'step07_eye-physics': [file('facial-rig/step07_eye-physics/physics.json', '眼部物理配置'), file('facial-rig/step07_eye-physics/notes.md', '制作说明')],
-  'step08_facial-vtube': [file('facial-rig/step08_facial-vtube/vtube.json', '五官面捕映射'), file('facial-rig/step08_facial-vtube/notes.md', '制作说明')],
-  step09_expressions: [file('facial-rig/step09_expressions/expressions.json', '基础表情清单'), file('facial-rig/step09_expressions/notes.md', '制作说明')],
+  step01_artwork: facialArtwork, 'step02_clean-overlays': facialArtwork, 'step05_eye-detail': facialArtwork,
+  step03_mouth: modelArtifacts('facial-mouth'), step04_brows: modelArtifacts(), step06_eyes: modelArtifacts(),
+  'step07_eye-physics': [file('physics.json', '眼部物理配置')],
+  'step08_facial-vtube': [file('vtube.json', '五官面捕映射')],
+  step09_expressions: [file('expressions.json', '基础表情清单')],
 });
+stepArtifacts.push({ step01: [image('lighting/normal.png', '法线'), image('lighting/depth.png', '深度')] });
 stepArtifacts.push({
-  step01: [image('normal-depth/step01_normal-depth/normal.png', '法线'), image('normal-depth/step01_normal-depth/depth.png', '深度'), file('normal-depth/step01_normal-depth/report.md', '贴图报告')],
-});
-stepArtifacts.push({
-  step01_plan: [file('default-motion/step01_plan/plan.json', '部件与动画规划'), file('default-motion/step01_plan/notes.md', '盘点说明')],
-  'step02_active-idle': [
-    file('default-motion/step02_active-idle/physics.json', '有源物理配置'),
-    file('default-motion/step02_active-idle/motions.json', '默认动画清单'),
-    file('default-motion/step02_active-idle/notes.md', '制作与联检记录'),
-  ],
+  step01_plan: [file('motion-plan.json', '部件与动画规划')],
+  'step02_active-idle': [file('physics.json', '有源物理配置'), file('motions.json', '默认动画清单')],
 });
 
 export function workflowSectionVisible(id, run, observed) {
   if (id.startsWith('clothing-')) return run?.clothingMode !== 'off' && observed;
   if (id === 'normal-depth') return observed || !!run && (run.from === id || run.to === id
-    || (run.normalDepth ?? (run.shadowMode === 'normal-depth')) && ['shadow', 'nine-axis'].includes(run.to) && run.from !== 'nine-axis');
+    || run.normalDepth && ['shadow', 'nine-axis'].includes(run.to) && run.from !== 'nine-axis');
   if (id === 'nine-axis') return observed || run?.to === id;
   if (id === 'body-nine-axis') return observed;
   if (id === 'facial-rig') return observed;
@@ -287,11 +241,13 @@ export function workflowSectionVisible(id, run, observed) {
 export function workflowSectionHasProducts(id, files, versions = {}) {
   const has = path => files.has(path) && !versions[path]?.endsWith(':0');
   if (id === 'normal-depth') {
-    return ['normal-depth/step01_normal-depth', 'shadow/step01_normal-depth', 'lighting']
+    return ['lighting']
       .some(directory => ['normal.png', 'depth.png'].some(name => has(directory + '/' + name)));
   }
-  const index = id === 'nine-axis' ? 6 : id === 'body-nine-axis' ? 7 : id === 'facial-rig' ? 8 : id === 'default-motion' ? 10 : undefined;
-  if (index === undefined) return false;
-  return Object.values(stepArtifacts[index]).flat().some(({ path }) =>
-    !/\/(?:source|head_parts_manifest|body_parts_manifest|selected-frames)\.json$|\.md$/.test(path) && has(path));
+  const markers = {
+    'nine-axis': ['videos/left.mp4', 'forms/head-xy.json'],
+    'body-nine-axis': ['forms/bodyX.json'], 'facial-rig': ['facial_parts_manifest.json', 'forms/facial-mouth.json'],
+    'default-motion': ['motion-plan.json', 'forms/default-motion.json'],
+  };
+  return markers[id]?.some(has) ?? false;
 }

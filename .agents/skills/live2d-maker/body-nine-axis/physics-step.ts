@@ -1,10 +1,8 @@
 import { checkBodyTracking, trackingMap, type BodyDirections } from '../shared/deformer/tracking.ts';
 import { checkBodyDrives, seedBodyDrives } from './body-drives.ts';
-import { join } from 'node:path';
 import { bodyVtubeStep, bodyPhysicsStep, type bodyShadingStep, type NativeBodyStep } from '../shared/body-nine-axis.ts';
 import { loadRigMaterials, readShadowBindings, type RigMaterialOptions } from '../shared/deformer/materials.ts';
 import { openSnapshotStage } from '../shared/deformer/snapshot-chain.ts';
-import { hasFile } from '../shared/step-section.ts';
 import { projectPhysicsShadows } from '../shared/tools/edit_physics/projection.ts';
 import { seedPhysics, physicsScope, type PhysicsContext } from '../shared/tools/edit_physics/author.ts';
 import { readRig } from '../shared/tools/rig-context.ts';
@@ -13,15 +11,15 @@ import { bodyAxes, drivers, finishBodyPose, seedBodyPose } from './body-poses.ts
 
 export async function prepareBodyStage(taskRoot: string, id: Exclude<NativeBodyStep, typeof bodyShadingStep>, options: RigMaterialOptions) {
   const stage = bodyModels.stage(id);
-  const stepDir = join(taskRoot, stage.path);
-  const materials = await loadRigMaterials(taskRoot, stage.previous!.path, options);
-  const { base, seed, check, repairTables } = await openSnapshotStage(taskRoot, stage, materials, undefined,
+  const stepDir = taskRoot;
+  const materials = await loadRigMaterials(taskRoot, '.', options);
+  const { base, seed, check, initialized, repairTables } = await openSnapshotStage(taskRoot, stage, materials, undefined,
     id === bodyPhysicsStep ? seedBodyDrives : undefined);
   const context: PhysicsContext = { ...options, taskRoot, stepDir, base, source: (stage.formGroup ?? stage.blendForm)!,
     editableParameters: id === bodyVtubeStep ? [] : id === bodyPhysicsStep ? undefined : [bodyAxes[id]],
     kraPath: materials.kraPath, writableForms: stage.writableForms, assertEdit(snapshot) {
       if (id === bodyPhysicsStep) {
-        checkBodyDrives(base, snapshot);
+        checkBodyDrives(snapshot);
         scope!.checkLocal(snapshot);
       } else if (id !== bodyVtubeStep) {
         check(snapshot);
@@ -29,11 +27,9 @@ export async function prepareBodyStage(taskRoot: string, id: Exclude<NativeBodyS
     },
     drivers };
   const scope = id === bodyPhysicsStep ? physicsScope(context, await readShadowBindings(taskRoot, stepDir)) : undefined;
-  if (!await hasFile(join(stepDir, 'deformers.json'))) {
+  if (!initialized && id !== bodyVtubeStep) {
     if (id === bodyPhysicsStep) {
       await seed(seedPhysics(context));
-    } else if (id === bodyVtubeStep) {
-      await seed(base);
     } else {
       await seed(seedBodyPose(base, id, context.source));
     }

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -77,18 +77,15 @@ test('step01_plan discovers facial-rig upstream, keeps previews local, and runs 
   t.after(() => rm(root, { recursive: true, force: true }));
   const task = join(root, 'demo');
 
-  const artDir = join(task, 'facial-rig/step05_eye-detail');
-  const exprDir = join(task, 'facial-rig/step09_expressions');
-  await mkdir(artDir, { recursive: true });
-  await mkdir(exprDir, { recursive: true });
-  await writeFile(join(artDir, 'character-facial.kra'), Buffer.from(zipSync({
+  const artDir = task;
+  await mkdir(task);
+  const manager = await (await import('../../shared/tests/managed-task.ts')).managedTask(task);
+  await writeFile(join(artDir, 'character.kra'), Buffer.from(zipSync({
     'maindoc.xml': strToU8('<?xml version="1.0" encoding="UTF-8"?><DOC xmlns="http://www.calligra.org/DTD/krita"><IMAGE width="512" height="512" name="demo" colorspacename="RGBA"><layers /></IMAGE></DOC>'),
   })));
   await writeFile(join(artDir, 'shadows.json'), JSON.stringify({ shadows: [] }));
-  await writeFile(join(artDir, 'source.json'), JSON.stringify({ document: 'facial-rig/step05_eye-detail/character-facial.kra' }));
-  await saveStepSnapshot(task, 'facial-rig/step09_expressions', minimalSnapshot());
-  await writeFile(join(exprDir, '.completed'), '');
-
+  await saveStepSnapshot(task, '.', minimalSnapshot());
+  await manager.seed('facial-rig', ['character.kra', 'shadows.json', 'deformers.json', 'parameters.json'], 'step09_expressions');
   assert.equal(await discoverDefaultMotionUpstream(task), 'facial-rig/step09_expressions');
 
   const knowledge = stepKnowledge('default-motion', 'step01_plan');
@@ -100,31 +97,44 @@ test('step01_plan discovers facial-rig upstream, keeps previews local, and runs 
   assert.ok(declaredTools.includes('submit_default_motion_plan'));
   assert.ok(!declaredTools.some(name => name.startsWith('edit_')));
 
-  const prepared = await prepareDefaultMotionPlan(task, 'default-motion/step01_plan', { injectedAgents: true });
+  await mkdir(join(task, 'workspace/default-motion/step01_plan/001'), {recursive:true});
+  const prepared = await prepareDefaultMotionPlan(task, 'workspace/default-motion/step01_plan/001', { injectedAgents: true });
   assert.equal(prepared.source.upstream, 'facial-rig/step09_expressions');
-  assert.equal(prepared.source.document, 'facial-rig/step05_eye-detail/character-facial.kra');
-  assert.equal(prepared.source.shadows, 'facial-rig/step05_eye-detail/shadows.json');
+  assert.equal(prepared.source.document, 'character.kra');
+  assert.equal(prepared.source.shadows, 'shadows.json');
 
   const generatedPreview = await previewPath(prepared.context, undefined, 'check', 'png');
-  assert.ok(generatedPreview.replace(/\\/g, '/').includes('default-motion/step01_plan/workspace/views/'), generatedPreview);
+  assert.ok(generatedPreview.replace(/\\/g, '/').includes('workspace/default-motion/step01_plan/001/views/'), generatedPreview);
   await assert.rejects(
-    previewPath(prepared.context, 'facial-rig/step09_expressions/hijack.png', 'check', 'png'),
-    /must stay inside default-motion\/step01_plan/,
+    previewPath(prepared.context, join(task, 'facial-rig/step09_expressions/hijack.png'), 'check', 'png'),
+    /must stay inside workspace\/default-motion\/step01_plan/,
   );
 
   // Incomplete upstream snapshots must never be auto-selected or accepted explicitly.
-  const runningDir = join(task, 'facial-rig/step10_unfinished');
-  await mkdir(runningDir, { recursive: true });
-  await saveStepSnapshot(task, 'facial-rig/step10_unfinished', minimalSnapshot());
-  await writeFile(join(runningDir, '.running'), '');
+  await manager.run(async () => {
+    const { steps } = await import('../../workflow/executions.ts');
+    const id = 'facial-rig/step10_unfinished';
+    await steps.getStore()!({ kind: 'begin', dir: id, step: id, outputs: ['deformers.json'] });
+  });
   assert.equal(await discoverDefaultMotionUpstream(task), 'facial-rig/step09_expressions');
   await assert.rejects(
     discoverDefaultMotionUpstream(task, 'facial-rig/step10_unfinished'),
     /尚未完成/,
   );
 
+  // The following step has already changed the live model. Planning must
+  // inspect and validate the committed source and still write views locally.
+  await rm(join(task, 'parameters.json'));
+  await manager.run(async () => {
+    const { context } = await prepareDefaultMotionPlan(task, 'workspace/default-motion/step01_plan/001', { injectedAgents: true });
+    assert.notEqual(context.stepDir, task);
+    assert.equal(context.taskRoot, task);
+    assert.ok(context.kraPath?.startsWith(context.stepDir));
+    assert.ok((await previewPath(context, undefined, 'check', 'png')).includes('workspace/default-motion/step01_plan/001/views'));
+  });
+
   let observedTask: AgentTask | undefined;
-  const summary = await runWorkflow({
+  const summary = await manager.run(() => runWorkflow({
     name: 'demo',
     dir: root,
     step: 'step01_plan',
@@ -147,25 +157,19 @@ test('step01_plan discovers facial-rig upstream, keeps previews local, and runs 
           skippedParts: [{ name: '双手', reason: '双手交叠于身前，不做独立摆臂以免穿帮。' }],
         }, new AbortController().signal);
         assert.equal(response.success, true);
-        await writeFile(join(task, 'default-motion/step01_plan/notes.md'), '# 盘点结论\n已完成角色全身盘点。\n');
         return {
-          text: JSON.stringify({ error: null }),
+          text: '已完成角色全身盘点。',
           logDirectory: join(task, 'default-motion/agents/mock'),
           images: [],
         };
       },
     },
-  });
+  }));
 
   // Switching upstream after completion without --retry must fail clearly.
-  const altDir = join(task, 'facial-rig/step08_facial-vtube');
-  await mkdir(altDir, { recursive: true });
-  await saveStepSnapshot(task, 'facial-rig/step08_facial-vtube', minimalSnapshot());
-  await writeFile(join(altDir, '.completed'), '');
-  await assert.rejects(
-    runWorkflow({ name: 'demo', dir: root, upstreamStep: 'facial-rig/step08_facial-vtube' }, { agents: { async run() { throw Error('should not run'); } } }),
-    /--retry/,
-  );
+  await assert.rejects(manager.run(() =>
+    runWorkflow({ name: 'demo', dir: root, upstreamStep: 'facial-rig/step08_facial-vtube' }, { agents: { async run() { throw Error('should not run'); } } })),
+    /--retry/);
 
   assert.match(summary, /step01_plan/);
   assert.equal(observedTask?.step, 'default_motion_plan');
@@ -173,10 +177,11 @@ test('step01_plan discovers facial-rig upstream, keeps previews local, and runs 
   assert.equal(savedPlan?.activeParts.length, 2);
   assert.equal(savedPlan?.motionClips.length, 2);
   assert.equal(savedPlan?.skippedParts[0].name, '双手');
-  assert.equal(await resolveStepKraPath(task, 'default-motion/step01_plan'), 'facial-rig/step05_eye-detail/character-facial.kra');
-  assert.equal(shadowBindingsPath(task, 'default-motion/step01_plan'), 'facial-rig/step05_eye-detail/shadows.json');
+  assert.equal(await resolveStepKraPath(task, 'default-motion/step01_plan'), 'character.kra');
+  assert.equal(shadowBindingsPath(task, 'default-motion/step01_plan'), 'shadows.json');
   await assert.rejects(stat(join(task, 'default-motion/step01_plan/deformers.json')), { code: 'ENOENT' });
-  await assert.doesNotReject(stat(join(task, 'default-motion/step01_plan/.completed')));
-  const notes = await readFile(join(task, 'default-motion/step01_plan/notes.md'), 'utf8');
-  assert.match(notes, /盘点结论/);
+  const result = await manager.execution('default-motion/step01_plan');
+  assert.equal(result.state, 'completed');
+  assert.deepEqual(result.outputs, ['motion-plan.json']);
+  assert.equal(result.sources?.['facial-rig/step09_expressions'], manager.state.executions?.['facial-rig/step09_expressions']);
 });

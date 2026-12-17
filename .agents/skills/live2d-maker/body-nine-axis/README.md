@@ -11,9 +11,9 @@ pnpm body-nine-axis --name <任务名> --dir <绝对运行根目录> --krita <�
 
 用 `--step` 选择一步，`--dry-run` 查看实际提示。身体 X、Y、Z 共用 `body_nine_axis_xyz_agent_model`。角色横移、阴影、物理和头身面捕映射各用一个[独立模型配置](../references/model-presets.md#默认配置)。
 
-默认续接原会话并跳过已完成步骤。`.rounds.json` 固定本步轮次计划和验收通过的前缀，轮次、会话、步骤完成标记相互独立。单步 `--resume` 保留进度与快照，换会话继续。单步 `--retry` 清除该步及后续原生身体步骤的产物、轮次和会话后重做。诊断与轮次文件不随成果导出。
+步骤状态、Agent 请求和过程图见[运行目录与恢复](../workflow/README.md#输入产物与续跑)。继续保留原会话，恢复从当前进度换会话，重试只撤回目标及受影响的交付。
 
-[bodyModels](physics-stage.ts) 定义[累计模型快照链](../shared/README.md#累计模型快照)。各步保存完整轻量表，沿用上游 KRA、投影与关键形的原始引用。头部和身体 Step01–07 直接用模型参数预览。Step08 继承 Step07 的驱动与姿势，在内存中预览候选映射，选定方向和宿主移动模式后才写入 `vtube.json`。
+[bodyModels](physics-stage.ts) 定义[模型交接](../shared/README.md#累计模型快照)。身体步骤使用根目录的画稿和累计模型表。Step07 在 `physics.json` 添加身体物理，关键形组写入 `forms/body-physics.json`。Step08 生成统一的头身 `vtube.json`。
 
 | 步骤 | 交付 | 验收重点 |
 | --- | --- | --- |
@@ -21,7 +21,7 @@ pnpm body-nine-axis --name <任务名> --dir <绝对运行根目录> --krita <�
 | `step02_body-y` | bodyY | 从领口、肩背与手臂读出俯仰，头颈整体随动，露颈变化由头部 Y 负责。保持当前 X 的腰胯与腿脚支撑，按需补转身与俯仰的交点差异 |
 | `step03_body-z` | bodyZ | 侧倾、承重和肩颈衔接 |
 | `step05_xpos` | bodyPosX | 固定画幅看角色整体移位，站姿向移动侧迈开一步。依托固定支撑、无法挪位时可留空 |
-| `step06_body-shading` | bodyShading、KRA 和投影副本 | 修补运动露底，按实际姿态调整明暗和投影 |
+| `step06_body-shading` | bodyShading、KRA 和投影 | 修补运动露底，按实际姿态调整明暗和投影 |
 | `step07_body-physics` | physics、physics.json 与内部输入 | 俯仰、转身、侧倾、已有的横移、联合运动 |
 | `step08_body-vtube` | vtube.json | 选择身体 X/Z 正反绑与横移来源，统一生成头身映射 |
 

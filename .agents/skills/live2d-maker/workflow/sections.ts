@@ -11,11 +11,12 @@ import { runWorkflow as characterRaster, help as characterRasterHelp } from '../
 import { runWorkflow as clothingRaster, help as clothingRasterHelp } from '../clothing-raster-layering/run.ts';
 import { runWorkflow as assemble, help as assemblyHelp } from '../character-assembly/run.ts';
 import { runWorkflow as nineAxis, help as nineAxisHelp, selectsNineAxisVideo } from '../nine-axis/run.ts';
-import { resolveInput, taskDirectory, type SectionId } from '../shared/paths.ts';
+import { resolveInput, taskDirectory } from '../shared/paths.ts';
+import type { SectionId } from '../shared/workflow-graph.ts';
 import { taskOriginal, type TaskOptions, type TaskRun } from './state.ts';
 import { missingDeliveries, nativeHeadStep } from '../shared/step-deliveries.ts';
 import { readStep } from '../shared/step-chain.ts';
-import { headModelSteps, headPhysicsStep, nineAxisArtifacts } from '../shared/nine-axis.ts';
+import { headModelSteps, headPhysicsStep } from '../shared/nine-axis.ts';
 import type { SectionRun } from '../shared/step-section.ts';
 import type { StepAction } from './step-actions.ts';
 import { preflightTaskInputs } from './preflight-inputs.ts';
@@ -121,11 +122,11 @@ export const sections = {
       if ((await readStep(join(nineDir, id))).status === 'completed' && await nativeHeadStep(nineDir, id)) {
         const missing = await missingDeliveries(nineDir, 'nine-axis', id, { includeChildren: false });
         if (missing.length) throw Error(`九轴步骤 ${id} 缺少非空交付文件：${missing.join('、')}。请恢复文件，或对该步骤重试。`);
-        return { summary, output: nineAxisArtifacts.headPhysics, completed: true };
+        return { summary, output: 'physics.json', completed: true };
       }
       for (const id of headModelSteps.slice(1, -1).reverse()) {
         if ((await readStep(join(nineDir, id))).status === 'completed') {
-          return { summary, output: 'nine-axis/' + id + '/deformers.json', completed: false };
+          return { summary, output: 'deformers.json', completed: false };
         }
       }
       return { summary, completed: false };

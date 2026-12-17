@@ -1,3 +1,5 @@
+import { recordStep } from './execution-fixture.ts';
+import { stubHistoryReader } from '../../.agents/skills/live2d-maker/shared/tests/managed-task.ts';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { cp, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
@@ -84,11 +86,8 @@ test('legacy settings.json and run.json containing stale ffmpeg load cleanly; ni
   assert.equal((await b.post('start', { name: 'head' })).status, 202);
   assert.equal('ffmpeg' in started[0], false);
 
-  // A legacy run.json carrying an obsolete ffmpeg field still resumes cleanly.
-  const legacy = { ...JSON.parse(await readFile(record, 'utf8')), ffmpeg: '/opt/removed-ffmpeg' };
-  await writeFile(record, JSON.stringify(legacy));
-  const step = join(b.dir, 'head', 'nine-axis', 'step02_frames'); await mkdir(step, { recursive: true });
-  await writeFile(join(step, '.running'), 'active');
+  stubHistoryReader(t);
+  await recordStep(join(b.dir,'head'),'nine-axis/step02_frames','running');
   const resumed = await b.post('task-action', { name: 'head', action: 'resume', section: 'nine-axis' });
   assert.equal(resumed.status, 202);
   assert.equal('ffmpeg' in started[1], false);

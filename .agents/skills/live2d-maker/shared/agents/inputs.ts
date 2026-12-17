@@ -2,7 +2,7 @@ import { mkdir, copyFile, writeFile } from 'node:fs/promises';
 import { isAbsolute, join, resolve } from 'node:path';
 import { copyAsPng } from '../png.ts';
 
-export const referencesDirectory = (outputDirectory: string) => join(outputDirectory, 'workspace', 'references');
+export const referencesDirectory = (outputDirectory: string) => join(outputDirectory, 'references');
 export type FileInput = { name: string } & ({ source: string } | { content: string | Uint8Array });
 
 // Only inputs that need materialization pass through here. Prompt text/native

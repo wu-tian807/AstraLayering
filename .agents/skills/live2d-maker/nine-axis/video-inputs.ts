@@ -14,8 +14,8 @@ export async function savedVideoBytes(path: string): Promise<number> {
 }
 
 export async function preflightTurnVideo(task: string, environment: WorkflowEnvironment, retry?: 'step' | 'task') {
-  const root = join(task, 'nine-axis'), directory = join(root, 'step01_video');
-  const { status } = await readStep(directory);
+  const root = join(task, 'nine-axis'), directory = join(task, 'videos');
+  const { status } = await readStep(join(root, 'step01_video'));
   // Targeted retry clears this step. Task retry only clears recovery candidates.
   const missing = retry === 'task' && status === 'completed'
     ? await missingDeliveries(root, 'nine-axis', 'step01_video') : [];

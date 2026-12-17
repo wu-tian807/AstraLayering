@@ -1,34 +1,21 @@
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
+import { recordStep, putFile } from './execution-fixture.ts';
 import { facialRigProgress } from '../facial-rig-progress.ts';
 
-test('五官进度按步骤标记与验证警告生成只读卡片状态', async t => {
+test('五官进度按执行索引与验证警告生成只读卡片状态', async t => {
   const root = await mkdtemp(join(tmpdir(), 'facial-progress-'));
   t.after(() => rm(root, { recursive: true, force: true }));
-  const mouth = join(root, 'facial-rig/step03_mouth');
-  const eyes = join(root, 'facial-rig/step06_eyes');
-  await mkdir(mouth, { recursive: true });
-  await mkdir(eyes, { recursive: true });
-  await writeFile(join(mouth, 'parameters.json'), '{}\n');
-  await writeFile(join(mouth, 'deformers.json'), '{}\n');
-  await writeFile(join(mouth, '.completed'), '');
-  await writeFile(join(eyes, '.running'), '');
-  await writeFile(join(eyes, 'parameters.json'), '{}\n');
-  await writeFile(join(eyes, 'deformers.json'), '{}\n');
-  await writeFile(join(eyes, 'validation.json'), JSON.stringify({
-    diagnostics: [{ severity: 'warning', code: 'FACIAL_MOUTH_COMBINATION', message: '组合偏差 1.2 px' }],
-  }) + '\n');
-
-  const files = new Set([
-    'facial-rig/step03_mouth/parameters.json', 'facial-rig/step03_mouth/deformers.json',
-    'facial-rig/step06_eyes/parameters.json', 'facial-rig/step06_eyes/deformers.json',
-    'facial-rig/step06_eyes/validation.json',
-  ]);
+  await recordStep(root, 'facial-rig/step03_mouth', 'completed', {outputs: ['parameters.json', 'deformers.json']});
+  const eyes = await recordStep(root, 'facial-rig/step06_eyes', 'running', {name:'eyes'});
+  const validation = eyes.workspace + '/validation.json';
+  await putFile(root, validation, { diagnostics: [{severity:'warning',message:'组合偏差 1.2 px'}] });
+  const files = new Set([validation, 'parameters.json', 'deformers.json']);
   const errors: string[] = [];
-  const progress = await facialRigProgress(root, files, errors);
+  const progress = await facialRigProgress(root, files, errors, true);
 
   assert.equal(progress.id, 'facial-rig');
   assert.equal(progress.states.step03_mouth, 'done');

@@ -5,10 +5,10 @@ import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 import sharp from 'sharp';
 import { fromTaskPath, toTaskPathReal } from '../task-paths.ts';
-export { labeledSheet, svgOverlay } from '../preview-layout.ts';
 import { shadowLayerIds, shadowUuid } from '../deformer/shadow-visibility.js';
 import type { Bbox, StepSnapshot, Vec2 } from '../deformer/types.js';
 import { layerPaths, matchesPath, stepPath, type readRig, type RigToolContext } from './rig-context.ts';
+export { labeledSheet, svgOverlay } from '../preview-layout.ts';
 
 export type Crop = 'head' | 'half' | 'full' | Bbox;
 export type Reference = string | { path: string; bounds?: Bbox };
@@ -236,7 +236,7 @@ export async function edgeOverlay(model: Buffer, reference?: Buffer) {
 
 export async function previewPath(context: RigToolContext, output: string | undefined, prefix: string, extension: 'png' | 'mp4' = 'png') {
   const baseDir = context.previewDir ? fromTaskPath(context.taskRoot, context.previewDir) : stepPath(context);
-  const path = output ? fromTaskPath(context.taskRoot, output) : join(baseDir, 'workspace', 'views', prefix + '-' + randomUUID() + '.' + extension);
+  const path = output ? fromTaskPath(context.previewDir ? baseDir : context.taskRoot, output) : join(baseDir, ...(context.previewDir ? [] : ['workspace']), 'views', prefix + '-' + randomUUID() + '.' + extension);
   const lexical = await toTaskPathReal(context.taskRoot, path);
   // Also check physical parent resolution for absolute paths under a symlink.
   const parent = await toTaskPathReal(context.taskRoot, await physicalParent(dirname(path)));

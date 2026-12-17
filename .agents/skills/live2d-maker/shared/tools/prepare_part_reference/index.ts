@@ -1,3 +1,4 @@
+import { partPath } from '../../part/artifact-facts.ts';
 import { join } from 'node:path';
 import sharp from 'sharp';
 import { textResult, type FunctionTool } from '../../harness/function-tools.ts';
@@ -89,7 +90,7 @@ export function createPartReferenceTool(input: PartLayeringInput, sourceImage: s
       }
       const id = args.part_id;
       const output = imagePath(args.output_dir, 'output_dir');
-      const groups = normalizeGroups((await readJson(join(input.directory, 'groups.json')))?.groups);
+      const groups = normalizeGroups((await readJson(partPath(input.directory, 'groups')))?.groups);
       const part = walkGroups(groups).find(({ group }) => group.id === id)?.group;
       if (!part || part.groups.length) throw new Error(`未知的终止部件：${id}`);
 

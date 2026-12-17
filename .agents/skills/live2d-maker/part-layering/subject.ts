@@ -1,3 +1,4 @@
+import { activeExecution, stepDraft } from '../workflow/executions.ts';
 import { readFile, rm, writeFile } from 'node:fs/promises';
 import sharp from 'sharp';
 import { join } from 'node:path';
@@ -12,11 +13,13 @@ import { taskRootOf } from '../shared/task-paths.ts';
 import { partSteps } from '../shared/step-paths.js';
 import type { AgentDispatcher } from '../shared/agents/dispatcher.ts';
 import { fitReferenceSize, produce, writeJson } from './preparation-state.ts';
+import { AgentBlocked, findBlocker } from '../shared/agents/system-tools.ts';
+import { checkedTurn, asCheck } from '../shared/harness/checked-turn.ts';
 import { hasFile } from '../shared/step-section.ts';
 
 type SubjectChoice = { version: 1; mode: 'single' | 'fuse' | 'blocked'; reason: string; originalHash: string };
-const subjectChoicePath = (section: string) => join(section, partSteps.subject, 'selection.json');
-const subjectImagePath = (section: string) => join(section, 'references', 'subject.png');
+const subjectChoicePath = (section: string) => join(taskRootOf(section), 'selection.json');
+const subjectImagePath = (section: string) => join(taskRootOf(section), 'subject.png');
 
 export async function readSubjectChoice(section: string): Promise<SubjectChoice | undefined> {
   try {
@@ -26,12 +29,6 @@ export async function readSubjectChoice(section: string): Promise<SubjectChoice 
     return value;
   } catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error; }
 }
-
-const subjectOutput = {
-  type: 'object',
-  properties: { block: { type: 'boolean' }, reason: { type: 'string' } },
-  required: ['block', 'reason'], additionalProperties: false,
-};
 
 async function publishSubject(input: string, output: string, options: ReferenceProcessingOptions) {
   options.signal?.throwIfAborted();
@@ -46,9 +43,10 @@ export async function prepareSubject(original: string, section: string, options:
   const { signal } = options;
   const saved = await readSubjectChoice(section), originalHash = await fileHash(original);
   if (saved && saved.originalHash !== originalHash) throw new Error('原图与已保存的主体判断不一致，请使用新任务。');
-  if (saved?.mode === 'blocked') throw new Error('输入阻断：' + saved.reason);
+  if (saved?.mode === 'blocked' && !activeExecution.getStore()?.execution.units.some(unit => unit.state === 'pending'))
+    throw new AgentBlocked(saved.reason);
   const output = subjectImagePath(section);
-  const pending = join(section, partSteps.subject, 'subject-input.png');
+  const pending = join(await stepDraft(section, partSteps.subject), 'subject-input.png');
   if (saved && await hasFile(output)) {
     if (saved.mode === 'fuse') await rm(pending, { force: true });
     return;
@@ -71,53 +69,43 @@ export async function prepareSubject(original: string, section: string, options:
 
   const knowledge = stepKnowledge('part-layering', partSteps.subject);
   const toolDirectory = fileURLToPath(new URL('./tools/', import.meta.url));
-  let reuse = false;
-  const result = await agents.run({
-    step: 'part_subject_selection', name: '判断输入主体', outputDirectory: partSteps.subject, outputSchema: subjectOutput,
+  let reuse: string | undefined;
+  const choice = await checkedTurn({ agents, signal, task: {
+    step: 'part_subject_selection', name: '判断输入主体', outputDirectory: partSteps.subject,
     prompt: knowledge.render('main', { input: original }, { taskRoot: taskRootOf(section) }),
     tools: knowledge.tools('main', [{
       ...toolDefinition('reuse_reference', toolDirectory),
       async execute(input, signal) {
-        signal?.throwIfAborted();
+        signal.throwIfAborted();
         const reason = (input as { reason?: unknown } | null)?.reason;
         if (typeof reason !== 'string' || !reason.trim()) throw new Error('复用参考需要填写判断理由。');
-        reuse = true;
+        reuse = reason.trim();
         return textResult({ reuse: true });
       },
     }]),
-  }, signal);
+  }, check: result => asCheck('invalid-output', async () => {
+    const reason = reuse;
+    reuse = undefined;
+    if (reason) {
+      if (result.images.length) throw new Error('主体参考只能选择复用或生图。');
+      return { mode: 'single' as const, reason };
+    }
+    const image = result.images.at(-1);
+    if (!image) throw new Error('未选择复用，也未交付主体融合 PNG。');
+    const bytes = await readFile(image.savedPath);
+    if (!isPng(bytes)) throw new Error('多视图融合的交付文件须为 PNG。');
+    return { mode: 'fuse' as const, reason: result.text.trim() || '多视图融合', bytes };
+  }) }).catch(async error => {
+    const blocker = findBlocker(error);
+    if (blocker) await save('blocked', blocker.message);
+    throw error;
+  });
   signal?.throwIfAborted();
-  const decision = JSON.parse(result.text);
-  if (typeof decision?.block !== 'boolean' || typeof decision.reason !== 'string' || !decision.reason.trim()) {
-    throw new Error('主体判断须交付 block 和原因。');
-  }
-  const reason: string = decision.reason;
-  if (decision.block) {
-    await save('blocked', reason);
-    throw new Error('输入阻断：' + reason);
-  }
-  if (reuse) {
-    if (result.images.length) throw new Error('主体参考只能选择复用或生图。');
-    await save('single', reason);
+  if (choice.mode === 'single') {
+    await save(choice.mode, choice.reason);
     return publishSubject(original, output, options);
   }
-  const image = result.images.at(-1);
-  if (!image) throw new Error('多视图融合未交付 PNG。');
-  const bytes = await readFile(image.savedPath);
-  if (!isPng(bytes)) throw new Error('多视图融合的交付文件须为 PNG。');
-  signal?.throwIfAborted();
-  await produce(pending, temporary => writeFile(temporary, bytes));
-  await save('fuse', reason);
+  await produce(pending, temporary => writeFile(temporary, choice.bytes));
+  await save(choice.mode, choice.reason);
   await publishFusion();
-}
-
-export async function subjectReference(section: string, original: string, options: ReferenceProcessingOptions = {}): Promise<string> {
-  const image = subjectImagePath(section);
-  const choice = await readSubjectChoice(section);
-  if (choice?.mode === 'blocked') throw new Error('输入阻断：' + choice.reason);
-  if (await hasFile(image)) return image;
-  if (choice?.mode === 'fuse') throw new Error('主体参考图缺失，请恢复已交付文件。');
-  // An older standard-reference step can still be unfinished when this file contract is introduced.
-  await publishSubject(original, image, options);
-  return image;
 }

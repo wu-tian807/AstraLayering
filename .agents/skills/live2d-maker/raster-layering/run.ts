@@ -9,17 +9,10 @@ export const help = `raster-layering — 按顺序执行 Krita 栅格分层流�
 只查安装：pnpm raster-layering --krita <可执行文件路径> --check-krita
 查看提示词：首次运行参数后加 --dry-run（检查路径和 Krita，不调用模型、不写文件）
 
-默认任务保存到运行根目录 .run/<任务名>/raster-layering/（仓库内为仓库根 .run，独立安装为 skill 上一级的 .run），不受启动工作目录影响。
---dir <绝对路径> 可指定运行根目录，任务保存到 <dir>/<任务名>/raster-layering/；后续管线与续跑使用相同 --dir。
---krita 每次启动（含续跑）都必须显式提供：独立 section 不保存配置，总入口从任务根 run.json 传入；不会自动下载、安装或搜索 Krita。
---knowledge 同样每次都须提供：该目录完整替换 skill 自带的 knowledge/，启动前检查全部文件，缺失即拒绝运行。
-按 --name 直接读取同名 part-layering/ 的 parts、参考、groups.json 与 occlusion.json，无需指定输入路径。缺少产物时提示上游命令与手动放置路径。
-不复制上游输入，不保存配置；各步 thread 记在 agents/steps/<stepNN>/session.json，步骤状态由 .running / .completed 决定。
-中断保留 .running 并继续原 thread；用总入口 pnpm start --name <任务名> --retry --section raster-layering --step <stepNN>（或网页「重试」）只重做该步骤并开启新 thread，已完成的后续步骤沿用；上游 occlusion.json 的修正保留。
-step01 依赖上游 part 的最后一步 occlusion：该步未完成时拒绝运行；part 重做后本管线已完成步骤沿用，不自动重跑，需要时对相应步骤重试。
-各步模型读取 .env 的 raster_step01_agent_model、raster_step02_agent_model、raster_step03_agent_model 与 raster_step01_review_agent_model，默认值见 example.env。
-第一步 reviewer 每次新会话；反馈由原绘制 thread 全部修完。最多检查两次，无问题即结束，第二次修完不再检查。
-每步新建自己的绘制 thread，本步绘制与返修共用；第三步优化素体内衬与防穿帮，交付 character-dressup-base.kra、同名 PNG 和 report.md，不设 reviewer；素体未换装时直接复制第二步成果。
+默认任务保存在 .run/<任务名>/，--dir 指定运行根目录。独立启动每次提供 --krita 和 --knowledge。
+人物读取 parts/character、groups.json、occlusion.json 和素体参考，原地更新 base-character.kra。无需处理内衬时第三步沿用第二步工程。
+首次绘制与返修共用画师会话，审阅会话独立。大步骤完成后保存本地 Git 提交。
+工作台或总入口的 --continue 接回原会话，--resume 保留成果交给新会话，--retry 重做选择的步骤并撤回依赖它的交付。
 `;
 
 export const section = partRasterSection({ id: 'raster-layering', inputSection: 'part-layering', steps });

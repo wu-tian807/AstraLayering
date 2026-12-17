@@ -12,15 +12,9 @@ export const help = `character-assembly — 单 agent 组装人物与衣服 KRA
 --dry-run 检查输入和 Krita 并展示提示词，不调用模型、不写任务文件。
 --check-krita --krita <可执行文件路径> 只检查指定的 Krita。
 
-从同名任务读取：
-  raster-layering/step03/character-dressup-base.kra
-  clothing-raster-layering/step02/clothing-soft-edges.kra
-  part-layering/references/simplified-subject.png
-交付到 <运行根目录>/<name>/character-assembly/step01/：
-  character-assembled.kra、character-assembled.png、report.md
-使用 assembly_agent_model 配置，默认 gpt-6.3-astra / high；只有一个绘制 agent，不设 reviewer。
-.run 不参与路径拼接；各步 thread 记在 agents/steps/<stepNN>/session.json，.running 续原 thread，.completed 跳过。
-用总入口 pnpm start --name <任务名> --retry --section character-assembly --step step01（或网页「重试」）重置本步和 thread，不修改上游产物。
+从任务根目录读取 base-character.kra、simplified-subject.png 和换装时需要的 clothing.kra。
+交付 character.kra 和 character.png。无需换装时直接沿用素体。使用 assembly_agent_model。
+通过总入口或工作台继续原会话、恢复到新会话或重试本步。
 `;
 
 export const section: KritaSection<AssemblyInput> = {
@@ -31,6 +25,7 @@ export const section: KritaSection<AssemblyInput> = {
       [input.characterKra, kraFileNames.characterAssembled],
       [companionPngPath(input.characterKra), companionPngPath(kraFileNames.characterAssembled)],
     ]),
+  inputs: input => [input.characterKra, input.clothingKra ?? companionPngPath(input.characterKra), input.simplifiedCharacter],
   resolveInput: resolveAssemblyInput, validateInput: isAssemblyInput, inputDirectories, buildPrompt,
 };
 

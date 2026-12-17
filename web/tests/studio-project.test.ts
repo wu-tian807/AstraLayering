@@ -1,10 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import fs, { mkdir, mkdtemp, realpath, readFile, writeFile, stat, symlink, rm, utimes } from "node:fs/promises";
+import fs, { mkdir, mkdtemp, realpath, writeFile, symlink, rm } from "node:fs/promises";
 import { join, basename } from "node:path";
 import { tmpdir } from "node:os";
 import { syncBuiltinESMExports } from 'node:module';
-import { createHash } from 'node:crypto';
 import { strToU8, zipSync } from 'fflate';
 import sharp from 'sharp';
 import { openPage } from './browser-page.ts';
@@ -48,36 +47,37 @@ async function linkOutput(target: string, link: string) {
   }
 }
 
-test('project discovery skips artwork reads without provenance and shares digests until a file revision changes', async t => {
+async function lightingRun(f: Awaited<ReturnType<typeof fixture>>, source = 'assembly', mapsState = 'completed') {
+  const assembly = 'character-assembly/step01', mask = 'shadow/step01_mask', maps = 'normal-depth/step01_normal-depth';
+  const executions = { [assembly]: source, [mask]: 'mask', [maps]: 'maps' };
+  for (const [step, executionId] of Object.entries(executions)) {
+    await f.put('agents/progress/' + executionId + '.json', JSON.stringify({
+      executionId, step, dir: step, units: [], baseCommit: 'b'.repeat(40),
+      sources: { [assembly]: 'assembly' }, state: step === maps ? mapsState : 'completed',
+    }));
+  }
+  await f.put('run.json', JSON.stringify({ version: 2, executions, sections: {}, status: 'ready' }));
+}
+
+test('project polling checks the assembly execution without rereading either artwork file', async t => {
   const f = await fixture(t);
   await f.put(studioArtifacts.document, 'AAAA');
   await f.put(studioArtifacts.color, 'BBBB');
+  await lightingRun(f);
   const paths = [studioArtifacts.document, studioArtifacts.color].map(path => join(f.project, path));
-  const fixed = new Date('2020-01-01');
-  await utimes(paths[0], fixed, fixed);
   const reads = t.mock.method(fs, 'readFile');
   syncBuiltinESMExports();
   t.after(() => { reads.mock.restore(); syncBuiltinESMExports(); });
-  const counts = () => paths.map(path => reads.mock.calls.filter(call => call.arguments[0] === path).length);
   const discover = async () => {
     const r = await f.get();
     assert.equal(r.status, 200);
     return r.json();
   };
-  await discover();
-  assert.deepEqual(counts(), [0, 0]);
-  const hash = (text: string) => createHash('sha256').update(text).digest('hex');
-  await f.put(shadowArtifacts.selection, JSON.stringify({
-    version: 1, mode: 'mask', sourceKraHash: hash('AAAA'), sourceColorHash: hash('BBBB'),
-  }));
   const polls = await Promise.all([discover(), discover(), discover()]);
-  assert.ok(polls.every(p => p.maskStale === false));
-  assert.deepEqual(counts(), [1, 1]);
-  await f.put(studioArtifacts.document, 'CCCC');
-  await utimes(paths[0], fixed, fixed);
+  assert.ok(polls.every(p => p.maskStale === false && p.mapsStale === false));
+  await lightingRun(f, 'new-assembly');
   assert.equal((await discover()).maskStale, true);
-  await discover();
-  assert.deepEqual(counts(), [2, 1], 'ctime invalidates a same-size rewrite with restored mtime');
+  assert.ok(!reads.mock.calls.some(call => paths.includes(String(call.arguments[0]))));
 });
 
 test('browser Back restores the installed Studio page and framing from the history cache', async t => {
@@ -90,7 +90,7 @@ test('browser Back restores the installed Studio page and framing from the histo
     'maindoc.xml': strToU8('<DOC><IMAGE width="32" height="32"><layers><layer name="Paint" nodetype="paintlayer" visible="1" uuid="face"/></layers></IMAGE></DOC>'),
     'mergedimage.png': image,
   }));
-  await f.put('run.json', '{"version":1,"status":"ready","sections":{}}');
+  await f.put('run.json', '{"version":2,"status":"ready","sections":{}}');
   await page.goto(f.base + '/studio?folder=' + encodeURIComponent(f.project));
   await page.waitForFunction(() => {
     const d = (window as any).studioDiagnostics?.();
@@ -140,32 +140,29 @@ test('studio discovers Cubism v3 rig, physics3 and vtube.json from the active st
   assert.equal(data.physics.available, false);
   assert.equal(data.vtube.available, false);
 
-  const step = 'nine-axis/step01_rig';
-  await f.put(`${step}/deformers.json`, JSON.stringify({ version: 3, kind: 'deformer-tree', deformers: [] }));
-  await f.put(`${step}/parameters.json`, JSON.stringify({ version: 1, kind: 'parameters', parameters: [], bindings: [] }));
-  await f.put(`${step}/physics.json`, JSON.stringify({ version: 2, kind: 'physics3', groups: [] }));
-  await f.put(`${step}/vtube.json`, JSON.stringify({ Version: '1.0', ParameterSettings: [] }));
+  const step = '.';
+  await f.put(`deformers.json`, JSON.stringify({ version: 3, kind: 'deformer-tree', deformers: [] }));
+  await f.put(`parameters.json`, JSON.stringify({ version: 1, kind: 'parameters', parameters: [], bindings: [] }));
+  await f.put(`physics.json`, JSON.stringify({ version: 2, kind: 'physics3', groups: [] }));
+  await f.put(`vtube.json`, JSON.stringify({ Version: '1.0', ParameterSettings: [] }));
 
   data = await (await f.get()).json() as any;
   assert.equal(data.rig.available, true);
   assert.equal(data.rig.stepDir, step);
   assert.equal(data.physics.available, true);
-  assert.equal(data.physics.path, `${step}/physics.json`);
+  assert.equal(data.physics.path, `physics.json`);
   assert.equal(data.vtube.available, true);
-  assert.equal(data.vtube.path, `${step}/vtube.json`);
+  assert.equal(data.vtube.path, `vtube.json`);
 });
 
-test('Studio pairs a facial snapshot with its recorded source artwork', async t => {
+test('Studio pairs the model with root artwork', async t => {
   const f = await fixture(t);
-  const step = 'facial-rig/step06_eyes';
-  const sourceStep = 'nine-axis/step14_head-cubism-v3';
-  const document = `${sourceStep}/character.kra`;
+  const step = '.';
+  const document = 'character.kra';
   await Promise.all([
-    f.put(shadowArtifacts.maskDocument, 'old artwork'),
     f.put(document, 'facial source artwork'),
-    f.put('facial-rig/step01_artwork/source.json', JSON.stringify({ version: 1, step: sourceStep, document })),
-    f.put(`${step}/deformers.json`, JSON.stringify({ version: 3, kind: 'deformer-tree', deformers: [] })),
-    f.put(`${step}/parameters.json`, JSON.stringify({ version: 1, kind: 'parameters', parameters: [], bindings: [] })),
+    f.put(`deformers.json`, JSON.stringify({ version: 3, kind: 'deformer-tree', deformers: [] })),
+    f.put(`parameters.json`, JSON.stringify({ version: 1, kind: 'parameters', parameters: [], bindings: [] })),
   ]);
 
   const response = await f.get({ rigStep: step });
@@ -232,49 +229,37 @@ test("Project preview rejects relative and symlinked folders, non-tasks outside 
   assert.equal((await fetch(f.base + '/studio-artifact?' + new URLSearchParams({ folder: f.project, path: studioArtifacts.normal }))).status, 400);
 });
 
-test('Two shadow routes coexist: last complete selection chooses its document and pauses stale maps', async t => {
-  const f = await fixture(t), hash = (value: string) => createHash('sha256').update(value).digest('hex');
-  await f.put(studioArtifacts.document, 'source'); await f.put(studioArtifacts.color, 'color');
-  await f.put(studioArtifacts.normal); await f.put(studioArtifacts.depth);
-  await f.put(shadowArtifacts.maskDocument); await f.put(shadowArtifacts.maskColor);
-  await f.put(shadowArtifacts.bindings);
-  const selection = { version: 1, mode: 'mask', sourceKraHash: hash('source'), sourceColorHash: hash('color') };
-  await f.put(shadowArtifacts.selection, JSON.stringify(selection));
-  let data = await (await f.get()).json() as any;
-  assert.equal(data.shadowMode, 'mask'); assert.equal(data.files.document.path, shadowArtifacts.maskDocument);
-  assert.equal(data.files.normal.available, false); assert.equal(data.files.depth.available, false);
-  await f.put(shadowArtifacts.selection, JSON.stringify({ ...selection, mode: 'normal-depth' }));
-  data = await (await f.get()).json() as any;
-  assert.equal(data.files.document.path, studioArtifacts.document); assert.equal(data.files.normal.available, true);
-  await f.put(studioArtifacts.document, 'changed');
-  data = await (await f.get()).json() as any;
-  assert.equal(data.shadowStale, true); assert.equal(data.files.normal.available, false);
+test('mask and maps coexist only for the same assembled version', async t => {
+  const f = await fixture(t);
+  for (const path of [studioArtifacts.normal, studioArtifacts.depth, shadowArtifacts.maskDocument, shadowArtifacts.maskColor, shadowArtifacts.bindings]) await f.put(path);
+  await lightingRun(f);
+  const data = await (await f.get({ preview: 'mixed' })).json() as any;
+  assert.equal(data.previewMode, 'mixed');
+  assert.equal(data.files.document.path, 'character.kra');
+  assert.equal(data.files.normal.available, true);
+  assert.equal(data.files.bindings.path, 'shadows.json');
+  await lightingRun(f, 'next');
+  assert.equal((await f.get({ preview: 'mixed' })).status, 400);
+  const stale = await (await f.get()).json() as any;
+  assert.equal(stale.mapsStale, true);
+  assert.equal(stale.files.normal.available, false);
 });
 
-test('Explicit mixed preview requires matching mode provenance and preserves production selection', async t => {
-  const f = await fixture(t), hash = (value: string) => createHash('sha256').update(value).digest('hex');
-  await f.put(studioArtifacts.document, 'source'); await f.put(studioArtifacts.color, 'color');
+test('current work in lighting is not an accepted pair before the publishing step finishes', async t => {
+  const f = await fixture(t);
   for (const path of [studioArtifacts.normal, studioArtifacts.depth, shadowArtifacts.maskDocument, shadowArtifacts.maskColor, shadowArtifacts.bindings]) await f.put(path);
-  const record = { version: 1, mode: 'mask', sourceKraHash: hash('source'), sourceColorHash: hash('color') };
-  await f.put('shadow/step01_mask/source.json', JSON.stringify(record));
-  await f.put(shadowArtifacts.selection, JSON.stringify(record));
-  assert.equal((await f.get({ preview: 'mixed' })).status, 400);
-  await f.put('normal-depth/step01_normal-depth/source.json', JSON.stringify({ ...record, mode: 'normal-depth' }));
-  let data = await (await f.get({ preview: 'mixed' })).json() as any;
-  assert.equal(data.shadowMode, 'mask'); assert.equal(data.previewMode, 'mixed');
-  const unified = await (await f.get()).json() as any;
-  assert.equal(unified.previewMode, 'mixed');
-  assert.deepEqual(unified.files, data.files);
-  data = await (await f.get({ preview: 'normal-depth' })).json() as any;
-  assert.equal(data.files.document.path, studioArtifacts.document);
-  assert.equal(data.files.bindings.available, true, 'projection relationships are project-level');
-  assert.equal((await f.get({ preview: '../private' })).status, 400);
+  await lightingRun(f, 'assembly', 'running');
+  const first = await (await f.get()).json() as any;
+  assert.equal(first.files.normal.available, false);
+  assert.equal(first.previewMode, 'mask');
+  await lightingRun(f);
+  assert.equal((await f.get({ preview: 'mixed' })).status, 200);
 });
 
 test('An imported task folder outside the run directory opens; only studio outputs are readable', async t => {
   const f = await fixture(t), folder = join(f.root, 'elsewhere', 'imported');
   await mkdir(join(folder, 'character-assembly/step01'), { recursive: true });
-  await writeFile(join(folder, 'run.json'), JSON.stringify({ version: 1, sections: {}, jobs: 1, status: 'completed', from: 'part-layering', to: 'shadow' }));
+  await writeFile(join(folder, 'run.json'), JSON.stringify({ version: 2, sections: {}, jobs: 1, status: 'completed', from: 'part-layering', to: 'shadow' }));
   await writeFile(join(folder, studioArtifacts.document), 'document');
   await writeFile(join(folder, studioArtifacts.color), 'color');
   await writeFile(join(folder, 'run.md'), 'private');
@@ -330,27 +315,27 @@ test('Studio rejects legacy mesh writes and honors revision-checked reads', asyn
 
 test('Studio discovers the motion table, serves inherited clips and tracks owner revisions', async t => {
   const f = await fixture(t);
-  const step = 'nine-axis/step04_hair';
-  const source = 'nine-axis/step03_angles/model/animations/eye-sparkle.motion3.json';
+  const step = '.';
+  const source = 'animations/eye-sparkle.motion3.json';
   const manifest = { version: 1, kind: 'motions', motions: [{ id: 'sparkle', source, role: 'idle' }] };
-  await f.put(kraTaskPaths.nineAxisHair);
-  await f.put(step + '/deformers.json', JSON.stringify({ version: 3, kind: 'deformer-tree', deformers: [] }));
-  await f.put(step + '/parameters.json', JSON.stringify({ version: 1, kind: 'parameters', parameters: [], bindings: [] }));
+  await f.put(kraTaskPaths.characterNineAxis);
+  await f.put('deformers.json', JSON.stringify({ version: 3, kind: 'deformer-tree', deformers: [] }));
+  await f.put('parameters.json', JSON.stringify({ version: 1, kind: 'parameters', parameters: [], bindings: [] }));
   const get = async () => (await f.get({ rigStep: step })).json();
   assert.equal((await get()).motions.available, false);
-  await f.put(step + '/motions.json', JSON.stringify(manifest));
+  await f.put('motions.json', JSON.stringify(manifest));
   await f.put(source, '{}');
   const project = await get();
   assert.equal(project.motions.available, true);
-  assert.equal(project.motions.path, step + '/motions.json');
+  assert.equal(project.motions.path, 'motions.json');
   assert.ok(project.rig.version.includes(source));
   const artifact = (path: string) => fetch(f.base + '/studio-artifact?' + new URLSearchParams({ folder: f.project, path }));
   assert.deepEqual(await (await artifact(project.motions.path)).json(), manifest);
   assert.deepEqual(await (await artifact(source)).json(), {});
   await f.put(source, '{"Version":3}');
   assert.notEqual((await get()).rig.version, project.rig.version);
-  for (const path of [step + '/animations/other.json', step + '/animations/nested/other.motion3.json',
-    step + '/private/../animations/other.motion3.json']) {
+  for (const path of ['animations/other.json', 'animations/nested/other.motion3.json',
+    'private/../animations/other.motion3.json']) {
     await f.put(path, '{}');
     assert.equal((await artifact(path)).ok, false, path);
   }

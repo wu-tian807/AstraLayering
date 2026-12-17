@@ -40,7 +40,7 @@ export async function angleCatalog(task: string) {
 
 export async function readAngleSnapshot(task: string) {
   const { canvas, layers } = await angleCatalog(task);
-  const snapshot = await loadStepSnapshot(task, join(task, 'nine-axis', angleModelStep), layers, { canvas });
+  const snapshot = await loadStepSnapshot(task, '.', layers, { canvas });
   checkHeadParameters(snapshot);
   return snapshot;
 }
@@ -131,5 +131,5 @@ export async function verifyAngleRound(context: RigToolContext, round: AxisRound
       check(id === xId ? value : x.default, id === yId ? value : y.default);
     }
   }
-  if (!(await readFile(join(context.stepDir, 'notes.md'), 'utf8')).trim()) throw Error('notes.md 缺少制作记录');
+
 }

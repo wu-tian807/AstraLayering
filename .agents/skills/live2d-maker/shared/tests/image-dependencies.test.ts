@@ -1,3 +1,5 @@
+import { managedTask } from './managed-task.ts';
+import { clothingPreparationStep } from '../step-paths.js';
 import { withCodex } from './fake-codex.ts';
 import { nodeExecutables } from '../../clothing-part-layering/tests/node-executables.ts';
 import assert from 'node:assert/strict';
@@ -30,14 +32,18 @@ test('透明图后处理与已完成参考不要求 外部图片程序，缺参�
   assert.equal(report.method, null); assert.deepEqual(await readFile(output), await readFile(input));
   for (const [id, names] of [
     ['part-layering', ['base-subject.png', 'judgment.json', 'simplified-subject.png']],
-    ['clothing-part-layering', ['clothing.png', '../step01_preparation/.completed']],
+    ['clothing-part-layering', ['clothing.png']],
   ] as const) {
-    const references = join(f.directory, 'case', id, 'references');
+    const references = join(f.directory, 'case');
     assert.equal(await referenceNeedsGeneration(id, 'case', f.directory), true);
     await mkdir(references, { recursive: true });
     for (const name of names) {
       await mkdir(dirname(join(references, name)), { recursive: true });
       await writeFile(join(references, name), 'retained');
+    }
+    if (id === 'clothing-part-layering') {
+      assert.equal(await referenceNeedsGeneration(id, 'case', f.directory), true);
+      await (await managedTask(references)).seed(id, [...names], clothingPreparationStep);
     }
     assert.equal(await referenceNeedsGeneration(id, 'case', f.directory), false);
     if (id === 'part-layering') {

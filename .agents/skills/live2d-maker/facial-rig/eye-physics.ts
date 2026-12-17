@@ -1,21 +1,13 @@
-import { join, posix } from 'node:path';
 import { FACE_PARAM_GROUPS, POSE_AXES } from '../shared/deformer/parameter-catalog.js';
-import { loadRigMaterials, readShadowBindings, resolveStepKraPath } from '../shared/deformer/materials.ts';
-import { inheritStepSnapshot, loadStepSnapshot, readStepTable, saveStepSnapshot } from '../shared/deformer/snapshot.js';
+import { readShadowBindings } from '../shared/deformer/materials.ts';
+import { loadStepSnapshot, saveStepSnapshot } from '../shared/deformer/snapshot.js';
 import type { StepSnapshot } from '../shared/deformer/types.js';
 import { facialFormGroups } from '../shared/facial-rig.ts';
-import { hasFile } from '../shared/step-section.ts';
-import { toTaskPath } from '../shared/task-paths.ts';
 import { physicsScope, seedPhysics, type PhysicsContext } from '../shared/tools/edit_physics/author.ts';
 import { projectPhysicsShadows } from '../shared/tools/edit_physics/projection.ts';
 import { layerPaths } from '../shared/tools/rig-context.ts';
 import { classifyPhysicsGroups } from '../shared/tools/rig-scope.ts';
-import { writeAtomic } from '../shared/write-atomic.ts';
-import { readInheritance } from './inheritance.ts';
-import {
-  facialArtworkSource, facialCleanOverlaysSource, facialDocument, facialSource, readFacialSnapshot,
-  stepContentVersion, type FacialPartsManifest,
-} from './preparation.ts';
+import { readFacialModel, type FacialPartsManifest } from './preparation.ts';
 
 export type EyePhysicsOptions = {
   krita?: string;
@@ -32,19 +24,9 @@ export async function prepareEyePhysics(
   previousStep: string,
   options: EyePhysicsOptions = {},
 ) {
-  const stepId = posix.basename(stepDir);
-  const source = posix.join('forms', `${facialFormGroups.eyePhysics}.json`);
-  const kraPath = await facialDocument(taskRoot, stepId)
-    ?? toTaskPath(taskRoot, await resolveStepKraPath(taskRoot, previousStep));
-  const materials = options.injectedAgents && !options.materialBounds
-    ? undefined
-    : await loadRigMaterials(taskRoot, join(taskRoot, stepDir), { kraPath, krita: options.krita });
-  const { snapshot: rawUpstream } = await readFacialSnapshot(taskRoot, previousStep, kraPath);
-  const inherited = await inheritStepSnapshot(taskRoot, previousStep, rawUpstream);
-  const base: StepSnapshot = {
-    ...inherited,
-    ...(materials ? { layers: materials.layers, canvas: materials.canvas } : {}),
-  };
+  const kraPath = 'character.kra';
+  const base = await readFacialModel(taskRoot, options);
+  const source = facialFormGroups.eyePhysics;
 
   const paths = layerPaths(base);
   const manifestEyeIds = new Set((options.manifest?.groups.eye ?? []).map(item => item.uuid));
@@ -84,7 +66,7 @@ export async function prepareEyePhysics(
 
   const context: PhysicsContext = {
     taskRoot,
-    stepDir,
+    stepDir: taskRoot,
     kraPath,
     krita: options.krita,
     base,
@@ -101,51 +83,9 @@ export async function prepareEyePhysics(
   };
   const { parts, checkLocal } = physicsScope(context, shadows);
 
-  const version = await stepContentVersion(taskRoot, previousStep);
-  const receipt = await readInheritance(taskRoot, stepDir);
-  const artworkSource = await facialSource(taskRoot, stepId)
-    ?? await facialCleanOverlaysSource(taskRoot)
-    ?? await facialArtworkSource(taskRoot);
-  const artwork = artworkSource?.document ?? kraPath;
-  const artworkVersion = artworkSource?.artworkVersion;
-  const writeMotions = await readStepTable(taskRoot, previousStep, 'motions') !== undefined;
-  const writeExpressions = await readStepTable(taskRoot, previousStep, 'expressions') !== undefined;
-
-  const canResume = receipt?.version === version
-    && receipt.artwork === artwork
-    && (!receipt.artworkVersion || receipt.artworkVersion === artworkVersion)
-    && await hasFile(join(taskRoot, stepDir, 'deformers.json'));
-
-  const loadCurrent = () => loadStepSnapshot(taskRoot, stepDir, base.layers, { canvas: base.canvas, includeLocalForms: true });
-
-  if (!canResume) {
-    const seeded = seedPhysics(context);
-    await saveStepSnapshot(taskRoot, stepDir, seeded, {
-      writableForms: [source],
-      writeMotions,
-      writableAnimations: [],
-      writeExpressions,
-      writableExpressions: [],
-    });
-    await writeAtomic(join(taskRoot, stepDir, 'inheritance.json'),
-      JSON.stringify({ version, artwork, artworkVersion }) + '\n');
-  } else {
-    const missingMotions = writeMotions && await readStepTable(taskRoot, stepDir, 'motions') === undefined;
-    const missingExpressions = writeExpressions && await readStepTable(taskRoot, stepDir, 'expressions') === undefined;
-    if (missingMotions || missingExpressions) {
-      const current = await loadCurrent();
-      await saveStepSnapshot(taskRoot, stepDir, {
-        ...current,
-        ...(missingMotions ? { motions: base.motions, animations: base.animations } : {}),
-        ...(missingExpressions ? { expressions: base.expressions, expressionDocs: base.expressionDocs } : {}),
-      }, {
-        writableForms: [source],
-        writeMotions,
-        writableAnimations: [],
-        writeExpressions,
-        writableExpressions: [],
-      });
-    }
+  const loadCurrent = () => loadStepSnapshot(taskRoot, '.', base.layers, { canvas: base.canvas, includeLocalForms: true });
+  if (!base.forms.has(source)) {
+    await saveStepSnapshot(taskRoot, '.', seedPhysics(context), { writableForms: [source], writableAnimations: [], writableExpressions: [] });
   }
 
   assertEdit(await loadCurrent());

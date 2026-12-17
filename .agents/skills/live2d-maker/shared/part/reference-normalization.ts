@@ -1,4 +1,4 @@
-import { referencesDirectory } from '../agents/inputs.ts';
+import { readStep } from '../step-chain.ts';
 import sharp from 'sharp';
 import { mkdir, readFile, readdir, stat, writeFile } from 'node:fs/promises';
 import { copyAsPng } from '../png.ts';
@@ -6,7 +6,8 @@ import { dirname, join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import type { ImageProcessingOptions } from '../image-processing.ts';
 import { keyReferencePixels } from './reference-key.ts';
-import { sectionDirectory, type SectionId } from '../paths.ts';
+import { sectionDirectory } from '../paths.ts';
+import type { SectionId } from '../workflow-graph.ts';
 import { clothingPreparationStep } from '../step-paths.js';
 import { sectionSizePixels, type SectionSize } from '../section-size.ts';
 import { upscaleReferenceImage } from '../upscale-image.ts';
@@ -17,13 +18,11 @@ export type ReferenceProcessingOptions = ImageProcessingOptions & {
   upscale?: typeof upscaleReferenceImage;
 };
 
-const stepCompleted = (directory: string) => stat(join(directory, '.completed')).then(info => info.isFile(), () => false);
-
 // This only decides whether preparation may generate a new reference. Its own
 // fingerprint checks remain authoritative; no cache or artifact is changed here.
 export async function referenceNeedsGeneration(section: SectionId, name: string, root?: string): Promise<boolean> {
   if (section !== 'part-layering' && section !== 'clothing-part-layering') return false;
-  const directory = join(sectionDirectory(name, section, root), 'references');
+  const sectionDir = sectionDirectory(name, section, root), directory = dirname(sectionDir);
   let names: string[];
   try { names = await readdir(directory); }
   catch (error) { if ((error as NodeJS.ErrnoException).code === 'ENOENT') return true; throw error; }
@@ -33,13 +32,13 @@ export async function referenceNeedsGeneration(section: SectionId, name: string,
   })));
   return section === 'part-layering'
     ? !files.has('base-subject.png') || !files.has('simplified-subject.png')
-    : !files.has('clothing.png') || !await stepCompleted(join(dirname(directory), clothingPreparationStep));
+    : !files.has('clothing.png') || (await readStep(join(sectionDir, clothingPreparationStep))).status !== 'completed';
 }
 
 // Archives are write-only history, never preparation inputs or recovery checkpoints.
 export async function normalizeGeneratedReference(input: string, standard: string, output: string, outputDirectory: string, name: string, options: ReferenceProcessingOptions = {}): Promise<void> {
   const report = await normalizeReference(input, standard, output, options);
-  const archive = join(dirname(referencesDirectory(outputDirectory)), 'generation', `${name}-${Date.now()}-${randomUUID()}`);
+  const archive = join(outputDirectory, 'generation', `${name}-${Date.now()}-${randomUUID()}`);
   await mkdir(archive, { recursive: true });
   await copyAsPng(input, join(archive, 'original.png'));
   await writeFile(join(archive, 'normalization.json'), JSON.stringify(report, null, 2) + '\n');

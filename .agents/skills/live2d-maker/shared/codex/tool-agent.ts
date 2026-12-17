@@ -1,5 +1,4 @@
 import { createVideoViewTool } from '../tools/video_view/index.ts';
-import { runtimePrompt } from '../knowledge.ts';
 import { loadWorkflowEnvironment, workflowCodexOptions, type WorkflowEnvironment } from '../harness/environment.ts';
 import { agentCallError, codexContentFilterInfo, formatAgentError } from '../harness/diagnostics.ts';
 import { errorDetails, errorMessage } from '../agents/errors.ts';
@@ -8,20 +7,21 @@ import { spawn } from 'node:child_process';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { once } from 'node:events';
-import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
+import { basename, isAbsolute, join, relative } from 'node:path';
 import { createInterface } from 'node:readline';
 import { AgentLog } from '../harness/agent-log.ts';
 import { AgentCallError } from '../agents/runtime.ts';
+import { systemTurn, AgentBlocked } from '../agents/system-tools.ts';
 import { type AgentOptions, type AgentSession, type AgentTask, type GeneratedImage } from '../agents/dispatcher.ts';
 import type { FunctionTool, ToolResult } from '../harness/function-tools.ts';
 import { validateProviderModel } from '../agents/providers.ts';
-import { executionPaths, prepareWorkspace, workspacePrompt, workspaceTools } from '../agents/workspace.ts';
+import { prepareWorkspace, workspacePrompt, workspaceTools } from '../agents/workspace.ts';
 import { fromTaskPath, imagePath, toTaskPath, toTaskPathReal } from '../task-paths.ts';
 import { validateImageSelection } from '../agents/images.ts';
 import { agentImageGeneration } from '../agent-knowledge.ts';
-import { readSessions, rememberSession, resolveSession, type StoredSession } from '../agents/session-data.ts';
+import { sessionStore, resolveSession, type StoredSession } from '../agents/session-data.ts';
 import { codexSessionEnvironment, isAppSetting, prepareCodexWorkspace, productionCodexConfig, verifyCodexSubscriptionProvider } from './session-data.ts';
-import { installedManagedPython, managedPythonEnvironment } from '../python.ts';
+import { agentShellEnvironment } from '../agents/shell-environment.ts';
 import { catalogConfigArgs, resolveCatalog, flattenConfig } from './catalog.ts';
 
 import { codexGatewayPlan, connectCodexGateway } from './transport.ts';
@@ -355,18 +355,20 @@ export function createFunctionToolSession(options: AgentOptions, resumeThreadId?
 
   async function start(threadOptions: { config: Record<string, unknown>; dynamicTools: ReturnType<typeof dynamicTool>[] }) {
     const executable = appServerCommand(options.codexPathOverride);
-    const paths = executionPaths(current!.task, options.cwd ?? workflowsDirectory);
+    const paths = await prepareWorkspace(current!.task, options.cwd ?? workflowsDirectory);
     await prepareCodexWorkspace(paths.workspace);
-    const root = resolve(options.logDirectory ?? join(paths.directory, 'agents'));
-    const saved = resumeThreadId ? (await readSessions(root))[resumeThreadId] : undefined;
+    const sessions = sessionStore(paths, options.logDirectory), root = sessions.root;
+    const saved = await sessions.lookup(resumeThreadId);
     let previous: StoredSession | undefined;
     if (saved?.harness === 'codex') try { previous = await resolveSession(root, paths.root, saved); }
-    catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error; }
-    const directory = previous?.data ?? join(current!.log.directory, 'cli-data');
+    catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+      if (paths.session) throw new AgentCallError('原 Codex 会话目录已不存在', 'unavailableSession');
+    }
+    const directory = previous?.data ?? sessions.data(current!.log.directory);
     const profile = options.env ?? process.env;
     const sessionEnv = await codexSessionEnvironment(directory, profile);
-    const managedPython = await installedManagedPython();
-    const env = managedPython ? managedPythonEnvironment(managedPython, sessionEnv) : sessionEnv;
+    const env = await agentShellEnvironment(sessionEnv);
     if (options.apiKey) env.CODEX_API_KEY = options.apiKey;
     const task = current!.task;
     const subscriptionRequired = task.imageGeneration && task.step && environment.stepImages[task.step] === 'codex-native';
@@ -438,7 +440,7 @@ export function createFunctionToolSession(options: AgentOptions, resumeThreadId?
     const historyPath = threadPath && await toTaskPathReal(paths.root, threadPath);
     const rel = historyPath && relative(directory, fromTaskPath(paths.root, historyPath));
     const rollout = rel && rel !== '..' && !rel.startsWith('../') && !rel.startsWith('..\\') && !isAbsolute(rel) ? historyPath : undefined;
-    await rememberSession(root, threadId, { harness: 'codex', data: toTaskPath(paths.root, directory), workspace: toTaskPath(paths.root, cwd!),
+    await sessions.save(threadId, { harness: 'codex', data: toTaskPath(paths.root, directory), workspace: toTaskPath(paths.root, cwd!),
       ...(rollout ? { rollout } : {}) });
     rememberActiveTurn(started.thread);
     if (resumeThreadId) {
@@ -456,7 +458,8 @@ export function createFunctionToolSession(options: AgentOptions, resumeThreadId?
       checkFailure();
       const paths = await prepareWorkspace(task, options.cwd ?? workflowsDirectory);
       const permittedImages = task.step ? agentImageGeneration(task.step) : task.imageGeneration === true;
-      const tools = workspaceTools((task.tools ?? []).filter(tool => permittedImages || tool.name !== 'imagegen'), paths);
+      const control = systemTurn(task, paths);
+      const tools = workspaceTools(control.tools.filter(tool => permittedImages || tool.name !== 'imagegen'), paths);
       const byName = new Map(tools.map(tool => [tool.name, tool]));
       if (byName.size !== tools.length || tools.some(tool => !/^[a-zA-Z0-9_-]+$/.test(tool.name))) {
         throw new Error('function tool 名称无效或重复');
@@ -492,13 +495,15 @@ export function createFunctionToolSession(options: AgentOptions, resumeThreadId?
         dynamicTools: definitions,
       };
       const input: Record<string, unknown>[] = [{ type: 'text', text: workspacePrompt(task.prompt, paths), text_elements: [] }];
-      const log = await AgentLog.create(resolve(options.logDirectory ?? join(paths.directory, 'agents')), task.name, {
+      const log = await AgentLog.create(sessionStore(paths, options.logDirectory).requests, task.name, {
         workspace: paths.workspace, outputDirectory: paths.outputDirectory,
         transport: 'app-server', task: { ...task, tools: definitions, timeoutMs: timeoutMs ?? null }, input,
         prompt: input.filter(item => item.type === 'text').map(item => item.text).join('\n\n'),
         sessionThreadId: threadId ?? null,
         threadOptions: { ...threadOptions, config: undefined, modelReasoningEffort: selectedModel.effort },
       }, paths.root);
+      await task.onRequest?.(basename(log.directory));
+      control.bind(log.directory);
       const completion = Promise.withResolvers<void>();
       void completion.promise.catch(() => {});
       current = { task, log, signal, completion, tools: byName, done: false, finalResponse: '', usage: null, images: [], errors: [], progress: 0 };
@@ -531,6 +536,7 @@ export function createFunctionToolSession(options: AgentOptions, resumeThreadId?
         }
         // dispatch assigns the validated turn ID before releasing buffered events.
         await completion.promise;
+        await control.finish();
         if (task.checkResult) {
           try { state.images = task.checkResult(state.finalResponse, state.images); }
           catch (error) { throw agentCallError(error, '产物校验失败', 'invalidOutput'); }
@@ -539,11 +545,17 @@ export function createFunctionToolSession(options: AgentOptions, resumeThreadId?
         options.progress?.(`agent 回合结束：${task.name}`);
         return { text: state.finalResponse, images: state.images, threadId, logDirectory: log.directory };
       } catch (error) {
+        let submitted;
+        try { submitted = await control.finish(); } catch (decisionError) { error = decisionError; }
+        if (submitted && !signal.aborted) {
+          await log.finish({ status: 'completed', threadId, usage: state.usage, finalResponse: state.finalResponse, images: state.images });
+          return { text: state.finalResponse, images: state.images, threadId, logDirectory: log.directory };
+        }
         const message = errorMessage(error, String(error));
         const reported = error instanceof AgentCallError ? error : new AgentCallError(message, undefined, { cause: error });
         reported.details ??= errorDetails(error);
         if (state.errors.length) reported.details = { terminal: reported.details, notifications: state.errors };
-        await log.finish({ status: 'failed', threadId, usage: state.usage, finalResponse: state.finalResponse,
+        await log.finish({ status: reported instanceof AgentBlocked ? 'blocked' : 'failed', threadId, usage: state.usage, finalResponse: state.finalResponse,
           error: message, ...(error instanceof AgentCallError ? { errorInfo: error.info } : {}),
           errorDetails: reported.details,
           images: state.images, ...(stderr ? { stderr } : {}) });

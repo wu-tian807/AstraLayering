@@ -1,6 +1,7 @@
 import { existsSync } from 'node:fs';
 import { isAbsolute, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import type { SectionId } from './workflow-graph.ts';
 
 export const workflowsDirectory = fileURLToPath(new URL('../', import.meta.url));
 // The repository marker is specific to this application, not an arbitrary enclosing Git repo.
@@ -15,36 +16,6 @@ export function resolveRunsDirectory(dir = runsDirectory): string {
   if (!isAbsolute(dir)) throw new Error('--dir 必须是运行根目录的绝对路径。');
   return resolve(dir);
 }
-export const sectionIds = ['part-layering', 'raster-layering', 'clothing-part-layering', 'clothing-raster-layering', 'character-assembly', 'shadow', 'normal-depth', 'nine-axis'] as const;
-export type SectionId = typeof sectionIds[number];
-
-export type WorkflowSectionId = SectionId | 'body-nine-axis' | 'facial-rig' | 'default-motion';
-export type SectionDependency<T extends string = SectionId> = { id: T; prepared?: true };
-export type WorkflowSectionNode = {
-  id: WorkflowSectionId;
-  dependsOn: readonly SectionDependency<WorkflowSectionId>[];
-  orchestrated: boolean;
-};
-
-// Single source of truth for cross-section workflow dependencies.
-// The character and clothing lanes consume the same prepared character.
-export const sectionDependencies: Record<SectionId, readonly SectionDependency[]> = {
-  'part-layering': [],
-  'raster-layering': [{ id: 'part-layering' }],
-  'clothing-part-layering': [{ id: 'part-layering', prepared: true }],
-  'clothing-raster-layering': [{ id: 'clothing-part-layering' }],
-  'character-assembly': [{ id: 'raster-layering' }, { id: 'clothing-raster-layering' }],
-  'shadow': [{ id: 'character-assembly' }],
-  'normal-depth': [{ id: 'character-assembly' }],
-  'nine-axis': [{ id: 'shadow' }],
-};
-
-export const workflowGraph: readonly WorkflowSectionNode[] = [
-  ...sectionIds.map(id => ({ id, dependsOn: sectionDependencies[id], orchestrated: true })),
-  { id: 'body-nine-axis', dependsOn: [{ id: 'nine-axis' }], orchestrated: false },
-  { id: 'facial-rig', dependsOn: [{ id: 'nine-axis' }], orchestrated: false },
-  { id: 'default-motion', dependsOn: [{ id: 'facial-rig' }], orchestrated: false },
-];
 
 export function taskDirectory(name: string, root = runsDirectory): string {
   if (!name || name === '.' || name === '..' || /[\\/:]/.test(name)) throw new Error('--name 必须是单个目录名。');

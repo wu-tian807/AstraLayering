@@ -1,0 +1,1042 @@
+{
+  "version": 2,
+  "shadows": [
+    {
+      "id": "bangs-to-face",
+      "casterPartId": "character:hair/bangs",
+      "receiverPartIds": [
+        "character:face/face_base"
+      ],
+      "casterLayerUuids": [
+        "8f52de64-6df2-498b-885b-4bfe234ad388"
+      ],
+      "receiverLayerUuids": [
+        "33ed522e-65e8-4ff3-a48d-92ca9a407d70"
+      ],
+      "shadowLayerUuid": "1f547986-0413-4040-b322-f1b3ef5d1c78",
+      "clipBaseLayerUuid": "a8bfece5-f341-4815-9184-d489f9275208",
+      "follow": "caster",
+      "blendMode": "multiply",
+      "color": "#c78f84",
+      "testOffsets": [
+        [
+          0,
+          0
+        ],
+        [
+          -5,
+          0
+        ],
+        [
+          5,
+          1
+        ],
+        [
+          0,
+          5
+        ]
+      ],
+      "notes": "暖赭粉细影沿额上裂隙、各束尖底及内侧细丝，较前额底色稍深。冠部、尖端后方及两侧补全。"
+    },
+    {
+      "id": "right-side-hair-to-face",
+      "casterPartId": "character:hair/side_hair/side_hair_right",
+      "receiverPartIds": [
+        "character:face/face_base",
+        "character:face/ears/ear_right"
+      ],
+      "casterLayerUuids": [
+        "fcab6dd0-feac-4ddd-9261-2ea67425779e"
+      ],
+      "receiverLayerUuids": [
+        "33ed522e-65e8-4ff3-a48d-92ca9a407d70",
+        "36afd0de-0ba6-4e30-ab1e-8a8e13b89032"
+      ],
+      "shadowLayerUuid": "27dbb55b-1dd0-42c8-aa08-2a807c9045f3",
+      "clipBaseLayerUuid": "a8bfece5-f341-4815-9184-d489f9275208",
+      "follow": "caster",
+      "blendMode": "multiply",
+      "color": "#be8981",
+      "testOffsets": [
+        [
+          0,
+          0
+        ],
+        [
+          5,
+          0
+        ],
+        [
+          -4,
+          1
+        ],
+        [
+          0,
+          5
+        ]
+      ],
+      "notes": "淡暖褐粉在太阳穴、细发裂隙、外眼角和耳屏上方收成窄边。鬓发本体后绘足宽，脸颊段逐渐收尖。"
+    },
+    {
+      "id": "left-side-hair-to-face",
+      "casterPartId": "character:hair/side_hair/side_hair_left",
+      "receiverPartIds": [
+        "character:face/face_base",
+        "character:face/ears/ear_left"
+      ],
+      "casterLayerUuids": [
+        "8c891a9a-a54e-4b2a-9603-71b9fff80ce9"
+      ],
+      "receiverLayerUuids": [
+        "33ed522e-65e8-4ff3-a48d-92ca9a407d70",
+        "af7fbba5-8f9f-4d7c-af0f-fa841b046d1d"
+      ],
+      "shadowLayerUuid": "7f108565-333d-4c99-af72-03ce48c01bf7",
+      "clipBaseLayerUuid": "a8bfece5-f341-4815-9184-d489f9275208",
+      "follow": "caster",
+      "blendMode": "multiply",
+      "color": "#be8981",
+      "testOffsets": [
+        [
+          0,
+          0
+        ],
+        [
+          -5,
+          0
+        ],
+        [
+          4,
+          1
+        ],
+        [
+          0,
+          5
+        ]
+      ],
+      "notes": "淡暖褐粉在太阳穴、细发裂隙、外眼角和耳屏上方收成窄边。鬓发本体后绘足宽，脸颊段逐渐收尖。"
+    },
+    {
+      "id": "right-upper-lid-to-eye",
+      "casterPartId": "character:face/eyes/eye_right/upper_eyelid",
+      "receiverPartIds": [
+        "character:face/eyes/eye_right/sclera",
+        "character:face/eyes/eye_right/iris"
+      ],
+      "casterLayerUuids": [
+        "0a88eacb-37dd-4fee-a591-94af26ddcee2"
+      ],
+      "receiverLayerUuids": [
+        "b3401516-70b8-4088-befd-8fb5a4b6afb5",
+        "7b511ccd-dd7c-442a-9ad5-8bcf9eafe39a"
+      ],
+      "shadowLayerUuid": "d81a64da-9109-4d74-bbca-83e2a5e54751",
+      "clipBaseLayerUuid": "86bf43eb-1e10-482e-9177-758b618ee37c",
+      "follow": "caster",
+      "blendMode": "multiply",
+      "color": "#80686d",
+      "testOffsets": [
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          3
+        ],
+        [
+          -3,
+          2
+        ],
+        [
+          3,
+          2
+        ]
+      ],
+      "notes": "柔灰紫随上睑弧下落，跨过眼白和虹膜的上部，在虹膜中段以上渐隐。原高光在影层上，眼开合蒙版及虹膜裁切保留。"
+    },
+    {
+      "id": "left-upper-lid-to-eye",
+      "casterPartId": "character:face/eyes/eye_left/upper_eyelid",
+      "receiverPartIds": [
+        "character:face/eyes/eye_left/sclera",
+        "character:face/eyes/eye_left/iris"
+      ],
+      "casterLayerUuids": [
+        "37c242f7-5c5d-4a1c-80f7-84b3bab48175"
+      ],
+      "receiverLayerUuids": [
+        "cd4a1308-54eb-421c-8eb1-83923cf36999",
+        "a0388200-56bf-4b7c-a367-c1c78ebe6f6f"
+      ],
+      "shadowLayerUuid": "92f35284-e39d-4dd2-b597-a2b647c3f776",
+      "clipBaseLayerUuid": "cbc163f2-cbcf-4d7d-8947-b77be5635ef6",
+      "follow": "caster",
+      "blendMode": "multiply",
+      "color": "#80686d",
+      "testOffsets": [
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          3
+        ],
+        [
+          -3,
+          2
+        ],
+        [
+          3,
+          2
+        ]
+      ],
+      "notes": "柔灰紫随上睑弧下落，跨过眼白和虹膜的上部，在虹膜中段以上渐隐。原高光在影层上，眼开合蒙版及虹膜裁切保留。"
+    },
+    {
+      "id": "chin-to-neck",
+      "casterPartId": "character:face/face_base",
+      "receiverPartIds": [
+        "character:neck"
+      ],
+      "casterLayerUuids": [
+        "33ed522e-65e8-4ff3-a48d-92ca9a407d70"
+      ],
+      "receiverLayerUuids": [
+        "ab20c25e-4f8a-47a7-9ff4-2b5ce80059c7"
+      ],
+      "shadowLayerUuid": "5bfcf714-08ba-4392-90d0-0c5c5a1d1a95",
+      "clipBaseLayerUuid": "ab20c25e-4f8a-47a7-9ff4-2b5ce80059c7",
+      "follow": "caster",
+      "blendMode": "multiply",
+      "color": "#e7c8c3",
+      "testOffsets": [
+        [
+          0,
+          0
+        ],
+        [
+          -6,
+          1
+        ],
+        [
+          6,
+          1
+        ],
+        [
+          0,
+          7
+        ]
+      ],
+      "notes": "参考颈中部约 #dda699，暖粉棕顺下颌压至颈根；中心比两端下探，边缘在颈根原线之上以柔笔收口。下巴后方与颈两侧留足延伸。"
+    },
+    {
+      "id": "headpiece-to-bun",
+      "casterPartId": "character:head_accessories",
+      "receiverPartIds": [
+        "character:hair/bun/bun_right"
+      ],
+      "casterLayerUuids": [
+        "4d89065d-283b-4ce8-bf27-240f10d567ba"
+      ],
+      "receiverLayerUuids": [
+        "cf4989b3-cff4-40e8-a727-1c200fd339ea"
+      ],
+      "shadowLayerUuid": "96ee1b81-845f-465e-be05-4e6e9aa49717",
+      "clipBaseLayerUuid": "cf4989b3-cff4-40e8-a727-1c200fd339ea",
+      "follow": "caster",
+      "blendMode": "multiply",
+      "color": "#8c777b",
+      "testOffsets": [
+        [
+          0,
+          0
+        ],
+        [
+          5,
+          1
+        ],
+        [
+          -5,
+          1
+        ],
+        [
+          0,
+          6
+        ]
+      ],
+      "notes": "黑蝴蝶结及珠饰下缘的暖紫灰接触阴影，落在画面左侧编股上，保留编股亮线。蝴蝶结内和发髻外保留完整影层。"
+    },
+    {
+      "id": "right-side-lock-to-rear-hair",
+      "casterPartId": "character:hair/side_hair/side_hair_right",
+      "receiverPartIds": [
+        "character:hair/back_hair/base"
+      ],
+      "casterLayerUuids": [
+        "fcab6dd0-feac-4ddd-9261-2ea67425779e"
+      ],
+      "receiverLayerUuids": [
+        "5627df70-765a-4db5-b68e-a4df570d050e"
+      ],
+      "shadowLayerUuid": "fdb5bc40-b46b-4724-8329-5f0695a410bb",
+      "clipBaseLayerUuid": "5627df70-765a-4db5-b68e-a4df570d050e",
+      "follow": "caster",
+      "blendMode": "multiply",
+      "color": "#796366",
+      "testOffsets": [
+        [
+          0,
+          0
+        ],
+        [
+          6,
+          0
+        ],
+        [
+          -5,
+          2
+        ],
+        [
+          0,
+          9
+        ]
+      ],
+      "notes": "下颌两旁，鬓发尖下的后发偏深灰棕；软刷顺后发纵向收边，避免吃掉后发纵向线。发束后方与受影外缘补全。"
+    },
+    {
+      "id": "left-side-lock-to-rear-hair",
+      "casterPartId": "character:hair/side_hair/side_hair_left",
+      "receiverPartIds": [
+        "character:hair/back_hair/base"
+      ],
+      "casterLayerUuids": [
+        "8c891a9a-a54e-4b2a-9603-71b9fff80ce9"
+      ],
+      "receiverLayerUuids": [
+        "5627df70-765a-4db5-b68e-a4df570d050e"
+      ],
+      "shadowLayerUuid": "20ad795f-1786-45e0-8ee4-956facd5ee12",
+      "clipBaseLayerUuid": "5627df70-765a-4db5-b68e-a4df570d050e",
+      "follow": "caster",
+      "blendMode": "multiply",
+      "color": "#796366",
+      "testOffsets": [
+        [
+          0,
+          0
+        ],
+        [
+          -6,
+          0
+        ],
+        [
+          5,
+          2
+        ],
+        [
+          0,
+          9
+        ]
+      ],
+      "notes": "下颌两旁，鬓发尖下的后发偏深灰棕；软刷顺后发纵向收边，避免吃掉后发纵向线。发束后方与受影外缘补全。"
+    },
+    {
+      "id": "right-sleeve-to-arm",
+      "casterPartId": "clothing:image_left_shoulder_assembly/right_shoulder_ruffle",
+      "receiverPartIds": [
+        "character:arms/arm_right/upper_arm"
+      ],
+      "casterLayerUuids": [
+        "e6f46c91-6042-4b6b-9df2-1b21e87b256a"
+      ],
+      "receiverLayerUuids": [
+        "9726363c-b14c-481a-8b21-d53757919b49"
+      ],
+      "shadowLayerUuid": "81549979-9609-46c1-91fa-d3a2c1474828",
+      "clipBaseLayerUuid": "9726363c-b14c-481a-8b21-d53757919b49",
+      "follow": "caster",
+      "blendMode": "multiply",
+      "color": "#e5c2bc",
+      "testOffsets": [
+        [
+          0,
+          0
+        ],
+        [
+          6,
+          -2
+        ],
+        [
+          -5,
+          2
+        ],
+        [
+          0,
+          9
+        ]
+      ],
+      "notes": "袖褶投在上臂的暖砖粉短带，起于袖片自身下缘，沿三瓣随形拐出，内端被前发盖住。参考阴影芯约 #e0a799；边缘略软。袖后及臂缘外有完整搭量。"
+    },
+    {
+      "id": "left-sleeve-to-arm",
+      "casterPartId": "clothing:image_right_shoulder_assembly/left_shoulder_ruffle",
+      "receiverPartIds": [
+        "character:arms/arm_left/upper_arm"
+      ],
+      "casterLayerUuids": [
+        "11d60bf3-1d94-4410-805c-738d7d168e4e"
+      ],
+      "receiverLayerUuids": [
+        "7160fadb-559e-4013-83d0-7eb59270b2f0"
+      ],
+      "shadowLayerUuid": "a32ba2f3-1da8-4ac4-8c0d-b02c93a2aa29",
+      "clipBaseLayerUuid": "7160fadb-559e-4013-83d0-7eb59270b2f0",
+      "follow": "caster",
+      "blendMode": "multiply",
+      "color": "#e5c2bc",
+      "testOffsets": [
+        [
+          0,
+          0
+        ],
+        [
+          -6,
+          -2
+        ],
+        [
+          5,
+          2
+        ],
+        [
+          0,
+          9
+        ]
+      ],
+      "notes": "袖褶投在上臂的暖砖粉短带，起于袖片自身下缘，沿三瓣随形拐出，内端被前发盖住。参考阴影芯约 #e0a799；边缘略软。袖后及臂缘外有完整搭量。"
+    },
+    {
+      "id": "skirt-hem-to-legs",
+      "casterPartId": "clothing:skirt_tier_four",
+      "receiverPartIds": [
+        "character:legs/leg_right",
+        "character:legs/leg_left"
+      ],
+      "casterLayerUuids": [
+        "a9d521f0-13ce-4f17-b38b-ecfec1a65865"
+      ],
+      "receiverLayerUuids": [
+        "cad62bde-fd4f-4a80-b8a2-4ac6e55e2ac0",
+        "66897033-654d-48fb-b674-651fcce376eb"
+      ],
+      "shadowLayerUuid": "46e7c8a0-a9dc-4c87-a1c2-e46becfe6292",
+      "clipBaseLayerUuid": "ab84b486-6796-4801-b79b-d675205b6781",
+      "follow": "caster",
+      "blendMode": "multiply",
+      "color": "#dfbdb7",
+      "testOffsets": [
+        [
+          0,
+          0
+        ],
+        [
+          -11,
+          0
+        ],
+        [
+          11,
+          0
+        ],
+        [
+          0,
+          -10
+        ],
+        [
+          0,
+          13
+        ]
+      ],
+      "notes": "末层裙摆投在两腿上缘，参考受影核心为 #dda598 左右，近外侧随摆波抬高，内侧在膝上收成两个不对称的舌形。影层在裙下连成一整幅并超出双腿两侧。"
+    },
+    {
+      "id": "neckline-to-bodice",
+      "casterPartId": "clothing:neckline_ruffle",
+      "receiverPartIds": [
+        "clothing:dress_bodice"
+      ],
+      "casterLayerUuids": [
+        "348c01b1-835c-431c-8fa3-26ceb08abeaf"
+      ],
+      "receiverLayerUuids": [
+        "b6282e41-d197-42bc-b2b3-5e6d137d08a3"
+      ],
+      "shadowLayerUuid": "8a4e75e7-af55-47b9-b660-267fc92d6b73",
+      "clipBaseLayerUuid": "b6282e41-d197-42bc-b2b3-5e6d137d08a3",
+      "follow": "caster",
+      "blendMode": "multiply",
+      "color": "#b8848a",
+      "testOffsets": [
+        [
+          0,
+          0
+        ],
+        [
+          -7,
+          1
+        ],
+        [
+          7,
+          1
+        ],
+        [
+          0,
+          6
+        ]
+      ],
+      "notes": "粉布接缝下沿细窄的暖灰红，参考的褶谷线从影下透出。画笔顺接缝走向留软下缘，画过隐藏搭口并延至裙片两侧。"
+    },
+    {
+      "id": "waistband-to-tier-one",
+      "casterPartId": "clothing:waistband",
+      "receiverPartIds": [
+        "clothing:skirt_tier_one"
+      ],
+      "casterLayerUuids": [
+        "85fea1d3-7512-4f8b-92ba-8416b5537714"
+      ],
+      "receiverLayerUuids": [
+        "9fbb62a3-1677-4fc3-a72f-65e7f44b2f60"
+      ],
+      "shadowLayerUuid": "4a26db53-71c6-441f-a251-2b61e2923798",
+      "clipBaseLayerUuid": "9fbb62a3-1677-4fc3-a72f-65e7f44b2f60",
+      "follow": "caster",
+      "blendMode": "multiply",
+      "color": "#ab7881",
+      "testOffsets": [
+        [
+          0,
+          0
+        ],
+        [
+          -7,
+          1
+        ],
+        [
+          7,
+          1
+        ],
+        [
+          0,
+          6
+        ]
+      ],
+      "notes": "粉布接缝下沿细窄的暖灰红，参考的褶谷线从影下透出。画笔顺接缝走向留软下缘，画过隐藏搭口并延至裙片两侧。"
+    },
+    {
+      "id": "tier-one-to-tier-two",
+      "casterPartId": "clothing:skirt_tier_one",
+      "receiverPartIds": [
+        "clothing:skirt_tier_two"
+      ],
+      "casterLayerUuids": [
+        "9fbb62a3-1677-4fc3-a72f-65e7f44b2f60"
+      ],
+      "receiverLayerUuids": [
+        "9636d74e-ffbb-4aab-b288-8fe79648fd20"
+      ],
+      "shadowLayerUuid": "40fda49d-84c4-4278-9554-3cc141f3939a",
+      "clipBaseLayerUuid": "9636d74e-ffbb-4aab-b288-8fe79648fd20",
+      "follow": "caster",
+      "blendMode": "multiply",
+      "color": "#b58388",
+      "testOffsets": [
+        [
+          0,
+          0
+        ],
+        [
+          -7,
+          1
+        ],
+        [
+          7,
+          1
+        ],
+        [
+          0,
+          6
+        ]
+      ],
+      "notes": "粉布接缝下沿细窄的暖灰红，参考的褶谷线从影下透出。画笔顺接缝走向留软下缘，画过隐藏搭口并延至裙片两侧。"
+    },
+    {
+      "id": "tier-two-to-tier-three",
+      "casterPartId": "clothing:skirt_tier_two",
+      "receiverPartIds": [
+        "clothing:skirt_tier_three"
+      ],
+      "casterLayerUuids": [
+        "9636d74e-ffbb-4aab-b288-8fe79648fd20"
+      ],
+      "receiverLayerUuids": [
+        "2f17cd15-d015-48a7-b6d7-9fa19189da2c"
+      ],
+      "shadowLayerUuid": "00c21b5f-f697-4ead-9e50-d216e5a4838e",
+      "clipBaseLayerUuid": "2f17cd15-d015-48a7-b6d7-9fa19189da2c",
+      "follow": "caster",
+      "blendMode": "multiply",
+      "color": "#be8f91",
+      "testOffsets": [
+        [
+          0,
+          0
+        ],
+        [
+          -7,
+          1
+        ],
+        [
+          7,
+          1
+        ],
+        [
+          0,
+          6
+        ]
+      ],
+      "notes": "粉布接缝下沿细窄的暖灰红，参考的褶谷线从影下透出。画笔顺接缝走向留软下缘，画过隐藏搭口并延至裙片两侧。"
+    },
+    {
+      "id": "tier-three-to-tier-four",
+      "casterPartId": "clothing:skirt_tier_three",
+      "receiverPartIds": [
+        "clothing:skirt_tier_four"
+      ],
+      "casterLayerUuids": [
+        "2f17cd15-d015-48a7-b6d7-9fa19189da2c"
+      ],
+      "receiverLayerUuids": [
+        "a9d521f0-13ce-4f17-b38b-ecfec1a65865"
+      ],
+      "shadowLayerUuid": "e9f216a5-db06-40a4-9558-ff8ecc1747ba",
+      "clipBaseLayerUuid": "a9d521f0-13ce-4f17-b38b-ecfec1a65865",
+      "follow": "caster",
+      "blendMode": "multiply",
+      "color": "#b68389",
+      "testOffsets": [
+        [
+          0,
+          0
+        ],
+        [
+          -7,
+          1
+        ],
+        [
+          7,
+          1
+        ],
+        [
+          0,
+          6
+        ]
+      ],
+      "notes": "粉布接缝下沿细窄的暖灰红，参考的褶谷线从影下透出。画笔顺接缝走向留软下缘，画过隐藏搭口并延至裙片两侧。"
+    },
+    {
+      "id": "right-forelock-to-bodice",
+      "casterPartId": "character:hair/front_long_hair/front_long_hair_right",
+      "receiverPartIds": [
+        "clothing:dress_bodice"
+      ],
+      "casterLayerUuids": [
+        "3744e261-2aae-4e87-828f-b26b6412e3a0"
+      ],
+      "receiverLayerUuids": [
+        "b6282e41-d197-42bc-b2b3-5e6d137d08a3"
+      ],
+      "shadowLayerUuid": "b830a279-fc93-45b1-a63d-ffdb5033d9ec",
+      "clipBaseLayerUuid": "b6282e41-d197-42bc-b2b3-5e6d137d08a3",
+      "follow": "caster",
+      "blendMode": "multiply",
+      "color": "#bd878a",
+      "testOffsets": [
+        [
+          0,
+          0
+        ],
+        [
+          7,
+          0
+        ],
+        [
+          0,
+          8
+        ]
+      ],
+      "notes": "长前发投在同侧粉布接触边，软窄淡梅红沿发束下垂方向，发下和裁切外各留余量。随同一前发部件，受衣片叠放深度分区。"
+    },
+    {
+      "id": "left-forelock-to-bodice",
+      "casterPartId": "character:hair/front_long_hair/front_long_hair_left",
+      "receiverPartIds": [
+        "clothing:dress_bodice"
+      ],
+      "casterLayerUuids": [
+        "f4198c1a-a6ff-4028-8fbd-f7e400b81a42"
+      ],
+      "receiverLayerUuids": [
+        "b6282e41-d197-42bc-b2b3-5e6d137d08a3"
+      ],
+      "shadowLayerUuid": "b58e3082-a60a-43f5-a13e-fff36c17c81a",
+      "clipBaseLayerUuid": "b6282e41-d197-42bc-b2b3-5e6d137d08a3",
+      "follow": "caster",
+      "blendMode": "multiply",
+      "color": "#bd878a",
+      "testOffsets": [
+        [
+          0,
+          0
+        ],
+        [
+          -7,
+          0
+        ],
+        [
+          0,
+          8
+        ]
+      ],
+      "notes": "长前发投在同侧粉布接触边，软窄淡梅红沿发束下垂方向，发下和裁切外各留余量。随同一前发部件，受衣片叠放深度分区。"
+    },
+    {
+      "id": "right-forelock-to-skirt",
+      "casterPartId": "character:hair/front_long_hair/front_long_hair_right",
+      "receiverPartIds": [
+        "clothing:skirt_tier_one",
+        "clothing:skirt_tier_two"
+      ],
+      "casterLayerUuids": [
+        "3744e261-2aae-4e87-828f-b26b6412e3a0"
+      ],
+      "receiverLayerUuids": [
+        "9fbb62a3-1677-4fc3-a72f-65e7f44b2f60",
+        "9636d74e-ffbb-4aab-b288-8fe79648fd20"
+      ],
+      "shadowLayerUuid": "bb5e3808-2a43-44c3-8bd2-acfa4dd5f752",
+      "clipBaseLayerUuid": "1acf1a4f-2317-4dbe-86da-92ef7733e5ab",
+      "follow": "caster",
+      "blendMode": "multiply",
+      "color": "#bd878a",
+      "testOffsets": [
+        [
+          0,
+          0
+        ],
+        [
+          8,
+          0
+        ],
+        [
+          0,
+          9
+        ]
+      ],
+      "notes": "长前束沿前两层裙片的相邻边投下柔窄梅红。连续画过两片接缝，底部随发梢收细，发下、裙片轮廓外及腰带遮挡区留有搭量。"
+    },
+    {
+      "id": "left-forelock-to-skirt",
+      "casterPartId": "character:hair/front_long_hair/front_long_hair_left",
+      "receiverPartIds": [
+        "clothing:skirt_tier_one",
+        "clothing:skirt_tier_two"
+      ],
+      "casterLayerUuids": [
+        "f4198c1a-a6ff-4028-8fbd-f7e400b81a42"
+      ],
+      "receiverLayerUuids": [
+        "9fbb62a3-1677-4fc3-a72f-65e7f44b2f60",
+        "9636d74e-ffbb-4aab-b288-8fe79648fd20"
+      ],
+      "shadowLayerUuid": "91843f57-c07b-4035-ba0e-b2719ca1beec",
+      "clipBaseLayerUuid": "1acf1a4f-2317-4dbe-86da-92ef7733e5ab",
+      "follow": "caster",
+      "blendMode": "multiply",
+      "color": "#bd878a",
+      "testOffsets": [
+        [
+          0,
+          0
+        ],
+        [
+          -8,
+          0
+        ],
+        [
+          0,
+          9
+        ]
+      ],
+      "notes": "长前束沿前两层裙片的相邻边投下柔窄梅红。连续画过两片接缝，底部随发梢收细，发下、裙片轮廓外及腰带遮挡区留有搭量。"
+    },
+    {
+      "id": "right-elbow",
+      "casterPartId": "character:arms/arm_right/upper_arm",
+      "receiverPartIds": [
+        "character:arms/arm_right/upper_arm",
+        "character:arms/arm_right/forearm"
+      ],
+      "casterLayerUuids": [
+        "9726363c-b14c-481a-8b21-d53757919b49"
+      ],
+      "receiverLayerUuids": [
+        "9726363c-b14c-481a-8b21-d53757919b49",
+        "4a3cd6c9-e952-4c3a-bb02-4776e9100853"
+      ],
+      "shadowLayerUuid": "2c095618-807b-4bd5-b13d-dacafad0487d",
+      "clipBaseLayerUuid": "298e4161-9efb-46f4-b236-d4dae7cdedc1",
+      "follow": "caster",
+      "blendMode": "multiply",
+      "testOffsets": [
+        [
+          0,
+          0
+        ],
+        [
+          -5,
+          3
+        ],
+        [
+          6,
+          -4
+        ],
+        [
+          0,
+          7
+        ]
+      ],
+      "color": "#E3BFB7",
+      "opacity": 212,
+      "notes": "上臂覆盖侧驱动；内肘暖色钝角暗面跨上臂与前臂连续铺开，靠外轮廓留底色，下端软化。沿内侧伸出裁切并预留上下搭接。当前成稿默认关闭此旧肘窝投影。"
+    },
+    {
+      "id": "right-palm-web",
+      "casterPartId": "character:arms/arm_right/hand/palm",
+      "receiverPartIds": [
+        "character:arms/arm_right/hand/ring_finger",
+        "character:arms/arm_right/hand/middle_finger",
+        "character:arms/arm_right/hand/index_finger",
+        "character:arms/arm_right/hand/little_finger",
+        "character:arms/arm_right/hand/thumb",
+        "character:arms/arm_right/hand/palm"
+      ],
+      "casterLayerUuids": [
+        "e0267803-d8a6-45d9-b6c9-2c00047ceab1"
+      ],
+      "receiverLayerUuids": [
+        "0e755446-5a90-465a-b22c-6f41f3500b39",
+        "7afdecfa-bf6d-4a4a-a7b3-348a8b268f63",
+        "16e23aca-0832-4498-9b58-22261d207ed2",
+        "a8b933cc-2b65-4246-bf45-6d1239cd5650",
+        "8c1c4e43-1f46-4659-a8c5-69024f647218",
+        "e0267803-d8a6-45d9-b6c9-2c00047ceab1"
+      ],
+      "shadowLayerUuid": "519a2545-656c-4bd5-8de4-6d90971f1bc5",
+      "clipBaseLayerUuid": "cf3c4a88-4b6a-4a4d-92f3-38c9d99c53a1",
+      "follow": "caster",
+      "blendMode": "multiply",
+      "testOffsets": [
+        [
+          0,
+          0
+        ],
+        [
+          -2,
+          1
+        ],
+        [
+          2,
+          -2
+        ]
+      ],
+      "color": "#E8B8AF",
+      "opacity": 149,
+      "notes": "掌缘驱动虎口及邻接指根的连续暖红过渡。斜向笔触顺着掌缘向被盖的指根下方延伸，逐渐消失在掌面和内收指，留约 4–6 px 供小幅错位。静止时整片接触影位于手部联合轮廓内。"
+    },
+    {
+      "id": "right-thumb-contact",
+      "casterPartId": "character:arms/arm_right/hand/thumb",
+      "receiverPartIds": [
+        "character:arms/arm_right/hand/ring_finger",
+        "character:arms/arm_right/hand/middle_finger",
+        "character:arms/arm_right/hand/index_finger"
+      ],
+      "casterLayerUuids": [
+        "8c1c4e43-1f46-4659-a8c5-69024f647218"
+      ],
+      "receiverLayerUuids": [
+        "0e755446-5a90-465a-b22c-6f41f3500b39",
+        "7afdecfa-bf6d-4a4a-a7b3-348a8b268f63",
+        "16e23aca-0832-4498-9b58-22261d207ed2"
+      ],
+      "shadowLayerUuid": "7153fb3d-9e86-402f-9f72-a62d1227bb98",
+      "clipBaseLayerUuid": "f6c4e1a1-5397-4158-b9fb-5885972d9b38",
+      "follow": "caster",
+      "blendMode": "multiply",
+      "testOffsets": [
+        [
+          0,
+          0
+        ],
+        [
+          -2,
+          1
+        ],
+        [
+          2,
+          -2
+        ]
+      ],
+      "color": "#E2B4A5",
+      "opacity": 137,
+      "notes": "拇指缘投到内收指根和浅甲尖后方；近遮挡侧暖棕较实，离开拇指后随短弧变薄，保留原指缝线。"
+    },
+    {
+      "id": "left-elbow",
+      "casterPartId": "character:arms/arm_left/upper_arm",
+      "receiverPartIds": [
+        "character:arms/arm_left/upper_arm",
+        "character:arms/arm_left/forearm"
+      ],
+      "casterLayerUuids": [
+        "7160fadb-559e-4013-83d0-7eb59270b2f0"
+      ],
+      "receiverLayerUuids": [
+        "7160fadb-559e-4013-83d0-7eb59270b2f0",
+        "85541358-95df-4d69-b657-1009ffb22f7a"
+      ],
+      "shadowLayerUuid": "68df0f17-e497-4ae1-a683-12a6a1b196be",
+      "clipBaseLayerUuid": "7a9d2144-c510-4f9d-aeaa-e24c67b2db15",
+      "follow": "caster",
+      "blendMode": "multiply",
+      "testOffsets": [
+        [
+          0,
+          0
+        ],
+        [
+          5,
+          3
+        ],
+        [
+          -6,
+          -4
+        ],
+        [
+          0,
+          7
+        ]
+      ],
+      "color": "#E5C6BF",
+      "opacity": 215,
+      "notes": "上臂覆盖侧驱动；内肘暖色钝角暗面跨上臂与前臂连续铺开，靠外轮廓留底色，下端软化。沿内侧伸出裁切并预留上下搭接。当前成稿默认关闭此旧肘窝投影。"
+    },
+    {
+      "id": "left-palm-web",
+      "casterPartId": "character:arms/arm_left/hand/palm",
+      "receiverPartIds": [
+        "character:arms/arm_left/hand/little_finger",
+        "character:arms/arm_left/hand/ring_finger",
+        "character:arms/arm_left/hand/middle_finger",
+        "character:arms/arm_left/hand/index_finger",
+        "character:arms/arm_left/hand/thumb",
+        "character:arms/arm_left/hand/palm"
+      ],
+      "casterLayerUuids": [
+        "37da5a78-27b2-46e0-a03d-23513fa2a3f4"
+      ],
+      "receiverLayerUuids": [
+        "2865c6c1-9aa4-4a25-a3c2-54f42d88beda",
+        "6e16d924-22a8-449b-8b57-5072cc04ecbc",
+        "3b0d77ea-19c2-4367-97f3-f118487079db",
+        "abcd98bf-4dd2-44bd-b571-c8ae9c8d667f",
+        "8b2f7748-1bdf-4b2e-96fd-847f2d1a95ed",
+        "37da5a78-27b2-46e0-a03d-23513fa2a3f4"
+      ],
+      "shadowLayerUuid": "952dbe3b-81d1-4237-ac9a-cfa73083a51b",
+      "clipBaseLayerUuid": "68af31ef-d2aa-42ac-b0b9-82f05a218adc",
+      "follow": "caster",
+      "blendMode": "multiply",
+      "testOffsets": [
+        [
+          0,
+          0
+        ],
+        [
+          2,
+          1
+        ],
+        [
+          -2,
+          -2
+        ]
+      ],
+      "color": "#E8B8AF",
+      "opacity": 149,
+      "notes": "掌缘驱动虎口及邻接指根的连续暖红过渡。斜向笔触顺着掌缘向被盖的指根下方延伸，逐渐消失在掌面和内收指，留约 4–6 px 供小幅错位。静止时整片接触影位于手部联合轮廓内。"
+    },
+    {
+      "id": "left-thumb-contact",
+      "casterPartId": "character:arms/arm_left/hand/thumb",
+      "receiverPartIds": [
+        "character:arms/arm_left/hand/little_finger",
+        "character:arms/arm_left/hand/ring_finger"
+      ],
+      "casterLayerUuids": [
+        "8b2f7748-1bdf-4b2e-96fd-847f2d1a95ed"
+      ],
+      "receiverLayerUuids": [
+        "2865c6c1-9aa4-4a25-a3c2-54f42d88beda",
+        "6e16d924-22a8-449b-8b57-5072cc04ecbc"
+      ],
+      "shadowLayerUuid": "42bab98b-7174-4b2e-8c8b-a8ee1d538041",
+      "clipBaseLayerUuid": "81b665e1-d7e9-4d31-84c2-ba7c292698b7",
+      "follow": "caster",
+      "blendMode": "multiply",
+      "testOffsets": [
+        [
+          0,
+          0
+        ],
+        [
+          2,
+          1
+        ],
+        [
+          -2,
+          -2
+        ]
+      ],
+      "color": "#E2B4A5",
+      "opacity": 137,
+      "notes": "拇指缘投到内收指根和浅甲尖后方；近遮挡侧暖棕较实，离开拇指后随短弧变薄，保留原指缝线。"
+    }
+  ],
+  "excluded": [
+    {
+      "casterPartId": "character:legs/leg_right",
+      "receiverPartIds": [
+        "character:legs/leg_right"
+      ],
+      "reason": "画面左侧袜褶下的青灰短影以及鞋口压到袜面的细暗边，在参考中可辨。袜褶、袜筒和鞋在同一真实 leg_right 绘画层内，缺少独立运动来源，原画内保留。"
+    },
+    {
+      "casterPartId": "character:legs/leg_left",
+      "receiverPartIds": [
+        "character:legs/leg_left"
+      ],
+      "reason": "画面右侧袜褶下的青灰短影以及鞋口接触暗边同属 leg_left 单层，缺少独立运动来源，原画内保留。"
+    }
+  ]
+}

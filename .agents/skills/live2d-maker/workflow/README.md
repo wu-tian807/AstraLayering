@@ -82,24 +82,38 @@ pnpm env:check
 
 ## 输入、产物与续跑
 
-续跑从执行范围内仍需交付的末端步骤出发，按实际输入向上追溯。遇到已完成且有效的交付时，直接使用它，上游新增或未完成的步骤可留待另行执行。多个末端步骤可以并行补齐。
+默认使用运行根目录下的同名任务。总入口和独立入口共享版本 2 的任务格式。旧格式不会自动迁移。需要继续旧制作时请保留原目录和原版程序。
 
 ```text
 .run/<任务名>/
-├── input/                    原图
-├── run.json                  总调度参数与状态
-├── workflow.log              运行日志
-├── part-layering/            人物分块
-├── raster-layering/          人物绘制
-├── clothing-part-layering/   衣服分块
-├── clothing-raster-layering/ 衣服绘制
-├── character-assembly/       穿戴组装
-├── shadow/                   Live2D 阴影蒙版
-├── normal-depth/             可选的法线和深度贴图
-└── nine-axis/                头部九轴
+├── run.json                         当前调度参数和步骤执行 ID
+├── workflow.log                     可读日志
+├── input/original.<扩展名>             原始输入
+├── agents/
+│   ├── agent.jsonl                  追加的会话分配记录
+│   ├── progress/<executionId>.json   大步骤状态和内部工作单元
+│   └── <sessionId>/                 CLI 上下文和 requests/<requestId>/
+├── workspace/<section>/<step>/001/  独立会话过程文件
+├── .git/                            本地交付历史
+├── .cache/                          可重建的版本和预览缓存
+├── groups.json、occlusion.json、parts/、clothing-groups.json 等
+├── base-character.kra、clothing.kra、character.kra、shadows.json 等
+└── deformers.json、parameters.json、physics.json、forms/、animations/、expressions/ 等
 ```
 
-默认任务目录为仓库下的 `.run/<任务名>/`。独立安装时，`.run/` 位于技能目录的上一级。相对路径以任务目录为基准，传给绘制 agent 的文件路径使用绝对路径。各步骤的 `workspace/` 用于草稿。人物和衣服在各自的管线目录下保存 `parts/<id>.svg`、批准复用时的 `parts/<id>.png`、`preview.svg`、`occlusion.json` 和分件角色会话 `agents/sessions/{initial,draw,groups,occlusion}.json`。参考准备、绘画及后续步骤会话在对应管线的 `agents/steps/<步骤>/session.json`。
+各条制作线只在所选范围内生成文件。步骤名是逻辑标识。产物按相对于任务根目录的路径交付，同名文件在后续步骤原地修改。中间图与诊断放入各会话工作区。工作台合并展示同一步骤的工作区，保留 1,000 个过程文件的展示上限。
+
+总控按 [Section 依赖](../shared/workflow-graph.ts) 启动已就绪的分支，同一 Section 内的大步骤严格串行，同编号候选只执行选中的一个。步骤内部可以自由分批、并行、审阅与返修。消费方检查输入缺件或格式错误时会列出依赖，尚未启动该步骤的 Agent。生产方按真实交付校验每次请求，通常在同一会话最多补两次。主动报告阻断会直接停止。
+
+### Git 与完成状态
+
+启动会校验并按需下载 [Git 运行包](../shared/git.ts) 至 `data/git/<平台>-<架构>/<版本>/`。任务 Git 与程序源代码仓库独立。调度器串行提交每步自己的正式路径。任务 Git 历史和 `agents/agent.jsonl` 均只追加，保留历次提交和会话分配。空变更的成功步骤也有提交。标题以 `<section>_<step>: ` 开头，正文含 `Execution-Id: <executionId>`。崩溃后从 `saving` 状态核对该标识，已提交则只补完成状态。
+
+检查指定版本时，先从 `run.json` 找执行 ID，再用 `git log --fixed-strings --grep="Execution-Id: <executionId>"` 找对应提交。`git show <commit>:<相对路径>` 可只读导出当时的文件。工作台的步骤文件链接和 Studio 历史预览也按提交读取。`baseCommit` 记录步骤开始时的版本，供输入追溯和定向重试使用。
+
+**版本历史与编辑权限分开。** 任务保留完整 Git 历史，供提交、追溯、读取指定版本、预览、导出和重试使用。已提交的交付、当前草稿和活跃执行各自有独立的生命周期。编辑工具只依据当前模型、结构校验和步骤声明的能力判断操作。不得用 Git 历史、开工快照、创建步骤或 Agent 编号限制对象的编辑和删除。重试覆盖文件前的手工修改检查由调度器负责。
+
+默认任务目录为仓库下的 `.run/<任务名>/`。独立安装时，`.run/` 位于技能目录的上一级。相对路径以任务目录为基准，传给绘制 Agent 的文件路径使用绝对路径。
 
 自定义运行根目录时，所有操作传同一个 `--dir`。更新程序时保留任务目录、`.web/settings.json` 和 `.env`。
 
@@ -123,11 +137,19 @@ pnpm web --port 4387
 | 操作 | 效果 |
 | --- | --- |
 | 继续／`--continue` | 保留产物与会话，从中断处接着做 |
-| 恢复／`--resume` | 保留产物，换新会话继续 |
-| 重试／`--retry` | 删除所选步骤的产物与会话，重新制作 |
+| 恢复／`--resume` | 已完成的成员和成果保留，未完成的成员由新会话接手 |
+| 重试／`--retry` | 用任务 Git 还原相关产物，重做选中步骤和依赖旧结果的下游，保留历史和无关分支 |
 | 停止／`--stop` | 停止制作，保留进度 |
 
-分件恢复会清除相应角色的会话，保留各节点已交付的文件。分支重试清理受影响的后代、合并和深度产物，详见 [分件输出与恢复](../part-layering/README.md#输出与恢复)。步骤目录已有文件但缺少标记时，执行器补写 `.running`，按本步实际产物继续。续跑复用已完成且有效的交付。下游步骤读取所需文件时检查输入，缺失时报告消费步骤及文件路径。
+继续和恢复都保留当前文件、已完成的工作和历史请求。恢复会让新会话接手未完成的部分。重试按依赖关系确定要重做的步骤，逐个文件取最早受影响写入者的 `baseCommit`。开工时已有的文件用 `git restore --source=<baseCommit> --worktree -- <路径>` 还原，开工时不存在的受管产物会移除。**重试已完成步骤时，调度器会在重新派发前追加一条 `restore:` 提交。** 该提交只保存选中步骤和受影响下游的还原结果。`Restore-Id` 使用本次重试的新执行 ID，`Retry-Of` 指向原执行。后续成功交付才写 `Execution-Id`，仅包含本步的正式产物。继续、恢复和未完成步骤的重试都不创建还原提交。整个过程不使用 `git revert`、`reset` 或改写旧提交。
+
+例如发丝和饰品分别在 C5、C6 完成。重试发丝时，C7 立即记录两步产物还原后的版本，C5、C6 仍能读取。C8 只提交重新制作的发丝。其他分支在此期间完成的交付也会保留。
+
+Codex、Claude 与 AGY 的子进程共用已准备的 Python 和 Git，保留各自的 CLI 配置。Shell 可以从工作区用 `git log` 查任务历史，按需用 `git show <提交>:<路径>` 取回历史文件。恢复到工作区时只选择所需的文件。提交由调度器负责。
+
+步骤停止时记录已声明产物的内容指纹。重试会先核对该步和受影响下游的文件，遇到和已提交版本、已记录草稿都不符的改动就停止，并指出路径。请将手工编辑另存到任务目录之外，核对后再重试。`run.json` 只在还原期间保留 `restoring`，与新执行索引一起原子写入。还原中断时先按 `Restore-Id` 确认提交是否已完成。已提交则只清理标记，否则重新核对文件后补齐。如果进程在写入停止记录前退出，运行中的步骤只能按已声明的输出路径认领草稿。避免在制作中直接手改这些路径。
+
+分件支持指定成员。已成功的并行成员不因同批其他成员失败而丢失。查看[分件输出与恢复](../part-layering/README.md#输出与恢复)。
 
 ```sh
 pnpm start --name my-character --resume --background
@@ -138,7 +160,7 @@ pnpm start --name my-character --retry --section raster-layering --step step02 -
 
 ## 交付与自动化测试
 
-查看合成图，核对实际 KRA、PNG 和报告，再给出文件与网页入口。维护代码时运行受影响的定向测试，测试方式见[共享模块](../shared/VALIDATION.md#自动化测试维护用)。
+核实步骤状态、实际 KRA、PNG 和工具提交，再给出文件与工作台入口。修改流程时验证正常入口、复用、断点、重试以及下游读取。
 
 ## 导出成果
 
@@ -156,7 +178,7 @@ pnpm export --name my-character --dir "/绝对路径/运行根目录" --output "
 
 `--dir` 指运行根目录，沿用启动任务时的值。`--output` 省略时在当前目录创建 `<任务名>.zip`（文件名以 `.zip` 结尾时生成 ZIP，其余路径创建目录）。输出路径必须尚不存在。合并过的旧任务可重复传 `--alias <旧任务目录>`，将报告和 JSON 中指向这些目录的路径转成包内相对路径。
 
-包内保留正式 KRA、PNG、流程预览、报告及完成标记。报告保留正文，内嵌的检查图从报告中移除，步骤指定的正式预览单独保留。
+导出以任务 Git 的 `HEAD` 树选择正式产物，排除建仓属性和原始输入。未提交的草稿不会进入交付。工程包的步骤卡片另外按执行索引保留展示信息。只读包按交付清单再导出，包含正式文件和可用于浏览的 `run.json`。`agents/`、`workspace/`、本地 Git 仓库、缓存与私有会话数据留在原任务。交付包支持查看与再导出，接续制作使用原任务。
 
 目录和 ZIP 导出均将 JSON 写成单行，保留原任务文件。ZIP 对 JSON 额外使用 Deflate 压缩。`manifest.json` 记录包内成果路径、解压后的字节数和 SHA-256。`--json` 返回 `output`、`files`、`bytes` 和 `warnings`。`files` 计入清单，`bytes` 是清单所列成果解压后的字节总数。
 

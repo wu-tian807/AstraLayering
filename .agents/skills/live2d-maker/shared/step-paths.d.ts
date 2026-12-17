@@ -20,3 +20,6 @@ export function groupItem(id: string): string;
 export function layerItem(depth: number): string;
 export function parentGroupId(id: string): string | undefined;
 export function groupStepId(id: string, step: 'outline' | 'children'): string;
+export function partFiles(section: string): {
+  groups: string; occlusion: string; parts: string; preview: string; depth: string; reference: string;
+};

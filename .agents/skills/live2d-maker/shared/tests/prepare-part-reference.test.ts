@@ -16,10 +16,10 @@ const svg = (rectWidth: number) => `<svg xmlns="http://www.w3.org/2000/svg" widt
 test('prepares an aligned three-state pair from the formal SVG and source pixels', async t => {
   const root = await mkdtemp(join(tmpdir(), 'part-reference-'));
   t.after(() => rm(root, { recursive: true, force: true }));
-  const directory = join(root, 'part-layering'), parts = join(directory, 'parts');
+  const directory = join(root, 'part-layering'), parts = join(root, 'parts/character');
   const source = join(root, 'source.png'), id = 'hair/back';
   await Promise.all([
-    writeAtomic(join(directory, 'groups.json'), JSON.stringify({ groups: [{
+    writeAtomic(join(root, 'groups.json'), JSON.stringify({ groups: [{
       id: 'hair', groups: [{ id }, { id: 'hair/hidden', hiddenInReference: true }, { id: 'hair/tiny', hiddenInReference: true }],
     }] })),
     writeAtomic(artifactPath(directory, id, 'completion'), partitionSvg(id, { width: 120, height: 100 }, {
@@ -90,7 +90,7 @@ test('prepares an aligned three-state pair from the formal SVG and source pixels
   const circleSvg = '<svg xmlns="http://www.w3.org/2000/svg" width="120" height="100" viewBox="0 0 120 100"><circle cx="60" cy="50" r="35" fill="#fff"/></svg>';
   await Promise.all([
     sharp({ create: { width: 120, height: 100, channels: 3, background: '#3c5ab4' } }).png().toFile(source),
-    writeAtomic(join(directory, 'groups.json'), JSON.stringify({ groups: [{ id: 'hair', groups: [{ id }, { id: 'hair/clean' }] }] })),
+    writeAtomic(join(root, 'groups.json'), JSON.stringify({ groups: [{ id: 'hair', groups: [{ id }, { id: 'hair/clean' }] }] })),
     writeAtomic(artifactPath(directory, 'hair/clean', 'completion'), circleSvg),
   ]);
   const clean = await prepare('hair/clean', join(root, 'workspace', 'clean'));
@@ -119,7 +119,7 @@ test('prepares an aligned three-state pair from the formal SVG and source pixels
     <path d="M60 15.3A34.7 34.7 0 0 1 60 84.7Z" data-region="regenerate"/>
   </svg>`;
   await Promise.all([
-    writeAtomic(join(directory, 'groups.json'), JSON.stringify({ groups: [{ id: 'hair', groups: [{ id }, { id: 'hair/aligned' }] }] })),
+    writeAtomic(join(root, 'groups.json'), JSON.stringify({ groups: [{ id: 'hair', groups: [{ id }, { id: 'hair/aligned' }] }] })),
     writeAtomic(artifactPath(directory, 'hair/aligned', 'completion'), halfCircle),
   ]);
   const aligned = await prepare('hair/aligned', join(root, 'workspace', 'aligned'));

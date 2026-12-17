@@ -4,7 +4,7 @@
 
 先用 `inspect_physics` 查看 `revision`、本地关键形组 `source`、默认 `drivers`、可塑形图层 `candidates`（传 `includeCandidates: true`）、计算帧率 `fps` 以及按实际求解顺序排列的 `groups`。
 
-调用本工具时携带最新 `revision`。`groups` 按 `id` 更新，现有组只需提供要改的字段，数组整项替换。新组提供 `id`、`inputs`、`pendulum`、`outputs`，可选 `name` 和 `normalization`，默认追加在末尾。`remove` 按 `id` 删除组。需要改变执行顺序时，`order` 给出更新后全部组的 `id` 排列。可调整全局计算帧率 `fps`，会影响全部组。返回新 `revision`、帧率与组顺序。
+调用本工具时携带最新 `revision`。`groups` 按 `id` 更新，现有组只需提供要改的字段，数组整项替换。新组提供 `id`、`inputs`、`pendulum`、`outputs`，可选 `name` 和 `normalization`，默认追加在末尾。`remove` 按 `id` 删除当前模型中的物理组。需要改变执行顺序时，`order` 给出更新后全部组的 `id` 排列。可调整全局计算帧率 `fps`，会影响全部组。返回新 `revision`、帧率与组顺序。
 
 ## 输入与标准化
 
