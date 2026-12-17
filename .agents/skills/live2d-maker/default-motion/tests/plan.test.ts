@@ -103,7 +103,7 @@ test('step01_plan discovers facial-rig upstream, keeps previews local, and runs 
   assert.equal(prepared.source.shadows, 'facial-rig/step05_eye-detail/shadows.json');
 
   const generatedPreview = await previewPath(prepared.context, undefined, 'check', 'png');
-  assert.ok(generatedPreview.includes('default-motion/step01_plan/workspace/views/'), generatedPreview);
+  assert.ok(generatedPreview.replace(/\\/g, '/').includes('default-motion/step01_plan/workspace/views/'), generatedPreview);
 
   let observedTask: AgentTask | undefined;
   const summary = await runWorkflow({
