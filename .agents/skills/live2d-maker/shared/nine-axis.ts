@@ -21,7 +21,7 @@ const headChain = <const T extends string>(hair: T, id: string, source: string) 
   { id: headAccessoriesStep, formGroup: 'accessories-xy', artwork: kraFileNames.characterNineAxis, shadows: true },
   { id: headRollStep, forms: { headZ: 'head-z' } },
   { id: headJawStep, formGroup: 'jaw-xy', artwork: kraFileNames.characterNineAxis, shadows: true },
-  { id: headPhysicsStep, blendForm: 'physics', writes: ['physics'] },
+  { id: headPhysicsStep, blendForm: 'head-physics', writes: ['physics'] },
 ]);
 export const headModels = headChain(headHairStep, hairBindingId, hairSource);
 export const legacyHairStage = headChain(legacyHairStep, 'hairX', 'hair-x').stage(legacyHairStep);
