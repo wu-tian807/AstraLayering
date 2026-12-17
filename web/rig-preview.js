@@ -334,6 +334,10 @@ export class RigPreview {
     this.motionPlayer?.step(dtSec);
     this.expressionPlayer?.step(dtSec);
     const input = this.motionPlayer?.apply({ ...this.trackedParams }, this.motionDefaults) ?? { ...this.trackedParams };
+    for (const id of Object.keys(input)) {
+      const spec = this.paramSpecs?.get(id);
+      if (spec) input[id] = clampParameter(spec, input[id]);
+    }
     if (this.expressionPlayer) {
       this.expressionPlayer.apply(input, this.motionDefaults);
       for (const id of Object.keys(input)) {

@@ -103,10 +103,10 @@ export function planPreview(snapshot: StepSnapshot, keys: Key[], scope: PreviewS
   if (!timed) {
     const frames = keys.map(({ label, expressions }, i) => {
       mapper?.reset();
-      const base = drivers(values[i]);
+      const base = clampAll(drivers(values[i]));
       if (!exprPlayer) return { label, params: base };
       exprPlayer.setActive(expressions ?? defaultActiveExpressions, true);
-      return { label, params: clampAll(exprPlayer.apply(base, defaults)) };
+      return { label, params: clampAll(exprPlayer.apply({ ...base }, defaults)) };
     });
     return { frames, timed, tailTruncated: false, physics: undefined };
   }
@@ -122,6 +122,7 @@ export function planPreview(snapshot: StepSnapshot, keys: Key[], scope: PreviewS
       player.step(dt);
       raw = player.apply({ ...raw }, defaults);
     }
+    raw = clampAll(raw);
     if (exprPlayer) {
       exprPlayer.step(dt);
       raw = clampAll(exprPlayer.apply({ ...raw }, defaults));

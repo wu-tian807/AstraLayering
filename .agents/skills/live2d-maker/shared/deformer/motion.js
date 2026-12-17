@@ -122,7 +122,7 @@ export function createMotionPlayer(motionsDoc, animationsMap) {
 
 // Cubism times are seconds. Resolve the common period on a microsecond grid
 // and refuse impractically large expansions before allocating the output.
-function commonDuration(entries) {
+function commonDurationTicks(entries) {
   function gcd(a, b) {
     while (b) [a, b] = [b, a % b];
     return a;
@@ -134,16 +134,18 @@ function commonDuration(entries) {
     period = period / gcd(period, ticks) * ticks;
     if (!Number.isSafeInteger(period)) throw Error('Idle periods have no practical common duration');
   }
-  return period / 1e6;
+  return period;
 }
 
-function tileCurve(curve, meta, repeats, restricted) {
+function tileCurve(curve, meta, durationTicks, repeats, restricted) {
   const data = curve.Segments;
   const output = [0, data[1]];
   for (let k = 0; k < repeats; k++) {
-    const offset = k * meta.Duration;
+    const offset = (k * durationTicks) / 1e6;
+    const end = ((k + 1) * durationTicks) / 1e6;
+    const shiftEnd = time => (time === meta.Duration ? end : Math.min(end, offset + time));
     if (k && output.at(-1) !== data[1]) output.push(2, offset, data[1]);
-    if (data[0] > 0) output.push(2, offset + data[0], data[1]);
+    if (data[0] > 0) output.push(2, shiftEnd(data[0]), data[1]);
     for (let i = 2; i < data.length;) {
       const type = data[i++];
       output.push(type);
@@ -156,38 +158,85 @@ function tileCurve(curve, meta, repeats, restricted) {
           offset + (convert ? t + 2 * span / 3 : data[i + 2]), data[i + 3]);
         i += 4;
       }
-      output.push(offset + data[i], data[i + 1]);
+      output.push(shiftEnd(data[i]), data[i + 1]);
       i += 2;
     }
-    const end = (k + 1) * meta.Duration;
     if (data.at(-2) < meta.Duration) output.push(2, end, data.at(-1));
-    else if (data.at(-2) === meta.Duration) output[output.length - 2] = end;
   }
   return { ...curve, Segments: output };
+}
+
+function evaluateLeftLimit(curve, time, duration, areBeziersRestricted) {
+  const { Segments: data, ends } = curve.ends ? curve : compileCurve(curve);
+  if (time <= data[0]) return data[1];
+  let chosen = -1;
+  for (let idx = 0; idx < ends.length; idx++) {
+    const start = idx ? ends[idx - 1] : 0;
+    if (data[start] < time) chosen = idx;
+    else break;
+  }
+  if (chosen < 0) return data[1];
+  const start = chosen ? ends[chosen - 1] : 0, end = ends[chosen];
+  const t0 = data[start], v0 = data[start + 1], t1 = data[end], v1 = data[end + 1];
+  if (time > t1) return v1;
+  const type = data[start + 2];
+  if (type === 2) return v0;
+  if (type === 3) return v1;
+  if (time === t1) return v1;
+  let u = (time - t0) / (t1 - t0);
+  if (type === 0) return v0 + (v1 - v0) * u;
+  if (!areBeziersRestricted) {
+    let left = 0, right = 1;
+    for (let i = 0; i < 35; i++) {
+      u = (left + right) / 2;
+      if (cubic(t0, data[start + 3], data[start + 5], t1, u) < time) left = u;
+      else right = u;
+    }
+  }
+  return cubic(v0, data[start + 4], data[start + 6], v1, u);
+}
+
+function collectDiscontinuities(curves, duration) {
+  const points = new Set();
+  for (const curve of curves) {
+    const { Segments: data, ends } = curve;
+    for (let idx = 0; idx < ends.length; idx++) {
+      const start = idx ? ends[idx - 1] : 0, end = ends[idx];
+      const t0 = data[start], t1 = data[end], type = data[start + 2];
+      if (type === 2 || type === 3 || t0 === t1) {
+        if (t0 > 0 && t0 <= duration) points.add(t0);
+        if (t1 > 0 && t1 <= duration) points.add(t1);
+      }
+    }
+  }
+  return points;
 }
 
 export function mergeIdleMotions(entries, defaults = {}) {
   if (!entries.length) throw Error('Expected at least one idle animation');
   if (entries.length === 1) return entries[0].doc;
-  const Duration = commonDuration(entries);
+  const periodTicks = commonDurationTicks(entries);
+  const Duration = periodTicks / 1e6;
   const Fps = Math.max(...entries.map(e => e.doc.Meta.Fps));
   const AreBeziersRestricted = entries.every(e => e.doc.Meta.AreBeziersRestricted);
   const tracks = new Map(), UserData = [];
   let budget = 2_000_000;
   for (const { ref, doc } of entries) {
-    const repeats = ref.loop === false ? 1 : Math.round(Duration / doc.Meta.Duration);
+    const durationTicks = Math.round(doc.Meta.Duration * 1e6);
+    const repeats = ref.loop === false ? 1 : Math.round(periodTicks / durationTicks);
     const counts = motionCounts(doc.Curves, doc.UserData);
     budget -= repeats * (1 + counts.TotalPointCount + counts.UserDataCount);
     if (budget < 0) throw Error('Idle periods produce too many points');
     for (const curve of doc.Curves) {
       const key = JSON.stringify([curve.Target, curve.Id]);
       if (curve.Segments.at(-2) > doc.Meta.Duration && repeats > 1) throw Error('Curve exceeds idle period: ' + curve.Id);
-      const track = tileCurve(curve, doc.Meta, repeats, AreBeziersRestricted);
+      const track = tileCurve(curve, doc.Meta, durationTicks, repeats, AreBeziersRestricted);
       if (!tracks.has(key) || ref.blend !== 'add') tracks.set(key, [track]);
       else tracks.get(key).push(track);
     }
     for (let k = 0; k < repeats; k++) {
-      for (const event of doc.UserData ?? []) UserData.push({ ...event, Time: event.Time + k * doc.Meta.Duration });
+      const offset = (k * durationTicks) / 1e6;
+      for (const event of doc.UserData ?? []) UserData.push({ ...event, Time: offset + event.Time });
     }
   }
   // A standard motion has one curve per target. Only overlapping additive
@@ -197,14 +246,26 @@ export function mergeIdleMotions(entries, defaults = {}) {
     const curves = group.map(compileCurve), first = curves[0];
     const neutral = defaults[first.Id] ?? 0, Segments = [];
     const frames = Math.ceil(Duration * Fps);
-    budget -= frames + 1;
+    const jumps = collectDiscontinuities(curves, Duration);
+    const sampleSet = new Set(jumps);
+    for (let i = 0; i <= frames; i++) sampleSet.add(Math.min(i / Fps, Duration));
+    const sampleTimes = [...sampleSet].sort((a, b) => a - b);
+    budget -= sampleTimes.length + jumps.size;
     if (budget < 0) throw Error('Too many additive idle samples');
-    for (let i = 0; i <= frames; i++) {
-      const t = Math.min(i / Fps, Duration);
-      let value = neutral;
-      for (const c of curves) value += evaluateMotion3Curve(c, t, Duration, false, AreBeziersRestricted) - neutral;
-      if (i) Segments.push(0);
-      Segments.push(t, value);
+    for (const t of sampleTimes) {
+      let rightValue = neutral;
+      for (const c of curves) rightValue += evaluateMotion3Curve(c, t, Duration, false, AreBeziersRestricted) - neutral;
+      if (t > 0 && jumps.has(t)) {
+        let leftValue = neutral;
+        for (const c of curves) leftValue += evaluateLeftLimit(c, t, Duration, AreBeziersRestricted) - neutral;
+        if (Math.abs(leftValue - rightValue) > 1e-9) {
+          if (Segments.length) Segments.push(0);
+          Segments.push(t, leftValue, 2, t, rightValue);
+          continue;
+        }
+      }
+      if (Segments.length) Segments.push(0);
+      Segments.push(t, rightValue);
     }
     return { ...group[0], Segments };
   });

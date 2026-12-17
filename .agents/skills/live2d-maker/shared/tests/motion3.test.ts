@@ -282,3 +282,96 @@ test('timed view_rig wraps repeat parameters instead of clamping them when expre
   near(result.frames[Math.round(1.75 * fps)].params.spin, 2);
   near(result.frames[Math.round(1.25 * fps)].params.y, 0.5);
 });
+
+test('mergeIdleMotions handles fractional periods ending with same-time Step and preserves Step across additive overlap', () => {
+  // 1.2s sawtooth with explicit end Step merged into 7.2s avoids float drift decreasing segment time.
+  const fractional: Motion3Document = {
+    Version: 3,
+    Meta: { Duration: 1.2, Fps: 60, Loop: true, AreBeziersRestricted: true },
+    Curves: [{ Target: 'Parameter', Id: 'x', Segments: [0, 0, 0, 1.2, 4, 2, 1.2, 0] }],
+  };
+  const longClip = clip('y', 7.2, 1);
+  const mergedFrac = mergeIdleMotions([
+    { ref: { id: 'frac', source: 'frac', role: 'idle', fadeIn: 0 }, doc: fractional },
+    { ref: { id: 'long', source: 'long', role: 'idle', fadeIn: 0 }, doc: longClip },
+  ]);
+  assert.equal(mergedFrac.Meta.Duration, 7.2);
+  const fracCurve = mergedFrac.Curves.find(c => c.Id === 'x')!;
+  near(fracCurve.Segments.at(-2)!, 7.2);
+  near(fracCurve.Segments.at(-1)!, 0);
+
+  // Additive overlap on same parameter preserves Step discontinuity without backward interpolation at 120fps.
+  const saw: Motion3Document = {
+    Version: 3,
+    Meta: { Duration: 2, Fps: 60, Loop: true, AreBeziersRestricted: true },
+    Curves: [{ Target: 'Parameter', Id: 'x', Segments: [0, 0, 0, 2, 4, 2, 2, 0] }],
+  };
+  const zeroAdd: Motion3Document = {
+    Version: 3,
+    Meta: { Duration: 4, Fps: 60, Loop: true, AreBeziersRestricted: true },
+    Curves: [{ Target: 'Parameter', Id: 'x', Segments: [0, 0, 0, 4, 0] }],
+  };
+  const mergedAdd = mergeIdleMotions([
+    { ref: { id: 'saw', source: 'saw', role: 'idle', fadeIn: 0 }, doc: saw },
+    { ref: { id: 'zero', source: 'zero', role: 'idle', fadeIn: 0, blend: 'add' }, doc: zeroAdd },
+  ], { x: 0 });
+  const addCurve = mergedAdd.Curves.find(c => c.Id === 'x')!;
+  // At 120fps midpoint right before t=2 (1.99167s), value must keep climbing toward 4, never interpolating back toward 0.
+  assert.ok(evaluateMotion3Curve(addCurve, 1.99167, 4, true, true) > 3.95);
+  near(evaluateMotion3Curve(addCurve, 2.0, 4, true, true), 0);
+  assert.ok(evaluateMotion3Curve(addCurve, 3.99167, 4, true, true) > 3.95);
+  near(evaluateMotion3Curve(addCurve, 4.0, 4, true, true), 0);
+});
+
+test('repeat parameters enter physics and Multiply expressions consistently with or without expressions', () => {
+  const spinRef: MotionRef = { id: 'spin', source: 'spin', role: 'idle', fadeIn: 0 };
+  const spinDoc: Motion3Document = {
+    Version: 3,
+    Meta: { Duration: 2, Fps: 60, Loop: true, AreBeziersRestricted: true },
+    Curves: [{ Target: 'Parameter', Id: 'spin', Segments: [0, 0, 0, 2, 16] }],
+  };
+  const baseRig: StepSnapshot = {
+    canvas: [16, 16], layers: [], forms: new Map(),
+    deformers: { version: 3, kind: 'deformer-tree', deformers: [] },
+    parameters: {
+      version: 1, kind: 'parameters', bindings: [],
+      parameters: [
+        { id: 'spin', min: 0, max: 4, default: 0, repeat: true },
+        { id: 'out', min: -1, max: 1, default: 0 },
+        { id: 'other', min: -1, max: 1, default: 0 },
+      ],
+    },
+    physics: {
+      version: 2, kind: 'physics3', fps,
+      groups: [{
+        id: 'drive', inputs: [{ param: 'spin', type: 'angle', weight: 100 }],
+        outputs: [{ param: 'out', type: 'angle', weight: 100, vertexIndex: 1, scale: 1 }],
+        normalization: { position: { minimum: -1, maximum: 1, default: 0 }, angle: { minimum: -30, maximum: 30, default: 0 } },
+        vertices: [0, 1].map(y => ({ position: [0, y], radius: y, mobility: .9, delay: .8, acceleration: 1 })),
+      }],
+    },
+    motions: manifest(spinRef),
+    animations: new Map([[spinRef.source, spinDoc]]),
+  };
+  const withUnrelatedExpr: StepSnapshot = {
+    ...baseRig,
+    expressions: { version: 1, kind: 'expressions', expressions: [{ id: 'neutral', source: 'neutral', defaultActive: true }] },
+    expressionDocs: new Map([['neutral', { Type: 'Live2D Expression', Parameters: [{ Id: 'other', Value: 0.5, Blend: 'Overwrite' }] }]]),
+  };
+  const a = planPreview(baseRig, [{ time: 0, params: {} }, { time: 2, params: {} }]);
+  const b = planPreview(withUnrelatedExpr, [{ time: 0, params: {} }, { time: 2, params: {} }]);
+  const sampleIdx = Math.round(1.25 * fps);
+  // Without or with unrelated expressions, spin wraps to 2 and physics output matches identically.
+  near(a.frames[sampleIdx].params.spin, 2);
+  near(b.frames[sampleIdx].params.spin, 2);
+  near(a.frames[sampleIdx].params.out, b.frames[sampleIdx].params.out);
+
+  // Multiply expression applies after repeat wrap (raw 10 -> wrapped 2 -> * 0.25 = 0.5, not 10 * 0.25 = 2.5).
+  const withMultiply: StepSnapshot = {
+    ...baseRig,
+    expressions: { version: 1, kind: 'expressions', expressions: [{ id: 'quarter', source: 'quarter', defaultActive: true }] },
+    expressionDocs: new Map([['quarter', { Type: 'Live2D Expression', Parameters: [{ Id: 'spin', Value: 0.25, Blend: 'Multiply' }] }]]),
+  };
+  const c = planPreview(withMultiply, [{ time: 0, params: {} }, { time: 2, params: {} }]);
+  near(c.frames[sampleIdx].params.spin, 0.5);
+});

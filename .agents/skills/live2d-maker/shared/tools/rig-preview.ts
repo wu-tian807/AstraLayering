@@ -243,6 +243,13 @@ export async function previewPath(context: RigToolContext, output: string | unde
   if (isAbsolute(lexical) || isAbsolute(parent) || !path.toLowerCase().endsWith('.' + extension)) {
     throw Error('Output must be a ' + extension.toUpperCase() + ' inside the task');
   }
+  if (context.previewDir) {
+    const insideBase = await toTaskPathReal(baseDir, path);
+    const parentInsideBase = await toTaskPathReal(baseDir, await physicalParent(dirname(path)));
+    if (isAbsolute(insideBase) || isAbsolute(parentInsideBase)) {
+      throw Error('Read-only step preview output must stay inside ' + context.previewDir);
+    }
+  }
   await mkdir(dirname(path), { recursive: true });
   return path;
 }

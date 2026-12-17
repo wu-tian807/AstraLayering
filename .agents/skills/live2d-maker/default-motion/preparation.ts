@@ -41,39 +41,54 @@ export async function readDefaultMotionSource(taskRoot: string, stepDir: string)
   };
 }
 
-export async function readDefaultMotionPlan(taskRoot: string, planStepDir = defaultMotionPlanPath): Promise<DefaultMotionPlan | undefined> {
+export async function readDefaultMotionPlan(taskRoot: string, planStepDir: string = defaultMotionPlanPath): Promise<DefaultMotionPlan | undefined> {
   const raw = await readOptionalJson<unknown>(join(taskRoot, planStepDir, 'plan.json'));
   return raw === undefined ? undefined : validateDefaultMotionPlan(raw);
+}
+
+async function sectionStatus(taskRoot: string): Promise<Record<string, { status?: string } | undefined>> {
+  const raw = await readOptionalJson<{ sections?: Record<string, { status?: string } | undefined> }>(join(taskRoot, 'run.json'));
+  return raw?.sections ?? {};
+}
+
+async function isCompletedUpstream(
+  taskRoot: string,
+  step: string,
+  sections: Record<string, { status?: string } | undefined>,
+): Promise<boolean> {
+  if (step === '.') return true;
+  if (step.startsWith('facial-rig/')) {
+    return (await readStep(join(taskRoot, step))).status === 'completed';
+  }
+  return isOfficialNineAxisStep(taskRoot, step, sections);
 }
 
 /**
  * 发现最新已完成的上游原生模型步骤（不含 default-motion 自身）：
  * 优先 facial-rig/step09_expressions -> 最新已完成的 facial-rig/* -> 官方 body-nine-axis / nine-axis。
+ * 未完成或处于运行中的上游快照不会被误选。
  */
 export async function discoverDefaultMotionUpstream(taskRoot: string, explicitStep?: string): Promise<string> {
   const candidates = (await discoverRigSteps(taskRoot)).filter(step => !step.startsWith('default-motion/'));
+  const sections = await sectionStatus(taskRoot);
   if (explicitStep) {
     const normalized = posix.normalize(explicitStep.replace(/\\/g, '/')).replace(/^\/+|\/+$/g, '');
     if (!candidates.includes(normalized)) throw Error(`指定的上游步骤不存在或不是有效原生模型：${normalized}`);
+    if (!await isCompletedUpstream(taskRoot, normalized, sections)) {
+      throw Error(`指定的上游步骤尚未完成，不能作为默认动画规划基准：${normalized}`);
+    }
     return normalized;
   }
   const completed: string[] = [];
   for (const step of candidates) {
-    if (step === '.') {
-      completed.push(step);
-      continue;
-    }
-    if (step.startsWith('facial-rig/')) {
-      if ((await readStep(join(taskRoot, step))).status === 'completed') completed.push(step);
-      continue;
-    }
-    if (await isOfficialNineAxisStep(taskRoot, step)) completed.push(step);
+    if (await isCompletedUpstream(taskRoot, step, sections)) completed.push(step);
   }
   const preferred = completed.find(step => step === 'facial-rig/step09_expressions')
     ?? completed.find(step => step.startsWith('facial-rig/'))
-    ?? completed[0]
-    ?? candidates[0];
-  if (!preferred) throw Error('未找到可用于默认动画与有源物理的上游原生模型，请先完成九轴或五官绑定。');
+    ?? completed[0];
+  if (!preferred) {
+    throw Error(`未找到已完成的上游原生模型${candidates.length ? '（未完成：' + candidates.join('、') + '）' : ''}，请先完成九轴或五官绑定。`);
+  }
   return preferred;
 }
 
@@ -86,9 +101,15 @@ export async function prepareDefaultMotionPlan(
   options: DefaultMotionPrepareOptions = {},
 ) {
   const existingSource = await readDefaultMotionSource(taskRoot, planStepDir);
-  const upstream = options.upstreamStep
-    ? await discoverDefaultMotionUpstream(taskRoot, options.upstreamStep)
-    : existingSource?.upstream ?? await discoverDefaultMotionUpstream(taskRoot);
+  let upstream: string;
+  if (options.upstreamStep) {
+    upstream = await discoverDefaultMotionUpstream(taskRoot, options.upstreamStep);
+    if (existingSource && existingSource.upstream !== upstream) {
+      throw Error(`当前步骤草稿对应上游 ${existingSource.upstream}，切换为 ${upstream} 请使用 --retry 重新规划。`);
+    }
+  } else {
+    upstream = existingSource?.upstream ?? await discoverDefaultMotionUpstream(taskRoot);
+  }
   const kraPath = toTaskPath(taskRoot, await resolveStepKraPath(taskRoot, upstream));
   const shadows = toTaskPath(taskRoot, shadowBindingsPath(taskRoot, upstream));
   const sourceRecord: DefaultMotionSource = { upstream, document: kraPath, shadows };

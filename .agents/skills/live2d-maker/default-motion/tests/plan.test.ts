@@ -104,6 +104,21 @@ test('step01_plan discovers facial-rig upstream, keeps previews local, and runs 
 
   const generatedPreview = await previewPath(prepared.context, undefined, 'check', 'png');
   assert.ok(generatedPreview.replace(/\\/g, '/').includes('default-motion/step01_plan/workspace/views/'), generatedPreview);
+  await assert.rejects(
+    previewPath(prepared.context, 'facial-rig/step09_expressions/hijack.png', 'check', 'png'),
+    /must stay inside default-motion\/step01_plan/,
+  );
+
+  // Incomplete upstream snapshots must never be auto-selected or accepted explicitly.
+  const runningDir = join(task, 'facial-rig/step10_unfinished');
+  await mkdir(runningDir, { recursive: true });
+  await saveStepSnapshot(task, 'facial-rig/step10_unfinished', minimalSnapshot());
+  await writeFile(join(runningDir, '.running'), '');
+  assert.equal(await discoverDefaultMotionUpstream(task), 'facial-rig/step09_expressions');
+  await assert.rejects(
+    discoverDefaultMotionUpstream(task, 'facial-rig/step10_unfinished'),
+    /尚未完成/,
+  );
 
   let observedTask: AgentTask | undefined;
   const summary = await runWorkflow({
@@ -122,8 +137,8 @@ test('step01_plan discovers facial-rig upstream, keeps previews local, and runs 
             { id: 'rabbit_ears', name: '兔耳有源物理', goal: '建立兔耳根部轻抖驱动与耳尖弹性摆链。', passiveLinkage: '低头时兔耳轻微前倾' },
           ],
           motionClips: [
-            { id: 'breath', name: '全身呼吸', goal: '平稳舒缓的自然呼吸节律。' },
-            { id: 'ear_twitch', name: '兔耳偶发轻抖', goal: '长留白背景中偶尔轻抖一次，自然有生命感。' },
+            { id: 'breath', name: '全身呼吸', linkedActivePartId: 'breath', goal: '平稳舒缓的自然呼吸节律。' },
+            { id: 'ear_twitch', name: '兔耳偶发轻抖', linkedActivePartId: 'rabbit_ears', goal: '长留白背景中偶尔轻抖一次，自然有生命感。' },
           ],
           skippedParts: [{ name: '双手', reason: '双手交叠于身前，不做独立摆臂以免穿帮。' }],
         }, new AbortController().signal);
@@ -132,11 +147,21 @@ test('step01_plan discovers facial-rig upstream, keeps previews local, and runs 
         return {
           text: JSON.stringify({ error: null }),
           logDirectory: join(task, 'default-motion/agents/mock'),
-          savedImagePaths: [],
+          images: [],
         };
       },
     },
   });
+
+  // Switching upstream after completion without --retry must fail clearly.
+  const altDir = join(task, 'facial-rig/step08_facial-vtube');
+  await mkdir(altDir, { recursive: true });
+  await saveStepSnapshot(task, 'facial-rig/step08_facial-vtube', minimalSnapshot());
+  await writeFile(join(altDir, '.completed'), '');
+  await assert.rejects(
+    runWorkflow({ name: 'demo', dir: root, upstreamStep: 'facial-rig/step08_facial-vtube' }, { agents: { async run() { throw Error('should not run'); } } }),
+    /--retry/,
+  );
 
   assert.match(summary, /step01_plan/);
   assert.equal(observedTask?.step, 'default_motion_plan');

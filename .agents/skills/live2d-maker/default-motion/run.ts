@@ -19,7 +19,7 @@ import { selectKnowledge, stepKnowledge } from '../shared/knowledge.ts';
 import { resolveRunsDirectory, taskDirectory } from '../shared/paths.ts';
 import { readStep } from '../shared/step-chain.ts';
 import { resolveStepRange, type StepSelection } from '../shared/step-range.ts';
-import { rangeSummary, runSection, type StepDefinition } from '../shared/step-section.ts';
+import { rangeSummary, runSection, type SectionStep } from '../shared/step-section.ts';
 import {
   createInspectParametersTool,
   createInspectPhysicsTool,
@@ -28,10 +28,10 @@ import {
 } from '../shared/tools/rig.ts';
 import { createBitmapTool } from '../shared/tools/view_bitmap/index.ts';
 import { acquireTaskLock } from '../workflow/state.ts';
-import { prepareDefaultMotionPlan, readDefaultMotionPlan } from './preparation.ts';
+import { discoverDefaultMotionUpstream, prepareDefaultMotionPlan, readDefaultMotionPlan, readDefaultMotionSource } from './preparation.ts';
 import { createSubmitDefaultMotionPlanTool } from './tools.ts';
 
-type Agents = Pick<AgentDispatcher, 'run' | 'createSession'>;
+type Agents = Pick<AgentDispatcher, 'run'> & Partial<Pick<AgentDispatcher, 'createSession'>>;
 
 export type DefaultMotionOptions = {
   name: string;
@@ -54,7 +54,7 @@ type Dependencies = {
   environment?: WorkflowEnvironment;
 };
 
-const stepSpecs: readonly StepDefinition[] = [
+const stepSpecs: readonly SectionStep[] = [
   { number: 1, id: defaultMotionPlanStep, note: 'plan', requiredFiles: ['source.json', 'plan.json', 'notes.md'] },
 ];
 
@@ -65,6 +65,7 @@ export const help = `用法：pnpm default-motion --name <任务名> [选项]
 
 常用选项：
   --dir <绝对路径>         自定义运行根目录
+  --krita <路径>           Krita 可执行文件路径（默认回退读取 ASTRA_STUDIO_KRITA）
   --upstream-step <路径>   显式指定上游原生模型步骤（默认自动发现最新五官/九轴模型）
   --step <步骤>            只运行指定一步（step01_plan）
   --from-step / --to-step  指定步骤范围
@@ -182,6 +183,13 @@ export async function runWorkflow(options: DefaultMotionOptions, dependencies: D
       progress,
       async step(step, status): Promise<(() => Promise<void>) | undefined> {
         if (status === 'completed') {
+          if (options.upstreamStep && !options.dryRun) {
+            const requested = await discoverDefaultMotionUpstream(task, options.upstreamStep);
+            const saved = await readDefaultMotionSource(task, stepPath(step.id));
+            if (saved && saved.upstream !== requested) {
+              throw Error(`${defaultMotionSection}/${step.id} 已基于 ${saved.upstream} 完成，如需切换到 ${requested} 请加 --retry。`);
+            }
+          }
           summary = `${defaultMotionSection}/${step.id} 已完成（沿用已有交付）`;
           return undefined;
         }
@@ -194,7 +202,7 @@ export async function runWorkflow(options: DefaultMotionOptions, dependencies: D
             const stepDir = stepPath(id);
             const { context } = await prepareDefaultMotionPlan(task, stepDir, {
               upstreamStep: options.upstreamStep,
-              krita: options.krita,
+              krita: options.krita ?? environment.env.ASTRA_STUDIO_KRITA,
               materialBounds: options.materialBounds,
               injectedAgents: Boolean(dependencies.agents),
             });
