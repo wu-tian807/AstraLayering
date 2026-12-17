@@ -1,27 +1,15 @@
 import { readFile } from 'node:fs/promises';
-import { dirname, join, posix, relative, resolve, sep } from 'node:path';
 import { unzipSync, strFromU8 } from 'fflate';
 import { sourceFile } from '../workflow/export.ts';
 import type { TaskRun } from '../workflow/state.ts';
-import { headModelCandidates, headSnapshotSteps, nineAxisArtifacts, previousHeadPath } from '../shared/nine-axis.ts';
-import { headSnapshotFiles, nativeHeadStep } from '../shared/step-deliveries.ts';
-import { hasPreparedHead, preparedHeadCoupling, preparedHeadModels, preparedHeadPhysics } from '../shared/head-archive.ts';
-import { bodyStages } from '../body-nine-axis/physics-stage.ts';
-import { snapshotFiles } from '../shared/deformer/snapshot-chain.ts';
-import { normalDepthDirectory, legacyNormalDepthDirectory, shadowArtifacts } from '../shared/shadow.ts';
-import { hasHeadSecondaryCoupling, validateHeadCouplingDocument, validateHeadNineAxis, nodes } from '../shared/nine-axis-model.js';
-import { validatePhysics } from '../shared/physics.js';
+import { delivery } from '../workflow/delivery.ts';
+import type { validateHeadNineAxis } from '../shared/nine-axis-model.js';
+import type { validatePhysics } from '../shared/physics.js';
 import { kraLayers } from '../shadow/delivery.ts';
 import { savedLayerVisible } from '../nine-axis/materials.ts';
-import { layerPartName } from '../shared/layer-names.ts';
 import { parseXml } from '../shared/xml.ts';
-import { kraTaskPaths } from '../shared/kra-paths.ts';
-import { discoverRigSteps, isOfficialNineAxisStep, parseRigCatalog, resolveStepKraPath } from '../shared/deformer/kra-catalog.ts';
+import { parseRigCatalog } from '../shared/deformer/kra-catalog.ts';
 import { loadStepSnapshot } from '../shared/deformer/snapshot.js';
-import { facialRigSteps } from '../shared/facial-rig.ts';
-import { facialArtworkSource, stepContentVersion } from '../facial-rig/preparation.ts';
-import { readInheritance } from '../facial-rig/inheritance.ts';
-
 export type Diagnostic = { severity: 'info' | 'loss' | 'blocker'; code: string; message: string; objectId?: string };
 export type Shadow = { id: string; shadowLayerUuid: string; clipBaseLayerUuid?: string;
   casterLayerUuids: string[]; receiverLayerUuids: string[]; follow?: string; blendMode?: string };
@@ -31,121 +19,17 @@ export const inheritsAlpha = (layer: Record<string, string>) =>
 export const supportedPaint = new Set(['paintlayer', 'shapelayer', 'filelayer', 'clonelayer', 'generatorlayer']);
 export const supportedBlend = (blend?: string) => !blend || ['normal', 'over', 'multiply', 'add', 'linear_dodge'].includes(blend);
 
-const headModels = [...headModelCandidates, nineAxisArtifacts.angleXYDeformers];
 async function requireFile(root: string, path: string) {
   const file = await sourceFile(root, path);
   if (!file) throw Error('完成记录缺少正式产物：' + path);
   return file;
 }
 
-async function officialJson(root: string, path: string) {
-  if (!await sourceFile(root, posix.join(posix.dirname(path), '.completed'))) return;
-  return JSON.parse(await readFile(await requireFile(root, path), 'utf8'));
-}
-
-async function latestModel(root: string, paths: string[]) {
-  for (const path of paths) {
-    const result = await officialJson(root, path);
-    if (result !== undefined) return result;
-  }
-}
-
 export async function readCubismSources(root: string, run: TaskRun) {
-  const discovered = await discoverRigSteps(root);
-  const officialUpstream = async () => {
-    for (const step of discovered) {
-      if (step === '.' || await isOfficialNineAxisStep(root, step, run.sections)) return step;
-    }
-  };
-  let staleFacial = false;
-  const usable = async (step: string): Promise<boolean> => {
-    if (step === '.') return true;
-    if (step.startsWith('default-motion/')) {
-      if (!await sourceFile(root, posix.join(step, '.completed'))) return false;
-      const source = await officialJson(root, posix.join(step, 'source.json'));
-      if (typeof source?.upstream === 'string' && !source.upstream.startsWith('default-motion/')) {
-        return usable(source.upstream);
-      }
-      return true;
-    }
-    if (step.startsWith('facial-rig/')) {
-      if ((step !== 'facial-rig/step09_expressions' && step !== 'facial-rig/step08_facial-vtube')
-        || !await sourceFile(root, posix.join(step, '.completed'))) return false;
-      const source = await facialArtworkSource(root);
-      if (!source) {
-        staleFacial = true;
-        return false;
-      }
-      const upstream = await officialUpstream();
-      const upstreamDoc = source.upstreamDocument ?? source.document;
-      if (upstream === undefined || source.step !== upstream || upstreamDoc !== await resolveStepKraPath(root, upstream)
-        || (source.inputVersion !== undefined && source.inputVersion !== await stepContentVersion(root, upstream, upstreamDoc))) {
-        staleFacial = true;
-        return false;
-      }
-      if (source.inputVersion === undefined) return true;
-      const stepsToCheck = facialRigSteps.slice(0, facialRigSteps.indexOf(posix.basename(step) as (typeof facialRigSteps)[number]) + 1);
-      let previous: string | undefined;
-      for (const id of stepsToCheck) {
-        const current = posix.join('facial-rig', id);
-        const needsInheritance = previous && id !== 'step02_clean-overlays' && id !== 'step05_eye-detail';
-        const reusable = await sourceFile(root, posix.join(current, '.completed'))
-          && (!needsInheritance || (await readInheritance(root, current))?.version === await stepContentVersion(root, previous!));
-        if (!reusable) {
-          staleFacial = true;
-          return false;
-        }
-        previous = current;
-      }
-      return true;
-    }
-    return isOfficialNineAxisStep(root, step, run.sections);
-  };
-  let rigStep: string | undefined;
-  for (const step of discovered) {
-    if (await usable(step)) {
-      rigStep = step;
-      break;
-    }
-  }
-  // Discovery skips broken table pairs. Never silently fall back to an older
-  // face-only model if a later completed native head snapshot lost a table.
-  if (rigStep !== '.' && !rigStep?.startsWith('facial-rig/') && !rigStep?.startsWith('default-motion/')) {
-    for (const stage of bodyStages.toReversed()) {
-      if (!await sourceFile(root, stage.path + '/.completed')) continue;
-      await snapshotFiles(root, stage, true);
-      if (rigStep !== stage.path) throw Error('已完成的身体模型无法读取：' + stage.path);
-      break;
-    }
-  }
-  const nine = join(root, 'nine-axis');
-  for (const id of headSnapshotSteps.toReversed()) {
-    const path = 'nine-axis/' + id;
-    if (rigStep && rigStep !== '.' && (!rigStep.startsWith('nine-axis/') || rigStep > path)) break;
-    if (rigStep !== path && !await sourceFile(root, path + '/.completed')) continue;
-    if (!await nativeHeadStep(nine, id)) continue;
-    await headSnapshotFiles(nine, id, true);
-    if (rigStep !== path) throw Error('已完成的模型无法读取：' + path);
-    break;
-  }
-  const prepared = !rigStep && await hasPreparedHead(root);
-  const [rawHead, rawPhysics, rawCoupling] = rigStep ? [] : await Promise.all([
-    latestModel(root, prepared ? preparedHeadModels : headModels),
-    latestModel(root, prepared ? [preparedHeadPhysics] : [nineAxisArtifacts.headPhysics, previousHeadPath(nineAxisArtifacts.headPhysics)]),
-    prepared ? latestModel(root, [preparedHeadCoupling]) : undefined,
-  ]);
-  const head = rawHead ? validateHeadNineAxis(rawHead) : undefined;
-  const physics = rawPhysics ? validatePhysics(rawPhysics, head) : undefined;
-  if (!rigStep && run.to === 'nine-axis' && (!head || !physics && !run.archive)) {
-    throw Error('头部九轴路线缺少已完成的九轴模型或物理产物');
-  }
-  if (rawCoupling && head) head.secondaryCoupling = validateHeadCouplingDocument(rawCoupling).secondaryCoupling;
-  const shadowDoc = rigStep ? undefined : await officialJson(root, shadowArtifacts.bindings);
-  const shadows: Shadow[] = shadowDoc?.shadows ?? [];
-  const fallback = shadowDoc ? shadowArtifacts.maskDocument : kraTaskPaths.characterAssembled;
-  const source = head?.source?.document;
-  const document = await requireFile(root, rigStep ? await resolveStepKraPath(root, rigStep)
-    : source ? relative(root, resolve(root, source)).split(sep).join('/') : fallback);
+  const { modelRoot, files } = await delivery(root, run);
+  const shadows: Shadow[] = files.has('shadows.json')
+    ? JSON.parse(await readFile(await requireFile(modelRoot, 'shadows.json'), 'utf8')).shadows ?? [] : [];
+  const document = await requireFile(modelRoot, 'character.kra');
   // Read the ZIP directory and XML only. PNG and Krita decoding are deferred.
   const entry = unzipSync(await readFile(document), { filter: file => {
     if (file.name !== 'maindoc.xml') return false;
@@ -157,35 +41,12 @@ export async function readCubismSources(root: string, run: TaskRun) {
   const width = Number(image?.getAttribute('width')), height = Number(image?.getAttribute('height'));
   if (!Number.isSafeInteger(width) || !Number.isSafeInteger(height) || width < 1 || height < 1) throw Error('KRA 画布尺寸无效');
   const layers = kraLayers(xml);
-  const rig = rigStep ? await loadStepSnapshot(root, rigStep, parseRigCatalog(xml, layers).layers, { canvas: [width, height] }) : undefined;
+  const rig = files.has('deformers.json') ? await loadStepSnapshot(modelRoot, '.', parseRigCatalog(xml, layers).layers, { canvas: [width, height] }) : undefined;
   const diagnostics: Diagnostic[] = [];
   const add = (code: string, message: string, objectId?: string, severity: Diagnostic['severity'] = 'loss') =>
     diagnostics.push({ code, message, objectId, severity });
-  if (staleFacial) add('FACIAL_RIG_STALE', '五官验收对应的上游或快照已变化，当前选用最近正式九轴模型');
-  const names = Map.groupBy([...layers], ([, layer]) => layerPartName(layer.name ?? '').name);
-  for (const part of head?.parts ?? []) {
-    if (part.material === 'transparent') continue;
-    const candidates = names.get(part.id) ?? [];
-    part.uuid = uuidKey(part.uuid || (candidates.length === 1 ? candidates[0][0] : undefined));
-    if (!layers.has(part.uuid)) add('MISSING_LAYER_UUID', `九轴部件 ${part.id} 找不到绑定的 KRA 图层`, part.id, 'blocker');
-  }
-  if (run.normalDepth || run.shadowMode === 'normal-depth' || await sourceFile(root, normalDepthDirectory + '/.completed')
-    || await sourceFile(root, legacyNormalDepthDirectory + '/.completed')) {
+  if (files.has('lighting/normal.png') || files.has('lighting/depth.png')) {
     add('UNSUPPORTED_NORMAL_DEPTH', '2.5D 动态光照贴图不会写入 Cubism');
-  }
-  if (head?.secondaryCoupling && hasHeadSecondaryCoupling(head)) {
-    add('NONLINEAR_HEAD_COUPLING', '头部联动曲线会省略，保留各轴独立控制');
-  }
-  if (head && nodes(head).some(node => node.parameterInterpolation?.x === 'ellipse')) {
-    add('ELLIPSE_KEYFORM_SAMPLED', '椭圆插值使用加密关键形近似', undefined, 'info');
-  }
-  if (physics?.groups.some(group => group.enabled !== false && (group.inputs.some(item => item.type === 'y')
-    || group.outputs.some(item => item.type === 'y') || group.primitives.some(p => p.verticalAmplitude || p.type === 'sway' && p.flare)))) {
-    add('PHYSICS_Y_APPROXIMATED', '物理垂直输入、输出与弹簧通过横向摆锤通道近似', undefined, 'info');
-  }
-  if (physics?.groups.some(group => group.enabled !== false && (group.inputs.some(item => item.scale !== undefined || item.normalization)
-    || group.gravity || group.wind || group.primitives.some(p => p.type === 'jelly' && p.squash)))) {
-    add('PHYSICS_ENGINE_APPROXIMATED', '物理输入归一化、分组环境力与果冻响应由 Cubism 摆锤近似', undefined, 'info');
   }
   const childrenByParent = Map.groupBy([...layers.keys()], id => layers.get(id)!.parent);
   const visiblePaintCache = new Map<string, boolean>();
@@ -218,8 +79,10 @@ export async function readCubismSources(root: string, run: TaskRun) {
       add('KRA_GROUP_MASK_SAMPLED', `组蒙版 ${layer.name} 的运动使用组内绑定部件近似`, id, 'info');
     }
   }
-  return { document, width, height, layers, head, physics, shadows, diagnostics, rig };
+  return { document, width, height, layers, shadows, diagnostics, rig };
 }
 
 type TaskSources = Awaited<ReturnType<typeof readCubismSources>>;
-export type Sources = Omit<TaskSources, 'rig'> & { rig?: TaskSources['rig'] };
+export type Sources = Omit<TaskSources, 'rig'> & {
+  rig?: TaskSources['rig']; head?: ReturnType<typeof validateHeadNineAxis>; physics?: ReturnType<typeof validatePhysics>;
+};

@@ -1,4 +1,4 @@
-import {staticPromptPrefix} from '../../shared/tests/prompt-prefix.ts';
+import { staticPromptPrefix } from '../../shared/tests/prompt-prefix.ts';
 import { profile } from '../profile.ts';
 import { partKnowledge } from '../../shared/part/group-prompts.ts';
 import assert from 'node:assert/strict';
@@ -36,7 +36,6 @@ async function saveGrouping(task: AgentTask, value: unknown = wingGroups) {
 
 test('首次识别一次调用，write_groups 直接保存正式分组，忽略最终回复', async t => {
   const context = await fixture(t);
-  context.references.baseSubject = 'references/base-subject.png';
   const calls: AgentTask[] = [];
   const steps = initialSteps({ async run(task) {
     calls.push(task);
@@ -48,7 +47,7 @@ test('首次识别一次调用，write_groups 直接保存正式分组，忽略�
   assert.equal(calls[0].name, '首次分组识别');
   assert.equal(calls[0].cwd, context.directory);
   assert.ok(calls[0].prompt.startsWith(staticPromptPrefix(await readFile(partKnowledge(profile, 'initial').files('main')[0], 'utf8'))));
-  assert.ok(calls[0].prompt.includes(join(context.directory, 'references/base-subject.png')));
+  assert.ok(calls[0].prompt.includes(context.references.baseSubject));
   assert.equal(calls[0].outputSchema, undefined);
   assert.deepEqual(result, {
     groups: [
@@ -82,7 +81,7 @@ test('null 且组为空接入真实识别适配器，结果原子保存，旧文
   assert.equal(calls, 1);
   const resumed = (await GroupStore.open(context.directory)).snapshot();
   assert.deepEqual(resumed.groups, state.groups);
-  assert.ok(!('mirror_pairs' in JSON.parse(await readFile(result.groupsPath, 'utf8'))));
+  assert.deepEqual(JSON.parse(await readFile(result.groupsPath, 'utf8')), legacy);
 });
 
 test('写入工具拒绝空组、深入拆分、part、进度、无效名称和重复 ID，不污染文件', async t => {
@@ -155,9 +154,9 @@ test('工具报错可修正参数后提交；重复提交不能覆盖已有组',
   const steps = initialSteps({ async run(task) {
     await assert.rejects(saveGrouping(task, { ...wingGroups, groups: [] }), Error);
     await saveGrouping(task);
-    const before = await readFile(join(context.directory, partSteps.initial, 'groups.json'), 'utf8');
+    const before = await readFile(join(context.references.directory, 'groups.json'), 'utf8');
     await assert.rejects(saveGrouping(task, { groups: [{ name: 'head', groups: [], note: null }] }), Error);
-    assert.equal(await readFile(join(context.directory, partSteps.initial, 'groups.json'), 'utf8'), before);
+    assert.equal(await readFile(join(context.references.directory, 'groups.json'), 'utf8'), before);
     return { text: 'ok', images: [] };
   } });
   const result = await runFixture(context, steps.run, initialOnly);

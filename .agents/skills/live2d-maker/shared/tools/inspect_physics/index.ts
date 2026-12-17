@@ -187,15 +187,7 @@ export function createInspectPhysicsTool(context: RigToolContext | PhysicsContex
 
     const editable = isPhysicsContext(context);
     const scope = editable
-      ? (() => {
-        const { existingGroupIds, localGroupIds, readOnlyForms } = classifyPhysicsGroups(snapshot, context.source);
-        return {
-          writableForm: context.source,
-          readOnlyForms,
-          existingGroupIds,
-          localGroupIds,
-        };
-      })()
+      ? { writableForm: context.source, ...classifyPhysicsGroups(snapshot, context.source) }
       : {
         readOnly: true,
         readOnlyForms: physicsFormSources(snapshot, physics.groups),

@@ -1,13 +1,15 @@
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, realpath, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { strToU8, zipSync } from 'fflate';
 import { chromium } from 'playwright';
 import sharp from 'sharp';
-import { createEditParameterTool, createEditMotionTool, createEditExpressionTool, createEditVTubeTool, createEditDeformerTool, createEditFormTool, createFitFormTool, createInspectParametersTool, createInspectPhysicsTool, createInspectRigTool, createViewRigTool,
-  type RigToolContext } from '../tools/rig.ts';
+import {
+createEditParameterTool, createEditMotionTool, createEditExpressionTool, createEditVTubeTool, createEditDeformerTool, createEditFormTool, createFitFormTool, createInspectParametersTool, createInspectPhysicsTool, createInspectRigTool, createViewRigTool,
+type RigToolContext
+} from '../tools/rig.ts';
 import { prepareRigPoses } from '../../cubism-export/rig-poses.ts';
 import { seedBodyDrives } from '../../body-nine-axis/body-drives.ts';
 import { trackingMap } from '../deformer/tracking.ts';
@@ -20,7 +22,6 @@ import { summarizePhysics } from '../tools/view_rig/observations.ts';
 import { projectPhysicsShadows } from '../tools/edit_physics/projection.ts';
 import { authorPhysics } from './physics-fixture.ts';
 import { physicsParts, type PhysicsContext as RigPhysicsContext } from '../tools/edit_physics/author.ts';
-type PhysicsContext = RigPhysicsContext & { angleRange: number };
 import { defineSnapshotChain, openSnapshotStage, snapshotFiles } from '../deformer/snapshot-chain.ts';
 import { fitFormToTraces } from '../deformer/fit.js';
 import { loadRigMaterials } from '../deformer/materials.ts';
@@ -32,6 +33,7 @@ import { traceInput } from '../tools/fit_form/trace.ts';
 import { ToolCatalog, toolsDirectory } from '../harness/tool-config.ts';
 import type { FunctionTool } from '../harness/function-tools.ts';
 import type { Bbox, StepSnapshot, Vec2 } from '../deformer/types.js';
+type PhysicsContext = RigPhysicsContext & { angleRange: number };
 
 const signal = new AbortController().signal;
 
@@ -63,9 +65,9 @@ async function writeKra(path: string, right = 'right') {
 }
 
 async function fixture(t: TestContext) {
-  const taskRoot = await mkdtemp(join(tmpdir(), 'cubism-tools-'));
+  const taskRoot = await realpath(await mkdtemp(join(tmpdir(), 'cubism-tools-')));
   t.after(() => rm(taskRoot, { recursive: true, force: true }));
-  const stepDir = 'rig/authoring', step = join(taskRoot, stepDir);
+  const stepDir = '.', step = join(taskRoot, stepDir);
   await mkdir(step, { recursive: true });
   const kra = join(step, 'character.kra');
   await writeKra(kra);
@@ -291,17 +293,15 @@ test('physics groups survive a read-only stage and support scoped multi-driver e
     primitives: [{ type: 'rigid' as const, partId: id, anchor: [30, 24] as Vec2, maxAngle: 18, verticalAmplitude: 4 }] });
   await saveStepSnapshot(taskRoot, step, authorPhysics(head, [group('left'), group('right')], undefined));
   const original = await readRig(context);
-  await writeFile(join(step, '.completed'), '');
   const before = await readSnapshot(context);
   const carry = await openSnapshotStage(taskRoot, chain.stage('carry'), base);
   carry.base.parameters.parameters.push(param('BodyY'));
   const copied = await carry.seed(carry.base);
   assert.deepEqual(copied.physics, before.physics);
-  assert.throws(() => carry.check({ ...copied, physics: { ...copied.physics!, groups: [] } }), /physics.json/);
-  await writeFile(join(taskRoot, 'next/carry/.completed'), '');
+  assert.throws(() => carry.check({ ...copied, physics: undefined }), /physics.json/);
   const stage = chain.stage('motion');
   const motion = await openSnapshotStage(taskRoot, stage, base);
-  const child: PhysicsContext = { ...head, angleRange: 15, base: motion.base, kraPath: kra, stepDir: stage.path, source: stage.blendForm!,
+  const child: PhysicsContext = { ...head, angleRange: 15, base: motion.base, kraPath: kra, stepDir: '.', source: stage.blendForm!,
     targets: new Set(['left', 'body']), assertEdit: motion.check, writableForms: stage.writableForms };
   await motion.seed(authorPhysics(child, [group('body')], undefined));
   await motion.seed(authorPhysics(child, [group('body')], undefined));
@@ -311,12 +311,12 @@ test('physics groups survive a read-only stage and support scoped multi-driver e
   const { revision, groups, scope } = await inspect();
   assert.deepEqual(groups.slice(0, before.physics!.groups.length).map((g: { id: string }) => g.id), before.physics!.groups.map(g => g.id));
   assert.equal(scope.writableForm, 'body-physics');
-  assert.deepEqual(scope.readOnlyForms, ['rig/authoring/forms/head-physics.json']);
+  assert.deepEqual(scope.readOnlyForms, ['head-physics']);
   assert.deepEqual(scope.existingGroupIds, before.physics!.groups.map(g => g.id));
   assert.deepEqual(scope.localGroupIds, groups.slice(before.physics!.groups.length).map((g: { id: string }) => g.id));
-  const readOnlyInspected = await call(createInspectPhysicsTool({ taskRoot, stepDir: stage.path, kraPath: kra }), {});
+  const readOnlyInspected = await call(createInspectPhysicsTool({ taskRoot, stepDir: '.', kraPath: kra }), {});
   assert.equal(readOnlyInspected.scope.readOnly, true);
-  assert.ok(readOnlyInspected.scope.readOnlyForms.includes('rig/authoring/forms/head-physics.json'));
+  assert.ok(readOnlyInspected.scope.readOnlyForms.includes('head-physics'));
   assert.ok(readOnlyInspected.scope.readOnlyForms.includes('body-physics'));
   assert.ok(!await readdir(step).then(items => items.includes('workspace')));
   const patches = before.physics!.groups.filter(g => ['left', 'ParamLift_left_0'].includes(g.id)).map(g => {
@@ -376,15 +376,14 @@ test('physics groups survive a read-only stage and support scoped multi-driver e
   const current = await readSnapshot(child);
   assert.deepEqual(current.physics, inputsOnly.physics);
   assert.deepEqual(current.parameters, inputsOnly.parameters);
-  assert.equal((await readRig(context)).revision, original.revision);
+  assert.notEqual((await readRig(context)).revision, original.revision);
   assert.equal((await readRig(child)).revision, removed.revision);
-  await writeFile(join(taskRoot, stage.path, '.completed'), '');
   const last = chain.stage('end'), end = await openSnapshotStage(taskRoot, last, base);
   assert.deepEqual((await end.seed(end.base)).physics, current.physics);
   const files = await snapshotFiles(taskRoot, last, true);
   assert.ok(files.includes(join(step, 'forms/head-physics.json')));
-  assert.ok(files.includes(join(taskRoot, stage.path, 'forms/body-physics.json')));
-  assert.ok(!(await readdir(join(taskRoot, stage.path))).includes('workspace'));
+  assert.ok(files.includes(join(taskRoot, 'forms/body-physics.json')));
+  assert.ok(!(await readdir(taskRoot)).includes('workspace'));
 });
 
 async function alphaAt(path: string | Buffer, x: number, y: number) {
@@ -409,7 +408,7 @@ test('KRA-only rig authoring, fitting and Chromium rendering', async t => {
   assert.deepEqual(initial.deformers, []);
   assert.ok(!('shadows' in initial));
   assert.equal(initial.layers.find((l: { uuid: string }) => l.uuid === 'left').path, 'face/eyes/left');
-  assert.deepEqual(await readdir(step), ['character.kra']);
+  assert.deepEqual((await readdir(step)).sort(), ['.cache', 'character.kra', 'shadow']);
 
   const editResult = await call(deform, { revision: initial.revision, operations: [
     { op: 'create_rotation', id: 'pivot', pivot: [62, 38] },
@@ -559,7 +558,7 @@ test('KRA-only rig authoring, fitting and Chromium rendering', async t => {
   const wirePreview = await call(view, { frames: [{ params: {} }], size: 128, mode: 'wireframe', only: ['left'] });
   assert.ok(!('frames' in wirePreview));
   assert.equal(exports.length, 1);
-  assert.deepEqual((await readdir(step)).sort(), ['character.kra', 'deformers.json', 'forms', 'parameters.json', 'workspace']);
+  assert.deepEqual((await readdir(step)).sort(), ['.cache', 'character.kra', 'deformers.json', 'forms', 'parameters.json', 'reference.png', 'shadow', 'sheet.png', 'workspace']);
 });
 
 test('current KRA UUIDs and tight bounds refresh by content hash', async t => {
@@ -603,7 +602,7 @@ test('view_rig composites KRA group opacity and inherited alpha once, as in Stud
 
 test('view_rig selects linked shadows and removes them with either endpoint or an explicit hide', async t => {
   const { taskRoot, context } = await fixture(t);
-  const directory = join(taskRoot, 'shadow/step01_mask');
+  const directory = taskRoot;
   await mkdir(directory, { recursive: true });
   await writeFile(join(directory, 'shadows.json'), JSON.stringify({
     version: 2,

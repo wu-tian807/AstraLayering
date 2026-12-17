@@ -73,6 +73,7 @@ demos/black-white-doll/** -text
 
 # Preserve the workflow export bytes recorded in the Pink Doll manifest.
 demos/pink-doll/** -text whitespace=cr-at-eol,-blank-at-eof
+demos/pink-doll-v2/** -text
 
 # Preserve the workflow export bytes recorded in the Black Pink Doll manifest.
 demos/black-pink-doll/** -text

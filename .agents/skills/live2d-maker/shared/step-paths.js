@@ -37,3 +37,15 @@ export const layerItem = depth => `depth${String(depth + 1).padStart(2, '0')}`;
 export const parentGroupId = id => id.includes('/') ? id.slice(0, id.lastIndexOf('/')) : undefined;
 // A group's own step, as a section-relative ID.
 export const groupStepId = (id, step) => stepPath(partSteps[step], groupItem(id));
+
+// Relative to the task root. Used by producers, inspectors, export and the browser.
+export function partFiles(section) {
+  const clothing = section === 'clothing-part-layering';
+  const prefix = clothing ? 'clothing-' : '';
+  return {
+    groups: prefix + 'groups.json', occlusion: prefix + 'occlusion.json',
+    parts: clothing ? 'parts/clothing' : 'parts/character',
+    preview: prefix + 'preview.svg', depth: prefix + 'occlusion.svg',
+    reference: clothing ? 'clothing.png' : 'base-subject.png',
+  };
+}

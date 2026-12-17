@@ -52,7 +52,7 @@ export function withHeadRoll(base: StepSnapshot): StepSnapshot {
 
 export async function writeHeadRoll(task: string, options: RigMaterialOptions) {
   const stage = headModels.stage(headRollStep), parent = stage.previous!;
-  const materials = await loadRigMaterials(task, parent.path, options);
+  const materials = await loadRigMaterials(task, '.', options);
   const { base, seed } = await openSnapshotStage(task, stage, materials, undefined, withHeadRoll);
   return seed(base);
 }

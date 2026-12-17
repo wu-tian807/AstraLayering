@@ -3,35 +3,16 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { mkdir, mkdtemp, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import sharp from 'sharp';
 import { zipSync, strToU8 } from 'fflate';
 import { SectionKrita } from '../../shared/krita/section-krita.ts';
 import { evaluateHeadMountPose, validateBodyNineAxis } from '../../shared/body-nine-axis-model.js';
-import { nineAxisArtifacts } from '../../shared/nine-axis.ts';
 import { resolveTestPython } from '../../shared/tests/python-fixture.ts';
-import { resolveBodyInput, selectBodyMaterials, type BodyInput } from '../materials.ts';
+import { selectBodyMaterials, type BodyInput } from '../materials.ts';
 import { BodyKraMaterials } from '../kra-materials.ts';
 import { prepareBodyNeutral } from '../preparation.ts';
-
-test('resolveBodyInput skips an interrupted head-corners draft and uses completed head pitch', async t => {
-  const root = await mkdtemp(join(tmpdir(), 'body-head-input-'));
-  t.after(() => rm(root, { recursive: true, force: true }));
-  const writeStage = async (path: string, marker: string, document: string) => {
-    const folder = join(root, dirname(path));
-    await mkdir(folder, { recursive: true });
-    await writeFile(join(root, document), 'saved KRA');
-    await writeFile(join(root, path), JSON.stringify({ source: { document } }));
-    await writeFile(join(folder, marker), '');
-  };
-  await writeStage(nineAxisArtifacts.headPitchDeformers, '.completed', 'pitch.kra');
-  await writeStage(nineAxisArtifacts.headCornersDeformers, '.running', 'draft.kra');
-
-  const input = await resolveBodyInput(root);
-  assert.equal(input.upstreamHeadModel, join(root, nineAxisArtifacts.headPitchDeformers));
-  assert.equal(input.document, join(root, 'pitch.kra'));
-});
 
 test('body material selection excludes head ancestry and bound UUIDs while keeping the neck and arbitrary body layers', () => {
   const layers = new Map<string, Record<string, string>>([
@@ -73,12 +54,7 @@ async function setupBodyFixture(t: TestContext, nodes: FakeLayer[], shadows: any
   let stop = async () => {};
   t.after(async () => { await stop(); await rm(root, { recursive: true, force: true }); });
 
-  const shadowDir = join(root, 'shadow/step01_mask');
-  const partDir = join(root, 'part-layering');
-  const clothDir = join(root, 'clothing-part-layering');
-  await Promise.all([shadowDir, partDir, clothDir].map(d => mkdir(d, { recursive: true })));
-
-  await writeFile(join(partDir, 'groups.json'), JSON.stringify({
+  await writeFile(join(root, 'groups.json'), JSON.stringify({
     groups: [
       { id: 'face', kind: 'group', name: 'face', groups: [{ id: 'face/face_base', kind: 'part', name: 'face_base', groups: [] }] },
       { id: 'hair', kind: 'group', name: 'hair', groups: [{ id: 'hair/bangs', kind: 'part', name: 'bangs', groups: [] }] },
@@ -89,14 +65,14 @@ async function setupBodyFixture(t: TestContext, nodes: FakeLayer[], shadows: any
       { id: 'legs', kind: 'group', name: 'legs', groups: [{ id: 'legs/leg_left', kind: 'part', name: 'leg_left', groups: [] }, { id: 'legs/leg_right', kind: 'part', name: 'leg_right', groups: [] }] },
     ],
   }));
-  await writeFile(join(clothDir, 'groups.json'), JSON.stringify({
+  await writeFile(join(root, 'clothing-groups.json'), JSON.stringify({
     groups: [
       { id: 'dress_bodice', kind: 'part', name: 'dress_bodice', groups: [] },
       { id: 'waistband', kind: 'part', name: 'waistband', groups: [] },
       { id: 'skirt', kind: 'part', name: 'skirt', groups: [] },
     ],
   }));
-  await writeFile(join(shadowDir, 'shadows.json'), JSON.stringify({ version: 2, shadows }));
+  await writeFile(join(root, 'shadows.json'), JSON.stringify({ version: 2, shadows }));
 
   let serial = 0;
   const assign = (n: FakeLayer): any => ({
@@ -109,7 +85,7 @@ async function setupBodyFixture(t: TestContext, nodes: FakeLayer[], shadows: any
   const toXml = (n: any): string =>
     `<layer uuid="${n.uuid}" name="${xmlEscape(n.name)}" visible="${n.visible === false ? '0' : '1'}" nodetype="${n.children.length ? 'grouplayer' : 'paintlayer'}">${n.children.map(toXml).join('')}</layer>`;
   const merged = await sharp({ create: { width: 200, height: 400, channels: 4, background: '#ffffffff' } }).png().toBuffer();
-  const document = join(shadowDir, 'character-shadowed.kra');
+  const document = join(root, 'character.kra');
   await writeFile(document, zipSync({
     'maindoc.xml': strToU8(`<DOC><IMAGE width="200" height="400"><layers>${baked.map(toXml).join('')}</layers></IMAGE></DOC>`),
     'mergedimage.png': merged,
@@ -270,9 +246,9 @@ test('KRA material export attaches unmodeled head paint by UUID and ancestry, wh
     { name: 'Loose detail', uuid: eyebrow, bounds: [88, 20, 20, 40] },
     { name: 'body/torso', bounds: [70, 95, 60, 100] },
   ]);
-  const meta = join(root, 'nine-axis', 'step01_preparation');
-  await mkdir(meta, { recursive: true });
-  await writeFile(join(meta, 'head_parts_manifest.json'), JSON.stringify({ parts: [{ uuid: eyebrow, scope: 'face' }] }));
+  await writeFile(join(root, 'facial_parts_manifest.json'), JSON.stringify({
+    groups: { brow: [{ uuid: eyebrow, name: 'Loose detail', path: 'Loose detail' }] },
+  }));
   const neutral = await prepareBodyNeutral(join(root, 'body-nine-axis/step01_preparation'), input, krita, undefined, t.signal, root);
   const materials = new BodyKraMaterials(root, async (_document, _directory, rows) =>
     rows.map(row => ({ ...row, bounds: row.bounds ?? [79, 22, 24, 33] })));

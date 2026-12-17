@@ -1,5 +1,4 @@
 import { prepareCodexRuntime, loadWorkflowEnvironment, workflowCodexOptions, type WorkflowEnvironment } from '../harness/environment.ts';
-import { toolDefinition } from '../harness/tool-config.ts';
 import { workflowsDirectory } from '../paths.ts';
 import type { CodexOptions } from '@openai/codex-sdk';
 import { join } from 'node:path';
@@ -17,10 +16,16 @@ import type { ImageProcessingOptions } from '../image-processing.ts';
 import { executionPaths } from './workspace.ts';
 import { freshPrompt } from '../harness/fresh-prompt.ts';
 import { agentImageGeneration } from '../agent-knowledge.ts';
+import { renderImageTool } from '../prompt-bindings.ts';
 import { codexAuthenticationSource } from '../codex/session-data.ts';
 
 
 export type AgentTask = {
+  role?: 'review' | 'painter';
+  assignment?: import('./assignments.ts').Assignment;
+  onRequest?: (id: string) => Promise<void>;
+  scope?: import('./system-tools.ts').RequestScope;
+  feedback?: import('./system-tools.ts').ReviewSource;
   step?: AgentStep;
   name: string;
   prompt: string;
@@ -145,7 +150,7 @@ export class AgentDispatcher {
         try {
           const paths = executionPaths(task, this.options.cwd ?? workflowsDirectory);
           const nextTransport = JSON.stringify({ paths,
-            imageGeneration: task.imageGeneration ?? false, shell: task.shell ?? true,
+            role: task.role, imageGeneration: task.imageGeneration ?? false, shell: task.shell ?? true,
             tools: task.tools?.map(({ name, description, inputSchema }) => ({ name, description, inputSchema })) ?? [] });
           if (nextTransport !== transportKey) {
             await session?.close(); session = undefined;
@@ -227,7 +232,7 @@ export class AgentDispatcher {
             const permitted = agentImageGeneration(step) && (!original.onlyTools || original.onlyTools.includes('imagegen'));
             if (permitted) validateImageSelection(settings, step, selected);
             const name = imageGenerationToolName(settings, step, selected.harness);
-            const render = (prompt: string) => prompt.replaceAll('{image_generation_tool_name}', name);
+            const render = (prompt: string) => renderImageTool(prompt, name);
             const native = settings.stepImages[step] === 'codex-native' || settings.stepImages[step] === 'agy-native';
             original = { ...original, prompt: render(original.prompt),
               tools: original.tools?.filter(tool => tool.name !== 'imagegen' || permitted && !native),
@@ -317,9 +322,7 @@ export class AgentDispatcher {
 function recordedImageResult(name: string) {
   return (text: string, images: GeneratedImage[]): GeneratedImage[] => {
     if (images.length) return images;
-    let error: unknown;
-    try { error = (JSON.parse(text) as { error?: unknown }).error; } catch {}
-    throw new Error(typeof error === 'string' && error ? `${name}：${error}` : `${name} 没有生成图片`);
+    throw new Error(text.trim() || `${name} 没有生成图片`);
   };
 }
 

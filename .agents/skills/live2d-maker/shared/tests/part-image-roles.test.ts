@@ -59,7 +59,7 @@ test('Codex receives exactly one registered imagegen for each outline and the fu
     const protocol = (await readFile(server.capture, 'utf8')).trim().split('\n').map(line => JSON.parse(line));
     const thread = protocol.find(message => message.method === 'thread/start');
     assert.equal(thread.params.config['features.image_generation'], false);
-    assert.deepEqual(thread.params.dynamicTools.map((item: { name: string }) => item.name), ['imagegen']);
+    assert.deepEqual(thread.params.dynamicTools.map((item: { name: string }) => item.name), ['imagegen', 'report_blocker']);
     assert.deepEqual(await readFile(output_path), image);
   }
   assert.equal(fetchMock.mock.callCount(), 2);

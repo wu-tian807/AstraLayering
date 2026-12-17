@@ -1,22 +1,24 @@
-import { access } from 'node:fs/promises';
 import { join } from 'node:path';
 import sharp from 'sharp';
-import { normalDepthDirectory, legacyNormalDepthDirectory, type ShadowDraftPreview } from '../shared/shadow.ts';
+import { normalDepthDirectory, type ShadowDraftPreview } from '../shared/shadow.ts';
 import { taskDirectory } from '../shared/paths.ts';
-import { resolveShadowInput } from './input.ts';
+import { safeTaskPath } from '../shared/task-paths.ts';
+import { requireCurrentLayout } from '../workflow/layout.ts';
+import { readExecution } from '../workflow/executions.ts';
 import { cacheFileRevisions, previewFileHash } from './preview-cache.ts';
 
 // Read-only discovery for the unified studio. Never complete or publish a workflow.
-export async function inspectDraftPreview(name: string, root: string,
-  directory: typeof normalDepthDirectory | typeof legacyNormalDepthDirectory = normalDepthDirectory): Promise<ShadowDraftPreview | undefined> {
-  const task = taskDirectory(name, root), output = join(task, directory);
-  const input = await resolveShadowInput(name, root);
+export async function inspectDraftPreview(name: string, root: string): Promise<ShadowDraftPreview | undefined> {
+  const task = taskDirectory(name, root), output = await safeTaskPath(task, 'lighting');
+  const run = await requireCurrentLayout(task);
+  const original = run ? '.cache/assembly/' : '';
+  const input = { characterColor: await safeTaskPath(task, original + 'character.png'),
+    characterKra: await safeTaskPath(task, original + 'character.kra') };
   const normal = join(output, 'normal.png'), depth = join(output, 'depth.png');
   const measured = await inspectMaps(input.characterColor, normal, depth);
   if (!measured) return;
-  let mapsComplete = false;
-  try { await access(join(output, '.completed')); mapsComplete = true; }
-  catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error; }
+  const id = run?.executions?.[normalDepthDirectory];
+  const mapsComplete = id && (await readExecution(task, id)).state === 'saving';
   return {
     version: 1, mode: 'normal-depth', status: mapsComplete ? 'awaiting-publication' : 'draft-awaiting-visual-review',
     reason: mapsComplete ? '贴图已完成验收，正式交付记录待恢复' : '贴图尚未完成视觉复核',

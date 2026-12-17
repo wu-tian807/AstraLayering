@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { createExpressionPlayer } from '../deformer/expression.js';
 import { loadStepSnapshot, saveStepSnapshot, stepExpressionFiles } from '../deformer/snapshot.js';
-import { defineSnapshotChain, openSnapshotStage, recoverExpressionTable, snapshotFiles } from '../deformer/snapshot-chain.ts';
+import { defineSnapshotChain, openSnapshotStage, snapshotFiles } from '../deformer/snapshot-chain.ts';
 import type { Expression3Document, StepSnapshot } from '../deformer/types.js';
 import { validateExpression3Document, validateExpressionDocument } from '../deformer/validate.js';
 
@@ -121,10 +121,10 @@ test('createExpressionPlayer supports Add, Multiply, Overwrite, multi-expression
   assert.deepEqual(player.activeIds, ['pout']);
 });
 
-test('expressions inherit by original owner across stages, support incremental override and interrupted recovery', async (t: TestContext) => {
+test('expressions persist across stages and allow editing one clip without copying the other', async (t: TestContext) => {
   const root = await mkdtemp(join(tmpdir(), 'astra-exp3-'));
   t.after(() => rm(root, { recursive: true, force: true }));
-  const chain = defineSnapshotChain('section', [
+  const chain = defineSnapshotChain('facial-rig', [
     { id: 'step01_base', writes: ['expressions'] },
     { id: 'step02_passthrough' },
     { id: 'step03_enhance', writes: ['expressions'] },
@@ -140,26 +140,23 @@ test('expressions inherit by original owner across stages, support incremental o
     expressions: { version: 1, kind: 'expressions', expressions: [{ id: 'smile', source: 'smile' }, { id: 'pout', source: 'pout' }] },
     expressionDocs: new Map([['smile', smileDoc], ['pout', poutDoc]]),
   };
-  await saveStepSnapshot(root, s1.path, snap1);
-  await writeFile(join(root, s1.path, '.completed'), '');
+  const managed = await (await import('./managed-task.ts')).managedTask(root);
+  await saveStepSnapshot(root, '.', snap1);
+  await managed.seed('facial-rig', await stepExpressionFiles(root, '.'), 'step01_base');
 
-  // Stage 2 inherits both pointing at step01_base/expressions/*.exp3.json.
+
   const opened2 = await openSnapshotStage(root, s2, snap1);
   await opened2.seed(opened2.base);
-  const loaded2 = await loadStepSnapshot(root, s2.path, snap1.layers, { canvas: snap1.canvas });
+  const loaded2 = await loadStepSnapshot(root, '.', snap1.layers, { canvas: snap1.canvas });
   assert.deepEqual(loaded2.expressions?.expressions.map(r => r.source), [
-    'section/step01_base/expressions/smile.exp3.json',
-    'section/step01_base/expressions/pout.exp3.json',
+    'smile', 'pout',
   ]);
 
-  // Simulate missing expressions.json in stage 2 and verify recoverExpressionTable restores it.
-  await rm(join(root, s2.path, 'expressions.json'));
-  await recoverExpressionTable(root, s2);
-  const recovered2 = JSON.parse(await readFile(join(root, s2.path, 'expressions.json'), 'utf8'));
-  assert.equal(recovered2.expressions.length, 2);
-  await writeFile(join(root, s2.path, '.completed'), '');
+  await rm(join(root, 'expressions.json'));
+  await assert.rejects(snapshotFiles(root, s2, true), /expressions.json/);
+  await opened2.seed(opened2.base);
+  await managed.seed('facial-rig', await stepExpressionFiles(root, '.'), 'step02_passthrough');
 
-  // Stage 3 incrementally overrides pout locally while preserving smile at original step01_base owner.
   const opened3 = await openSnapshotStage(root, s3, snap1);
   const poutEnhanced: Expression3Document = {
     Type: 'Live2D Expression',
@@ -181,14 +178,14 @@ test('expressions inherit by original owner across stages, support incremental o
     ]),
   };
   await opened3.seed(next3);
-  const files3 = await stepExpressionFiles(root, s3.path);
+  const files3 = await stepExpressionFiles(root, '.');
   assert.deepEqual(files3, [
-    'section/step03_enhance/expressions.json',
-    'section/step01_base/expressions/smile.exp3.json',
-    'section/step03_enhance/expressions/pout.exp3.json',
+    'expressions.json',
+    'expressions/smile.exp3.json',
+    'expressions/pout.exp3.json',
   ]);
   const required3 = await snapshotFiles(root, s3, true);
-  assert.ok(required3.some(p => p.replaceAll('\\', '/').endsWith('step03_enhance/expressions/pout.exp3.json')));
+  assert.ok(required3.some(p => p.replaceAll('\\', '/').endsWith('expressions/pout.exp3.json')));
 
   // Legacy compatibility: saving a snapshot with no expressions never writes expressions.json unless requested.
   await mkdir(join(root, 'legacy'), { recursive: true });

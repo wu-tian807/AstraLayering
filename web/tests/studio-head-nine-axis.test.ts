@@ -1,15 +1,16 @@
+import { seedModel } from '../../.agents/skills/live2d-maker/shared/tests/managed-task.ts';
 import test from 'node:test';
 import type { StepSnapshot } from '../../.agents/skills/live2d-maker/shared/deformer/types.js';
 import assert from 'node:assert/strict';
-import { cp, mkdtemp, mkdir, readFile, realpath, rename, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, mkdir, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { strToU8, zipSync } from 'fflate';
 import sharp from 'sharp';
 import {
-  analyzeHeadVisibility,
-  classifyHeadComponent,
-  HeadVisibility,
+analyzeHeadVisibility,
+classifyHeadComponent,
+HeadVisibility,
 } from '../studio/head-visibility.js';
 import { startWorkbench } from './workbench-server.ts';
 import { openPage } from './browser-page.ts';
@@ -126,12 +127,9 @@ async function makeStudioHeadFixture(t: test.TestContext, { includeAccessories }
   t.after(() => rm(root, { recursive: true, force: true }));
   const dir = join(root, 'runs');
   const project = join(dir, 'head-demo');
-  const assembly = join(project, 'character-assembly', 'step01');
-  const rigStep = join(project, 'nine-axis', 'step03_angles', 'model');
+  const rigStep = project;
   await mkdir(join(rigStep, 'forms'), { recursive: true });
   await mkdir(join(rigStep, 'layers'), { recursive: true });
-  await mkdir(assembly, { recursive: true });
-  await writeFile(join(project, 'run.json'), JSON.stringify({ version: 1, status: 'ready', sections: {} }));
 
   const extraLayer = includeAccessories
     ? '<layer name="head_accessories/hair_clip" uuid="{acc-1}" nodetype="paintlayer" visible="1" opacity="255" compositeop="normal" x="0" y="0"/>'
@@ -147,9 +145,6 @@ async function makeStudioHeadFixture(t: test.TestContext, { includeAccessories }
 </layers></IMAGE></DOC>`;
   const merged = await pngBytes('#ffddcc', canvasSize, canvasSize);
   const kra = zipSync({ 'maindoc.xml': strToU8(xml), 'mergedimage.png': merged });
-  await writeFile(join(assembly, 'character-assembled.kra'), kra);
-  await writeFile(join(assembly, 'character-assembled.png'), merged);
-  await writeFile(join(assembly, '.completed'), '');
   await writeFile(join(rigStep, 'character.kra'), kra);
   await writeFile(join(rigStep, 'layers', 'body-1.png'), await pngBytes('#cc3344', 32, 32));
   await writeFile(join(rigStep, 'layers', 'neck-1.png'), await pngBytes('#f2cbb6', 32, 32));
@@ -206,9 +201,9 @@ async function makeStudioHeadFixture(t: test.TestContext, { includeAccessories }
       },
     }],
   }, null, 2));
-  await writeFile(join(rigStep, '.completed'), '');
+  const manager = await seedModel(t, project);
 
-  return { root, dir, project, rigStep };
+  return { root, dir, project, rigStep, manager };
 }
 
 test('Studio shares layer visibility across workspaces and hosts the adjacent-parameter XY pad in Model Parameters', async t => {
@@ -312,7 +307,12 @@ test('workflow and Studio use the same automatic head visibility as new rig step
   if (!page) return;
   page.setDefaultTimeout(20_000);
   const f = await makeStudioHeadFixture(t, { includeAccessories: true });
-  const { url } = await startWorkbench(t, { defaultDir: f.dir, settingsPath: join(f.root, 'settings.json') });
+  const { url } = await startWorkbench(t, { defaultDir: f.dir,
+    rigExporter: async (_, cache, layers) => Promise.all(layers.map(async ({ uuid }) => {
+      const file = join(cache, uuid + '.png');
+      await writeFile(file, await readFile(join(f.project, 'layers', uuid + '.png')));
+      return { uuid, file, bbox: [0, 0, 32, 32] };
+    })), settingsPath: join(f.root, 'settings.json') });
   const studioPage = await openPage(t);
   if (!studioPage) return;
   studioPage.setDefaultTimeout(20_000);
@@ -343,14 +343,9 @@ test('workflow and Studio use the same automatic head visibility as new rig step
   await studioPage.locator('#refresh-project').click();
   assert.equal(await studio.locator(active).getAttribute('data-head-visibility'), 'face-hair-accessories');
 
-  const hairStep = join(f.project, 'nine-axis', 'step04_hair');
-  const pendingStep = join(f.root, 'pending-hair');
-  await cp(f.rigStep, pendingStep, { recursive: true, preserveTimestamps: true });
-  await rename(join(pendingStep, 'character.kra'), join(pendingStep, 'character-nine-axis.kra'));
+  const pendingStep = f.project;
   const parametersPath = join(pendingStep, 'parameters.json');
   const parameters = JSON.parse(await readFile(parametersPath, 'utf8'));
-  parameters.bindings[0].source = 'nine-axis/step03_angles/model/forms/head-xy.json';
-  await rm(join(pendingStep, 'forms/head-xy.json'));
   parameters.bindings.push({ id: 'hairX', source: 'hair-x', mode: 'primary',
     axes: [parameters.bindings[0].axes[0]], keyforms: { '0': 'left', '1': 'rest', '2': 'right' } });
   await writeFile(parametersPath, JSON.stringify(parameters));
@@ -359,7 +354,7 @@ test('workflow and Studio use the same automatic head visibility as new rig step
     poses: { left: { 'hair-1': hairForm }, right: { 'hair-1': hairForm } } }));
   const hairSnapshot = page.waitForResponse(response => response.url().includes('/api/studio/rig/snapshot?') &&
     new URL(response.url()).searchParams.get('step') === 'nine-axis/step04_hair');
-  await rename(pendingStep, hairStep);
+  await f.manager.seed('nine-axis', ['character.kra', 'parameters.json', 'deformers.json', 'forms/hair-x.json'], 'step04_hair');
   const response = await hairSnapshot;
   assert.ok(response.ok(), await response.text());
   await Promise.all([flow.locator('[data-head-status]').filter({ hasText: 'step04_hair' }).waitFor(),
@@ -367,7 +362,8 @@ test('workflow and Studio use the same automatic head visibility as new rig step
   assert.equal(await flow.locator(active).getAttribute('data-head-visibility'), 'face-hair');
   const status = await (await studioPage.request.get(`${url}/api/studio/project?folder=${encodeURIComponent(f.project)}`)).json();
   assert.equal(status.rigStepVTube['nine-axis/step04_hair'].available, false);
-  assert.equal(status.rigStepVTube['nine-axis/step03_angles/model'].available, false);
+  const previous = await (await studioPage.request.get(url + '/api/studio/project?' + new URLSearchParams({ folder: f.project, rigStep: 'nine-axis/step03_angles' }))).json();
+  assert.equal(previous.rigStepVTube['nine-axis/step03_angles'].available, false);
   assert.equal(status.vtube.available, false);
   await studioPage.locator('[data-workspace="rig"]').click();
   await studioPage.locator('[data-param-filter="all"]').click();
@@ -404,11 +400,17 @@ test('flow follows the mouse without vtube and opens the displayed head snapshot
   await writeFile(formPath, JSON.stringify(form));
   const head = 'nine-axis/step08_head-physics';
   const body = 'body-nine-axis/step01_body-x';
-  await mkdir(join(f.project, 'nine-axis/step07_jaw-line'), { recursive: true });
-  await cp(join(f.rigStep, 'character.kra'), join(f.project, 'nine-axis/step07_jaw-line/character-nine-axis.kra'));
-  for (const step of [head, body]) await cp(f.rigStep, join(f.project, step), { recursive: true });
+  for (const key of [head, body]) {
+    const [section, step] = key.split('/');
+    await f.manager.seed(section, ['character.kra', 'parameters.json', 'deformers.json', 'forms/head-xy.json'], step);
+  }
 
-  const { url } = await startWorkbench(t, { defaultDir: f.dir, settingsPath: join(f.root, 'settings.json') });
+  const { url } = await startWorkbench(t, { defaultDir: f.dir,
+    rigExporter: async (_, cache, layers) => Promise.all(layers.map(async ({ uuid }) => {
+      const file = join(cache, uuid + '.png');
+      await writeFile(file, await readFile(join(f.project, 'layers', uuid + '.png')));
+      return { uuid, file, bbox: [0, 0, 32, 32] };
+    })), settingsPath: join(f.root, 'settings.json') });
   await page.goto(url + '/?name=head-demo&page=preview&stage=6');
   const flow = page.locator('[data-head-preview][data-model="available"]');
   await flow.locator('[data-head-visibility="face"]').click();

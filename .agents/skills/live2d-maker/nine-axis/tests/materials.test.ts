@@ -4,7 +4,7 @@ import { selectHeadMaterials } from '../materials.ts';
 
 test('split eyebrows retain their UUIDs with or without region names and skip hidden backups', () => {
   const left = 'face/eyebrows/eyebrow_left', right = 'face/eyebrows/eyebrow_right';
-  const layers = new Map([
+  const layers = new Map<string, Record<string, string>>([
     ['left-front', { name: `D84.1 | ${left} | front`, nodetype: 'paintlayer' }],
     ['left-back', { name: `D80 | ${left} | back`, nodetype: 'paintlayer' }],
     ['right-front', { name: `84.2 ${right}`, nodetype: 'paintlayer' }],

@@ -1,6 +1,6 @@
 import { lstat, realpath } from 'node:fs/promises';
-import { basename, dirname, isAbsolute, join, posix, relative, resolve, sep } from 'node:path';
-import { sectionIds } from './paths.ts';
+import { basename, dirname, isAbsolute, join, posix, relative, resolve, sep, win32 } from 'node:path';
+import { workflowGraph } from './workflow-graph.ts';
 
 // One base for every task path: the task root <runs>/<name> (after export,
 // demos/<name>). Persisted paths inside the task are relative to that root in
@@ -10,15 +10,15 @@ import { sectionIds } from './paths.ts';
 // Reading is lenient: absolute paths are accepted as is, and a relative path
 // always means the task root.
 
-const sections = new Set<string>([...sectionIds, 'nine-axis', 'body-nine-axis', 'facial-rig', 'default-motion']);
+const sections = new Set<string>(workflowGraph.map(section => section.id));
 function inside(root: string, path: string): boolean {
   // Native relative() compares path components case-insensitively on Windows.
   const local = relative(root, path);
   return !isAbsolute(local) && local !== '..' && !local.startsWith('..' + sep);
 }
 
-export async function safeTaskPath(root: string, path = ''): Promise<string> {
-  if (isAbsolute(path) || path.split(/[\\/]/).some(part => part === '..') || path.includes('\0')) {
+export async function safeTaskPath(root: string, path = '', { allowMissing = false } = {}): Promise<string> {
+  if (win32.parse(path).root || path.split(/[\\/]/).some(part => part === '..') || path.includes('\0')) {
     throw new Error('无效的任务文件路径');
   }
   const canonical = await realpath(root), target = resolve(canonical, path);
@@ -26,7 +26,12 @@ export async function safeTaskPath(root: string, path = ''): Promise<string> {
   let current = canonical;
   for (const segment of relative(canonical, target).split(sep).filter(Boolean)) {
     current = join(current, segment);
-    if ((await lstat(current)).isSymbolicLink()) throw new Error('任务文件不能通过符号链接访问');
+    try {
+      if ((await lstat(current)).isSymbolicLink()) throw new Error('任务文件不能通过符号链接访问');
+    } catch (error) {
+      if (allowMissing && (error as NodeJS.ErrnoException).code === 'ENOENT') break;
+      throw error;
+    }
   }
   return target;
 }

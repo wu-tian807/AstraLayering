@@ -1,4 +1,5 @@
 import { readFile, realpath, rm, stat } from 'node:fs/promises';
+import { partPath } from '../part/artifact-facts.ts';
 import { join } from 'node:path';
 import { toolDefinition } from '../harness/tool-config.ts';
 import { textResult, type FunctionTool } from '../harness/function-tools.ts';
@@ -61,10 +62,10 @@ async function readStructureFile(path: string): Promise<string> {
   return readFile(path, 'utf8');
 }
 async function readGroups(input: PartLayeringInput) {
-  return validateStructureGroups(JSON.parse(await readStructureFile(join(input.directory, 'groups.json'))), false);
+  return validateStructureGroups(JSON.parse(await readStructureFile(partPath(input.directory, 'groups'))), false);
 }
 async function readPlan(input: PartLayeringInput): Promise<Record<string, unknown>> {
-  return object(JSON.parse(await readStructureFile(join(input.directory, 'occlusion.json'))), 'occlusion');
+  return object(JSON.parse(await readStructureFile(partPath(input.directory, 'occlusion'))), 'occlusion');
 }
 async function checkReferences(input: PartLayeringInput, groups: StructureGroups, plan: OcclusionPlan) {
   const leaves = walkGroups(normalizeGroups(groups.groups)).filter(({ group }) => !group.groups.length);
@@ -105,7 +106,7 @@ export function createStructureTools(input: PartLayeringInput): FunctionTool[] {
       fields(args, name === 'edit_groups' ? ['groups', 'layers'] : ['layers'], name);
       if (name === 'edit_groups' && !Array.isArray(args.groups)) throw new Error('edit_groups.groups：必须为分组树数组');
       if ((name === 'edit_occlusion' || args.layers !== undefined) && !Array.isArray(args.layers)) throw new Error(`${name}.layers：必须为深度记录数组`);
-      return serialized(await realpath(input.directory), async () => {
+      return serialized(await realpath(taskRootOf(input.directory)), async () => {
         signal.throwIfAborted();
         const current = await readGroups(input), oldPlan = await readPlan(input);
         const groups = name === 'edit_groups' ? validateStructureGroups({ ...current, groups: args.groups }) : current;
@@ -118,7 +119,7 @@ export function createStructureTools(input: PartLayeringInput): FunctionTool[] {
         const plan = validateOcclusionDocument({ ...oldPlan, version: 3, layers: args.layers ?? oldPlan.layers });
         await checkReferences(input, groups, plan);
         signal.throwIfAborted();
-        const groupsPath = join(input.directory, 'groups.json'), planPath = join(input.directory, 'occlusion.json');
+        const groupsPath = partPath(input.directory, 'groups'), planPath = partPath(input.directory, 'occlusion');
         const planChanged = serialize(plan) !== serialize(oldPlan);
         const groupsChanged = name === 'edit_groups' && serialize(groups) !== serialize(current);
         if (planChanged) await writeAtomic(planPath, serialize(plan));

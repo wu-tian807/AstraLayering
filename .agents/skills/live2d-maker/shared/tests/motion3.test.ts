@@ -6,9 +6,9 @@ import test from 'node:test';
 import { createMotionPlayer, evaluateMotion3Curve, mergeIdleMotions, parseMotion3 } from '../deformer/motion.js';
 import { validateMotion3Document, validateMotionDocument } from '../deformer/validate.js';
 import { validateSnapshot } from '../deformer/mutate.js';
-import { defineSnapshotChain, openSnapshotStage, recoverMotionTable, snapshotFiles } from '../deformer/snapshot-chain.ts';
+import { defineSnapshotChain, openSnapshotStage, snapshotFiles } from '../deformer/snapshot-chain.ts';
 import { inheritStepSnapshot, loadStepSnapshot, saveStepSnapshot, stepAnimationSource } from '../deformer/snapshot.js';
-import { stepContentVersion } from '../../facial-rig/preparation.ts';
+import { managedTask } from './managed-task.ts';
 import { createPhysicsRuntime } from '../deformer/physics.js';
 import { fps, planPreview } from '../tools/view_rig/motion.ts';
 import type { Motion3Document, MotionDocument, MotionRef, StepSnapshot } from '../deformer/types.js';
@@ -155,46 +155,42 @@ test('idle merge tiles independent periods, events and handles, recalculating st
   near(evaluateMotion3Curve(sum.Curves[0], 1, 2), 1.5);
 });
 
-test('multi-step publication preserves the original owner through resume, protects files, and reads legacy snapshots', async t => {
+test('multi-step publication reuses root motion clips, checks missing indexes and preserves read-only files', async t => {
   const root = await mkdtemp(join(tmpdir(), 'motion3-'));
   t.after(() => rm(root, { recursive: true, force: true }));
-  const chain = defineSnapshotChain('model', [{ id: 'A', writes: ['motions'] }, { id: 'B' }, { id: 'C' }]);
+  const chain = defineSnapshotChain('nine-axis', [{ id: 'step01_a', writes: ['motions'] }, { id: 'step02_b' }, { id: 'step03_c' }]);
   const [a, b, c] = chain.ids.map(chain.stage);
-  const original = rig(), owner = 'model/A/animations/eye-sparkle.motion3.json';
-  const mark = (step: string) => writeFile(join(root, step, '.completed'), '');
-  await assert.rejects(saveStepSnapshot(root, a.path, original, { writableAnimations: [] }), /read-only animation/);
-  await saveStepSnapshot(root, a.path, original, { writableAnimations: [idle.id] });
+  const original = rig(), owner = 'animations/eye-sparkle.motion3.json';
+  const managed = await managedTask(root);
+  const mark = (step: string) => managed.seed('nine-axis', ['deformers.json', 'parameters.json', 'motions.json', owner], step.split('/')[1]);
+  await assert.rejects(saveStepSnapshot(root, '.', original, { writableAnimations: [] }), /read-only animation/);
+  await saveStepSnapshot(root, '.', original, { writableAnimations: [idle.id] });
   const external = clip();
   delete external.Meta.TotalPointCount;
   external.Meta.CurveCount = 99;
   await writeFile(join(root, owner), JSON.stringify(external));
   await mark(a.path);
   const second = await openSnapshotStage(root, b, original);
-  assert.equal(second.base.motions?.motions[0].source, owner);
+  assert.equal(second.base.motions?.motions[0].source, idle.source);
   await second.seed(second.base);
-  await unlink(join(root, b.path, 'motions.json'));
+  await unlink(join(root, 'motions.json'));
   await assert.rejects(snapshotFiles(root, b, true), /motions.json/);
   await second.seed(second.base);
-  await unlink(join(root, b.path, 'motions.json'));
-  await recoverMotionTable(root, b);
-  assert.equal((await loadStepSnapshot(root, b.path, [])).motions?.motions[0].source, owner);
+
+  assert.equal((await loadStepSnapshot(root, '.', [])).motions?.motions[0].source, idle.source);
   await mark(b.path);
   const third = await openSnapshotStage(root, c, original);
   const saved = await third.seed(third.base);
-  assert.equal(saved.motions?.motions[0].source, owner);
-  assert.deepEqual(saved.animations?.get(owner), clip());
+  assert.equal(saved.motions?.motions[0].source, idle.source);
+  assert.deepEqual(saved.animations?.get(idle.source), clip());
   for (const stage of [b, c]) {
     await assert.rejects(stat(join(root, stage.path, 'animations')), { code: 'ENOENT' });
     assert.ok((await snapshotFiles(root, stage, true)).includes(join(root, owner)));
   }
   const changed = structuredClone(saved);
-  changed.animations!.get(owner)!.Curves[0].Segments[1] = 1;
-  assert.throws(() => third.check(changed), /motions\.json/);
-  await assert.rejects(saveStepSnapshot(root, c.path, changed, { writableAnimations: [owner] }), /read-only animation/);
+  changed.animations!.get(idle.source)!.Curves[0].Segments[1] = 1;
+  await assert.rejects(saveStepSnapshot(root, '.', changed, { writableAnimations: [] }), /read-only animation/);
   assert.deepEqual(JSON.parse(await readFile(join(root, owner), 'utf8')), external);
-  const version = await stepContentVersion(root, c.path);
-  await writeFile(join(root, owner), JSON.stringify(clip('x', 2, .5)));
-  assert.notEqual(await stepContentVersion(root, c.path), version);
   await unlink(join(root, owner));
   await assert.rejects(snapshotFiles(root, c, true), /eye-sparkle/);
   await saveStepSnapshot(root, 'legacy', { ...original, motions: undefined, animations: undefined });

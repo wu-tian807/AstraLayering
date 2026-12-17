@@ -1,14 +1,9 @@
-import { access, readFile } from 'node:fs/promises';
-import { dirname, join, resolve } from 'node:path';
+import { readFile } from 'node:fs/promises';
+import { join, resolve } from 'node:path';
 import { kraContents, kraLayers } from '../shadow/delivery.ts';
 import { layerPartName, matchLayerPart } from '../shared/layer-names.ts';
-import { companionPngPath, kraTaskPaths } from '../shared/kra-paths.ts';
-import { headModelCandidates, nineAxisArtifacts, previousHeadPath } from '../shared/nine-axis.ts';
-import { hasPreparedHead, preparedHeadModels, preparedHeadPhysics } from '../shared/head-archive.ts';
-import { fromTaskPath } from '../shared/task-paths.ts';
 import { readHeadShadowRelations, savedLayerVisible, type ProjectionBinding } from '../nine-axis/materials.ts';
 import { partPath, withinPart } from '../nine-axis/ownership.ts';
-import { readStep } from '../shared/step-chain.ts';
 import type { BodyLevel } from '../shared/body-nine-axis-model.js';
 
 export type BodyScope = BodyLevel;
@@ -35,7 +30,6 @@ export type BodyInput = {
 };
 
 const uuid = (value: string) => value.replace(/[{}]/g, '').toLowerCase();
-const exists = (path: string) => access(path).then(() => true, () => false);
 
 const headScopes = ['face', 'hair', 'head_accessories'];
 const headOnlyScope = (id: string) => headScopes.some(scope => withinPart(id, scope));
@@ -49,76 +43,6 @@ function headOwnership(layers: ReturnType<typeof kraLayers>, id: string, bound: 
     head ||= names.some(headOnlyScope);
   }
   return head && !neck;
-}
-
-async function* completedHeadModels(root: string, prepared: boolean) {
-  for (const relative of prepared ? preparedHeadModels : headModelCandidates) {
-    const path = fromTaskPath(root, relative);
-    if ((await readStep(dirname(path))).status === 'completed' && await exists(path)) yield path;
-  }
-}
-
-/** Resolve the latest saved KRA and completed head model for a task. */
-export async function resolveBodyInput(taskRoot: string): Promise<BodyInput> {
-  const root = resolve(taskRoot);
-  let upstreamHeadModel: string | undefined;
-  let document: string | undefined;
-  let headAxis: number | undefined;
-  let headPivot: [number, number] | undefined;
-  let headBounds: [number, number, number, number] | undefined;
-
-  const prepared = await hasPreparedHead(root);
-  for await (const path of completedHeadModels(root, prepared)) {
-    const doc = JSON.parse(await readFile(path, 'utf8'));
-    if (typeof doc?.source?.document === 'string') {
-      const candidateDoc = fromTaskPath(root, doc.source.document);
-      if (await exists(candidateDoc)) {
-        upstreamHeadModel = path;
-        document = candidateDoc;
-        if (typeof doc.axis === 'number' && Number.isFinite(doc.axis)) headAxis = doc.axis;
-        if (Array.isArray(doc.headRoll?.pivot) && doc.headRoll.pivot.length === 2 && doc.headRoll.pivot.every(Number.isFinite)) {
-          headPivot = [doc.headRoll.pivot[0], doc.headRoll.pivot[1]];
-        }
-        if (doc.view && [doc.view.x, doc.view.y, doc.view.width, doc.view.height].every(Number.isFinite)) {
-          headBounds = [doc.view.x, doc.view.y, doc.view.x + doc.view.width, doc.view.y + doc.view.height];
-        }
-        break;
-      }
-    }
-  }
-
-  let sourceColor: string | undefined;
-  if (!document) {
-    for (const [kra, png] of [
-      [kraTaskPaths.characterShadowed, companionPngPath(kraTaskPaths.characterShadowed)],
-      [kraTaskPaths.characterAssembled, companionPngPath(kraTaskPaths.characterAssembled)],
-    ]) {
-      const candidate = fromTaskPath(root, kra);
-      if (await exists(candidate)) {
-        document = candidate;
-        const color = fromTaskPath(root, png);
-        if (await exists(color)) sourceColor = color;
-        break;
-      }
-    }
-  } else {
-    for (const png of [
-      companionPngPath(document),
-      companionPngPath(kraTaskPaths.nineAxisAccessories),
-      previousHeadPath(companionPngPath(kraTaskPaths.nineAxisAccessories)),
-      companionPngPath(kraTaskPaths.characterShadowed),
-      companionPngPath(kraTaskPaths.characterAssembled),
-    ]) {
-      const color = fromTaskPath(root, png);
-      if (await exists(color)) { sourceColor = color; break; }
-    }
-  }
-
-  if (!document) throw Error('身体九轴准备缺少上游 KRA（需要头部九轴、阴影或穿戴组装的已保存工程）');
-  const physicsPath = fromTaskPath(root, prepared ? preparedHeadPhysics : nineAxisArtifacts.headPhysics);
-  const legacyPhysics = fromTaskPath(root, previousHeadPath(nineAxisArtifacts.headPhysics));
-  const upstreamHeadPhysics = await exists(physicsPath) ? physicsPath : !prepared && await exists(legacyPhysics) ? legacyPhysics : undefined;
-  return { document, sourceColor, upstreamHeadModel, upstreamHeadPhysics, headAxis, headPivot, headBounds };
 }
 
 export function selectBodyMaterials(
@@ -217,17 +141,13 @@ export async function bodyMaterialSelection(
     catch (error) { if ((error as NodeJS.ErrnoException).code === 'ENOENT') return; throw error; }
   };
 
-  walk('character:', (await optional(join(root, 'part-layering/groups.json')))?.groups ?? []);
-  walk('clothing:', (await optional(join(root, 'clothing-part-layering/groups.json')))?.groups ?? []);
+  walk('character:', (await optional(join(root, 'groups.json')))?.groups ?? []);
+  walk('clothing:', (await optional(join(root, 'clothing-groups.json')))?.groups ?? []);
 
   // Collect head-bound UUIDs from the latest head model (if any) so head parts are excluded,
   // while keeping `neck` available for body nine-axis.
   const headLayerUuids = new Set<string>();
-  let headModelPath = options.upstreamHeadModel;
-  if (!headModelPath) for await (const candidate of completedHeadModels(root, await hasPreparedHead(root))) {
-    headModelPath = candidate;
-    break;
-  }
+  const headModelPath = options.upstreamHeadModel ?? join(root, 'deformers.json');
   if (headModelPath) {
     const headDoc = await optional(headModelPath);
     for (const part of headDoc?.parts ?? []) {
@@ -236,13 +156,11 @@ export async function bodyMaterialSelection(
       headLayerUuids.add(uuid(part.uuid));
     }
   }
-  const headManifest = await optional(join(root, 'nine-axis/step01_preparation/head_parts_manifest.json'));
-  for (const row of [...headManifest?.parts ?? [], ...headManifest?.referenceLayers ?? [], ...headManifest?.shadowLayers ?? []]) {
-    if (!row?.uuid) continue;
-    if (withinPart(row.partId ?? row.id ?? '', 'neck')) continue;
-    if (row.scope === 'face' || row.scope === 'hair' || row.scope === 'accessory') headLayerUuids.add(uuid(row.uuid));
+  // Extra facial paint can be outside the named face group.
+  const manifest = await optional(join(root, 'facial_parts_manifest.json'));
+  for (const key of ['eye', 'brow', 'mouth', 'special']) {
+    for (const layer of manifest?.groups?.[key] ?? []) if (layer.uuid) headLayerUuids.add(uuid(layer.uuid));
   }
-
   const shadows = options.shadows ?? await readHeadShadowRelations(document, root);
   const selected = new Map(
     selectBodyMaterials(layers, [...new Set(partIds)], shadows, headLayerUuids, options.includeHidden)

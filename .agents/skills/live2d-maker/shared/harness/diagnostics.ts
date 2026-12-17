@@ -55,6 +55,7 @@ export function formatAgentError(error: unknown): string {
   const log = contexts.find(context => context.logDirectory)?.logDirectory;
   const serialized = [...new Set(details.map(detail => JSON.stringify(errorDetails(detail), null, 2)))];
   return [message, ...causes.map(cause => `原因：${cause}`),
-    ...(serialized.length ? [`错误详情：\n${serialized.join('\n')}`] : []), ...(last ? [`模型最后消息：\n${last.finalResponse}`] : []),
+    ...(serialized.length ? [`错误详情：\n${serialized.join('\n')}`] : []),
+    ...(last && last.finalResponse?.trim() !== message ? [`模型最后消息：\n${last.finalResponse}`] : []),
     ...(thread ? [`threadId：${thread}`] : []), ...(log ? [`调用记录：${log}`] : [])].join('\n');
 }

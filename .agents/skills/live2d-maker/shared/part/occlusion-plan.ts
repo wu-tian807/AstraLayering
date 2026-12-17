@@ -1,12 +1,12 @@
 import { partKnowledge } from './group-prompts.ts';
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
-import { join, relative, resolve } from 'node:path';
-import { artifactPath, readOptional, svgHash } from './artifact-facts.ts';
+import { relative, resolve } from 'node:path';
+import { partPath, artifactPath, readOptional, svgHash } from './artifact-facts.ts';
 import { walkGroups } from './groups.ts';
 import type { OcclusionContext } from './layering-types.ts';
 
-export const occlusionPath = (directory: string) => join(directory, 'occlusion.json');
+export const occlusionPath = (directory: string) => partPath(directory, 'occlusion');
 export type DepthRegion = { level: number; region: string };
 export type DepthCheck = { passed: true; note: string; regions?: { level: number; note: string }[] };
 export type OcclusionLayer = {
@@ -96,7 +96,7 @@ export async function occlusionSourceHash(context: OcclusionContext): Promise<st
   }
   const hashes = await Promise.all(files.map(async path => ({ path: prompts.includes(path) ? 'planning-prompt' : relative(context.directory, path),
     hash: createHash('sha256').update(await readFile(path)).digest('hex') })));
-  const tree = await readOptional(join(context.directory, 'groups.json'));
+  const tree = await readOptional(partPath(context.directory, 'groups'));
   if (tree) hashes.push({ path: 'groups.json', hash: svgHash(tree) });
   return svgHash(JSON.stringify({ schema: 2, inputs, files: hashes }));
 }

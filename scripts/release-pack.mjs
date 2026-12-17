@@ -6,6 +6,7 @@
 //   pnpm release:pack                                      -> portable zip for v<package.json version>
 //   pnpm release:pack v0.1.0                               -> portable zip for v0.1.0
 //   pnpm release:pack --variant full --platform darwin-arm64 v0.1.0
+import { tag as gitTag, gitReleases } from '../.agents/skills/live2d-maker/shared/git-release.ts';
 import { execFileSync } from 'node:child_process';
 import {
   closeSync,
@@ -35,7 +36,7 @@ export const SUPPORTED_PLATFORMS = Object.freeze([
   'linux-arm64',
 ]);
 
-const RUNTIME_TOOLS = ['python', 'ffmpeg', 'upscayl'];
+const RUNTIME_TOOLS = ['python', 'ffmpeg', 'upscayl', 'git'];
 const DATA_PATH_SEGMENTS = ['.agents', 'skills', 'live2d-maker', 'data'];
 
 function isExcludedDataName(name) {
@@ -64,6 +65,12 @@ function requiredRuntimeSpecs(platform) {
       tool: 'upscayl',
       required: !isLinux,
       requiredPaths: isWin ? ['upscayl-bin.exe', 'vcomp140.dll', 'ready.json'] : ['upscayl-bin', 'ready.json'],
+    },
+    {
+      tool: 'git',
+      required: true,
+      version: gitTag,
+      requiredPaths: [isWin ? 'cmd/git.exe' : 'bin/git', 'distribution.json', 'LICENSE.txt'],
     },
   ];
 }
@@ -276,7 +283,7 @@ export function packRelease({
   if (variant === 'full') {
     const specs = requiredRuntimeSpecs(targetPlatform);
     for (const spec of specs) {
-      const toolPlatformDir = join(resolvedDataRoot, spec.tool, targetPlatform);
+      const toolPlatformDir = join(resolvedDataRoot, spec.tool, targetPlatform, spec.version ?? '');
       const exists = existsSync(toolPlatformDir) && lstatSync(toolPlatformDir).isDirectory();
       if (!exists) {
         if (!spec.required) continue;
@@ -290,6 +297,13 @@ export function packRelease({
       const missing = spec.requiredPaths.filter(req => !allRelPaths.includes(req));
       if (missing.length > 0) {
         throw new Error(`完整版运行环境 ${spec.tool}/${targetPlatform} 缺少必需文件：${missing.join(', ')}`);
+      }
+      if (spec.tool === 'git') {
+        const metadata = JSON.parse(readFileSync(join(toolPlatformDir, 'distribution.json'), 'utf8'));
+        if (metadata.digest !== gitReleases[targetPlatform][1]) throw new Error('Git 运行包与目标平台不匹配');
+      }
+      if (spec.version) {
+        for (const item of [...collected.files, ...collected.symlinks]) item.relPath = spec.version + '/' + item.relPath;
       }
       runtimeCollections.push({ tool: spec.tool, collected });
     }
@@ -323,7 +337,7 @@ export function packRelease({
   const writeTree = entries => gitExec(['mktree', '-z'], { input: entries.join('\0') + '\0' });
 
   try {
-    const example = gitExec(['rev-parse', `${tag}:demos/pink-doll`]);
+    const example = gitExec(['rev-parse', `${tag}:demos/pink-doll-v2`]);
     const runs = writeTree([`040000 tree ${example}\tpink-doll`]);
     const entries = gitExec(['ls-tree', '-z', tag]).split('\0').filter(Boolean)
       .filter(entry => !['demos', '.run'].includes(entry.slice(entry.indexOf('\t') + 1)));
@@ -363,7 +377,7 @@ export function packRelease({
   // Inspect ZIP central directory without decompressing artwork/binaries or requiring an unzip command.
   const zipEntries = readZipEntries(output);
   const fileNames = new Set(zipEntries.map(entry => entry.name));
-  for (const required of ['start-workbench.sh', 'web/server.ts', '.agents/skills/live2d-maker/SKILL.md', '.run/pink-doll/run.json', 'LICENSE', 'COPYING']) {
+  for (const required of ['start-workbench.sh', 'web/server.ts', '.agents/skills/live2d-maker/SKILL.md', '.run/pink-doll/run.json', '.run/pink-doll/manifest.json', '.run/pink-doll/character.kra', 'LICENSE', 'COPYING']) {
     if (!fileNames.has(`${name}/${required}`)) throw new Error(`发布包缺少 ${required}`);
   }
   const stray = zipEntries.find(({ name: file }) =>

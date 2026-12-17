@@ -1,6 +1,0 @@
-{
-  "main": {
-    "initial": ["prompts/上下制作.md"],
-    "tools": ["view_bitmap"]
-  }
-}

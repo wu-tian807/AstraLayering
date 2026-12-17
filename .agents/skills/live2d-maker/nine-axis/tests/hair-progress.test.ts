@@ -1,17 +1,21 @@
-import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { readHairProgress, completeHairRound } from '../hair-progress.ts';
+import assert from 'node:assert/strict';
+import { activeExecution, type Execution } from '../../workflow/executions.ts';
+import { completedRounds } from '../../shared/agents/model-turn.ts';
+import { hairRounds } from '../hair-progress.ts';
 
-test('unsupported hair progress is rejected without rewriting existing files', async t => {
-  const dir = await mkdtemp(join(tmpdir(), 'hair-progress-'));
-  t.after(() => rm(dir, { recursive: true, force: true }));
-  const progress = JSON.stringify({ version: 1, completed: ['front', 'side', 'back'], next: 'done' });
-  const files = { 'hair-progress.json': progress, '.completed': '', 'artwork.kra': 'saved artwork', 'session.json': 'saved session' };
-  for (const [name, content] of Object.entries(files)) await writeFile(join(dir, name), content);
-  await assert.rejects(readHairProgress(dir), Error);
-  await assert.rejects(completeHairRound(dir, 'remaining'), Error);
-  for (const [name, content] of Object.entries(files)) assert.equal(await readFile(join(dir, name), 'utf8'), content);
+test('仅按本次执行已完成的连续头发轮次续跑，拒绝跳轮', () => {
+  const execution: Execution = { executionId: 'hair', dir: 'nine-axis/step04_hair', step: 'nine-axis/step04_hair',
+    state: 'interrupted', units: [], baseCommit: 'b'.repeat(40) };
+  activeExecution.run({ root: 'task', execution }, () => {
+    for (const id of hairRounds) {
+      const prefix = hairRounds.slice(0, hairRounds.indexOf(id));
+      execution.units.push({ id, state: 'interrupted' });
+      assert.deepEqual(completedRounds(hairRounds), prefix);
+      execution.units.at(-1)!.state = 'completed';
+      assert.deepEqual(completedRounds(hairRounds), [...prefix, id]);
+    }
+    execution.units[1].state = 'failed';
+    assert.throws(() => completedRounds(hairRounds), /轮次/);
+  });
 });

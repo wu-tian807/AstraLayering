@@ -1,3 +1,4 @@
+import { managedTask } from '../../shared/tests/managed-task.ts';
 import assert from 'node:assert/strict';
 import { mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -5,7 +6,7 @@ import { join, resolve } from 'node:path';
 import { test } from 'node:test';
 import { defaultKnowledgeDirectory, knowledgeDirectory } from '../../shared/knowledge.ts';
 import { readStep } from '../../shared/step-chain.ts';
-import { rangeSummary, requireStepInputs, runSection } from '../../shared/step-section.ts';
+import { rangeSummary, runSection } from '../../shared/step-section.ts';
 import { runSectionCommand } from '../section-cli.ts';
 import type { SectionDefinition } from '../sections.ts';
 
@@ -13,6 +14,7 @@ test('新注册的 section 直接获得起止范围、前置交付检查和续�
   const root = await realpath(await mkdtemp(join(tmpdir(), 'astra-section-scope-')));
   t.after(() => rm(root, { recursive: true, force: true }));
   const directory = join(root, 'case', 'example');
+  const task = await managedTask(join(root, 'case'));
   const events: string[] = [];
   let finished = false;
   const registry: Record<string, SectionDefinition> = {
@@ -21,19 +23,18 @@ test('新注册的 section 直接获得起止范围、前置交付检查和续�
         assert.equal(options.dir, root);
         assert.equal(options.knowledge, resolve(defaultKnowledgeDirectory));
         assert.equal(knowledgeDirectory(), options.knowledge);
-        const result = await runSection({
+        const result = await task.run(() => runSection({
           ...options, directory,
-          steps: [{ number: 1, requiredFiles: ['delivery.txt'] }, { number: 2, note: 'selected' }, { number: 3 }],
+          steps: [{ number: 1, outputs: ['delivery.txt'] }, { number: 2, note: 'selected', inputs: ['delivery.txt'], outputs: [] }, { number: 3, outputs: [] }],
           async step(step, status) {
             if (status === 'completed') return;
             return async () => {
-              if (step.id === 'step02_selected') await requireStepInputs(step.id, directory, ['step01/delivery.txt']);
               events.push(step.id + ':' + status);
-              if (step.id === 'step01') await writeFile(join(step.directory, 'delivery.txt'), 'kept delivery');
+              if (step.id === 'step01') await writeFile(join(root, 'case', 'delivery.txt'), 'kept delivery');
             };
           },
           async finished(step) { return step.id !== 'step02_selected' || finished; },
-        });
+        }));
         return { summary: rangeSummary(result) };
       },
     },
@@ -44,10 +45,10 @@ test('新注册的 section 直接获得起止范围、前置交付检查和续�
   assert.deepEqual(events, []);
   await launch('--to-step', 'step01', '--max-recursive-counts', '2');
   assert.deepEqual(events, ['step01:absent']);
-  const delivery = join(directory, 'step01', 'delivery.txt');
+  const delivery = join(root, 'case', 'delivery.txt');
   await rm(delivery);
   await assert.rejects(launch('--from-step', 'step02_selected'), Error);
-  assert.equal((await readStep(join(directory, 'step02_selected'))).status, 'running');
+  assert.equal((await readStep(join(directory, 'step02_selected'))).status, 'absent');
   await writeFile(delivery, 'kept delivery');
   await launch('--from-step', 'step02', '--to-step', 'step03');
   assert.equal((await readStep(join(directory, 'step02_selected'))).status, 'running');
@@ -57,7 +58,7 @@ test('新注册的 section 直接获得起止范围、前置交付检查和续�
   assert.equal((await readStep(join(directory, 'step02_selected'))).status, 'completed');
   assert.equal((await readStep(join(directory, 'step03'))).status, 'absent');
   assert.equal(await readFile(delivery, 'utf8'), 'kept delivery');
-  assert.deepEqual(events, ['step01:absent', 'step02_selected:running', 'step02_selected:running']);
+  assert.deepEqual(events, ['step01:absent', 'step02_selected:absent', 'step02_selected:running']);
 });
 
 test('公共命令检查启动必需参数', async () => {

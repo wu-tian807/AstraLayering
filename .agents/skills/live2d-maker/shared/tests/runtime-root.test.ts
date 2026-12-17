@@ -1,24 +1,23 @@
-import { readStepSession } from '../agents/step-session.ts';
-import {deliverRasterStep, isRasterReview} from './raster-delivery.ts';
+import { preparePerson, prepareClothing, interruptStep } from './isolated.ts';
+import { managedTask } from './managed-task.ts';
+import { mockRaster } from './raster-delivery.ts';
+import { deliverRasterStep, isRasterReview } from './raster-delivery.ts';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
-import { copyFile, mkdir, mkdtemp, realpath, rm, stat, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, mkdtemp, realpath, rm } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
-import { execFile } from 'node:child_process';
-import { promisify } from 'node:util';
 import { test } from 'node:test';
 import sharp from 'sharp';
 import { defaultRunsDirectory, sectionDirectory, resolveInput, runsDirectory, taskDirectory, workflowsDirectory } from '../paths.ts';
-import { prepareReferences as preparePerson, loadPreparedReferences as loadPerson } from '../../part-layering/preparation.ts';
-import { prepareReferences as prepareClothing, loadPreparedReferences as loadClothing } from '../../clothing-part-layering/preparation.ts';
+import { loadPreparedReferences as loadPerson } from '../../part-layering/preparation.ts';
+import { loadPreparedReferences as loadClothing } from '../../clothing-part-layering/preparation.ts';
 import { parseSectionArguments } from '../section-options.ts';
 import { runWorkflow as runPersonRaster } from '../../raster-layering/run.ts';
 import { runWorkflow as runClothingRaster } from '../../clothing-raster-layering/run.ts';
 import { steps as personSteps } from '../../raster-layering/steps.ts';
 import { steps as clothingSteps } from '../../clothing-raster-layering/steps.ts';
 import { seedUpstream } from './upstream-fixture.ts';
-import { defaultKnowledgeDirectory } from '../knowledge.ts';
 
 test('默认 root 是仓库 .run，独立 skill 使用上一级 .run；--dir 必须绝对，任务不能写进 skill', () => {
   const repository = resolve(workflowsDirectory, '../../..');
@@ -47,9 +46,9 @@ test('同名任务可在不同 root 独立准备、读取上游、按 name 续�
     let personCalls = 0, clothingCalls = 0;
     const person = { async simplify(input: string, output: string) { personCalls++; await copyFile(input, output); },
       async generateStandardReference() { assert.fail('original already has transparency'); },
-      async baseSubject(input: string, output: string) { personCalls++; await copyFile(input, output); } };
+      async baseSubject(input: string, output: string) { personCalls++; await copyFile(input, output); return { generated: false, reason: 'fixture' }; } };
     const refs = await preparePerson({ runName: name, dir, image: 'ref.png', standard: false }, person);
-    assert.equal(refs.directory, join(task, 'part-layering/references'));
+    assert.equal(refs.directory, task);
     await rm(join(task, 'ref.png'));
     assert.deepEqual(await preparePerson({ runName: name, dir }, person), refs);
     assert.deepEqual(await loadPerson(name, dir), refs);
@@ -58,20 +57,19 @@ test('同名任务可在不同 root 独立准备、读取上游、按 name 续�
       clothingCalls++; assert.equal(input, refs.simplifiedSubject); assert.equal(baseImage, refs.baseSubject); await copyFile(input, output);
     } };
     const clothes = await prepareClothing({ runName: name, dir }, clothing);
-    assert.equal(clothes.directory, join(task, 'clothing-part-layering/references'));
+    assert.equal(clothes.directory, task);
     assert.deepEqual(await prepareClothing({ runName: name, dir }, clothing), clothes);
     assert.deepEqual(await loadClothing(name, dir), clothes);
     assert.equal(clothingCalls, 1);
     for (const [section, step] of [['part-layering', 'step07_ready'], ['clothing-part-layering', 'step01_preparation']]) {
       const prerequisite = join(task, section, step);
-      await rm(join(prerequisite, '.completed'));
-      await assert.rejects(promisify(execFile)(process.execPath, [
-        '--import', new URL('../../part-layering/tests/forbid-model-processes.ts', import.meta.url).href,
-        join(workflowsDirectory, 'workflow/section-cli.ts'), section,
-        '--name', name, '--dir', dir, '--from-step', 'step09', '--knowledge', defaultKnowledgeDirectory,
-      ], { cwd: temporary, timeout: 30000 }), error => {
-        const failure = error as Error & { stderr?: string };
-        assert.ok(failure.stderr?.includes(prerequisite), failure.message);
+      await interruptStep(prerequisite);
+      const { sections } = await import('../../workflow/sections.ts');
+      await assert.rejects(sections[section as 'part-layering' | 'clothing-part-layering'].run({
+        name, dir, size: '1K', standard: section === 'part-layering' ? false : undefined, jobs: 1, selection: { fromStep: 'step09' }, standalone: true,
+        progress() {}, signal: new AbortController().signal,
+      }, {}), error => {
+        assert.ok(String(error).includes(step), String(error));
         return true;
       });
     }
@@ -87,23 +85,24 @@ test('两套 raster 的 --dir 定位上游与续跑 thread，覆盖测试注入 
   ] as const) {
     await seedUpstream('case', input, dir);
     const output = sectionDirectory('case', section, dir);
+    const managed = await managedTask(join(dir, 'case'));
+    const key = section + '/step01';
     const deps = { runsDirectory: join(dir, 'unused'), steps: [definitions[0]],
       preflight: async (executable: string) => {
         assert.equal(executable, join(dir, 'case/krita')); return { executable };
       } };
-    await assert.rejects(run({ name: 'case', dir, krita: 'krita' }, { ...deps, agent: async request => {
+    await assert.rejects(managed.run(() => run({ name: 'case', dir, krita: 'krita' }, { ...deps, agent: async request => {
       assert.equal(request.directory, output);
-      await request.onEvent({ type: 'thread.started', thread_id: 'kept-thread' });
+      await mockRaster(request, 'kept-thread');
       throw new Error('interrupted fixture');
-    } }), Error);
-    await stat(join(output, 'step01/.running'));
-    await run({ name: 'case', dir, krita: 'krita' }, { ...deps, agent: async request => {
+    } })), /interrupted fixture/);
+    await managed.recover(key, 'continue');
+    await managed.run(() => run({ name: 'case', dir, krita: 'krita' }, { ...deps, agent: async request => {
       if (!isRasterReview(request)) assert.equal(request.threadId, 'kept-thread');
       // The upstream located under --dir is shown to the agent as an absolute path.
-      if (!isRasterReview(request)) assert.ok(request.prompt.includes(join(sectionDirectory('case', input, dir), 'parts')));
+      if (!isRasterReview(request)) assert.ok(request.prompt.includes(join(dir, 'case', 'parts')));
       return deliverRasterStep(request, definitions[0], 'kept-thread');
-    } });
-    await stat(join(output, 'step01/.completed'));
-    assert.equal((await readStepSession(output, 'step01'))?.threadId, 'kept-thread');
+    } }));
+    assert.equal((await managed.execution(key)).state, 'completed');
   }
 });

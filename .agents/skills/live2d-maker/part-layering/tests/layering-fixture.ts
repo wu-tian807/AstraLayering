@@ -1,16 +1,21 @@
+import { dirname } from 'node:path';
+import { basename } from 'node:path';
+import { partFiles } from '../../shared/step-paths.js';
 import { profile } from '../profile.ts';
+import { randomUUID } from 'node:crypto';
 import { mkdir, mkdtemp, realpath, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { TestContext } from 'node:test';
 import sharp from 'sharp';
-import { artifactPath } from '../../shared/part/artifact-facts.ts';
+import { workspaceKey } from '../../shared/run-layout.ts';
+import { artifactPath, partPath } from '../../shared/part/artifact-facts.ts';
 import { GroupStore, walkGroups, writeAtomic } from '../../shared/part/groups.ts';
 import type { GroupSeed } from '../../shared/part/layering-types.ts';
 import { partSteps } from '../../shared/step-paths.js';
-import { beginStep, checkStep, completeStep } from '../../shared/step-chain.ts';
+import { managedTask } from '../../shared/tests/managed-task.ts';
 import { groupStep } from '../../shared/part/part-steps.ts';
-import { runSvgLayering } from '../../shared/part/layer-scheduler.ts';
+import { runSvgLayering } from '../../shared/tests/isolated.ts';
 import { loadWorkflowEnvironment } from '../../shared/harness/environment.ts';
 import type { AgentDispatcher, AgentSession, AgentTask } from '../../shared/agents/dispatcher.ts';
 
@@ -21,9 +26,9 @@ export async function fixture(t: TestContext) {
   // The task layout of a real run, so the prompt's task paths resolve.
   const root = await realpath(await mkdtemp(join(tmpdir(), 'part-layering-bfs-'))), directory = join(root, 'part-layering');
   t.after(() => rm(root, { recursive: true, force: true }));
-  const references = { directory: join(directory, 'references'),
-    simplifiedSubject: join(directory, 'references/simplified-subject.png'), baseSubject: join(directory, 'references/base-subject.png') };
-  await mkdir(references.directory, { recursive: true });
+  const references = { directory: root,
+    simplifiedSubject: join(root, 'simplified-subject.png'), baseSubject: join(root, 'base-subject.png') };
+  await mkdir(directory, { recursive: true });
   const png = await sharp({ create: { width: 100, height: 100, channels: 4, background: '#ffffff' } }).png().toBuffer();
   await writeAtomic(references.baseSubject, png);
   await writeAtomic(references.simplifiedSubject, png);
@@ -31,10 +36,9 @@ export async function fixture(t: TestContext) {
 }
 // Records a finished first grouping, as if step08_initial had run.
 export async function seedInitialGroups(directory: string, groups: GroupSeed[]) {
-  const step = join(directory, partSteps.initial);
-  await beginStep(step, 'absent');
-  await writeAtomic(join(step, 'groups.json'), JSON.stringify({ groups }, null, 2) + '\n');
-  await completeStep(step);
+  const task = await managedTask(dirname(directory));
+  await writeAtomic(partPath(directory, 'groups'), JSON.stringify({ groups }, null, 2) + '\n');
+  await task.seed(basename(directory), [partFiles(basename(directory)).groups], partSteps.initial);
   // The scheduler publishes groups.json before any group agent runs; prompts name its nodes.
   await (await GroupStore.open(directory)).update(() => {});
 }
@@ -52,6 +56,12 @@ export function mockAgents(run: Run): Pick<AgentDispatcher, 'createSession' | 'r
   return { run, createSession(saved, options) {
     const threadId = saved ?? `fixture-thread-${++count}`;
     return { async close() {}, async run(task, signal) {
+      if (task.assignment) {
+        const { sessionId } = task.assignment;
+        await task.onRequest?.(randomUUID());
+        await writeAtomic(join(task.cwd!, '..', 'agents', sessionId, 'session.json'),
+          JSON.stringify({ harness: 'codex', threadId, data: 'cli-data', workspace: workspaceKey(task.assignment) }));
+      }
       await options?.onSessionStarted?.(threadId, 'codex');
       return { ...await run(task, signal), threadId };
     } };
@@ -104,7 +114,7 @@ async function observe(task: AgentTask, path: string, modes = ['svg', 'blend']) 
 }
 export async function submitDraft(task: AgentTask, directory: string, id: string, hidden = false) {
   const step = groupStep(directory, id, 'outline').directory;
-  const draft = join(step, 'workspace', 'outline.draft.svg');
+  const draft = task.assignment ? join(directory, '..', workspaceKey(task.assignment), 'parts', id, 'outline.draft.svg') : join(step, 'workspace', 'outline.draft.svg');
   const paths = { [hidden ? 'regenerate' : 'preserve']: [{ d: 'M10 10H90V90H10Z' }] };
   await callTool(task, 'edit_part_svg', { groupId: id, ...paths, directReason: 'simple square edge' });
   await observe(task, draft, hidden ? ['svg', 'blend'] : ['svg', 'edge']);
@@ -119,9 +129,9 @@ export async function submitSplit(task: AgentTask, directory: string, parent: st
 export async function submitDepth(task: AgentTask, directory: string, order?: string[]) {
   const groups = (await GroupStore.open(directory)).snapshot().groups;
   const ids = order ?? walkGroups(groups).filter(({ group }) => !group.groups.length).map(({ group }) => group.id);
-  await observe(task, join(directory, 'preview.svg'), ['blend']);
+  await observe(task, partPath(directory, 'preview'), ['blend']);
   await callTool(task, 'propose_occlusion', { layers: ids.map((id, level) => ({ id, level, note: 'fixture depth' })) });
-  await observe(task, join(directory, 'step14_occlusion/workspace/candidate.svg'), ['blend']);
+  await observe(task, task.assignment ? join(directory, '..', workspaceKey(task.assignment), 'candidate.svg') : join(directory, 'step14_occlusion/workspace/candidate.svg'), ['blend']);
   for (const id of ids) {
     await observe(task, artifactPath(directory, id, 'completion'), ['blend']);
     await callTool(task, 'check_occlusion_part', { id, note: 'fixture checked' });
@@ -152,10 +162,8 @@ export function runFixture(f: Pick<Awaited<ReturnType<typeof fixture>>, 'profile
 }
 
 export async function seedGeometry(directory: string, id: string, svg = shape(id), complete = true) {
-  const step = groupStep(directory, id, 'outline').directory;
   const path = artifactPath(directory, id, 'completion');
-  await beginStep(step, (await checkStep(step)).status);
   await writeAtomic(path, svg);
-  if (complete) await completeStep(step);
+
   return path;
 }

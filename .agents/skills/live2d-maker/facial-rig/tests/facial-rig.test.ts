@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -10,10 +10,10 @@ import { contourKra } from '../../shared/tests/contour-fixture.ts';
 import { initialAngleSnapshot } from '../../nine-axis/tests/head-fixture.ts';
 import type { DeformerTreeDocument, KraLayerSnapshot, NodePoseForm, StepSnapshot, Vec2 } from '../../shared/deformer/types.js';
 import {
-  seedFacialBrows, seedFacialEyes, seedFacialMouth,
+seedFacialBrows, seedFacialEyes, seedFacialMouth,
 } from '../../shared/facial-rig.ts';
 import { facialCandidates } from '../preparation.ts';
-import { inheritSnapshot } from '../run.ts';
+import { readFacialModel } from '../preparation.ts';
 
 /** 构造一个只包含原生图层的空快照。 */
 function baseSnapshot(): StepSnapshot {
@@ -119,32 +119,25 @@ test('上游步骤重跑后，下游继承快照会刷新', async t => {
   const root = await mkdtemp(join(tmpdir(), 'facial-rig-inherit-'));
   t.after(() => rm(root, { recursive: true, force: true }));
   const task = join(root, 'demo');
-  const upstream = 'nine-axis/step03_angles/model';
-  await mkdir(join(task, upstream), { recursive: true });
-  await copyFile(contourKra, join(task, upstream, 'character.kra'));
-  const { canvas, layers } = parseKraCatalog(await readFile(join(task, upstream, 'character.kra')));
+  await mkdir(task);
+  await copyFile(contourKra, join(task, 'character.kra'));
+  const { canvas, layers } = parseKraCatalog(await readFile(contourKra));
   const base = initialAngleSnapshot(canvas, layers);
-  await saveStepSnapshot(task, upstream, base);
-
-  await mkdir(join(task, 'facial-rig/step01_artwork'), { recursive: true });
-  await writeFile(join(task, 'facial-rig/step01_artwork/source.json'), JSON.stringify({
-    version: 1, step: upstream, document: `${upstream}/character.kra`, canvas, preparedAt: '',
-  }));
   const seeded = seedFacialMouth(base);
   seeded.parameters.bindings.push({ id: 'smile', source: 'facial-mouth', mode: 'blend',
     axes: [{ parameterId: 'ParamMouthForm', keys: [0, 1] }], keyforms: { '0': 'rest', '1': 'mouth-closed-smile' } });
   seeded.forms.get('facial-mouth')!.poses['mouth-closed-smile'] = {};
-  await saveStepSnapshot(task, 'facial-rig/step03_mouth', seeded);
-  await saveStepSnapshot(task, 'facial-rig/step04_brows', seeded);
+  await saveStepSnapshot(task, '.', seeded);
+
 
   // 上游（step03_mouth）在本步继承之后重跑：追加一个嘴部姿势。
   const target = layers.find(layer => layer.nodeType === 'paintlayer')!.uuid;
   const group = resolveGroup(seeded.forms, 'facial-mouth');
   const poses = { ...group.poses, 'mouth-closed-smile': { [target]: mesh([0, 0, 10, 10], { tl: [1, 0] }) } };
   const updated = validateSnapshot({ ...seeded, forms: new Map(seeded.forms).set('facial-mouth', { ...group, poses }) });
-  await saveStepSnapshot(task, 'facial-rig/step03_mouth', updated);
+  await saveStepSnapshot(task, '.', updated);
 
-  const merged = await inheritSnapshot(task, 'facial-rig/step04_brows', 'facial-rig/step03_mouth');
+  const merged = await readFacialModel(task);
   assert.ok(merged, '应继承上游累计快照');
   assert.ok(merged.forms.get('facial-mouth')?.poses['mouth-closed-smile'], '下游应刷新为最新上游内容');
 });

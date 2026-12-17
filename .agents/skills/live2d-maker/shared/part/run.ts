@@ -1,4 +1,5 @@
-import { dirname, join } from 'node:path';
+import { layerItem } from '../step-paths.js';
+import { join } from 'node:path';
 import { AgentDispatcher, type AgentOptions } from '../agents/dispatcher.ts';
 import { GroupStore, groupCompleted, nodeKind, walkGroups } from './groups.ts';
 import { groupStages, type GroupInput, type GroupNode, type LayeringResult, type SvgMerger } from './layering-types.ts';
@@ -15,7 +16,7 @@ import { partSteps, stepName, stepNumber } from '../step-paths.js';
 import { includesStep, resolveStepRange, type StepRange, type StepSelection } from '../step-range.ts';
 import { planSection, type SectionStep } from '../step-section.ts';
 import { readStep } from '../step-chain.ts';
-import { groupStep, invalidLayerDelivery } from './part-steps.ts';
+import { groupDepth, invalidLayerDelivery } from './part-steps.ts';
 import { runSvgLayering, validateLayeringDepth } from './layer-scheduler.ts';
 export type PartSection = {
   profile: PartProfile;
@@ -33,7 +34,7 @@ const firstLayering = stepNumber(partSteps.initial)!;
 
 export async function pendingPartAgentSteps(section: PartSection, reference: PreparationInput,
   range?: StepRange, preparation?: readonly SectionStep[]) {
-  const directory = dirname(section.getPreparationDirectory(reference.runName, reference.dir));
+  const directory = sectionDirectory(reference.runName, section.profile.id, reference.dir);
   const plan = await planSection({ directory, steps: preparation ?? await section.preparationRoute(reference), range });
   const pending = new Set(plan.selected.filter(step => plan.statuses.get(step.id) !== 'completed').map(step => step.number));
   const steps = sectionAgentSteps(section.profile.id).filter(step => {
@@ -52,7 +53,7 @@ export async function pendingPartAgentSteps(section: PartSection, reference: Pre
     // A missing completed SVG requires a retry. It cannot be drawn on continue.
     if (includesStep(range, partSteps.outline)) for (const { group } of entries) {
       if (group.steps.outline.status !== 'completed' &&
-          (await readStep(groupStep(directory, group.id, 'outline').directory)).status === 'completed') {
+          (await readStep(join(directory, partSteps.outline, layerItem(groupDepth(group.id))))).status === 'completed') {
         throw invalidLayerDelivery(group.id);
       }
     }
@@ -73,16 +74,15 @@ export async function runPartSection(
 ): Promise<{ references: PreparationReferences; layering?: LayeringResult }> {
   validateLayeringDepth(input.maxDepth);
   if (section.profile.id === 'clothing-part-layering' && input.reference.image !== undefined) {
-    throw new Error(`衣服 part 按 --name 读取上游，不接受 --image。请将简化穿衣角色图放到 ${join(sectionDirectory(input.reference.runName, 'part-layering', input.reference.dir), 'references/simplified-subject.png')}，或先执行同名 part-layering。`);
+    throw new Error(`衣服 part 按 --name 读取上游，不接受 --image。请将简化穿衣角色图放到 ${join(taskDirectory(input.reference.runName, input.reference.dir), 'simplified-subject.png')}，或先执行同名 part-layering。`);
   }
   if (section.profile.id === 'clothing-part-layering' && input.reference.standard !== undefined) {
     throw new Error('--standard / --no-standard 只适用于人物 part 的 preparation；衣服按 --name 读取上游简化角色。');
   }
   const task = taskDirectory(input.reference.runName, resolveRunsDirectory(input.reference.dir));
   await requireCurrentLayout(task);
-  const directory = section.getPreparationDirectory(input.reference.runName, input.reference.dir);
   const environment = agentOptions.environment ?? loadWorkflowEnvironment(agentOptions.env);
-  const layerDirectory = dirname(directory);
+  const layerDirectory = join(task, section.profile.id);
   const preparation = input.selection ? await section.preparationRoute(input.reference) : undefined;
   const range = preparation && resolveStepRange([
     ...preparation.map(step => stepName(step.number, step.note)),
@@ -97,7 +97,7 @@ export async function runPartSection(
     await preflightAgentSteps(environment, steps, normalization);
   }
   const agents = adapters.agents ?? new AgentDispatcher({
-    ...agentOptions, environment, imageNormalization: normalization, cwd: dirname(directory), logDirectory: agentOptions.logDirectory ?? join(dirname(directory), 'agents'),
+    ...agentOptions, environment, imageNormalization: normalization, cwd: layerDirectory, logDirectory: agentOptions.logDirectory ?? join(layerDirectory, 'agents'),
   });
   const references = savedReferences ?? await section.prepare(input.reference, agents, agentOptions.progress, normalization, range, agentOptions.signal);
   if ((range?.to ?? Infinity) < firstLayering) return { references };

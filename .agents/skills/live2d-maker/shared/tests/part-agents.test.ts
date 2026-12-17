@@ -1,7 +1,7 @@
-import {requestLogNames} from './request-logs.ts';
+import { requestLogNames } from './request-logs.ts';
 import { executionPaths, workspacePrompt } from '../agents/workspace.ts';
 import assert from 'node:assert/strict';
-import { mkdtemp, readFile, readdir, realpath, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, realpath, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { describe, test, type TestContext } from 'node:test';
@@ -58,7 +58,7 @@ for (const section of ['part-layering', 'clothing-part-layering'] as const) desc
     const thread = (await f.protocol()).find(message => message.method === 'thread/start').params;
     assert.equal(thread.cwd, join(f.directory, 'workspace'));
     assert.equal(thread.sandbox, 'danger-full-access');
-    assert.deepEqual(thread.dynamicTools, []);
+    assert.deepEqual(thread.dynamicTools.map((tool: { name: string }) => tool.name), ['report_blocker']);
     assert.equal(thread.config['features.image_generation'], true);
     assert.equal(thread.config['features.shell_tool'], false);
     assert.equal(thread.config['features.unified_exec'], false);

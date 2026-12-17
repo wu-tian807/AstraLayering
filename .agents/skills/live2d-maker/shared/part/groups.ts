@@ -1,9 +1,7 @@
-import { readFile } from 'node:fs/promises';
-import { join } from 'node:path';
 import {
-  groupStages, type GroupInput, type GroupNode, type GroupProgress, type GroupsDocument,
-  type GroupSeed, type GroupStage, type GroupStageOutputs, type StepProgress,
+groupStages, type GroupInput, type GroupNode, type GroupProgress, type GroupsDocument, type GroupStage, type GroupStageOutputs, type StepProgress
 } from './layering-types.ts';
+import { partPath } from './artifact-facts.ts';
 import { readStepTree } from './part-steps.ts';
 import { textResult, type FunctionTool } from '../harness/function-tools.ts';
 import { toolDefinition } from '../harness/tool-config.ts';
@@ -72,7 +70,7 @@ export function normalizeGroups(values: unknown, seen = new Set<string>()): Grou
       ...(input.hiddenInReference !== undefined ? { hiddenInReference: input.hiddenInReference as boolean } : {}),
       groups: normalizeGroups(input.groups ?? [], seen), steps,
     };
-    if (group.groups.length && rawSteps.children === undefined) {
+    if ((group.groups.length || group.kind === 'part' || group.splitReason) && rawSteps.children === undefined) {
       steps.children = { status: 'completed', output: { ids: group.groups.map(child => child.id) } };
     }
     if (group.groups.length && steps.children.status !== 'completed') {
@@ -134,29 +132,14 @@ export class GroupStore {
     this.savedGroups = savedGroups;
   }
 
-  // The tree comes from the step records (part-steps.ts); groups.json only
-  // contributes edited names, notes and metadata.
   static async open(directory: string): Promise<GroupStore> {
-    const path = join(directory, 'groups.json');
-    const input = await readDocument(path) ?? { groups: [] };
-    if (input.version !== undefined && input.version !== 1) throw new Error('Unsupported groups document version');
-    const saved = new Map<string, GroupSeed>();
-    (function collect(values: unknown) {
-      if (!Array.isArray(values)) throw new Error('groups must be an array');
-      for (const value of values) {
-        const { steps, groups, childrenAnalysis, ...seed } = record(value, 'group');
-        if (typeof seed.id === 'string') saved.set(seed.id, seed as GroupSeed);
-        collect(groups ?? []);
-      }
-    })(input.groups);
-    const tree = await readStepTree(directory, saved);
+    const path = partPath(directory, 'groups');
+    const tree = await readStepTree(directory);
     const document: GroupsDocument = {
-      version: 1,
-      groups: normalizeGroups(tree.groups),
-      merge: tree.merged ? { status: 'completed', output: { path: join(directory, 'preview.svg') } } : { status: 'pending' },
+      version: 1, groups: normalizeGroups(tree.groups),
+      merge: tree.merged ? { status: 'completed', output: { path: partPath(directory, 'preview') } } : { status: 'pending' },
     };
-    const savedGroups = JSON.stringify(input) === JSON.stringify(groupStructure(document)) ? serialize(input) : undefined;
-    return new GroupStore(path, document, savedGroups);
+    return new GroupStore(path, document, serialize(groupStructure(document)));
   }
 
   snapshot(): GroupsDocument { return structuredClone(this.document); }
@@ -173,14 +156,6 @@ export class GroupStore {
     });
     this.writes = write.catch(() => {});
     return write;
-  }
-}
-
-async function readDocument(path: string): Promise<Record<string, unknown> | undefined> {
-  try { return record(JSON.parse(await readFile(path, 'utf8')), path); }
-  catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return undefined;
-    throw error;
   }
 }
 

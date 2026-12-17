@@ -11,20 +11,20 @@ const facialPreviewLabels = {
 
 // Each review is saved by revision. Keep older versions in process files and
 // surface the newest image of each round directly on its step card.
-export function facialStepPreviews(files, step, versions = {}) {
+export function facialStepPreviews(files, step, versions = {}, workspace) {
   const labels = facialPreviewLabels[step];
   if (!labels) return [];
-  const root = `facial-rig/${step}/`;
+  const root = workspace ? workspace + '/' : `workspace/facial-rig/${step}/`;
   const rounds = new Map();
   let latestDraft;
   for (const path of files) {
     if (!path.startsWith(root)) continue;
-    const relative = path.slice(root.length);
+    const relative = path.slice(root.length).replace(/^\d+\//, '');
     const round = /^observations\/([a-z]+)-facial-review(?:-[a-f0-9]{12})?\.png$/i.exec(relative)?.[1];
     if (round && Object.hasOwn(labels, round)) {
       const previous = rounds.get(round);
       if (!previous || latestFirst(path, previous, versions) < 0) rounds.set(round, path);
-    } else if (/^(?:observations|workspace\/views)\/[^/]+\.(?:png|jpe?g|webp)$/i.test(relative)
+    } else if (/^(?:observations|views)\/[^/]+\.(?:png|jpe?g|webp)$/i.test(relative)
       && (!latestDraft || latestFirst(path, latestDraft, versions) < 0)) {
       latestDraft = path;
     }

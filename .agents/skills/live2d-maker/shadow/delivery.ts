@@ -62,7 +62,7 @@ export async function validateDelivery(output: string, input: ShadowInput, mode:
   const layers = kraLayers(kra.xml), parts = new Set<string>();
   const original = kraLayers(kraContents(await readFile(input.characterKra)).xml);
   for (const path of input.structureFiles.filter(path => path.endsWith('groups.json'))) {
-    const namespace = path.includes('clothing-part-layering') ? 'clothing:' : 'character:';
+    const namespace = path.endsWith('clothing-groups.json') ? 'clothing:' : 'character:';
     const visit = (nodes: any[]) => { for (const node of nodes) { parts.add(namespace + node.id); visit(node.groups ?? []); } };
     visit(JSON.parse(await readFile(path, 'utf8')).groups ?? []);
   }

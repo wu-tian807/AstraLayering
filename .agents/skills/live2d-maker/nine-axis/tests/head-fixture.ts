@@ -29,12 +29,12 @@ export function initialAngleSnapshot(...args: Parameters<typeof seed>) {
 
 export const frameSelection = JSON.stringify({
   version: 1, frames: Object.fromEntries(nineAxisAngleRounds.map(name => [name, {
-    path: name + '.png', video: '../step01_video/' + name + '.mp4', frameIndex: 0, reason: 'fixture',
+    path: name + '.png', video: '../videos/' + name + '.mp4', frameIndex: 0, reason: 'fixture',
   }])),
 });
 
 export async function writeFrameSelection(nine: string, png: Buffer) {
-  const dir = join(nine, 'step02_frames');
+  const dir = join(nine, '..', 'frames');
   await mkdir(join(dir, 'frames'), { recursive: true });
   for (const name of nineAxisAngleRounds) {
     await writeFile(join(dir, name + '.png'), png);
@@ -42,4 +42,10 @@ export async function writeFrameSelection(nine: string, png: Buffer) {
   }
   await writeFile(join(dir, 'selected-frames.json'), frameSelection);
   await writeFile(join(dir, 'views.json'), frameSelection);
+}
+
+export async function rounds(task: Awaited<ReturnType<typeof import('../../shared/tests/managed-task.ts').managedTask>>, key: string, order: readonly string[]) {
+  const entry = await task.execution('nine-axis/' + key);
+  const completed = entry.units.filter(unit => unit.state === 'completed').map(unit => unit.id);
+  return { completed, next: order[completed.length] ?? 'done' };
 }

@@ -21,29 +21,16 @@ pnpm character-assembly --name jianma --dir /绝对路径/运行根目录 --krit
 
 | 输入 | 任务目录内的位置 |
 | --- | --- |
-| 人物素体 | `raster-layering/step03/character-dressup-base.kra` |
-| 衣服终稿 | `clothing-raster-layering/step02/clothing-soft-edges.kra` |
-| 简化穿衣参考 | `part-layering/references/simplified-subject.png` |
+| 人物素体 | `base-character.kra` |
+| 衣服终稿 | `clothing.kra` |
+| 简化穿衣参考 | `simplified-subject.png` |
 
-素体未换装时不需要衣服终稿：step01 不调用 agent，直接复制人物 KRA 与 PNG 为 `character-assembled.*`；旧任务若已画出衣服，仍按原输入组装。
-
-缺少文件时，终端给出对应上游命令与手动放置的具体路径。可用完整成果归档作为输入，不要求搬入上游的 agent 会话或状态标记。
+缺少必要输入时在调用前提示具体路径和上游。无需换装时直接发布人物结果。
 
 默认按原坐标组装，对照简化穿衣参考确认衣装位置。遇到整体偏差时，才统一等比缩放或平移整套衣装。接缝先核对层序和衣片覆盖，局部漏肤确实无法解决时才用可关闭的原生透明度遮罩。[完整绘制提示词](../knowledge/character-assembly/step01/prompts/01-人物与衣服组装.md)
 
-CLI 在 `character-assembly/step01/workspace/` 中运行，提示词给出两份 KRA、参考图和输出目录的绝对路径，不含 Krita 路径；Krita 由本 section 的 `krita` 工具启动与操作，见 [Krita 与显示环境](../references/setup.md#krita-与显示环境)。交付位置：
+交付 `character.kra`、`character.png`，可选 `final-overall-comparison.jpg`。保存后重开检查图层及合成效果。阴影和法线流程按本步骤的提交读取组装稿。
 
-```text
-character-assembly/
-└── step01/
-    ├── character-assembled.kra
-    ├── character-assembled.png
-    ├── report.md
-    └── .completed
-```
-
-报告简述调整、遮罩用途和剩余差异。绘制 agent 负责保存重开、检查图层及合成效果；调度器在交付齐全后写 `.completed`。
-
-复用 raster 的顺序调度、临时错误重试、日志和异常说明。这个入口新建自己的绘制 thread，中断保留 `.running` 并恢复原 thread；已完成时跳过。需要重做时用 `pnpm start --name <任务名> --retry --section character-assembly --step step01`（或网页「重试」），清理组装步骤并重建 thread，保留上游工程。只有一个步骤，不调用第二个绘制者或 reviewer，也不提供上游深度修改工具。
+步骤状态、Agent 请求和过程图见[运行目录与恢复](../workflow/README.md#输入产物与续跑)。继续保留原会话，恢复从当前进度换会话，重试只撤回目标及受影响的交付。
 
 `--dry-run` 检查上游和指定的 Krita、显示本次完整提示词，不调用模型、不写文件。配置与安装见 [SKILL.md](../SKILL.md)。

@@ -1,4 +1,4 @@
-根据 clothing-raster-layering/step01/review-0{review_round}.md 修复当前的 clothing-raster-layering/step01/clothing-depth.kra。
+根据第 {review_round} 轮审阅中确认的问题修复当前的 clothing.kra。
 
 ## 目标
 
@@ -17,11 +17,11 @@
 
 ## 结构变更
 
-需要调整分层时，同步修改上游分层数据和当前工程，并在 clothing-raster-layering/step01/report.md 记录依据和结果。
+需要调整分层时，同步修改分层数据和当前工程，说明依据和结果。
 
 ## 交付
 
 1. 每处修改都检查三个视图：单层、隐藏上层、整图。
 2. 保存 KRA，重新打开，核对图层和像素没有变化。
-3. 更新用于验收的 PNG 和 clothing-raster-layering/step01/report.md。
-4. 把逐项处理结果、证据和重开检查写入 clothing-raster-layering/step01/repair-0{review_round}.md.tmp。第一行固定写“结论：已修复”，其后逐项写 review 每个问题的处理结果。只有必要输入缺失、损坏或工具故障导致无法继续时才返回 blocked，写明具体原因。
+3. 更新用于验收的合成图。
+4. 重开工程逐项核实问题，保留修复前后的局部对照。

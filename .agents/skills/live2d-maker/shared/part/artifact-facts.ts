@@ -1,13 +1,18 @@
 import { createHash } from 'node:crypto';
 import { mkdir, readFile, rename } from 'node:fs/promises';
-import { dirname, join } from 'node:path';
+import { partFiles } from '../step-paths.js';
+import { basename, dirname, join } from 'node:path';
 import { svgSource } from '../xml.ts';
 
 export const svgHash = (bytes: Buffer | string): string => createHash('sha256')
   .update(bytes.toString().replace(/\r\n/g, '\n')).digest('hex');
-// Paths of the step outputs; see part-steps.ts for the step graph.
+export function partPath(directory: string, key: keyof ReturnType<typeof partFiles>) {
+  const section = basename(directory);
+  const root = section === 'part-layering' || section === 'clothing-part-layering' ? dirname(directory) : directory;
+  return join(root, partFiles(section)[key]);
+}
 export const artifactPath = (directory: string, id: string, kind: 'completion' | 'image'): string =>
-  join(directory, 'parts', `${id}.${kind === 'image' ? 'png' : 'svg'}`);
+  join(partPath(directory, 'parts'), `${id}.${kind === 'image' ? 'png' : 'svg'}`);
 
 export async function readOptional(path: string): Promise<Buffer | undefined> {
   try { return await readFile(path); }

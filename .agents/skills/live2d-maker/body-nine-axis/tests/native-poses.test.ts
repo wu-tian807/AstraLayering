@@ -205,7 +205,7 @@ test('skipping a shift leaves no binding, shading, driver or tracking target', (
   const s = character(['seat'], false, false);
   assert.ok(!s.parameters.parameters.some(p => p.id.startsWith('ParamBodyPos')));
   assert.ok(!s.physics!.groups.some(g => g.id === 'BodyDrivePosX'));
-  checkBodyDrives(s, s);
+  checkBodyDrives(s);
   assert.ok(!seedBodyShading(s).parameters.bindings.some(b => b.id === 'bodyShadePosX'));
   const options = { reverseX: false, reverseZ: false };
   for (const movement of ['host', 'off'] as const) {
@@ -321,7 +321,7 @@ test('pitch and lateral shift have independent mapping, drivers, corners and exp
   assert.deepEqual([...new Set(pos.Input.map(v => v.Source.Id))], ['ParamBodyPosInputX']);
   const broken = structuredClone(s);
   broken.physics!.groups.find(g => g.id === 'BodyDrivePosX')!.inputs = [{ param: 'ParamAngleY', type: 'x', weight: 1 }];
-  assert.throws(() => checkBodyDrives(s, broken), /BodyDrivePosX/);
+  assert.throws(() => checkBodyDrives(broken), /独立驱动/);
 });
 
 for (const primitive of [
@@ -340,7 +340,7 @@ for (const primitive of [
       pendulum: [{ length: 6, mobility: .78, delay: .94, acceleration: 1.6 }],
       primitives: [primitive] }],
     { shadows: [{ shadowLayerUuid: 'shade', casterLayerUuids: ['leg'] }] }));
-  checkBodyDrives(base, s);
+  checkBodyDrives(s);
   const ev = createRigEvaluator(s);
   const mesh = (params: Record<string, number>, id: string) =>
     ev.evaluate(params, { applyPhysics: false }).drawables.find(d => d.id === id)!.positions;

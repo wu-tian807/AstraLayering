@@ -12,19 +12,23 @@
 
 ## 注册 section
 
-在 [section 注册表](../workflow/sections.ts) 添加入口，将收到的 `selection` 和运行选项传给 [runSection](step-section.ts)。步骤声明填写编号、名称与必需文件 `requiredFiles`，并提供具体工作函数。通用命令按注册表发现该 section，解析范围、读步骤标记并验证前置交付。若 section 要加入总路线，在总调度中声明顺序与上游依赖。
+在 [工作流图](workflow-graph.ts) 中定义 Section 依赖，在[注册表](../workflow/sections.ts) 提供入口。独立模型命令共用 [modelSection](../workflow/model-section.ts)。调度器不推断步骤内部流程。
 
-同编号分支由 section 按配置和已有记录选定后交给执行器。有回环的流程用 [createStepLoop](step-range.ts) 声明回环两端，以首个待处理轮次起算。人物与衣服共用 [layer-scheduler.ts](part/layer-scheduler.ts)，逐层执行 `step09_outline` 和 `step12_children`，整树交付后合并并规划深度。节点进度从步骤标记及产物重建，角色会话由 [role-session.ts](part/role-session.ts) 独立维护。
+在已有 Section 添加普通步骤时，局部声明四项内容。
+
+1. `id` 和 `number` 确定标识和先后。同号分支由 Section 先选定一个，`branch` 可记录实际执行的分支。
+2. `inputs` 给出消费方所需文件、来源和可选的内容校验。指定版本输入通过 `sources` 关联执行 ID。
+3. `outputs` 给出任务根目录内必须交付的文件，动态清单可在交付时计算。`optionalOutputs` 可提前登记可能改写的文件。仅存在的可选文件随提交保存。
+4. `step` 返回执行函数。内部自行安排轮次、分工和验收。使用 [runSection](step-section.ts) 协调开工检查、进度和提交。新文件类型需要专用预览时再扩展展示层。
 
 ## 累计模型快照
 
-原生变形模型按 [defineSnapshotChain](deformer/snapshot-chain.ts) 的声明顺序继承。每步只声明本步新增的绑定与关键形组 `forms`、负责写入的可选表 `writes`，以及需要独立编辑时的画稿文件名 `artwork`。省略画稿即沿用上一份。当前示例见 [headModels](nine-axis.ts)。
+当前模型保存在任务根目录。同一路径在不同提交中形成连续的版本。使用 [defineSnapshotChain](deformer/snapshot-chain.ts) 声明有序模型步骤、必要表和工具可写的组。`snapshotFiles` 校验输入，`modelOutputs` 声明写入范围。动作、Studio、普通导出和 Cubism 通过当前执行记录查找版本。
 
-- 每步交付完整的 `deformers.json`、`parameters.json`。`physics.json`、`vtube.json` 和 `motions.json` 自首次产生起逐步随模型保存。预览和导出按所选步骤读取本地表。头部 Step04 从 Step03 直接继承脸部关键形。Step05 完成头饰后，Step06 基于颈部接点建立 Z 轴，Step07 继承三轴做头颈修补。Step08 完成头部无源物理并将快照交给身体 Step01。身体[累计快照链](../body-nine-axis/physics-stage.ts)依次编辑 X 转身、Y 俯仰、Z 侧倾和可选的角色横移。X 建立全身姿势结构，XY 叠加修形由 Y 写入本步的 `forms/bodyY.json`。Step06 编辑画稿和姿态明暗，Step07 编辑物理，Step08 首次写入头身面捕映射。此前可直接用模型参数或工作台鼠标 X/Y 绑定预览。
-- `forms/*.json` 只由创建它的步骤写入。跨步时，绑定的 `source` 和内存中的关键形索引一同改为相对任务根目录的路径。连续继承仍引用最初的文件。
-- `motions.json` 列出待机与触发动画。旧快照缺少清单时按空表读取。本步的 `source` 可以是动画 ID 或 `animations/<id>.motion3.json`，后继步骤统一引用原作者步骤在任务中的完整相对路径。续跑只补缺失的清单，导出同时收集被引用的文件。
-- 后继步骤用 `openSnapshotStage` 读取已完成的直接上游，从 `base` 构造初始模型并调用 `seed`。续跑先核对已存成果，只有缺失项可补齐。关键形工具只开放 `writableForms`，编辑和完成前均用 `check` 检查继承内容。修复旧表时 `repairTables` 禁止写入任何关键形。
-- 交付清单用 `snapshotFiles` 同时列出本步表和依赖的画稿、关键形。引用文件属于上游，清理本步时必须保留。新增步骤须覆盖跨多步引用、丢失依赖、冲突保留和中断续跑。
+- `character.kra` 的原生 UUID 是图层依据。`deformers.json` 和 `parameters.json` 保留累计几何与参数，读取时只应用一次上游变形。
+- 关键形引用稳定的组 ID，文件放在 `forms/`。头部、身体物理使用 `forms/head-physics.json` 和 `forms/body-physics.json`，共同更新 `physics.json`。
+- `motions.json`、`expressions.json` 分别列出 `animations/` 和 `expressions/` 的资源。切换提交时按同一版本读取参数、图层、关键形和资源。
+- 编辑遵循当前工具静态能力、参数定义、UUID 与结构检查。[任务 Git 历史](../workflow/README.md#git-与完成状态)用于版本追溯与恢复。禁止从历史、开工快照和创建者推断编辑或删除权限。
 
 ### Cubism 动画
 
@@ -57,7 +61,7 @@ Studio 和连续 `view_rig` 共用 [motion.js](deformer/motion.js)。每帧先�
 | 管线专用说明 | `knowledge/<section>/tools/<name>/description.md` |
 | 步骤专用说明 | `knowledge/<section>/<stepNN>/tools/<name>/description.md` |
 
-启动检查核对声明、schema 和实现；`submit_part_svg`、`submit_layer_groups`、`submit_review` 等交付工具必须列入对应步骤。工具实现负责路径与写入校验。
+启动检查核对声明、schema 和实现。`submit_part_svg`、`submit_layer_groups` 等业务工具由步骤声明。系统负责按角色和请求注入阻断、审阅及读取反馈的工具。工具说明规定调用方式，工具实现校验路径和写入内容。
 
 生图能力由 `tools` 中的 `imagegen` 声明决定，`.env` 选择模型与服务。自定义生图通过共享的 `imagegen` 函数交付，原生生图沿用所选 CLI 的订阅入口，两者互斥。
 
@@ -97,15 +101,13 @@ step01 绘制与返修对轮廓、隐藏补全、画风和结构负责。读取�
 
 ### Harness 登录与会话契约
 
-每种 harness 使用管线 `agents/` 内的独立配置和会话数据；接入新 harness 时必须同时定义原 CLI 登录来源、认证生效时机和原生会话恢复方式，不能只验证首次登录。已有会话在下一次调用前接入原 CLI 更新后的认证，保留原 thread、工作区和产物；运行中的调用不被中断。原 CLI 的认证未变化时，保留会话内 CLI 自行刷新的 token。动态认证命令按 CLI／命令自身的刷新和缓存规则取值，不复制命令结果到任务记录或日志。
+各 CLI 的原生会话位于任务 `agents/<sessionId>/`。接入新的 harness 必须定义登录来源、认证生效时机和原生上下文恢复方式。续跑时按会话分配和已保存的 harness 定位原生会话。
 
 当前文件型登录来源为 Codex 的 `CODEX_HOME/auth.json`、Claude Code 的 `CLAUDE_CONFIG_DIR/.credentials.json`，以及 Antigravity 的 Gemini 目录下 `oauth_creds.json`、`google_accounts.json` 和应用数据目录下 `jetski_state.pbtxt`；未指定目录时使用对应 CLI 的本机默认位置。已同步的来源文件被移除时，下一次调用移除其会话内副本。旧会话升级后第一次调用以当前原 CLI 文件为准；此后仅在来源变化时更新副本。Codex 还读取所选 provider 配置；认证变化时重启后台进程并恢复原 thread，动态 `auth.command` 在下一轮重新启动 CLI。Claude 的 `apiKeyHelper` 由 CLI 执行。macOS 下 Antigravity 复用订阅登录时，在私有 `HOME` 中仅软链宿主 `~/Library/Keychains` 供钥匙串鉴权，切换至 Vertex ADC 或自定义网关时移除该软链；继承原生 `AGY_ADC_AUTH=true` 且未显式指定 `GOOGLE_APPLICATION_CREDENTIALS` 时，在隔离 `HOME` 前解析宿主默认 gcloud ADC 文件路径。其他平台或 CLI 的系统钥匙串登录（如 macOS 下按 `CLAUDE_CONFIG_DIR` 哈希命名的 Claude Code 钥匙串项）须由对应适配器明确接入，不能假设上述文件同步涵盖它们。
 
 新 harness 的验证必须覆盖：首次登录、同一会话更换和移除原 CLI 凭据、原 CLI 未变化时会话内 token 刷新、动态认证（如适用），并确认仍使用原会话及保留产物。真实服务验证与模拟验证分别记录，凭据不得进入提示词、日志或仓库。
 
-raster 中断、主动重跑及已进入 raster 的总控续跑保留上游修正。独立重跑 part 会从首次分组与各步骤事实重建树；仅写在根 groups.json 的树结构调整需事先留档核对。
-
-reviewer 逐层检查视觉效果，只提交观察确认的问题。blocked 用于输入或工具等执行障碍，不消耗正式质量审核轮数。
+绘制和修复共享画师上下文，审阅者另行分配并保留原生会话。系统按角色注入提交与读取工具，职责和调用约束在工具 description 中维护。
 
 ## 参考图后处理
 
@@ -117,7 +119,7 @@ reviewer 逐层检查视觉效果，只提交观察确认的问题。blocked 用
 
 工作流自己提供的任务文字以 `knowledge/` 下的 Markdown 为来源，每步由 `agent.json` 声明拼接的文件与工具。代码不在正文后临时拼接制作要求；占位符单次替换，输入正文或 JSON 数据里的花括号不会再次求值。
 
-九轴头发的 `main` 和 raster 的 `review.repair` 可在 `initial` 后声明可选的 `then`。每项形如 `{ "id": "finish", "prompts": ["prompts/收尾.md"] }`，组内文件按顺序拼成一次指令。各轮使用同一制作会话，进度沿用本次开始时的文件列表和轮次顺序。Raster review 每次只读取 `review.initial`，独立启动会话。多轮返修的最后一轮交付正式返修结果。
+`initial` 可配合有序的 `then` 定义多轮任务，每轮的 `prompts` 顺序拼装。保存工作单元与会话分配，续跑时按已完成的连续前缀选择下一轮。审阅和修复由 [review.ts](raster/review.ts) 安排。
 
 人物和衣服的轮廓、直属拆分步骤以及单上下文动态回环步骤用 `main.initial` 开始角色会话，可在 `main.then` 中一个或多个轮次上设置 `repeat: true` 声明可重复的阶段轮次（`review.repair.then` 不支持 `repeat`）。可选的 `main.priors` 由 `{ "match": ["arms/*/hand/*_finger"], "prompts": ["prompts/priors/fingers.md"] }` 这样的规则组成。规则中的任一模式命中本轮任一待办 ID 时，`"@priors"` 在声明位置按规则和文件顺序插入对应先验，同一文件路径每轮只插入一次。
 
@@ -136,10 +138,10 @@ reviewer 逐层检查视觉效果，只提交观察确认的问题。blocked 用
 | `{layer_depth}` | 分层循环当前层号（如 `01`、`02`）。 |
 | `{layer_todo}` | 本轮轮廓或直属拆分的待处理节点 ID 列表。 |
 | `{layer_groups}` | 本层各节点的明细列表（种类、状态标记、note 及相关路径）。 |
-| `{review_round}` | 当前 review 轮次；返修据此读取对应 review 文件。 |
+| `{review_round}` | 当前审阅或修复轮次。 |
 | `{width}`、`{height}` | 画布尺寸。 |
 
-任务产物路径写成相对任务根目录的 `{uri:…}`，渲染为绝对路径。`{reference:…}`、`{shared_reference:…}` 指向 knowledge 自带的参考文件。Raster 返修指向对应轮次的 `review-NN.md`。
+任务产物使用 `{uri:…}`，相对任务根目录解析。`{reference:…}`、`{shared_reference:…}` 解析为先验随附的素材。访问固定版本时由步骤绑定实际文件位置。`workspace` 内的临时文件由工具或会话当前目录定位。
 
 ### 恢复与生图适配
 
@@ -158,7 +160,7 @@ reviewer 逐层检查视觉效果，只提交观察确认的问题。blocked 用
 
 ### 查阅实际请求
 
-各请求目录的 `prompt.md` 保存展开后的正文，`request.json` 保存请求参数与输入消息（图片只以路径出现在正文中，不作为附件）。CLI 的 `prompt.md` 保存经过 CLI 外层模板展开后的实际正文。raster 阶段既有 `prompt.md`、review／repair 提示词记录也继续保留。Nano 的 `image-processing/normalization.json` 同时保存原始提示词和 provider 实际提示词。模板和实际请求可以逐项对照；不改全局或隐藏的系统提示词。
+每次请求保存在 `agents/<sessionId>/requests/<requestId>/`。`prompt.md` 保存实际正文。`request.json` 的 `promptBindings` 记录匹配的模板文件、摘要、占位符、实际值和适用的任务相对路径、读写用途与输入版本。`result.json` 的 `finalResponse` 用作已验收请求的摘要。图像后处理记录放在相应请求的 `image-processing/` 中。
 
 未知 agent 错误使用带随机抖动的指数退避，最多重试 10 次；明确的认证、额度、无效请求和本地操作错误直接失败。结构化终态中明确的 HTTP 4xx（408、409、429 除外）也直接失败；明确的策略拒绝保留原始诊断并停止。会话丢失、容量超限和上下文溢出分别处理。重试保留会话与已有产物。
 
@@ -168,15 +170,12 @@ reviewer 逐层检查视觉效果，只提交观察确认的问题。blocked 用
 
 ## 工作区与产物
 
-各 CLI 使用同一运行目录约定：`<步骤>/workspace/` 保存中间文件，`<步骤>/` 保存完整交付、报告及报告引用的图片；工作区子目录由 agent 自行选择。CLI 当前目录为 `<步骤>/workspace/`；正文和工具结果给出绝对路径，工具参数及程序读取记录中的相对路径以任务根目录为基准。请求记录携带工作区与输出目录；同一步骤续跑或换 CLI 保留草稿，原生会话数据仍在 `agents/`。
+[运行目录与恢复](../workflow/README.md#输入产物与续跑)定义持久文件布局。`agents/agent.jsonl` 追加分配，重启从索引恢复每个步骤的编号。并行任务先分配再执行，编号与完成顺序无关。`workspace/<section>/<step>/<编号>/` 是会话工作目录。`agents/progress/<executionId>.json` 关联执行、工作单元、分配与当前请求。
 
-人物和衣服分件各自使用管线目录下的 `agents/sessions/{initial,draw,groups,occlusion}.json`。直属拆分在自己的会话里跨层执行；绘制在 Depth 0 使用 `draw.json`，Depth ≥ 1 按 `(层, 一级根组)` 顺序隔离在 `agents/sessions/draw/<scope>.json` 中，被替换的会话追加到对应的 `.history.jsonl`。参考准备、绘画及后续步骤使用 `agents/steps/<步骤>/session.json` 和同目录的 `session.json.history.jsonl`。
+普通请求由 [checkedTurn](harness/checked-turn.ts) 校验真实成果。未通过时给出具体问题并最多返修两次，耗尽时优先显示 Agent 的最后解释。所有 Agent 自动获得 `report_blocker`。工具确认阻断后在请求目录原子写入 `blocker.json` 并停止。
 
-Raster reviewer 每次新建独立会话。配置切换 harness 时，新会话按通用提示词接续已有进度。布局转换后从现有产物和步骤标记接续。
+审阅者自动获得 `submit_review`。工具校验并原子保存一份 `review.json`，结论为 `pass`、`revise` 或 `blocked`。修复时通过 `read_review` 读取原提交。预览按请求索引读取同一份结论和证据，无需生成 Markdown 报告。工具说明统一维护在 [system-tools.ts](agents/system-tools.ts)，无需写入步骤的 `agent.json` 或重复进制作提示词。
 
-输入准备由 `shared/agents/inputs.ts` 共用：直接传入上下文的正文和图片不额外落盘；已有原图、上游产物与参考路径直接读取；程序需要生成的索引、说明与变换参考图放在 `workspace/references/`。`agents/` 下每个请求目录的 `prompt.md` 是实际请求的审计副本。工作区和部件层级路径也由共享模块解析，前端与迁移复用同一规则。
-
-前端按工作区实际目录分组过程文件，最新 KRA 预览包含工作区保存的工程。报告引用的工作区图片随报告发布到步骤目录，链接一并更新；没有被报告引用的图片继续作为中间产物。旧任务搬迁必须先确认制作已完成并持有任务锁。
 ## 物理数据
 
 [inspect_rig](../knowledge/shared/tools/inspect_rig/description.md) 查询原始图层和蒙版。[inspect_paramaters](../knowledge/shared/tools/inspect_paramaters/description.md) 与工作台共用可调输入目录，按需返回模型绑定和关键形结构。[view_rig](../knowledge/shared/tools/view_rig/description.md) 统一显示姿势与运动。独立姿势分别求稳，连续片段先映射后求解，将 WebGL 渲染的每帧写入原速视频，保留末键之后的余韵。静态对照仍直接附图。
@@ -185,7 +184,7 @@ Raster reviewer 每次新建独立会话。配置切换 harness 时，新会话�
 
 头身物理分开编辑加算关键形与[原生摆链](../knowledge/shared/tools/edit_physics/description.md)。输入标准化、权重、方向、多段摆锤、取节、弧度倍率和输出影响度直接写入原生表。多个输出依次与参数当前值混合，调整时序、权重或分组顺序不改网格。编辑网格时按投射层的局部位移重采样投影。静态关键形对照可隔离本地通道。连续预览在信号映射或物理求解之前按通道作保形三次 Hermite 插值，同向通过，起止、停留和换向处速度为零。
 
-跨流程调用 `defineSnapshotChain` 时可传入前一段的末步作为第三个参数。只读步骤复制物理表，沿用上游关键形引用。物理编辑步骤声明 `writes: ['physics']` 和 `blendForm`，将解析后的 `stage.blendForm` 传给工具作为 source。工具直接编辑当前快照的原生组，继承的物理同样可以调整。只改输入时沿用原有关键形。
+跨流程调用 `defineSnapshotChain` 时可传入前一段的末步作为第三个参数。只读步骤复制物理表，沿用上游关键形引用。物理编辑步骤声明 `writes: ['physics']` 和 `blendForm`，将解析后的 `stage.blendForm` 传给工具作为 source。`edit_physics` 按 ID 编辑和删除当前模型中的物理组，沿用的组和新建的组规则相同。`inspect_physics` 按当前输出绑定展示分组。只改输入时沿用原有关键形。
 
 制作时的权重取值 0–1，原生表中的权重取值 0–100。发布文件是 `physics.json`（版本 2，`kind: physics3`）、`parameters.json` 和对应的本地关键形。续作、预览和导出都直接使用这些文件。工作台和工具均用 [deformer/physics.js](deformer/physics.js) 推进模拟。摆链和关键形可以各自调整数量与细节。旧版链条的拟合只在显式迁移脚本中执行。
 

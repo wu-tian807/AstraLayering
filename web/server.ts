@@ -1,3 +1,4 @@
+import { deliveredFile } from '../.agents/skills/live2d-maker/workflow/model-files.ts';
 import { createServer, type IncomingMessage } from 'node:http';
 import { open, readFile, readdir, mkdir, mkdtemp, lstat, rm, writeFile, realpath } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -10,12 +11,14 @@ import { sectionSize, sectionSizeForLongEdge } from '../.agents/skills/live2d-ma
 import { parseClothingMode } from '../.agents/skills/live2d-maker/shared/part/dressup.ts';
 import { referencePath } from '../.agents/skills/live2d-maker/shadow/preparation.ts';
 import { encodePng } from '../.agents/skills/live2d-maker/shared/png.ts';
-import { runsDirectory, sectionIds, workflowsDirectory } from '../.agents/skills/live2d-maker/shared/paths.ts';
+import { runsDirectory, workflowsDirectory } from '../.agents/skills/live2d-maker/shared/paths.ts';
+import { sectionIds } from '../.agents/skills/live2d-maker/shared/workflow-graph.ts';
+import { visibleTaskFile } from '../.agents/skills/live2d-maker/shared/run-layout.ts';
 import { acquireTaskLock, configureRun, directoryFor, liveOptionsMessage, liveUnavailableMessage, readRun, saveRun, selectedSections, sectionId, observeRun, taskExecutionRoute, taskKrita, taskPreparationRoute, type TaskOptions } from '../.agents/skills/live2d-maker/workflow/state.ts';
 import { applyStepAction, applyTaskAction, validStepId } from '../.agents/skills/live2d-maker/workflow/step-actions.ts';
 import { configAPI, configRaw, streamMediaFile } from './config.ts';
 import { createEnvironmentConfig, EnvironmentConflict } from './environment-config.ts';
-import { atomicJSON, agentRecord, artifactExtensions, browse, inside, jsonFile, safePath } from './files.ts';
+import { atomicJSON, artifactExtensions, browse, inside, safePath } from './files.ts';
 import { createSoftwareScan } from './software-scan.ts';
 import { snapshot, summary } from './snapshot.ts';
 import { SVGThumbnails } from './svg-thumbnail.ts';
@@ -29,7 +32,7 @@ import { preflightTaskInputs } from '../.agents/skills/live2d-maker/workflow/pre
 import { exportCompletedRun } from '../.agents/skills/live2d-maker/workflow/export.ts';
 import { buildCubism, CubismPolicyError, cubismChoices, inspectCubism } from '../.agents/skills/live2d-maker/cubism-export/export-cubism.ts';
 import { LayerCompositor } from './layer-compositor.ts';
-import { artifactVersion, isStudioPath, studioProject } from './studio-project.ts';
+import { artifactVersion, isStudioPath, studioProject, studioFile } from './studio-project.ts';
 import { RigMaterials, type RigLayerExporter } from './rig-materials.ts';
 import { studioCatalog, studioAsset, studioReviews, saveStudioReview } from './studio.ts';
 import { createUpdateCheck } from './update-check.ts';
@@ -440,9 +443,9 @@ export async function createWorkbench({ settingsPath = join(root, '.web/settings
           createReadStream(archive).on('error', () => response.destroy()).pipe(response); return;
         }
         const selected = url.searchParams.get('path') ?? '';
-        if (!artifactExtensions.test(selected) || selected.split('/').some(part => part.startsWith('.'))) throw new Error('不支持该产物类型');
-        if (agentRecord(selected)) throw new Error('agent 记录不对网页开放');
-        const file = await safePath(directory, selected);
+        if (!artifactExtensions.test(selected) || !visibleTaskFile(selected)) throw new Error('不支持该产物类型');
+        const execution = url.searchParams.get('execution');
+        const file = execution === null ? await safePath(directory, selected) : await deliveredFile(directory, execution, selected);
         const info = await lstat(file);
         if (!info.isFile()) throw new Error('产物不是文件');
         if (extname(file).toLowerCase() === '.mp4') {
@@ -535,7 +538,7 @@ export async function createWorkbench({ settingsPath = join(root, '.web/settings
         const expected = url.searchParams.get('version');
         let file: string, bytes: Buffer | undefined;
         try {
-          file = await safePath(directory, selected);
+          file = await studioFile(directory, selected);
           const handle = await open(file, 'r');
           try {
             const before = await handle.stat();

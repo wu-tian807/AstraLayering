@@ -4,8 +4,8 @@ import { basename, dirname, join } from 'node:path';
 import { test } from 'node:test';
 import type { AgentTask } from '../../shared/agents/dispatcher.ts';
 import { partKnowledge } from '../../shared/part/group-prompts.ts';
-import { readRoleSession } from '../../shared/part/role-session.ts';
-import { beginStep, completeStep } from '../../shared/step-chain.ts';
+import { readRoleSession } from '../../shared/tests/isolated.ts';
+import { managedTask } from '../../shared/tests/managed-task.ts';
 import { clothingPreparationStep } from '../../shared/step-paths.js';
 import { staticPromptPrefix } from '../../shared/tests/prompt-prefix.ts';
 import { runClothingPartLayering } from '../run.ts';
@@ -17,14 +17,13 @@ test('服装正常入口运行首次分组、两层角色回合、合并及深�
   const f = await fixture(t), task = dirname(f.directory);
   const runName = basename(task), dir = dirname(task);
   await seedPreparedReferences(runName, dir);
-  const preparation = join(f.directory, clothingPreparationStep);
-  await beginStep(preparation, 'absent');
-  await completeStep(preparation);
+  const manager = await managedTask(task);
+  await manager.seed('clothing-part-layering', ['clothing.png'], clothingPreparationStep);
   const events: AgentTask[] = [];
   const agents = mockAgents(workingTurn(f.directory, { events, roots: [{ id: 'coat' }],
     children: { coat: [{ id: 'coat/sleeve', kind: 'group' }, { id: 'coat/collar', kind: 'part' }] } }));
-  const { layering } = await runClothingPartLayering({ reference: { runName, dir }, groups: null },
-    { agents }, { environment: fixtureEnvironment(f.directory) });
+  const { layering } = await manager.run(() => runClothingPartLayering({ reference: { runName, dir }, groups: null },
+    { agents }, { environment: fixtureEnvironment(f.directory) }));
   assert.equal(layering?.status, 'completed');
   assert.deepEqual(events.map(task => task.step), ['clothing_initial_groups', 'clothing_outline', 'clothing_children',
     'clothing_outline', 'clothing_children', 'clothing_occlusion']);
@@ -35,16 +34,9 @@ test('服装正常入口运行首次分组、两层角色回合、合并及深�
     const prefix = async (round: typeof initial) => staticPromptPrefix(await readFile(knowledge.files('main', undefined, round)[0], 'utf8'));
     assert.equal(first.resumeContext, undefined);
     assert.ok(first.prompt.startsWith(await prefix(initial)));
-    if (stage === 'outline') {
-      assert.equal(next.resumeContext, undefined);
-      assert.ok(next.prompt.startsWith(await prefix(initial)));
-    } else {
-      assert.ok(next.prompt.startsWith(await prefix(then)));
-      assert.equal(next.resumeContext, knowledge.render('main', {
-        width: '100', height: '100', layer_depth: '02', layer_todo: '', layer_groups: '',
-      }, { taskRoot: task, round: initial }));
-      assert.doesNotMatch(next.resumeContext!, /^- coat\/sleeve\b/m);
-    }
+    assert.equal(next.resumeContext, undefined);
+    assert.ok(next.prompt.startsWith(await prefix(initial)));
+    assert.notEqual(first.assignment?.sessionId, next.assignment?.sessionId);
     assert.equal(layerInputs(next).depth, 1);
   }
   assert.equal(new Set([
@@ -55,5 +47,5 @@ test('服装正常入口运行首次分组、两层角色回合、合并及深�
     (await readRoleSession(f.directory, 'occlusion'))?.threadId,
   ]).size, 5);
   assert.match(await readFile(layering!.output!, 'utf8'), /data-preview-color/);
-  assert.match(await readFile(join(f.directory, 'step14_occlusion/preview.svg'), 'utf8'), /data-depth-preview/);
+  assert.match(await readFile(join(task, 'clothing-occlusion.svg'), 'utf8'), /data-depth-preview/);
 });

@@ -2,13 +2,14 @@ import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { constants } from 'node:fs';
 import { access, chmod, copyFile, link, mkdir, rename, rm, stat, symlink, writeFile } from 'node:fs/promises';
-import { basename, dirname, isAbsolute, join, posix, resolve, sep, win32 } from 'node:path';
+import { basename, dirname, isAbsolute, join, resolve, sep } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { promisify } from 'node:util';
 import { gunzip } from 'node:zlib';
 import lockfile from 'proper-lockfile';
 import { downloadBytes } from './download.ts';
 import { workflowsDirectory } from './paths.ts';
+import { prependExecutable } from './process-environment.ts';
 import type { PreparationProgress, ReportPreparation } from './preparation-progress.ts';
 
 const execFileAsync = promisify(execFile);
@@ -137,23 +138,7 @@ export function managedPythonEnvironment(
   baseEnv: NodeJS.ProcessEnv = process.env,
   platform: NodeJS.Platform = process.platform,
 ): Record<string, string> {
-  const isWin32 = platform === 'win32';
-  const result = cleanPythonProcessEnv(baseEnv, platform);
-  const pathSep = isWin32 ? ';' : ':';
-  const pythonDir = (isWin32 ? win32 : posix).dirname(pythonExecutable);
-  const pathKeys = isWin32 ? Object.keys(result).filter(key => /^path$/i.test(key)) : ['PATH'];
-  const inherited = pathKeys.flatMap(key => (result[key] ?? '').split(pathSep)).filter(Boolean);
-  for (const key of pathKeys) delete result[key];
-  const seen = new Set<string>([isWin32 ? pythonDir.toLowerCase() : pythonDir]);
-  const merged = [pythonDir];
-  for (const entry of inherited) {
-    const normalized = isWin32 ? entry.toLowerCase() : entry;
-    if (seen.has(normalized)) continue;
-    seen.add(normalized);
-    merged.push(entry);
-  }
-  result.PATH = merged.join(pathSep);
-  return result;
+  return prependExecutable(cleanPythonProcessEnv(baseEnv, platform), pythonExecutable, platform);
 }
 
 export function managedPythonExecutable({

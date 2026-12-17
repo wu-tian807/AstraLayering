@@ -2,9 +2,9 @@
 
 运行根目录默认是 `<仓库>/.run`，独立安装时为 `<skill上一级>/.run`；`--dir <绝对路径>` 可更换根目录，显式路径不再额外套 `.run`。下文 `<运行根目录>/<name>/` 为任务目录。后续管线和续跑使用同一 `--name` 与运行根目录；相对输入从该任务目录解析。模型在 skill 根目录的 `.env` 配置，默认值见 [example.env](../example.env) 与[模型方案](../references/model-presets.md)。
 
-读取 [clothing-part-layering](../clothing-part-layering/README.md) 已完成的衣服 part，顺序生成衣服分层 KRA，完成最多两轮轮廓 review／修复，再精修柔边。最终美术交付为 `step02/clothing-soft-edges.kra`；报告、控制图和检查截图留作内部过程证据。
+读取[衣服分件](../clothing-part-layering/README.md)交付的分组、轮廓和遮挡关系，两步共同更新根目录的 `clothing.kra`。
 
-顺序调度、上游产物读取、会话及标记恢复使用 `../shared/raster/` 的公共实现；本目录保留衣服步骤定义和提示词。仅有两步，模型按职责读取 `.env`，默认值见 [模型方案](../references/model-presets.md)。
+顺序调度、上游产物读取、会话及进度恢复使用 `../shared/raster/` 的公共实现；本目录保留衣服步骤定义和提示词。仅有两步，模型按职责读取 `.env`，默认值见 [模型方案](../references/model-presets.md)。
 
 ## 单独运行本 section
 
@@ -27,54 +27,16 @@ pnpm clothing-raster-layering --name jianma --krita /path/to/krita --knowledge /
 
 ## 两步制作
 
-- **step01 分件绘制、补全与拼装。** 上游已发布的终止衣片 `parts/<id>.png` 会直接预置到工作区 `reused-parts/<id>.png`，可按同名文件检查后直接复用。需重绘或补绘的衣片用 `prepare_part_reference` 从三态 SVG 取得颜色参考和控制图，再用 `imagegen` 绘制。逐张检查，在 Krita 中配准、收边和修画，保存 `clothing-depth.kra` 与 `report.md`，再由独立 reviewer 检查轮廓、画风与补绘衔接，反馈交回绘制会话。
-- **step02：边缘精修。** 将第一步工程另存为 `clothing-soft-edges.kra`，逐层处理锯齿、残色、过硬线条和补全接缝；保持画布、结构、名称、深度、薄纱透明度与开口。完成自检后交付，不另跑 reviewer。
+- **step01 分件绘制、补全与拼装。** 上游已发布的终止衣片 `parts/clothing/<id>.png` 会直接预置到工作区 `reused-parts/<id>.png`，可按同名文件检查后直接复用。需重绘或补绘的衣片用 `prepare_part_reference` 从三态 SVG 取得颜色参考和控制图，再用 `imagegen` 绘制。逐张检查，在 Krita 中配准、收边和修画，保存 `clothing-depth.kra`，再由独立 reviewer 检查轮廓、画风与补绘衔接，反馈交回绘制会话。
+- **step02：边缘精修。** 在 `clothing.kra` 中继续，逐层处理锯齿、残色、过硬线条和补全接缝；保持画布、结构、名称、深度、薄纱透明度与开口。完成自检后交付，不另跑 reviewer。
 
-纯衣服参考 `../clothing-part-layering/references/clothing.png` 是绘画标准，原穿衣角色用于理解穿插关系。单深度衣片对应一个完整绘画层，多深度 part 对应多个保持共同归属与连续性的绘画分片层，按深度排列，无蒙版、无子节点。已经拆开的前后衣片保留独立图层，即使共同运动也不合并。交付衣服分层，不制作身体装配或身体插层说明。
+纯衣服参考 `clothing.png` 是绘画标准，原穿衣角色用于理解穿插关系。单深度衣片对应一个完整绘画层，多深度 part 对应多个保持共同归属与连续性的绘画分片层，按深度排列，无蒙版、无子节点。已经拆开的前后衣片保留独立图层，即使共同运动也不合并。交付衣服分层，不制作身体装配或身体插层说明。
 
 衣片原尺寸满足摆放要求时直接使用。在 step01 需要放大时，可用 [upscale_image](../knowledge/shared/tools/upscale_image/description.md) 等比批量处理，再配准到任务画布。此工具复用[管线准备的 Upscayl CLI](../references/setup.md#超分环境与自动安装)。
 
-reviewer 每次新建上下文，读取当前 KRA、参考及已有正式 Markdown；不保存或恢复其 threadId。`review-01.md` 有问题时，原绘制 agent 必须全部解决并完成自检，才发布 `repair-01.md`，然后开始第二次 review。第一次无问题直接结束；第二次有问题也须全部修完，发布 `repair-02.md` 后结束，不再做第三次 review。
+画师与审阅者分别使用独立的持久会话。审阅意见和证据由系统工具保存到对应请求的 `review.json`。首轮通过即结束，要求修改时由原画师逐项修复并复核。最多两轮审阅，第二轮所需修复完成后结束。阻断会暂停工作流。
 
-两次上限只针对 review，不限制解决同一份反馈的修复调用。无法解决或工具受阻时保留未完成状态。只有初次绘制和必要 review / 修复全部结束、KRA 及报告存在，才把第一步标记为 `.completed`。程序的文件检查不代替逐层看图和保存后重开核对。
-
-## 文件与续跑
-
-```text
-<运行根目录>/jianma/clothing-raster-layering/
-  step01/
-    .completed                # 完成轮廓 review / 修复后写入
-    clothing-depth.kra
-    report.md
-    review-01.md
-    repair-01.md              # 有问题时才产生
-    review-02.md              # 第一轮有问题且修完后才产生
-    repair-02.md              # 第二轮有问题时才产生
-  step02/
-    .completed                # 边缘精修与自检完成
-    clothing-soft-edges.kra
-    report.md
-```
-
-各步还会保存实际提示词、请求事件、结果、错误及绘制中间文件。本 section 没有自己的 `run.json`，配置由每次启动参数或总控传入；各步绘制 threadId 与 harness 记在 `agents/steps/<stepNN>/session.json`。模型配置依次从启动环境、`.env`、`example.env` 读取非空值；旧任务残留的 `clothing-raster-layering/run.json` 不再读取或改写。每步新建自己的绘制 thread，本步的绘制与所有修复在同一 harness 中持续使用它。
-
-| 文件情况 | 下次同名启动 |
-| --- | --- |
-| `.completed` 存在 | 沿用已完成步骤；实际读取交付的下游步骤检查所需文件 |
-| `.running` 存在 | 保留现有工程与日志，继续原绘制 thread 和未完成环节 |
-| 步骤目录存在，两个标记都没有 | 补上 `.running`，保留目录、产物和绘制 thread，按已有交付继续 |
-| `.running` 中某份正式 review / repair 被删除 | 从该环节接续，清除后续反馈记录，保留当前 KRA 与绘制 thread |
-| 上游 occlusion 步骤未完成 | 拒绝运行，不改动本管线 |
-
-`.running` 表示已开始但未完成，不表示系统进程仍在运行。报告先写 `.tmp`，只有模型回合成功、报告结论有效且交付检查通过后才发布正式 Markdown；日志和暂存文件不算完成事实。
-
-先停止当前进程，再用重试重做某一步，不要手动删除标记。例如从第二步重新制作：
-
-```bash
-pnpm start --name jianma --retry --section clothing-raster-layering --step step02
-```
-
-这会保留第一步及上游产物，删除第二步目录、会话与 agent 尝试记录，下次运行时创建新绘制 thread。重试 `step01` 只重做第一步，已完成的第二步沿用。若只想继续修画，保留标记并同名启动即可。同一个名字一次只启动一个进程。
+步骤状态、Agent 请求和过程图见[运行目录与恢复](../workflow/README.md#输入产物与续跑)。继续保留原会话，恢复从当前进度换会话，重试只撤回目标及受影响的交付。
 
 ## 验证与代码入口
 

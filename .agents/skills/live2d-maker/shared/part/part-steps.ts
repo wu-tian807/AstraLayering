@@ -1,11 +1,10 @@
-import { rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import sharp from 'sharp';
-import { beginStep, completeStep, readStep, type ChainStep } from '../step-chain.ts';
-import { groupStepId, layerItem, parentGroupId, partSteps } from '../step-paths.js';
-import { artifactPath, readJson, readOptional, readSvg } from './artifact-facts.ts';
-import { GroupStore, normalizeGroups } from './groups.ts';
-import type { GroupProgress, GroupSeed } from './layering-types.ts';
+import { readStep, type ChainStep } from '../step-chain.ts';
+import { groupDepth, groupStepId, layerItem, parentGroupId, partSteps } from '../step-paths.js';
+import { partPath, artifactPath, readJson, readOptional, readSvg } from './artifact-facts.ts';
+import { GroupStore, nodeSeed, normalizeGroups, walkGroups } from './groups.ts';
+import type { GroupSeed } from './layering-types.ts';
 import { validateGroupSvg, type Canvas } from '../tools/svg-render.ts';
 export { groupDepth, groupStepId, parentGroupId } from '../step-paths.js';
 
@@ -25,20 +24,14 @@ export function groupStep(directory: string, id: string, step: GroupStep): Chain
 
 type ChildrenFile = { groupId: string; groups: GroupSeed[]; note?: string };
 export async function readChildren(directory: string, id: string): Promise<ChildrenFile | undefined> {
-  const path = join(directory, groupStepId(id, 'children'), 'children.json');
-  const value = await readJson(path) as ChildrenFile | null | undefined;
-  if (value === undefined) return;
-  if (value?.groupId !== id || !Array.isArray(value.groups) || (value.note !== undefined && typeof value.note !== 'string')) {
-    throw new Error(`子组记录损坏：${path}`);
-  }
-  for (const child of normalizeGroups(value.groups)) {
-    if (parentGroupId(child.id) !== id || child.groups.length) throw new Error(`子组记录必须只包含 ${id} 的直属子组：${path}`);
-  }
-  return value;
+  const document = (await GroupStore.open(directory)).snapshot();
+  const group = walkGroups(document.groups).find(entry => entry.group.id === id)?.group;
+  if (!group || group.steps.children.status !== 'completed') return;
+  return { groupId: id, groups: group.groups.map(nodeSeed), note: group.splitReason };
 }
 
 export async function readInitialGroups(directory: string): Promise<{ groups: GroupSeed[] } | undefined> {
-  const path = join(directory, partSteps.initial, 'groups.json');
+  const path = partPath(directory, 'groups');
   const value = await readJson(path);
   if (value === undefined) return;
   if (!Array.isArray(value?.groups) || !value.groups.length ||
@@ -52,9 +45,11 @@ export const invalidLayerDelivery = (id: string, cause?: unknown) =>
   new Error(`${id} 的分层产物缺失或损坏，请对该步骤重试。`, { cause });
 
 export async function reconcileLayer(directory: string, id: string, canvas: Canvas) {
-  const step = groupStep(directory, id, 'outline').directory;
-  const { status } = await readStep(step);
-  if (status === 'absent') return { status, complete: false };
+  const status = (await readOptional(artifactPath(directory, id, 'completion'))) ? 'completed' as const : 'absent' as const;
+  if (status === 'absent') {
+    if ((await readStep(join(directory, partSteps.outline, layerItem(groupDepth(id))))).status === 'completed') throw invalidLayerDelivery(id);
+    return { status, complete: false };
+  }
   try {
     await validateGroupSvg(artifactPath(directory, id, 'completion'), id, canvas);
     const png = await readOptional(artifactPath(directory, id, 'image'));
@@ -65,69 +60,25 @@ export async function reconcileLayer(directory: string, id: string, canvas: Canv
   } catch (error) {
     const code = (error as NodeJS.ErrnoException).code;
     if (code && code !== 'ENOENT' && code !== 'EISDIR') throw error;
-    if (status !== 'completed') return { status, complete: false };
     throw invalidLayerDelivery(id, error);
-  }
-  if (status !== 'completed') {
-    await beginStep(step, status);
-    await completeStep(step);
   }
   return { status, complete: true };
 }
 
-// Rebuild the tree from completed per-node deliveries, using editable names
-// and notes from groups.json.
-async function readGroupTree(directory: string, seed: GroupSeed, saved: Map<string, GroupSeed>): Promise<unknown> {
-  const id = seed.id;
-  const steps: Partial<GroupProgress> = {};
-  let groups: unknown[] = [];
-  if ((await readStep(groupStep(directory, id, 'outline').directory)).status === 'completed') {
-    const path = artifactPath(directory, id, 'completion');
-    const svg = await readSvg(path).catch(error => {
-      if (!(error as Error).message.startsWith('Invalid SVG output:')) throw error;
-    });
-    if (svg) steps.outline = { status: 'completed', output: { path } };
+// Structure and split decisions live together. Only tool-approved SVGs are
+// published here. Work-in-progress images never determine node completion.
+export async function readStepTree(directory: string, _saved?: Map<string, GroupSeed>) {
+  const input = await readJson(partPath(directory, 'groups'));
+  if (!input) return { groups: [], merged: false };
+  if (input.version !== undefined && input.version !== 1) throw new Error('Unsupported groups document version');
+  const groups = normalizeGroups(input.groups);
+  for (const { group, parent } of walkGroups(groups)) {
+    if (parentGroupId(group.id) !== parent?.id) throw new Error('分组直属关系不匹配：' + group.id);
+    const path = artifactPath(directory, group.id, 'completion');
+    group.steps.outline = await readSvg(path) ? { status: 'completed', output: { path } } : { status: 'pending' };
+    group.steps.children = group.groups.length || group.kind === 'part' || group.splitReason
+      ? { status: 'completed', output: { ids: group.groups.map(item => item.id) } } : { status: 'pending' };
   }
-  if ((await readStep(groupStep(directory, id, 'children').directory)).status === 'completed') {
-    const split = await readChildren(directory, id);
-    if (split) {
-      groups = await Promise.all(split.groups.map(child => readGroupTree(directory, child, saved)));
-      steps.children = { status: 'completed', output: { ids: split.groups.map(child => child.id) } };
-    }
-  }
-  const { id: _id, kind: _kind, ...edited } = saved.get(id) ?? {};
-  return { ...seed, ...edited, groups, steps };
-}
-
-export async function readStepTree(directory: string, saved: Map<string, GroupSeed>): Promise<{ groups: unknown[]; merged: boolean }> {
-  if ((await readStep(join(directory, partSteps.initial))).status !== 'completed') return { groups: [], merged: false };
-  const initial = await readInitialGroups(directory);
-  if (!initial) throw new Error('首次分组缺少 groups.json，请对该步骤重试。');
-  const groups = await Promise.all(initial.groups.map(seed => readGroupTree(directory, seed, saved)));
   const merged = (await readStep(join(directory, partSteps.merge))).status === 'completed';
   return { groups, merged };
-}
-
-export async function invalidatePartArtifacts(root: string, step: string): Promise<void> {
-  const merge = [partSteps.merge, 'preview.svg', 'preview.draft.svg', partSteps.occlusion, 'occlusion.json'];
-  const [phase, ...items] = step.split('/');
-  let paths: string[];
-  let refresh = false;
-  if (step === partSteps.initial) {
-    paths = [partSteps.initial, partSteps.outline, partSteps.children, 'parts', 'groups.json', ...merge];
-  } else if ((phase === partSteps.outline || phase === partSteps.children) && items.length &&
-      items.every((item, index) => index % 2 ? item === 'children' : /^[\p{L}\p{N}_-]+$/u.test(item)) && items.length % 2 === 1) {
-    const branch = items.join('/');
-    const id = items.filter((_, index) => index % 2 === 0).join('/');
-    paths = [step, join('parts', id), ...merge];
-    if (phase === partSteps.outline) paths.push(join(partSteps.children, branch),
-      artifactPath('', id, 'completion'), artifactPath('', id, 'image'));
-    else paths.push(join(partSteps.outline, branch, 'children'));
-    refresh = true;
-  } else if (step === partSteps.merge) paths = merge;
-  else if (step === partSteps.occlusion) paths = [partSteps.occlusion, 'occlusion.json'];
-  else throw new Error(`不支持的分层重试步骤：${step}`);
-
-  for (const path of paths) await rm(join(root, path), { recursive: true, force: true });
-  if (refresh) await (await GroupStore.open(root)).update(() => {});
 }

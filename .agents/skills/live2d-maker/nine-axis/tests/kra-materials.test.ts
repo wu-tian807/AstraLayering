@@ -1,3 +1,4 @@
+import { managedTask } from '../../shared/tests/managed-task.ts';
 import '../../shared/tests/ignore-local-env.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -19,7 +20,7 @@ const faceUuid = '11111111-1111-1111-1111-111111111111', hairUuid = '22222222-22
 const xml = `<DOC><IMAGE><layers><layer uuid="{${hairUuid}}" name="hair/bangs" nodetype="paintlayer" visible="1"/><layer uuid="{${faceUuid}}" name="face/face_base" nodetype="paintlayer" visible="1"/></layers></IMAGE></DOC>`;
 export const kraFixture = async (colour: string) => zipSync({ 'maindoc.xml': strToU8(xml), 'mergedimage.png': await sharp({ create: { width: 12, height: 12, channels: 4, background: colour } }).png().toBuffer() });
 export const materialFixture = (): Built => ({ doc: { version: 2, kind: 'head-nine-axis', canvas: [20,20],
-  source: { document: 'shadow/step01_mask/character-shadowed.kra' }, levels: [{ id: 'face', includes: ['face'] }],
+  source: { document: 'character.kra' }, levels: [{ id: 'face', includes: ['face'] }],
   deformers: [], parts: [{ id: 'face/face_base', uuid: faceUuid, texture: 'layers/face.png', textureBounds: [0,0,12,12],
     level: 'face', bbox: [0,0,12,12], cols: 1, rows: 1, keyforms: { '0': [[0,0],[12,0],[0,12],[12,12]] } }] }, textures: new Map() });
 export const fixtureExport: MaterialExport = async (document, directory, rows) => {
@@ -34,10 +35,11 @@ export const fixtureExport: MaterialExport = async (document, directory, rows) =
 test('completed shadow input requires its relation file, while assembled artwork may have no relations', async t => {
   const root = await mkdtemp(join(tmpdir(), 'nine-shadow-input-'));
   t.after(() => rm(root, { recursive: true, force: true }));
-  const folder = join(root, 'shadow/step01_mask'), path = join(folder, 'shadows.json');
-  const document = join(folder, 'character-shadowed.kra');
+  const folder = root, path = join(folder, 'shadows.json');
+  const document = join(folder, 'character.kra');
   await mkdir(folder, { recursive: true });
-  await writeFile(join(folder, '.completed'), '');
+  const manager = await managedTask(root);
+  await manager.seed('shadow', [], 'step01_mask');
   await assert.rejects(readHeadShadowRelations(document, root), (error: Error) => {
     const cause = error.cause as NodeJS.ErrnoException | undefined;
     return cause?.code === 'ENOENT' && cause.path === path;
@@ -81,13 +83,14 @@ test('face-stage KRA hydration includes only projections for registered face par
   const output = join(root, 'nine-axis/step03_angles/model/up');
   const hydrated = await materials.resolve(root, output, input, undefined, 'face');
   assert.deepEqual(hydrated.doc.parts.map(part => part.uuid), [faceUuid, caster]);
+  assert.ok(hydrated.studioLayers);
   assert.deepEqual(hydrated.studioLayers.map(layer => layer.uuid), [shadow]);
   assert.deepEqual(hydrated.studioLayers[0].projection, { casters: [caster], receivers: [faceUuid] });
 });
 
 test('upstream shadow UUID identities survive arbitrary native layer names and model aliases',async t=>{
   const root=await mkdtemp(join(tmpdir(),'nine-native-identity-'));t.after(()=>rm(root,{recursive:true,force:true}));
-  const directory=join(root,'nine-axis/step04_hair'),kra=join(root,'shadow/step01_mask/character-shadowed.kra');
+  const directory=join(root,'nine-axis/step04_hair'),kra=join(root,'character.kra');
   await mkdir(directory,{recursive:true});await mkdir(join(kra,'..'),{recursive:true});
   await writeFile(join(kra, '../shadows.json'), JSON.stringify({
     shadows: [{
@@ -106,7 +109,7 @@ test('upstream shadow UUID identities survive arbitrary native layer names and m
 
 test('KRA is authoritative: stale PNG is ignored, saved KRA invalidates the shared cache with unchanged JSON', async t => {
   const root=await mkdtemp(join(tmpdir(),'nine-kra-materials-')); t.after(()=>rm(root,{recursive:true,force:true}));
-  const directory=join(root,'nine-axis/step03_angles/model/left'), kra=join(root,'shadow/step01_mask/character-shadowed.kra');
+  const directory=join(root,'nine-axis/step03_angles/model/left'), kra=join(root,'character.kra');
   await mkdir(join(directory,'layers'),{recursive:true}); await mkdir(join(kra,'..'),{recursive:true});
   await writeFile(kra,await kraFixture('#f00')); await writeFile(join(directory,'layers/face.png'),'stale PNG that must never be read');
   let exports=0;
@@ -269,20 +272,9 @@ test('native Krita exports texture data for KRA leaves and masks', { timeout: ho
   } finally { await krita.release(); }
 });
 
-test('fixed face branches cannot rebind KRA layers while preserving stale PNGs', async t => {
-  const { checkContinuation, startContinuation }=await import('../continuation.ts');
-  const { angleScale }=await import('../angles.ts');
-  const upstream=materialFixture().doc as any;
-  upstream.axis=6;
-  for(const part of upstream.parts)part.keyforms={...part.keyforms,'-30':structuredClone(part.keyforms['0']),'30':structuredClone(part.keyforms['0'])};
-  upstream.parameters=[{id:'ParamAngleX',min:-30,max:30,keys:[-30,0,30]},{id:'ParamAngleY',keys:[0]}];
-  const author=startContinuation(upstream,'up'); author.parts[0].uuid=hairUuid;
-  assert.throws(()=>checkContinuation(author,upstream,'up',angleScale()),Error);
-});
-
 test('existing hair keyforms and parents survive KRA hydration instead of becoming static references', async t => {
   const root=await mkdtemp(join(tmpdir(),'nine-kra-existing-hair-'));t.after(()=>rm(root,{recursive:true,force:true}));
-  const stage=join(root,'nine-axis/step04_hair'),kra=join(root,'shadow/step01_mask/character-shadowed.kra');
+  const stage=join(root,'nine-axis/step04_hair'),kra=join(root,'character.kra');
   await mkdir(stage,{recursive:true});await mkdir(join(kra,'..'),{recursive:true});await writeFile(kra,await kraFixture('#f00'));
   const input=materialFixture(),part=structuredClone(input.doc.parts[0]);
   part.id='hair/bangs';delete part.uuid;part.level='hair';part.parent='hair-root';
@@ -331,7 +323,7 @@ test('nativeMaterialExport restarts Krita once on BridgeError and respects abort
   let restarts = 0, prepares = 0, submits = 0;
   const fakeKrita = {
     bridge: '/fake/bridge-1',
-    async restart() { restarts++; this.bridge = `/fake/bridge-${restarts + 1}`; },
+    async restart(this: { bridge: string }) { restarts++; this.bridge = `/fake/bridge-${restarts + 1}`; },
   } as unknown as SectionKrita;
   const recovered = await nativeMaterialExport(async () => fakeKrita, {
     prepare: async () => { prepares++; return { id: 'p', ok: true }; },
@@ -386,7 +378,7 @@ test('nativeMaterialExport restarts Krita once on BridgeError and respects abort
   let sharedRestarts = 0;
   const sharedKrita = {
     bridge: '/fake/shared-1',
-    async restart(_signal?: AbortSignal, options?: { ifBridge?: string | null }) {
+    async restart(this: { bridge: string }, _signal?: AbortSignal, options?: { ifBridge?: string | null }) {
       restartIfBridges.push(options?.ifBridge);
       if (options && 'ifBridge' in options && this.bridge && this.bridge !== options.ifBridge) return;
       sharedRestarts++;
@@ -425,7 +417,7 @@ test('nativeMaterialExport restarts Krita once on BridgeError and respects abort
   let coldRestarts = 0;
   const coldKrita = {
     bridge: undefined as string | undefined,
-    async restart(_signal?: AbortSignal, options?: { ifBridge?: string | null }) {
+    async restart(this: { bridge: string }, _signal?: AbortSignal, options?: { ifBridge?: string | null }) {
       coldIfBridges.push(options?.ifBridge);
       if (options && 'ifBridge' in options && this.bridge && this.bridge !== options.ifBridge) return;
       coldRestarts++;

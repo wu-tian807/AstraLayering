@@ -157,9 +157,8 @@ export class RigPreview {
     try {
       const projRes = await fetch('./api/studio/project?' + new URLSearchParams({ folder }), { signal: controller.signal });
       if (!projRes.ok) return;
-      const project = await projRes.json();
+      let project = await projRes.json();
       if (epoch !== this.epoch) return;
-
       const matchingStep = this.sectionPrefix
         ? (project.rigSteps ?? []).find(s => s.startsWith(this.sectionPrefix + '/'))
         : project.rig?.stepDir;
@@ -167,6 +166,12 @@ export class RigPreview {
         this.folder = folder;
         this.clear('等待模型保存');
         return;
+      }
+      if (matchingStep !== project.rig?.stepDir) {
+        const selected = await fetch('./api/studio/project?' + new URLSearchParams({ folder, rigStep: matchingStep }), { signal: controller.signal });
+        if (!selected.ok) return;
+        project = await selected.json();
+        if (epoch !== this.epoch) return;
       }
 
       const expectedVersion = matchingStep === project.rig?.stepDir

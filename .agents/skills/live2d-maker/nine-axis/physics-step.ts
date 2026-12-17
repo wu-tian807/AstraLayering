@@ -12,8 +12,8 @@ import { classifyPhysicsGroups } from '../shared/tools/rig-scope.ts';
 
 export async function prepareHeadPhysics(taskRoot: string, options: RigMaterialOptions) {
   const stage = headModels.stage(headPhysicsStep), source = stage.blendForm!;
-  const stepDir = join(taskRoot, stage.path);
-  const materials = await loadRigMaterials(taskRoot, stage.previous!.path, options);
+  const stepDir = taskRoot;
+  const materials = await loadRigMaterials(taskRoot, '.', options);
   const { base, seed } = await openSnapshotStage(taskRoot, stage, materials);
   const paths = layerPaths(base);
   const targets = new Set(base.layers.filter(l => l.effectiveVisible &&
@@ -44,7 +44,7 @@ export async function prepareHeadPhysics(taskRoot: string, options: RigMaterialO
     kraPath: materials.kraPath, writableForms: stage.writableForms,
     drivers: { x: POSE_AXES.head.X.id, y: POSE_AXES.head.Y.id, angle: POSE_AXES.head.Z.id } };
   const { parts, checkLocal } = physicsScope(context, shadows);
-  if (!await hasFile(join(stepDir, 'deformers.json'))) await seed(seedPhysics(context));
+  if (!await hasFile(join(stepDir, 'forms', source + '.json'))) await seed(seedPhysics(context));
   assertEdit((await readRig(context)).snapshot);
   return { context, project: projectPhysicsShadows(source, parts), async verify() {
     assertEdit((await readRig(context)).snapshot, true);
