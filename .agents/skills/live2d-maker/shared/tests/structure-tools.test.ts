@@ -46,6 +46,7 @@ test('人物和衣服的逐层步骤使用共享工具目录和当前参数', ()
       type: 'object', additionalProperties: false, required: ['d'],
       properties: { d: { type: 'string' }, fillRule: { enum: ['nonzero', 'evenodd'] } },
     } },
+    directReason: { type: 'string', maxLength: 2000 },
   });
   assert.deepEqual(catalog.get('update_group_note').inputSchema.required, ['groupId', 'oldText', 'newText']);
 });

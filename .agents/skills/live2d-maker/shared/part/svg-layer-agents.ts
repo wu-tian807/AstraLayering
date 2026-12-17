@@ -27,7 +27,7 @@ import {
 alignPartPngToCanvas, blankPartition, edgeFitLevels, editPartition, fitPartImage, pathMask, readPartition, tracePartImage, tracePartition,
 type EdgeFit, type ImageAlignment
 } from './layer-geometry.ts';
-import { validateGroupSvg, type Canvas } from '../tools/svg-render.ts';
+import { checkParentBounds, validateGroupSvg, type Canvas } from '../tools/svg-render.ts';
 import { createSvgPreviewTool } from '../tools/preview_svg/index.ts';
 import { createReadSvgTool } from '../tools/read_svg/index.ts';
 
@@ -133,6 +133,7 @@ export function decodeChildren(parentId: string, value: unknown): ChildrenAnalys
       ...(child.outOfParent !== undefined ? { outOfParent: child.outOfParent as boolean } : {}) };
   });
   normalizeGroups(groups);
+  if (groups.length === 1 && groups[0].kind === 'part') throw new Error('不要用 group 包装唯一 part；当前完整形体已不可再拆时提交空 children，并说明终止依据');
   return { groups, note: raw.note };
 }
 
@@ -316,7 +317,7 @@ export async function drawSvgLayer(context: SvgLayerContext, layer: LayerEntry[]
     await writeAtomic(paths.traced, svg);
     return saveDraft(paths, svg);
   }), traceOmit);
-  const edit = knownTool('edit_part_svg', grouped(['preserve', 'regenerate', 'erase', 'preview'], async ({ group }, paths, input, signal) => {
+  const edit = knownTool('edit_part_svg', grouped(['preserve', 'regenerate', 'erase', 'directReason', 'preview'], async ({ group }, paths, input, signal) => {
     const edits = { preserve: input.preserve, regenerate: input.regenerate, erase: input.erase };
     const hasDraft = existsSync(paths.draft), mode = input.preview;
     if (mode !== undefined && mode !== 'svg' && mode !== 'blend' && mode !== 'edge') throw new Error('无效的预览模式。');
@@ -333,7 +334,7 @@ export async function drawSvgLayer(context: SvgLayerContext, layer: LayerEntry[]
     return { ...shown, contentItems: [...textResult({ path: paths.draft, preview: mode }).contentItems, ...shown.contentItems] };
   }));
   const copy = knownTool('copy_parent_region',
-    grouped(['source', 'keep'], async ({ group, parent }, paths, { source = 'parent', keep }) => {
+    grouped(['source', 'keep', 'directReason'], async ({ group, parent }, paths, { source = 'parent', keep }) => {
       if ((source !== 'parent' && source !== 'candidate') || source === 'parent' && !parent) throw new Error('须有可裁取的父稿或本组提取稿。');
       const sourcePath = source === 'candidate' ? paths.draft : artifactPath(context.directory, parent!.id, 'completion');
       const [base, mask] = await Promise.all([readPartition(sourcePath, context.canvas), pathMask(keep, context.canvas)]);
@@ -354,14 +355,13 @@ export async function drawSvgLayer(context: SvgLayerContext, layer: LayerEntry[]
   const groupNote = knownTool('update_group_note', grouped(['oldText', 'newText'], (entry, _paths, { oldText, newText }, signal) =>
       groupNoteTool({ group: entry.group, store: context.store })
         .execute({ oldText, newText }, signal)));
-  const submit = knownTool('submit_part_svg', grouped(['reuseExtraction'], async ({ group }, paths, { reuseExtraction }, signal) => {
+  const submit = knownTool('submit_part_svg', grouped(['reuseExtraction'], async ({ group, parent }, paths, { reuseExtraction }, signal) => {
     if (reuseExtraction !== undefined && typeof reuseExtraction !== 'boolean') throw new Error('reuseExtraction 须为布尔值。');
     const bytes = await validateGroupSvg(paths.draft, group.id, context.canvas);
     let approved: Buffer | undefined;
     if (reuseExtraction) {
-      if (!existsSync(paths.image) || !existsSync(paths.traced)) {
-        throw new Error('附带原图须有当前部件的透明提取 PNG。');
-      }
+      if (existsSync(paths.incoming)) throw new Error('已有新提取图，请追踪后再附带原图。');
+      if (!existsSync(paths.image) || !existsSync(paths.traced)) throw new Error('附带原图须有当前部件的透明提取 PNG。');
       const [info, trace, image, source, edited] = await Promise.all([
         readJson(paths.traceInfo), readFile(paths.traced), readFile(paths.image),
         readPartition(paths.traced, context.canvas), readPartition(paths.draft, context.canvas),
@@ -369,10 +369,26 @@ export async function drawSvgLayer(context: SvgLayerContext, layer: LayerEntry[]
       if (info?.sha256 !== svgHash(trace) || !info.alignment) throw new Error('提取图缺少可复用的配准记录。');
       const sha256 = createHash('sha256').update(image).digest('hex');
       if (sha256 !== info.imageSha256) throw new Error('提取图在追踪后发生变化，请重新追踪再附带原图。');
+      const hasRegenerate = edited.regenerate.some(value => value >= 128);
+      const smoothCanvas = Math.max(context.canvas.width, context.canvas.height) >= 512;
+      const { width, height } = context.canvas;
+      const extendsOutside = edited.preserve.some((value, i) => {
+        if (value < 128 || source.preserve[i] >= 128) return false;
+        if (!smoothCanvas) return true;
+        const x = i % width, y = Math.floor(i / width);
+        return !((x > 0 && source.preserve[i - 1] >= 128) || (x + 1 < width && source.preserve[i + 1] >= 128) ||
+          (y > 0 && source.preserve[i - width] >= 128) || (y + 1 < height && source.preserve[i + width] >= 128));
+      });
+      if (hasRegenerate || extendsOutside) {
+        throw new Error('正式轮廓和原提取图的形体不同（含待补全或新增区域），请提交修过的 SVG。');
+      }
       const aligned = await alignPartPngToCanvas(image, context.canvas, info.alignment);
       const trimmed = source.preserve.some((value, i) => value >= 128 && edited.preserve[i] < 128);
       approved = trimmed ? await maskAlignedPng(aligned, edited.preserve, context.canvas) : aligned;
     }
+    if (group.hiddenInReference && bytes.includes('data-region="preserve"')) throw new Error('完全遮挡部件应全部标为待补全。');
+    const bounds = parent ? await checkParentBounds(paths.draft, artifactPath(context.directory, parent.id, 'completion'), context.canvas) : undefined;
+    if (bounds?.status === 'fail' && !group.outOfParent) throw new Error(`子组超出已批准的父轮廓：${JSON.stringify(bounds.outsideBox)}`);
     signal.throwIfAborted();
     // Publish the required SVG last so recovery sees the final PNG decision.
     if (approved) await writeAtomic(paths.publishedImage, approved);

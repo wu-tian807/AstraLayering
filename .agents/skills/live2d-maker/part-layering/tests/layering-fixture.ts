@@ -116,7 +116,7 @@ export async function submitDraft(task: AgentTask, directory: string, id: string
   const step = groupStep(directory, id, 'outline').directory;
   const draft = task.assignment ? join(directory, '..', workspaceKey(task.assignment), 'parts', id, 'outline.draft.svg') : join(step, 'workspace', 'outline.draft.svg');
   const paths = { [hidden ? 'regenerate' : 'preserve']: [{ d: 'M10 10H90V90H10Z' }] };
-  await callTool(task, 'edit_part_svg', { groupId: id, ...paths });
+  await callTool(task, 'edit_part_svg', { groupId: id, ...paths, directReason: 'simple square edge' });
   await observe(task, draft, hidden ? ['svg', 'blend'] : ['svg', 'edge']);
   await callTool(task, 'submit_part_svg', { groupId: id });
 }
