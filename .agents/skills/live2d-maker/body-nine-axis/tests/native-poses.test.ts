@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { prepareRigPoses, type BakeTarget } from '../../cubism-export/rig-poses.ts';
+import { prepareRigPoses } from '../../cubism-export/rig-poses.ts';
 import { bodyXposStep, bodyTiltStep, bodyTurnStep, bodyVerticalStep } from '../../shared/body-nine-axis.ts';
 import { checkBodyTracking, trackingMap } from '../../shared/deformer/tracking.ts';
 import { checkBodyDrives, seedBodyDrives } from '../body-drives.ts';
@@ -32,7 +32,7 @@ const group = (id: string, input: string): PhysicsGroupDef => ({
   ],
 });
 
-function character(parts: string[], corner = false, xpos: boolean | 'step' = true) {
+function character(parts: string[], corner = false, xpos = true) {
   const groups = [group('fringe', 'ParamAngleX'), group('sway', drivers.y)];
   let snapshot: StepSnapshot = {
     canvas: [32, 32], deformers: { kind: 'deformer-tree', version: 3, deformers: [] },
@@ -66,10 +66,6 @@ function character(parts: string[], corner = false, xpos: boolean | 'step' = tru
     poses.right[part] = move(1, 0);
   }
   if (corner && xpos) poses.rightShiftLeft[parts[0]] = move(0, 2);
-  if (xpos === 'step') {
-    poses.passLeft[parts[0]] = move(0, -2);
-    poses.passRight[parts[1]] = move(0, -1);
-  }
   const driven = validateSnapshot(seedBodyDrives(finishBodyPose(translated, bodyXposStep, 'bodyPosX')));
   assert.deepEqual(driven.vtube, snapshot.vtube);
   return { ...driven, vtube: trackingMap(driven.parameters, { reverseX: false, reverseZ: false, movement: xpos ? 'model' : 'off' }) };
@@ -172,36 +168,20 @@ test('absolute axes compose once, optional XY correction vanishes on each axis',
   }
 });
 
-test('passing poses lift only the moving leg and survive a sparser shading track on the same export axis', () => {
-  const s = seedBodyShading(character(['leftFoot', 'rightFoot', 'torso'], true, 'step'));
-  s.forms.get('bodyShading')!.poses.shiftLeft.leftFoot = { opacity: 0.5 };
-  const ev = createRigEvaluator(validateSnapshot(s));
-  const position = (id: string, shift: number, turn = 0) => {
-    const frame = ev.evaluate({ ParamBodyPosX: shift, ParamBodyAngleX: turn }, { applyPhysics: false });
-    return Array.from(frame.drawables.find(d => d.id === id)!.positions.slice(0, 2));
-  };
-  const keys = [-10, -5, 0, 5, 10];
-  assert.deepEqual(keys.map(x => position('leftFoot', x)[1]), [0, -2, 0, 0, 0]);
-  assert.deepEqual(keys.map(x => position('rightFoot', x)[1]), [0, 0, 0, -1, 0]);
-  assert.deepEqual(keys.map(x => position('torso', x)), keys.map(x => [x / 10, 0]));
-  assert.deepEqual(position('leftFoot', -5, 10), [2.5, -1]);
-
-  const target: BakeTarget = {
-    bounds: [0, 0, 32, 32], paintBounds: [0, 0, 32, 32], hidden: false, groupMask: false,
-    mesh: { id: 'foot', name: 'foot', runtimeId: 'foot', partId: '', assetId: '', parentId: '', vertices: [],
-      uvs: [], triangles: [], drawOrder: 0, opacity: 1, blend: 'normal', clipBy: [], invertMask: false,
-      axes: [], forms: [], morphs: [] },
-  };
-  const baked = prepareRigPoses(s, [], 'bake');
-  baked.bake(new Map([['leftFoot', target]]), true);
-  const axisId = baked.parameters.find(p => p.runtime_id === 'ParamBodyPosX')!.id;
-  const axis = target.mesh.axes.findIndex(a => a.parameter === axisId);
-  assert.deepEqual(target.mesh.axes[axis].keys, keys);
-  // The other axes live on a parent warp. Its child mesh uses normalized paint coordinates.
-  assert.ok(baked.deformers.some(d => d.id === target.mesh.parentId));
-  for (const x of keys) {
-    const form = target.mesh.forms.find(f => f.keys.every((v, i) => v === (i === axis ? x : 0)))!;
-    assert.deepEqual(form.positions[0].map(v => v * 32), position('leftFoot', x));
+test('a held lateral position interpolates grounded stances, including between the guide samples', () => {
+  const base = character(['leftFoot', 'rightFoot', 'torso'], false, false);
+  const draft = seedBodyPose(base, bodyXposStep, 'bodyPosX');
+  const { poses } = draft.forms.get('bodyPosX')!;
+  assert.deepEqual(draft.parameters.bindings.filter(b => b.source === 'bodyPosX').map(b => b.id), ['bodyPosX', 'bodyXPosX']);
+  poses.left = { leftFoot: move(-4, 0), torso: move(-2, 0) };
+  poses.right = { rightFoot: move(4, 0), torso: move(2, 0) };
+  const ev = createRigEvaluator(validateSnapshot(finishBodyPose(draft, bodyXposStep, 'bodyPosX')));
+  for (const shift of [-10, -5, -2.5, 0, 2.5, 5, 10]) {
+    const { drawables } = ev.evaluate({ ParamBodyPosX: shift }, { applyPhysics: false });
+    const point = (id: string) => Array.from(drawables.find(d => d.id === id)!.positions.slice(0, 2));
+    assert.deepEqual(point('leftFoot'), [Math.min(shift, 0) * 0.4, 0]);
+    assert.deepEqual(point('rightFoot'), [Math.max(shift, 0) * 0.4, 0]);
+    assert.deepEqual(point('torso'), [shift * 0.2, 0]);
   }
 });
 

@@ -1,5 +1,6 @@
 import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
+import { BODY_AXIS_LIMIT as limit } from '../shared/body-nine-axis-model.js';
 import { readShadowBindings } from '../shared/deformer/materials.ts';
 import { rigGeometry } from '../shared/deformer/mutate.js';
 import { POSE_AXES } from '../shared/deformer/parameter-catalog.js';
@@ -8,7 +9,6 @@ import { textResult } from '../shared/harness/function-tools.ts';
 import { readRig, rigResultTool, type RigToolContext } from '../shared/tools/rig-context.ts';
 import { labeledSheet, previewImage, previewSize, project, readCrop, renderSequence, savePreview, selectedLayers,
   svgOverlay, type Crop, type RenderFrame, type Rig } from '../shared/tools/rig-preview.ts';
-import { strideKeys } from './body-poses.ts';
 
 const tools = fileURLToPath(new URL('./tools/', import.meta.url));
 type Landmark = { id: string; point: Vec2 };
@@ -104,7 +104,8 @@ export function createStepGuideTool(context: RigToolContext) {
     }
     const rig = await readRig(context);
     const param = POSE_AXES.position.PosX.id;
-    const frames = args.frames ?? strideKeys.map(x => ({ label: param + ' ' + x, params: { [param]: x } }));
+    const frames = args.frames ?? [-limit, -limit / 2, 0, limit / 2, limit]
+      .map(x => ({ label: param + ' ' + x, params: { [param]: x } }));
     checkFrames(frames);
     const rest = rigGeometry(rig.snapshot);
     return guideSheet(context, 'draw_step_guide', rig, args, frames, (locate, crop, size) => {

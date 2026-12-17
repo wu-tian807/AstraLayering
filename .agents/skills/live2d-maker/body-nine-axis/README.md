@@ -37,7 +37,9 @@ Step03 直接交给 Step05。前倾的制作资料保存在 [step94_body-distanc
 
 Step05 的 [draw_step_guide](../knowledge/body-nine-axis/step05_xpos/tools/draw_step_guide/description.md) 用同一画幅对照中位和移动中的髋、膝与脚掌落点。原站距、腿根位置、衣着和角色气质共同决定步幅。
 
-横移的 `left`、`right` 表示两侧落稳的姿势。可选的 `bodyStep` 与它们共用 `ParamBodyPosX`，在左右半程叠加 `passLeft`、`passRight` 的局部抬脚和屈膝差量，到中位和两端归零。未使用的半程绑定会移除。若坐姿、倚靠或构图只适合整幅跟随，Step05 保留空的本地关键形组，移除横移参数和绑定，Step06 相应省略横移明暗，Step07 省略横移驱动与该轮。
+横移的 `left`、`right` 表示两侧站定的姿势。站姿在整个行程内都能双脚着地。参照图的左右半程用于观察插值，和中位、两端共用同一取景。移动过程中短暂的提脚留待后续物理制作。
+
+若坐姿、倚靠或构图只适合整幅跟随，Step05 保留空的本地关键形组，移除横移参数和绑定，Step06 相应省略横移明暗，Step07 省略横移驱动与该轮。
 
 Step07 用 `ParamHeadInputX/Y/Z`、`ParamBodyInputX/Y/Z` 和已有横移对应的 `ParamBodyPosInputX` 驱动姿势，再求解末梢链。本地形变按各自的原始来源叠加。只调时序或输入时保留已有形状。流程只制作无源物理。
 

@@ -143,15 +143,13 @@ export function prepareRigPoses(snapshot: StepSnapshot, diagnostics: Diagnostic[
 
   function axesFor(id: string) {
     const tracks = relevantTracks(id);
-    const explicit = new Set(tracks.filter(track => track.mode === 'primary').flatMap(track => track.axes));
-    const single = new Set(tracks.filter(track => track.axes.length === 1).map(track => track.axes[0]));
+    const explicit = Map.groupBy(tracks.filter(track => track.mode === 'primary').flatMap(track => track.axes), axis => axis.parameterId);
     const byId = Map.groupBy(tracks.flatMap(track => track.axes), axis => axis.parameterId);
     return [...byId].map(([runtimeId, axes]): SampleAxis => {
       const parameter = byParameter.get(runtimeId)!;
-      // Retain intermediate single-axis shapes even when a sparser primary
-      // track drives appearance. Multi-axis corrections still use the primary grid.
-      const source = axes.some(axis => explicit.has(axis))
-        ? axes.filter(axis => explicit.has(axis) || single.has(axis)) : axes;
+      // Keep the primary grid for parameters shared by primary and corrective
+      // tracks. Taking their Cartesian union multiplies densely authored grids.
+      const source = explicit.get(runtimeId) ?? axes;
       const keys = new Set(source.flatMap(axis => axis.keys));
       keys.add(parameter.default_value);
       // Core hides an ArtMesh outside its key table, even when the source

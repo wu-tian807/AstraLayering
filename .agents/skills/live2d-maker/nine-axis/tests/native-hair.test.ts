@@ -615,7 +615,7 @@ test('native hair continues the same seven-round snapshot after interruption wit
               assert.equal((await readRig({ taskRoot, stepDir: path, exporter })).revision, revision);
             }
             if (id === bodyXposStep) {
-              assert.ok(resolveGroup(snapshot.forms, source).poses.passLeft[ids[6]]);
+              assert.ok(resolveGroup(snapshot.forms, source).poses.left[ids[6]]);
               const pair = (y: number) => [10, 22].map(x => ({ id: ids[6], point: [x, y] }));
               const guide = tools.get('draw_step_guide')!;
               const marks = { hips: pair(14), knees: pair(21), feet: pair(29), only: [ids[6]], size: 128 };
@@ -641,7 +641,6 @@ test('native hair continues the same seven-round snapshot after interruption wit
           if (calls === 1 && id === bodyVerticalStep) {
             poses.push(move('rightUp', [0, 1]));
           }
-          if (calls === 1 && id === bodyXposStep) poses.push(move('passLeft', [0, -1]));
           await tools.get('edit_form')!.execute({ revision, source, poses }, new AbortController().signal);
           if (calls === 1) throw Error('interrupt body pose');
           await view(task, axes);
@@ -870,8 +869,7 @@ test('native hair continues the same seven-round snapshot after interruption wit
       assert.ok(final.rig?.animations?.has(animation));
       assert.ok(archive.entries.has(animation));
       assert.ok(final.rig?.forms.has('body-nine-axis/' + bodyXposStep + '/forms/bodyPosX.json'));
-      assert.ok(final.rig?.parameters.bindings.some(b => b.id === 'bodyPosX'));
-      assert.equal(final.rig?.parameters.bindings.find(b => b.id === 'bodyStep')?.source,
+      assert.equal(final.rig?.parameters.bindings.find(b => b.id === 'bodyPosX')?.source,
         'body-nine-axis/' + bodyXposStep + '/forms/bodyPosX.json');
       await rm(join(body, 'forms/physics.json'));
       await assert.rejects(runBody(input, deps), /physics.json/);

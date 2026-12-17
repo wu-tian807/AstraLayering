@@ -13,7 +13,6 @@ const axes = {
 } as const;
 type PoseStep = keyof typeof axes;
 const axis = (parameterId: string) => ({ parameterId, keys: [-limit, 0, limit] });
-export const strideKeys = [-limit, -limit / 2, 0, limit / 2, limit] as const;
 
 export function seedBodyPose(base: StepSnapshot, id: PoseStep, source: string): StepSnapshot {
   const [driver, negative, positive] = axes[id];
@@ -24,12 +23,6 @@ export function seedBodyPose(base: StepSnapshot, id: PoseStep, source: string): 
   const local: ParameterBinding[] = [
     { id: source, source, axes: [axis(driver)], mode: 'blend', keyforms: { '0': negative, '1': 'rest', '2': positive } },
   ];
-  if (id === bodyXposStep) {
-    // A passing foot adds clearance to the interpolated stride. Torso travel
-    // and both landing poses stay intact when only the leg is edited.
-    local.push({ id: 'bodyStep', source, mode: 'blend', axes: [{ parameterId: driver, keys: [...strideKeys] }],
-      keyforms: { '0': 'rest', '1': 'passLeft', '2': 'rest', '3': 'passRight', '4': 'rest' } });
-  }
   if (id === bodyVerticalStep || id === bodyXposStep) {
     const pitch = id === bodyVerticalStep;
     local.push({ id: pitch ? 'bodyXY' : 'bodyXPosX', source,
@@ -74,6 +67,6 @@ export function finishBodyPose(snapshot: StepSnapshot, id: PoseStep, source: str
     if (!populated(name)) throw Error(id + ' 缺少关键形：' + name);
   }
   const bindings = snapshot.parameters.bindings.filter(b =>
-    b.source !== source || !['bodyXY', 'bodyXPosX', 'bodyStep'].includes(b.id) || Object.values(b.keyforms).some(populated));
+    b.source !== source || !['bodyXY', 'bodyXPosX'].includes(b.id) || Object.values(b.keyforms).some(populated));
   return { ...snapshot, parameters: { ...snapshot.parameters, bindings } };
 }
