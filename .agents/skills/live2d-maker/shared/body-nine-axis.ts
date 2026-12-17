@@ -11,12 +11,12 @@ export const bodyPhysicsStep = 'step07_body-physics';
 export const bodyVtubeStep = 'step08_body-vtube';
 const bodyTables = ['deformers.json', 'parameters.json', 'physics.json'] as const;
 export const nativeBodyFiles = {
-  [bodyTurnStep]: [...bodyTables, 'forms/bodyX.json'],
-  [bodyVerticalStep]: [...bodyTables, 'forms/bodyY.json'],
-  [bodyTiltStep]: [...bodyTables, 'forms/bodyZ.json'],
-  [bodyXposStep]: [...bodyTables, 'forms/bodyPosX.json'],
-  [bodyShadingStep]: [...bodyTables, 'forms/bodyShading.json', kraFileNames.characterNineAxis, 'shadows.json'],
-  [bodyPhysicsStep]: [...bodyTables, 'forms/body-physics.json'],
+  [bodyTurnStep]: [...bodyTables],
+  [bodyVerticalStep]: [...bodyTables],
+  [bodyTiltStep]: [...bodyTables],
+  [bodyXposStep]: [...bodyTables],
+  [bodyShadingStep]: [...bodyTables, kraFileNames.characterNineAxis, 'shadows.json'],
+  [bodyPhysicsStep]: [...bodyTables],
   [bodyVtubeStep]: [...bodyTables, 'vtube.json'],
 } as const;
 export type NativeBodyStep = keyof typeof nativeBodyFiles;

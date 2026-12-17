@@ -13,6 +13,7 @@ export function inheritExpressions(fromStep: string, snapshot: StepSnapshot): Re
 export function inheritStepSnapshot(taskRoot: string, fromStep: string, snapshot: StepSnapshot): Promise<StepSnapshot>;
 export function readStepTable(taskRoot: string, stepDir: string,
   key: 'deformers' | 'parameters' | 'physics' | 'vtube' | 'motions' | 'expressions'): Promise<unknown>;
+export function stepFormFiles(taskRoot: string, stepDir: string): Promise<string[]>;
 export function stepMotionFiles(taskRoot: string, stepDir: string): Promise<string[]>;
 export function readStepAnimation(taskRoot: string, stepDir: string, source: string): Promise<unknown>;
 export function stepExpressionFiles(taskRoot: string, stepDir: string): Promise<string[]>;

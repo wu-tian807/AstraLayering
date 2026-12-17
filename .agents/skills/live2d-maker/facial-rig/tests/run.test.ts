@@ -129,7 +129,7 @@ test('step01_artwork 与 step02_clean-overlays 自动传递累计表且不新增
         const layer = snapshot.layers.find(item => item.uuid === 'mouth-in')!;
         const points = Array.from(buildRestLattice(layer.bbox!, 2, 2), (v, i) => v + (i % 2 ? 3 : 0));
         const [plan] = fixtureBindings(snapshot, 'mouth');
-        const group = resolveGroup(snapshot.forms, plan.source);
+        const group = resolveGroup(snapshot.forms, plan.source, { createLocal: true });
         snapshot.forms.set(plan.source, {
           ...group,
           poses: Object.fromEntries(plan.poses.map(pose => [pose, { 'mouth-in': { cols: 2, rows: 2, points } }])),
@@ -155,7 +155,7 @@ test('step01_artwork 与 step02_clean-overlays 自动传递累计表且不新增
           const uuid = plan.source === 'facial-brow-left' ? 'brow-l' : 'brow-r';
           const layer = snapshot.layers.find(item => item.uuid === uuid)!;
           const points = Array.from(buildRestLattice(layer.bbox!, 2, 2), (v, i) => v + (i % 2 ? 3 : 0));
-          const group = resolveGroup(snapshot.forms, plan.source);
+          const group = resolveGroup(snapshot.forms, plan.source, { createLocal: true });
           const poses = { ...group.poses };
           for (const pose of plan.poses) poses[pose] = { [uuid]: { cols: 2, rows: 2, points } };
           snapshot.forms.set(plan.source, { ...group, poses });
@@ -205,7 +205,7 @@ test('同一模型更新嘴部后保留已完成眉毛的关键形', async t => 
       const targetUuid = stage === 'mouth' ? 'mouth-in' : (plan.id.startsWith('brow-r') ? 'brow-r' : 'brow-l');
       const layer = snapshot.layers.find(item => item.uuid === targetUuid)!;
       const points = Array.from(buildRestLattice(layer.bbox!, 2, 2), (value, index) => value + (index % 2 ? shift : 0));
-      const group = resolveGroup(snapshot.forms, plan.source);
+      const group = resolveGroup(snapshot.forms, plan.source, { createLocal: true });
       const poses = { ...group.poses };
       for (const pose of plan.poses) poses[pose] = { [targetUuid]: { cols: 2, rows: 2, points } };
       snapshot.forms.set(plan.source, { ...group, poses });
@@ -360,17 +360,40 @@ test('step03_mouth 可用 edit_parameter 自主调整 ParamMouthOpenY 默认值�
         assert.ok(textBlock && textBlock.type === 'inputText');
         const inspected = JSON.parse(textBlock.text);
 
-        // 不能修改上游头部参数，且工具应返回结构化错误而非抛出异常。
+        // 内置标准参数不能被删除，且工具应返回结构化错误而非抛出异常。
         const forbidden = await editParam.execute({
           revision: inspected.revision,
-          operations: [{ op: 'set_parameter', parameter: { id: 'ParamAngleX', min: -40, max: 40, default: 0 } }],
+          operations: [{ op: 'remove_parameter', id: 'ParamAngleX' }],
         }, signal);
         assert.equal(forbidden.success, false);
-        assert.match(JSON.stringify(forbidden.contentItems), /ParamAngleX/);
+        assert.match(JSON.stringify(forbidden.contentItems), /内置标准参数.*ParamAngleX.*不可删除/);
+
+        // 自由命名独立的关键形文件（如 mouth-shape-custom）应自动创建并正常落盘。
+        const freeForm = await editParam.execute({
+          revision: inspected.revision,
+          operations: [{
+            op: 'set_binding',
+            binding: {
+              id: 'mouth-custom-preview',
+              source: 'mouth-shape-custom',
+              mode: 'blend',
+              axes: [{ parameterId: 'ParamMouthForm', keys: [0, 1] }],
+              keyforms: { '0': 'rest', '1': 'smile' },
+            },
+          }],
+        }, signal);
+        assert.equal(freeForm.success, true);
+        const freeRevision = JSON.parse((freeForm.contentItems[0] as { text: string }).text).revision;
+        const cleaned = await editParam.execute({
+          revision: freeRevision,
+          operations: [{ op: 'remove_binding', id: 'mouth-custom-preview' }],
+        }, signal);
+        assert.equal(cleaned.success, true);
+        const currentRevision = JSON.parse((cleaned.contentItems[0] as { text: string }).text).revision;
 
         // 未在 parameter-catalog.js 注册的参数 ID 应返回结构化错误而非抛出异常。
         const unregistered = await editParam.execute({
-          revision: inspected.revision,
+          revision: currentRevision,
           operations: [{ op: 'set_parameter', parameter: { id: 'ParamMadeUpThing', min: 0, max: 1, default: 0 } }],
         }, signal);
         assert.equal(unregistered.success, false);
@@ -378,7 +401,7 @@ test('step03_mouth 可用 edit_parameter 自主调整 ParamMouthOpenY 默认值�
 
         // 自主将微张原画的 rest 放到 OpenY=0.25，并把 OpenY=0 设为闭口关键形。
         const updated = await editParam.execute({
-          revision: inspected.revision,
+          revision: currentRevision,
           operations: [
             { op: 'set_parameter', parameter: { id: 'ParamMouthOpenY', name: '嘴部开合', min: 0, max: 1, default: 0.25 } },
             {
@@ -443,7 +466,7 @@ test('step05_eye-detail 继承 step04_brows 后交接 step06_eyes 三轮自由�
         const layer = snapshot.layers.find(item => item.uuid === 'mouth-in')!;
         const points = Array.from(buildRestLattice(layer.bbox!, 2, 2), (v, i) => v + (i % 2 ? 3 : 0));
         const [plan] = fixtureBindings(snapshot, 'mouth');
-        const group = resolveGroup(snapshot.forms, plan.source);
+        const group = resolveGroup(snapshot.forms, plan.source, { createLocal: true });
         snapshot.forms.set(plan.source, { ...group, poses: Object.fromEntries(plan.poses.map(pose => [pose, { 'mouth-in': { cols: 2, rows: 2, points } }])) });
         await saveStepSnapshot(task, '.', snapshot);
         return { text: '检查完成' } as AgentResult;
@@ -454,7 +477,7 @@ test('step05_eye-detail 继承 step04_brows 后交接 step06_eyes 三轮自由�
           const uuid = plan.source === 'facial-brow-left' ? 'brow-l' : 'brow-r';
           const layer = snapshot.layers.find(item => item.uuid === uuid)!;
           const points = Array.from(buildRestLattice(layer.bbox!, 2, 2), (v, i) => v + (i % 2 ? 3 : 0));
-          const group = resolveGroup(snapshot.forms, plan.source);
+          const group = resolveGroup(snapshot.forms, plan.source, { createLocal: true });
           const poses = { ...group.poses };
           for (const pose of plan.poses) poses[pose] = { [uuid]: { cols: 2, rows: 2, points } };
           snapshot.forms.set(plan.source, { ...group, poses });
@@ -598,16 +621,6 @@ test('step05_eye-detail 继承 step04_brows 后交接 step06_eyes 三轮自由�
         }, signal);
         assert.equal(physRes.success, true);
         const afterPhys = JSON.parse((physRes.contentItems[0] as { text: string }).text);
-        // 拒绝编辑非眼部候选图层（例如 brow-l）。
-        await assert.rejects(
-          editForm.execute({
-            revision: afterPhys.revision,
-            source: 'facial-eye-physics',
-            pose: 'sparkle-dim',
-            operations: [{ op: 'set_appearance', targetId: 'brow-l', appearance: { opacity: 0.5 } }],
-          }, signal),
-          /只能编辑候选图层的局部物理网格或透明度：brow-l/,
-        );
         // 允许在眼部图层同时写入 opacity 与网格形变。
         const okForm = await editForm.execute({
           revision: afterPhys.revision,

@@ -136,9 +136,6 @@ test('native hair continues the same seven-round snapshot after interruption wit
       assert.deepEqual(inspection.completionMismatch, []);
       const fitted = await fit.execute({ ...args, action: 'fit', revision: inspection.revision, cols: 1, rows: 1 }, signal);
       assert.equal(fitted.success, true);
-      const { revision } = await readRig(scope);
-      await assert.rejects(edit.execute({ revision, source: 'head-xy', pose: 'left',
-        operations: [{ op: 'transform', targetId: ids[0], translate: [2, 0] }] }, signal), { code: 'POLICY' });
     }
     const poses = yaw ? ['left', 'right'] : state.next === 'xy'
       ? ['left-up', 'left-down', 'right-up', 'right-down'] : [state.next];
@@ -313,8 +310,8 @@ test('native hair continues the same seven-round snapshot after interruption wit
         assert.ok(result.success, item.text);
         return JSON.parse(item.text);
       };
-      const { revision, groups, source } = await call({ detail: 'full' }, 'inspect_physics');
-      assert.equal(source, 'head-physics');
+      const { revision, groups } = await call({ detail: 'full' }, 'inspect_physics');
+      const source = 'head-physics';
       const inputs = [{ type: 'x', param: 'ParamAngleX', reflect: true, weight: 80 },
         { type: 'x', param: 'ParamAngleY', weight: 20 }];
       const link = { length: 6, delay: .9, mobility: .85, acceleration: 1 };
@@ -326,7 +323,7 @@ test('native hair continues the same seven-round snapshot after interruption wit
         assert.deepEqual(groups, []);
         await assert.rejects(call({ revision, groups: [{ ...drop, primitives: [] }] }), /pendulum/);
         const forbidden = await tools.get('edit_parameter')!.execute({ revision, operations: [
-          { op: 'set_parameter', parameter: { id: 'ParamAngleX', min: -1, max: 1, default: 0 } },
+          { op: 'remove_parameter', id: 'ParamAngleX' },
         ] }, signal);
         assert.equal(forbidden.success, false);
         const params = await call({ revision, operations: ['ParamFringe', 'ParamTip', 'ParamEcho'].flatMap(id => [
@@ -334,8 +331,6 @@ test('native hair continues the same seven-round snapshot after interruption wit
           { op: 'set_binding', binding: { id, mode: 'blend', source, axes: [{ parameterId: id, keys: [-16, 0, 16] }],
             keyforms: { 0: id + 'In', 1: 'rest', 2: id + 'Out' } } },
         ]) }, 'edit_parameter');
-        await assert.rejects(call({ source, revision: params.revision, pose: 'ParamFringeOut',
-          operations: [{ op: 'transform', targetId: ids[0], translate: [2, 0] }] }, 'edit_form'), /候选图层/);
         const sculpt = await call({ source, revision: params.revision, poses: [
           { pose: 'ParamFringeIn', operations: [{ op: 'transform', targetId: ids[1], rotateDeg: -8, origin: [16, 0] }] },
           { pose: 'ParamFringeOut', operations: [{ op: 'transform', targetId: ids[1], rotateDeg: 12, origin: [16, 0] }] },
@@ -343,7 +338,7 @@ test('native hair continues the same seven-round snapshot after interruption wit
           { pose: 'ParamEchoIn', operations: [{ op: 'drag', targetId: ids[4], row: 2, col: 1, delta: [-2, -1] }] },
         ] }, 'edit_form');
         await assert.rejects(call({ revision: sculpt.revision, groups: [
-          { ...drop, outputs: [{ ...drop.outputs[0], param: 'ParamAngleX' }] }] }), /本地通道/);
+          { ...drop, outputs: [{ ...drop.outputs[0], param: 'ParamAngleX' }] }] }), /非标准非循环参数/);
         await call({ revision: sculpt.revision, groups: [drop] });
         await assert.rejects(call({ revision: sculpt.revision, groups: [drop] }), /Stale/);
         throw Error('interrupted physics');
@@ -701,10 +696,10 @@ test('native hair continues the same seven-round snapshot after interruption wit
           assert.ok(item.type === 'inputText');
           return JSON.parse(item.text);
         };
-        const { revision, groups, drivers, source } = await call({}, 'inspect_physics');
+        const { revision, groups, drivers } = await call({}, 'inspect_physics');
         assert.deepEqual(drivers, { x: 'ParamBodyAngleX', y: 'ParamBodyAngleY', angle: 'ParamBodyAngleZ' });
         if (turns === 1) {
-          assert.equal(source, 'body-physics');
+          const source = 'cloth-sway';
           assert.deepEqual(groups.slice(7).map((g: {id: string}) => g.id), dynamic.physics!.groups.map(g => g.id));
           const param = 'ParamCloth';
           const defined = await call({ revision, operations: [
@@ -788,11 +783,12 @@ test('native hair continues the same seven-round snapshot after interruption wit
       assert.equal(face.ParamBodyPosInputX, 10);
       assert.deepEqual(tracked.snapshot.vtube!.ParameterSettings.filter(p => p.Input.startsWith('FacePosition')).map(p => p.Input), ['FacePositionX']);
       assert.ok(rig.snapshot.forms.has('head-physics'));
-      assert.ok(rig.snapshot.forms.has('body-physics'));
+      assert.ok(rig.snapshot.forms.has('cloth-sway'));
       const { frames: motion } = planPreview(rig.snapshot, [{ time: 0, params: {} }, { time: .15, params: { ParamBodyInputX: 10 } }]);
       assert.ok(Math.abs(motion[Math.round(.15 * fps)].params.ParamCloth) > .01);
       assert.notEqual((await readRig({ taskRoot, stepDir, exporter: bodyExporter })).revision, before.revision);
       for (const file of nativeBodyFiles[bodyPhysicsStep]) assert.ok(archive.entries.has(file));
+      assert.ok(archive.entries.has('forms/cloth-sway.json'));
       for (const file of nativeBodyFiles[bodyShadingStep]) assert.ok(archive.entries.has(file));
       assert.ok(![...archive.entries.keys()].some(path => path === 'vtube.json'));
       const published = await exportFiles(run.root, { ...run.run, to: 'nine-axis' });
@@ -808,8 +804,8 @@ test('native hair continues the same seven-round snapshot after interruption wit
       assert.ok(final.rig?.forms.has('bodyPosX'));
       assert.equal(final.rig?.parameters.bindings.find(b => b.id === 'bodyPosX')?.source,
         'bodyPosX');
-      await rm(join(body, 'forms/body-physics.json'));
-      await assert.rejects(runBody(input, deps), /body-physics\.json/);
+      await rm(join(body, 'forms/cloth-sway.json'));
+      await assert.rejects(runBody(input, deps), /cloth-sway\.json/);
       turns = 0;
       await assert.rejects(runBody({ ...input, recovery: 'retry' }, deps), /interrupt body physics/);
       assert.equal(await statusOf(bodyVtubeStep), 'absent');

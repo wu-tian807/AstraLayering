@@ -70,16 +70,14 @@ export function facialScope(stage: keyof typeof facialScopes): { forms: string[]
   return { forms, params: FACE_PARAM_GROUPS.filter(g => groups.includes(g.id)).flatMap(g => g.ids) };
 }
 
-// Materialize only the definitions and writable files. Bindings belong to the artist.
+// Materialize only the standard parameter definitions. Forms and bindings belong to the artist.
 function seedFacial(upstream: StepSnapshot, stage: keyof typeof facialScopes): StepSnapshot {
   const scope = facialScope(stage);
   const parameters = [...upstream.parameters.parameters];
   for (const spec of facialParameterSpecs) {
     if (scope.params.includes(spec.id) && !parameters.some(p => p.id === spec.id)) parameters.push({ ...spec });
   }
-  const forms = new Map(upstream.forms);
-  for (const source of scope.forms) if (!forms.has(source)) forms.set(source, createFormGroup(source));
-  return validateSnapshot({ ...upstream, forms, parameters: { ...upstream.parameters, parameters } });
+  return validateSnapshot({ ...upstream, parameters: { ...upstream.parameters, parameters } });
 }
 
 export const seedFacialMouth = (base: StepSnapshot) => seedFacial(base, 'mouth');

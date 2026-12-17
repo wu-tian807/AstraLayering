@@ -388,14 +388,11 @@ test('independent stages retain original owners and accumulate optional tables a
   const root = await mkdtemp(join(tmpdir(), 'snapshot-chain-'));
   t.after(() => rm(root, { recursive: true, force: true }));
   const chain = defineSnapshotChain('models', [
-    { id: 'start/rig', forms: { pose: 'pose' } },
+    { id: 'start/rig' },
     { id: 'mapping', writes: ['vtube'] },
-    { id: 'motion', forms: { sway: 'sway' }, writes: ['physics'], artwork: 'edited.kra' },
+    { id: 'motion', writes: ['physics'], artwork: 'edited.kra' },
     { id: 'final' },
   ]);
-  assert.throws(() => defineSnapshotChain('models', [
-    { id: 'a', forms: { group: 'first' } }, { id: 'b', forms: { group: 'second' } },
-  ]), /already owned/);
   const s = rig();
   drive(s, binding('pose'), { on: { mesh: { opacity: .5 } } });
   const first = chain.stage('start/rig'), mapping = chain.stage('mapping'), motion = chain.stage('motion');
@@ -413,9 +410,6 @@ test('independent stages retain original owners and accumulate optional tables a
   drive(draft, binding('sway', 'y'), { on: {} });
   draft.physics = emptyPhysics;
   const pose = 'pose';
-  draft.parameters.bindings[0].source = 'other';
-  await assert.rejects(third.seed(draft), /forms\/pose.json/);
-  draft.parameters.bindings[0].source = pose;
   draft.parameters.parameters[0].max = 2;
   draft.forms.set('sway', k.createFormGroup('sway', { on: { mesh: { opacity: .8 } } }));
   await assert.rejects(third.seed(draft), /already driven/);

@@ -5,7 +5,7 @@ import { parseKraCatalog } from '../shared/deformer/materials.ts';
 import { safeTaskPath } from '../shared/task-paths.ts';
 import { angleArtwork } from './angle-artwork.ts';
 import { createRigEvaluator } from '../shared/deformer/evaluate.js';
-import { createFormGroup, resolveGroup, rigGeometry, validateSnapshot } from '../shared/deformer/mutate.js';
+import { resolveGroup, rigGeometry, validateSnapshot } from '../shared/deformer/mutate.js';
 import { loadStepSnapshot, saveStepSnapshot } from '../shared/deformer/snapshot.js';
 import type { NodePoseForm, KraLayerSnapshot, StepSnapshot, Vec2 } from '../shared/deformer/types.js';
 import { buildRestLattice, checkGridSafety, resolveRenderDensity } from '../shared/deformer/uv-grid.js';
@@ -24,10 +24,8 @@ export const headParameters = [xId, yId];
 
 export function checkHeadParameters(snapshot: StepSnapshot) {
   const specs = snapshot.parameters.parameters;
-  if (specs.length !== headParameters.length || !headParameters.every(id => specs.some(spec => spec.id === id)) ||
-      snapshot.parameters.bindings.some(b => b.source !== headAngleSource) || snapshot.vtube ||
-      [...snapshot.forms.keys()].some(source => source !== headAngleSource)) {
-    throw Error('POLICY: Step03 只负责头部 X/Y 参数和 head-xy 姿势组');
+  if (!headParameters.every(id => specs.some(spec => spec.id === id))) {
+    throw Error('缺少头部 X/Y 参数（ParamAngleX / ParamAngleY）');
   }
 }
 
@@ -51,7 +49,7 @@ export function initialAngleSnapshot(canvas: Vec2, layers: KraLayerSnapshot[], a
   return validateSnapshot({
     canvas, layers, deformers: { version: 3, kind: 'deformer-tree', axis, deformers: [], parents: {}, layerOverrides: {} },
     parameters: { version: 1, kind: 'parameters', parameters, bindings: [] },
-    forms: new Map([[headAngleSource, createFormGroup(headAngleSource)]]),
+    forms: new Map(),
   });
 }
 
@@ -77,13 +75,15 @@ export async function seedAngleModel(context: RigToolContext, cropFile: string) 
 }
 
 function angleGeometryCheck(snapshot: StepSnapshot) {
-  const evaluator = createRigEvaluator(snapshot), { poses } = resolveGroup(snapshot.forms, headAngleSource);
+  const evaluator = createRigEvaluator(snapshot);
   const forms = new Map<string, NodePoseForm[]>();
-  for (const pose of Object.values(poses)) for (const [id, form] of Object.entries(pose)) {
-    if (!form.points) continue;
-    const list = forms.get(id) ?? [];
-    list.push(form);
-    forms.set(id, list);
+  for (const group of snapshot.forms.values()) {
+    for (const pose of Object.values(group.poses)) for (const [id, form] of Object.entries(pose)) {
+      if (!form.points) continue;
+      const list = forms.get(id) ?? [];
+      list.push(form);
+      forms.set(id, list);
+    }
   }
   const grid = (id: string) => {
     const { bbox, quad } = latticeTarget(snapshot, id);
@@ -116,13 +116,15 @@ async function readAngleDelivery(context: RigToolContext) {
 export async function verifyAngleRound(context: RigToolContext, round: AxisRound | 'xy') {
   const snapshot = await readAngleDelivery(context);
   checkHeadParameters(snapshot);
-  const { poses } = resolveGroup(snapshot.forms, headAngleSource);
   const spec = (id: string) => snapshot.parameters.parameters.find(p => p.id === id)!;
   const x = spec(xId), y = spec(yId);
   const check = angleGeometryCheck(snapshot);
   for (const id of round === 'xy' ? headParameters : [round === 'left' ? xId : yId]) {
     const tracks = snapshot.parameters.bindings.filter(b => b.axes.some(a => a.parameterId === id));
-    if (!tracks.some(b => Object.values(b.keyforms).some(name => Object.keys(poses[name] ?? {}).length))) {
+    if (!tracks.some(b => {
+      const poses = resolveGroup(snapshot.forms, b.source).poses;
+      return Object.values(b.keyforms).some(name => Object.keys(poses[name] ?? {}).length);
+    })) {
       throw Error(id + ' 缺少已绑定的关键形');
     }
     const keys = new Set(tracks.flatMap(b => b.axes.filter(a => a.parameterId === id).flatMap(a => a.keys)));

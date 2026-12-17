@@ -52,7 +52,6 @@ export async function prepareFacialExpressions(
     stepDir: taskRoot,
     kraPath,
     krita: options.krita,
-    writableForms: [],
     writableAnimations: [],
     assertEdit,
   };

@@ -10,7 +10,7 @@ import { validateSnapshot } from '../../shared/deformer/mutate.js';
 import type { NodePoseForm, PhysicsGroupDef, StepSnapshot } from '../../shared/deformer/types.js';
 import type { PhysicsPrimitive } from '../../shared/physics.js';
 import { authorPhysics } from '../../shared/tests/physics-fixture.ts';
-import { drivers, finishBodyPose, seedBodyShading } from '../body-poses.ts';
+import { drivers, finishBodyPose } from '../body-poses.ts';
 import { createVTubeMapper } from '../../shared/deformer/vtube.js';
 import { createPhysicsRuntime } from '../../shared/deformer/physics.js';
 import { fps, planPreview, type Key } from '../../shared/tools/view_rig/motion.ts';
@@ -58,7 +58,7 @@ function character(parts: string[], corner = false, xpos = true) {
       poses[b][part] = move(-dx, -dy);
     }
     if (step === bodyVerticalStep && corner) poses.rightUp[parts[0]] = move(1, 0);
-    snapshot = validateSnapshot(finishBodyPose(draft, step, source));
+    snapshot = validateSnapshot(finishBodyPose(draft, step));
   }
   const translated = fixturePose(snapshot, bodyXposStep, 'bodyPosX', corner);
   const { poses } = translated.forms.get('bodyPosX')!;
@@ -67,7 +67,7 @@ function character(parts: string[], corner = false, xpos = true) {
     poses.right[part] = move(1, 0);
   }
   if (corner && xpos) poses.rightShiftLeft[parts[0]] = move(0, 2);
-  const driven = validateSnapshot(seedBodyDrives(finishBodyPose(translated, bodyXposStep, 'bodyPosX')));
+  const driven = validateSnapshot(seedBodyDrives(finishBodyPose(translated, bodyXposStep)));
   assert.deepEqual(driven.vtube, snapshot.vtube);
   return { ...driven, vtube: trackingMap(driven.parameters, { reverseX: false, reverseZ: false, movement: xpos ? 'model' : 'off' }) };
 }
@@ -176,7 +176,7 @@ test('a held lateral position interpolates grounded stances, including between t
   assert.deepEqual(draft.parameters.bindings.filter(b => b.source === 'bodyPosX').map(b => b.id), ['bodyPosX', 'bodyXPosX']);
   poses.left = { leftFoot: move(-4, 0), torso: move(-2, 0) };
   poses.right = { rightFoot: move(4, 0), torso: move(2, 0) };
-  const ev = createRigEvaluator(validateSnapshot(finishBodyPose(draft, bodyXposStep, 'bodyPosX')));
+  const ev = createRigEvaluator(validateSnapshot(finishBodyPose(draft, bodyXposStep)));
   for (const shift of [-10, -5, -2.5, 0, 2.5, 5, 10]) {
     const { drawables } = ev.evaluate({ ParamBodyPosX: shift }, { applyPhysics: false });
     const point = (id: string) => Array.from(drawables.find(d => d.id === id)!.positions.slice(0, 2));
@@ -206,7 +206,6 @@ test('skipping a shift leaves no binding, shading, driver or tracking target', (
   assert.ok(!s.parameters.parameters.some(p => p.id.startsWith('ParamBodyPos')));
   assert.ok(!s.physics!.groups.some(g => g.id === 'BodyDrivePosX'));
   checkBodyDrives(s);
-  assert.ok(!seedBodyShading(s).parameters.bindings.some(b => b.id === 'bodyShadePosX'));
   const options = { reverseX: false, reverseZ: false };
   for (const movement of ['host', 'off'] as const) {
     checkBodyTracking(s.parameters, trackingMap(s.parameters, { ...options, movement }));
@@ -214,7 +213,7 @@ test('skipping a shift leaves no binding, shading, driver or tracking target', (
   assert.throws(() => trackingMap(s.parameters, { ...options, movement: 'model' }), /ParamBodyPosInputX/);
   const draft = fixturePose(s, bodyXposStep, 'bodyPosX');
   draft.forms.get('bodyPosX')!.poses.right.seat = move(1, 0);
-  assert.equal(finishBodyPose(draft, bodyXposStep, 'bodyPosX'), draft);
+  assert.equal(finishBodyPose(draft, bodyXposStep), draft);
 });
 
 test('non-centred angle and shift ranges retain the original rest key through tracking and drives', () => {

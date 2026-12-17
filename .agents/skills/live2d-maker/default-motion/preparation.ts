@@ -1,7 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import {
-defaultMotionBlendForm,
 defaultMotionBreathSpec,
 defaultMotionPlanPath,
 seedDefaultMotionSnapshot,
@@ -10,14 +9,14 @@ type DefaultMotionPlan,
 type DefaultMotionSource,
 } from '../shared/default-motion.ts';
 import { loadRigMaterials, parseKraCatalog } from '../shared/deformer/materials.ts';
+import { resolveGroup } from '../shared/deformer/mutate.js';
 import { FACE_PARAM_IDS, POSE_AXES } from '../shared/deformer/parameter-catalog.js';
 import { loadStepSnapshot, saveStepSnapshot } from '../shared/deformer/snapshot.js';
 import type { StepSnapshot } from '../shared/deformer/types.js';
 import { safeTaskPath } from '../shared/task-paths.ts';
 import type { PhysicsContext } from '../shared/tools/edit_physics/author.ts';
-import { isWritableForm } from '../shared/tools/rig-scope.ts';
 import { modelSteps, modelVersion } from '../workflow/model-files.ts';
-import { readExecution } from '../workflow/executions.ts';
+import { readExecution, reserveOutputs } from '../workflow/executions.ts';
 import { requireCurrentLayout } from '../workflow/layout.ts';
 
 /** 面捕主轴参数集合：默认待机（role=idle）动画禁止覆盖这些参数，防止与实时面捕打架。 */
@@ -88,18 +87,7 @@ export async function prepareDefaultMotionActiveIdle(taskRoot: string, _stepDir:
   if (!sourceRecord || options.upstreamStep && sourceRecord.upstream !== options.upstreamStep) throw Error('请按所选的上游重新规划默认动画。');
   const base = seedDefaultMotionSnapshot(await currentModel(taskRoot, options));
 
-  const localFormSource = defaultMotionBlendForm;
-  const localFormFile = `forms/${localFormSource}.json`;
-  const writableForms = [localFormSource];
-
   function assertEdit(next: StepSnapshot, phase: 'edit' | 'physics' | 'final' = 'edit') {
-    for (const binding of next.parameters.bindings) {
-      if (!isWritableForm(writableForms, binding.source)) continue;
-      if (binding.mode !== 'blend') {
-        throw Error(`本步骤新增绑定 ${binding.id} 必须使用 mode: "blend"，避免覆盖既有几何`);
-      }
-    }
-
     for (const ref of next.motions?.motions ?? []) {
       if (ref.role !== 'idle') continue;
       const doc = next.animations?.get(ref.source);
@@ -113,11 +101,16 @@ export async function prepareDefaultMotionActiveIdle(taskRoot: string, _stepDir:
 
     if (phase === 'edit') return;
 
-    const localGroup = next.forms.get(localFormSource) ?? next.forms.get(localFormFile);
-    const hasLocalPose = Object.values(localGroup?.poses ?? {}).some(pose => Object.keys(pose).length > 0);
+    const hasBreathOrActivePose = next.parameters.bindings.some(binding => {
+      if (!binding.axes.some(axis => axis.parameterId === defaultMotionBreathSpec.id || !TRACKING_MAIN_PARAM_IDS.has(axis.parameterId))) {
+        return false;
+      }
+      const poses = resolveGroup(next.forms, binding.source).poses;
+      return Object.values(binding.keyforms).some(name => Object.keys(poses[name] ?? {}).length > 0);
+    });
     const hasBreathPhysics = (next.physics?.groups ?? []).some(group =>
       group.inputs.some(input => input.param === defaultMotionBreathSpec.id && input.weight > 0));
-    if (!hasLocalPose && !hasBreathPhysics) {
+    if (!hasBreathOrActivePose && !hasBreathPhysics) {
       throw Error('尚未写入任何有源物理或呼吸关键形改动，请先完成有源物理轮次');
     }
 
@@ -141,9 +134,7 @@ export async function prepareDefaultMotionActiveIdle(taskRoot: string, _stepDir:
     kraPath: sourceRecord.document,
     krita: options.krita,
     base,
-    source: localFormSource,
     allowOpacity: true,
-    writableForms: [localFormSource],
     writableAnimations: undefined,
     writableExpressions: [],
     assertEdit: snapshot => assertEdit(snapshot, 'edit'),
@@ -155,7 +146,7 @@ export async function prepareDefaultMotionActiveIdle(taskRoot: string, _stepDir:
   };
 
   const loadCurrent = () => loadStepSnapshot(taskRoot, '.', base.layers, { canvas: base.canvas, includeLocalForms: true });
-  await saveStepSnapshot(taskRoot, '.', base, { writableForms, writeMotions: true, writableAnimations: [], writableExpressions: [] });
+  await saveStepSnapshot(taskRoot, '.', base, { beforeWrite: reserveOutputs, writeMotions: true, writableAnimations: [], writableExpressions: [] });
   assertEdit(await loadCurrent(), 'edit');
 
   return {

@@ -13,26 +13,29 @@ export async function prepareBodyStage(taskRoot: string, id: Exclude<NativeBodyS
   const stage = bodyModels.stage(id);
   const stepDir = taskRoot;
   const materials = await loadRigMaterials(taskRoot, '.', options);
-  const { base, seed, check, initialized, repairTables } = await openSnapshotStage(taskRoot, stage, materials, undefined,
+  const { base, seed, check, repairTables } = await openSnapshotStage(taskRoot, stage, materials, undefined,
     id === bodyPhysicsStep ? seedBodyDrives : undefined);
-  const context: PhysicsContext = { ...options, taskRoot, stepDir, base, source: (stage.formGroup ?? stage.blendForm)!,
-    editableParameters: id === bodyVtubeStep ? [] : id === bodyPhysicsStep ? undefined : [bodyAxes[id]],
-    kraPath: materials.kraPath, writableForms: stage.writableForms, assertEdit(snapshot) {
+  const baseContext = { ...options, taskRoot, stepDir, base,
+    kraPath: materials.kraPath, assertEdit(snapshot: import('../shared/deformer/types.js').StepSnapshot) {
       if (id === bodyPhysicsStep) {
         checkBodyDrives(snapshot);
         scope!.checkLocal(snapshot);
       } else if (id !== bodyVtubeStep) {
         check(snapshot);
       }
-    },
-    drivers };
-  const scope = id === bodyPhysicsStep ? physicsScope(context, await readShadowBindings(taskRoot, stepDir)) : undefined;
-  if (!initialized && id !== bodyVtubeStep) {
-    if (id === bodyPhysicsStep) {
-      await seed(seedPhysics(context));
-    } else {
-      await seed(seedBodyPose(base, id, context.source));
+    } };
+  const context: PhysicsContext | import('../shared/tools/rig-context.ts').RigToolContext = id === bodyPhysicsStep
+    ? { ...baseContext, drivers }
+    : baseContext;
+  const scope = id === bodyPhysicsStep ? physicsScope(context as PhysicsContext, await readShadowBindings(taskRoot, stepDir)) : undefined;
+  if (id === bodyPhysicsStep) {
+    if (!base.physics?.groups.some(g => g.id === 'BodyDriveX') || !base.physics) {
+      await seed(seedPhysics({ base: seedBodyDrives(base) }));
+    } else if (!await readRig(context).then(r => Boolean(r.snapshot.physics?.groups.some(g => g.id === 'BodyDriveX')))) {
+      await seed(seedPhysics({ base }));
     }
+  } else if (id !== bodyVtubeStep && !base.parameters.parameters.some(p => p.id === bodyAxes[id])) {
+    await seed(seedBodyPose(base, id));
   }
   context.assertEdit!((await readRig(context)).snapshot);
   const verify = async (final = true, directions?: BodyDirections) => {
@@ -42,11 +45,11 @@ export async function prepareBodyStage(taskRoot: string, id: Exclude<NativeBodyS
       const result = directions ? await repairTables({ ...snapshot, vtube: trackingMap(snapshot.parameters, directions) }) : snapshot;
       checkBodyTracking(result.parameters, result.vtube);
     } else if (id === bodyPhysicsStep) {
-      if (final) scope!.checkLocal(snapshot, true);
+      scope!.checkLocal(snapshot);
     } else {
-      const finished = finishBodyPose(snapshot, id, context.source);
+      const finished = finishBodyPose(snapshot, id);
       if (final) await repairTables(finished);
     }
   };
-  return { context, verify, physics: scope && { project: projectPhysicsShadows(context.source, scope.parts) } };
+  return { context, verify, physics: scope && { context: context as PhysicsContext, project: projectPhysicsShadows(scope.parts) } };
 }

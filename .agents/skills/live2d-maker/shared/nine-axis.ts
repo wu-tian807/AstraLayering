@@ -15,12 +15,12 @@ export const hairSource = 'hair-xy';
 export const hairBindingId = 'hairXY';
 // Only these steps publish native model snapshots, in inheritance order.
 export const headModels = defineSnapshotChain('nine-axis', [
-  { id: headAngleModelStep, formGroup: headAngleSource, artwork: kraFileNames.characterNineAxis },
-  { id: headHairStep, formGroup: hairSource },
-  { id: headAccessoriesStep, formGroup: 'accessories-xy', artwork: kraFileNames.characterNineAxis, shadows: true },
-  { id: headRollStep, forms: { headZ: 'head-z' } },
-  { id: headJawStep, formGroup: 'jaw-xy', artwork: kraFileNames.characterNineAxis, shadows: true },
-  { id: headPhysicsStep, blendForm: 'head-physics', writes: ['physics'] },
+  { id: headAngleModelStep, artwork: kraFileNames.characterNineAxis },
+  { id: headHairStep },
+  { id: headAccessoriesStep, artwork: kraFileNames.characterNineAxis, shadows: true },
+  { id: headRollStep },
+  { id: headJawStep, artwork: kraFileNames.characterNineAxis, shadows: true },
+  { id: headPhysicsStep, writes: ['physics'] },
 ]);
 export const headModelSteps = headModels.ids;
 export const nineAxisSteps = [

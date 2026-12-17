@@ -9,6 +9,7 @@ import { headModels, headRollStep } from '../shared/nine-axis.ts';
 import { layerPaths } from '../shared/tools/rig-context.ts';
 
 export function withHeadRoll(base: StepSnapshot): StepSnapshot {
+  if (base.parameters.bindings.some(b => b.id === 'headZ')) return base;
   const paths = layerPaths(base);
   const paint = base.layers.filter(layer => layer.nodeType === 'paintlayer' && layer.bbox);
   const upper = paint.find(layer => /(?:^|\/)neck\/upper$/.test(paths.get(layer.uuid)!));

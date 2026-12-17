@@ -14,6 +14,7 @@ function driveScale({ min, max }: ParameterSpec) {
 // Pose drives precede all existing consumers. Each pose has one
 // output. Translation moves its suspension point without changing the rest angle.
 export function seedBodyDrives(base: StepSnapshot): StepSnapshot {
+  if (base.physics?.groups.some(g => g.id === 'BodyDriveX')) return base;
   const parameters = [...base.parameters.parameters];
   const groups: PhysicsGroupDef[] = [];
   const { id: target, driver: param } = POSE_AXES.position.PosX;

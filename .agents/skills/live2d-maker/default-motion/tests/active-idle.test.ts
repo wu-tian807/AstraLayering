@@ -155,16 +155,16 @@ test('step02_active-idle enforces static blend/idle boundaries while keeping loc
   validChild.deformers.parents!['22222222-2222-4222-8222-222222222222'] = 'rot_zipper';
   assert.doesNotThrow(() => prepared.context.assertEdit?.(validChild));
 
-  // Local binding in default-motion must use mode="blend" (primary is rejected).
-  const badBinding = structuredClone(base);
-  badBinding.parameters.bindings.push({
-    id: 'bad_primary',
-    source: defaultMotionBlendForm,
-    mode: 'primary',
+  // Creating a free-named form file for a new deformation application is allowed.
+  const customForm = structuredClone(base);
+  customForm.parameters.bindings.push({
+    id: 'breath_chest',
+    source: 'breath-chest',
+    mode: 'blend',
     axes: [{ parameterId: 'ParamBreath', keys: [0, 1] }],
     keyforms: { 0: 'rest', 1: 'inhale' },
   });
-  assert.throws(() => prepared.context.assertEdit?.(badBinding), /mode: "blend"/);
+  assert.doesNotThrow(() => prepared.context.assertEdit?.(customForm));
 
   // Reclassifying any motion targeting face-tracking main axis ParamAngleX as role=idle is rejected.
   const promotedTrigger = structuredClone(base);
@@ -348,7 +348,6 @@ test('step02_active-idle runs two rounds on one persistent session, resumes mid-
   assert.deepEqual(opening.groups.map((group: { id: string }) => group.id), ['hair']);
   const saved = await loadStepSnapshot(task, '.', upstreamSnapshot().layers, { canvas: [512, 512], includeLocalForms: true });
   assert.ok(saved.parameters.parameters.some(p => p.id === 'ParamBreath'));
-  assert.ok(saved.forms.has(defaultMotionBlendForm));
   assert.deepEqual(saved.physics?.groups.map(g => g.id), ['zipper_phys']);
   assert.ok(saved.physics?.groups[0].inputs.some(i => i.param === 'ParamBreath'));
   assert.ok(saved.motions?.motions.some(m => m.id === 'breath' && m.role === 'idle'));

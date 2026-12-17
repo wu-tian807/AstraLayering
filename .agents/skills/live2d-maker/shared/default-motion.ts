@@ -134,24 +134,18 @@ export function validateDefaultMotionPlan(raw: unknown): DefaultMotionPlan {
 /**
  * 幂等初始化 step02_active-idle 快照：
  * 1. 确保标准参数 ParamBreath（0..1，默认 0）存在；
- * 2. 确保局部叠加关键形组 forms/default-motion.json 存在；
- * 3. 确保 motions 清单、animations 映射与 physics 表已初始化（保留上游已有资产）。
+ * 2. 确保 motions 清单、animations 映射与 physics 表已初始化（保留上游已有资产）。
  */
 export function seedDefaultMotionSnapshot(upstream: StepSnapshot): StepSnapshot {
   const existingBreath = upstream.parameters.parameters.find(spec => spec.id === defaultMotionBreathSpec.id);
   const parameters = existingBreath
     ? upstream.parameters.parameters
     : [...upstream.parameters.parameters, { ...defaultMotionBreathSpec }];
-  const forms = new Map(upstream.forms);
-  if (!forms.has(defaultMotionBlendForm)) {
-    forms.set(defaultMotionBlendForm, createFormGroup(defaultMotionBlendForm, {}));
-  }
   const motions = upstream.motions ?? { version: 1 as const, kind: 'motions' as const, motions: [] };
   const animations = new Map(upstream.animations ?? []);
   const physics = upstream.physics ?? { version: 2 as const, kind: 'physics3' as const, fps: 60, groups: [] };
   return validateSnapshot({
     ...upstream,
-    forms,
     parameters: { ...upstream.parameters, parameters },
     physics,
     motions,

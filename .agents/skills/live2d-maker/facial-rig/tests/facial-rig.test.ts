@@ -65,17 +65,12 @@ test('眉毛六轴与眼部六参种子函数幂等且互不干扰', () => {
   assert.deepEqual(seedFacialBrows(withBrows), withBrows);
   assert.equal(withBrows.parameters.parameters.filter(spec => spec.id.startsWith('ParamBrow')).length, 6);
   assert.deepEqual(withBrows.parameters.bindings, []);
-  assert.equal(withBrows.forms.has('facial-brow-left'), true);
-  assert.equal(withBrows.forms.has('facial-brow-right'), true);
 
   const withEyes = seedFacialEyes(withBrows);
   assert.deepEqual(seedFacialEyes(withEyes), withEyes);
   for (const id of ['ParamEyeLOpen', 'ParamEyeROpen', 'ParamEyeLSmile', 'ParamEyeRSmile', 'ParamEyeBallX', 'ParamEyeBallY']) {
     assert.ok(withEyes.parameters.parameters.some(spec => spec.id === id), id);
   }
-  assert.equal(withEyes.forms.has('facial-eye-left'), true);
-  assert.equal(withEyes.forms.has('facial-eye-right'), true);
-  assert.equal(withEyes.forms.has('facial-eye-ball'), true);
 });
 
 test('按图层路径归类五官候选', () => {
@@ -126,7 +121,9 @@ test('上游步骤重跑后，下游继承快照会刷新', async t => {
   const seeded = seedFacialMouth(base);
   seeded.parameters.bindings.push({ id: 'smile', source: 'facial-mouth', mode: 'blend',
     axes: [{ parameterId: 'ParamMouthForm', keys: [0, 1] }], keyforms: { '0': 'rest', '1': 'mouth-closed-smile' } });
-  seeded.forms.get('facial-mouth')!.poses['mouth-closed-smile'] = {};
+  const initialGroup = resolveGroup(seeded.forms, 'facial-mouth', { createLocal: true });
+  initialGroup.poses['mouth-closed-smile'] = {};
+  seeded.forms.set('facial-mouth', initialGroup);
   await saveStepSnapshot(task, '.', seeded);
 
 

@@ -57,16 +57,16 @@ Step03 的第四轮处理脸部斜角。Step04 继承 Step03，负责所有头�
 
 ## 原生步骤的交接
 
-[headModels](../shared/nine-axis.ts) 统一声明步骤先后、关键形归属、可选表与画稿。新增步骤按[累计模型快照](../shared/README.md#累计模型快照)接入。
+[headModels](../shared/nine-axis.ts) 统一声明步骤先后、可选表与画稿，各步按形变应用自由创建 `forms/*.json`。新增步骤按[累计模型快照](../shared/README.md#累计模型快照)接入。
 
-| 步骤 | 模型与关键形 |
+| 步骤 | 模型交付 |
 | --- | --- |
-| Step03 | `deformers.json`、`parameters.json`、`forms/head-xy.json` |
-| Step04 | `forms/hair-xy.json` |
-| Step05 | `forms/accessories-xy.json`、画稿和投影 |
-| Step06 | `forms/head-z.json` |
-| Step07 | `forms/jaw-xy.json`、画稿和投影 |
-| Step08 | `physics.json`、`forms/head-physics.json` |
+| Step03 | `deformers.json`、`parameters.json` 及脸部/五官关键形 |
+| Step04 | 头发关键形（按需补画 `character.kra`） |
+| Step05 | 头饰关键形、画稿和投影 |
+| Step06 | `forms/head-z.json`（程序生成） |
+| Step07 | 下颌线/明暗关键形、画稿和投影 |
+| Step08 | `physics.json` 及物理关键形 |
 
 Step08 使用独立的 `nine_axis_head_physics_agent_model`，在工作台「管线配置 → 环境与模型 → 头部物理制作」设置，也可在 skill 目录的 `.env` 中设置。例如单独试用 `gpt-6.3-astra-medium`，无需改动脸部或头发制作的模型。
 

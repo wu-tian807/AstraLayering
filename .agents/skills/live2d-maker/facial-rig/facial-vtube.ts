@@ -49,7 +49,6 @@ export async function prepareFacialVtube(
     stepDir: taskRoot,
     kraPath,
     krita: options.krita,
-    writableForms: [],
     writableAnimations: [],
     assertEdit,
   };

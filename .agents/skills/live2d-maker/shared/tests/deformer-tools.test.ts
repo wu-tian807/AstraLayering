@@ -238,7 +238,7 @@ test('a hand-sculpted key resamples its shared cast from rest after edits and re
   const base = await readSnapshot(context);
   const parts = physicsParts({ ...context, base, drivers: {}, source: 'physics' },
     { shadows: [{ shadowLayerUuid: 'body', casterLayerUuids: ['left', 'right'] }] });
-  const edit = createEditFormTool(context, projectPhysicsShadows('physics', parts));
+  const edit = createEditFormTool(context, projectPhysicsShadows(parts));
   const change = async (targetId: string, move: boolean) => {
     const { revision } = await readRig(context);
     await call(edit, { revision, source: 'physics', pose: 'out',
@@ -278,10 +278,9 @@ test('long pendulums and multiple independently driven groups can deform the sam
 
 test('physics groups survive a read-only stage and support scoped multi-driver edits in another section', async t => {
   const { taskRoot, step, kra, context } = await fixture(t);
-  const first = defineSnapshotChain('rig', [{ id: 'authoring', blendForm: 'head-physics', writes: ['physics'] }]).stage('authoring');
-  assert.throws(() => defineSnapshotChain('next', [{ id: 'motion', blendForm: 'head-physics', writes: ['physics'] }], first), /Duplicate blend form/);
+  const first = defineSnapshotChain('rig', [{ id: 'authoring', writes: ['physics'] }]).stage('authoring');
   const chain = defineSnapshotChain('next', [
-    { id: 'carry' }, { id: 'motion', blendForm: 'body-physics', writes: ['physics'] }, { id: 'end' },
+    { id: 'carry' }, { id: 'motion', writes: ['physics'] }, { id: 'end' },
   ], first);
   const base = await readSnapshot(context);
   base.parameters.parameters = ['X', 'Y', 'Z'].map(param);
@@ -301,23 +300,18 @@ test('physics groups survive a read-only stage and support scoped multi-driver e
   assert.throws(() => carry.check({ ...copied, physics: undefined }), /physics.json/);
   const stage = chain.stage('motion');
   const motion = await openSnapshotStage(taskRoot, stage, base);
-  const child: PhysicsContext = { ...head, angleRange: 15, base: motion.base, kraPath: kra, stepDir: '.', source: stage.blendForm!,
-    targets: new Set(['left', 'body']), assertEdit: motion.check, writableForms: stage.writableForms };
+  const child: PhysicsContext = { ...head, angleRange: 15, base: motion.base, kraPath: kra, stepDir: '.', source: 'body-physics',
+    targets: new Set(['left', 'body']), assertEdit: motion.check };
   await motion.seed(authorPhysics(child, [group('body')], undefined));
   await motion.seed(authorPhysics(child, [group('body')], undefined));
   const seeded = await readSnapshot(child);
   const edit = createEditPhysicsTool(child);
   const inspect = () => call(createInspectPhysicsTool(child), { detail: 'full' });
-  const { revision, groups, scope } = await inspect();
+  const { revision, groups } = await inspect();
   assert.deepEqual(groups.slice(0, before.physics!.groups.length).map((g: { id: string }) => g.id), before.physics!.groups.map(g => g.id));
-  assert.equal(scope.writableForm, 'body-physics');
-  assert.deepEqual(scope.readOnlyForms, ['head-physics']);
-  assert.deepEqual(scope.existingGroupIds, before.physics!.groups.map(g => g.id));
-  assert.deepEqual(scope.localGroupIds, groups.slice(before.physics!.groups.length).map((g: { id: string }) => g.id));
   const readOnlyInspected = await call(createInspectPhysicsTool({ taskRoot, stepDir: '.', kraPath: kra }), {});
-  assert.equal(readOnlyInspected.scope.readOnly, true);
-  assert.ok(readOnlyInspected.scope.readOnlyForms.includes('head-physics'));
-  assert.ok(readOnlyInspected.scope.readOnlyForms.includes('body-physics'));
+  assert.equal(readOnlyInspected.drivers, undefined);
+  assert.equal(readOnlyInspected.groupCount, groups.length);
   assert.ok(!await readdir(step).then(items => items.includes('workspace')));
   const patches = before.physics!.groups.filter(g => ['left', 'ParamLift_left_0'].includes(g.id)).map(g => {
     const y = g.inputs.find(i => i.param === 'Y')!;
@@ -706,22 +700,21 @@ test('local inspection and cross-group mirroring keep the source and destination
   assert.deepEqual(local.deformers.map((node: { id: string }) => node.id), ['eye-warp']);
   assert.deepEqual(local.forms[0].authored.close, ['left']);
   assert.equal(local.revision, revision);
-  const restricted = createInspectParametersTool({ ...context, writableForms: ['right-eye'] });
-  const summary = await call(restricted, {});
-  assert.deepEqual(summary, { ...await call(inspect, {}), writableForms: ['right-eye'] });
-  const body = await call(restricted, { pathPrefix: 'body' });
+  const summary = await call(inspect, {});
+  assert.deepEqual(summary.forms, ['left-eye']);
+  const body = await call(inspect, { pathPrefix: 'body' });
   assert.deepEqual(body.layers.map((layer: { uuid: string }) => layer.uuid), ['body']);
-  assert.deepEqual(Object.keys(body).sort(), ['layers', 'revision', 'writableForms']);
-  const other = await call(restricted, { sources: ['left-eye'] });
+  assert.deepEqual(Object.keys(body).sort(), ['layers', 'revision']);
+  const other = await call(inspect, { sources: ['left-eye'] });
   assert.deepEqual(other.forms, local.forms);
   assert.ok(!('layers' in other) && !('deformers' in other));
-  const target = await call(restricted, { targetIds: ['left'] });
+  const target = await call(inspect, { targetIds: ['left'] });
   assert.deepEqual(target.layers, local.layers);
   assert.deepEqual(target.forms, local.forms);
   assert.ok(!('shadows' in target));
-  assert.equal((await call(restricted, { include: ['layers'] })).layers.length, 6);
-  assert.equal((await call(restricted, { bindingStatus: 'all' })).layers.length, 6);
-  const combined = await call(restricted, { pathPrefix: 'body', sources: ['left-eye'] });
+  assert.equal((await call(inspect, { include: ['layers'] })).layers.length, 6);
+  assert.equal((await call(inspect, { bindingStatus: 'all' })).layers.length, 6);
+  const combined = await call(inspect, { pathPrefix: 'body', sources: ['left-eye'] });
   assert.deepEqual(combined.layers, body.layers);
   assert.deepEqual(combined.forms, other.forms);
   assert.ok(!('deformers' in combined));
@@ -1715,18 +1708,16 @@ test('inspect_physics exposes progressive summary-to-detail views, solver-ordere
 
   await assert.rejects(call(emptyInspect, { groupIds: ['no_such_group'] }), /Unknown physics group/);
 
-  // A read-only stage context with source: undefined must not leak editing drivers or candidates.
-  const readOnlyCtx = { ...context, base, source: undefined as unknown as string, drivers: { x: 'ParamAngleX' } };
+  // A read-only stage context without drivers must not leak editing drivers or candidates.
+  const readOnlyCtx = { ...context, base };
   const readOnlyResult = await call(createInspectPhysicsTool(readOnlyCtx), { includeCandidates: true });
-  assert.equal(readOnlyResult.source, undefined);
   assert.equal(readOnlyResult.drivers, undefined);
   assert.equal(readOnlyResult.candidates, undefined);
 
-  // With PhysicsContext, source & drivers are always exposed and candidates stay opt-in; pure fields round-trip straight into edit_physics.
-  const physContext = { ...context, base, source: 'physics', drivers: { x: 'ParamAngleX' } };
+  // With PhysicsContext, drivers are exposed and candidates stay opt-in; pure fields round-trip straight into edit_physics.
+  const physContext = { ...context, base, drivers: { x: 'ParamAngleX' } };
   const physInspect = createInspectPhysicsTool(physContext);
   const withMeta = await call(physInspect, { groupIds: ['strand_group'] });
-  assert.equal(withMeta.source, 'physics');
   assert.deepEqual(withMeta.drivers, { x: 'ParamAngleX' });
   assert.equal(withMeta.candidates, undefined);
   const { downstream: _downstream, ...roundTripGroup } = withMeta.groups[0];

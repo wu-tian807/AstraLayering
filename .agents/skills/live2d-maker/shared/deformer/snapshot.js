@@ -138,6 +138,13 @@ export async function readStepTable(taskRoot, stepDir, key) {
 }
 
 // Task-relative dependencies for delivery, recovery and revision tracking.
+export async function stepFormFiles(taskRoot, stepDir) {
+  const parameters = await readStepTable(taskRoot, stepDir, 'parameters');
+  if (parameters === undefined) return [];
+  const sources = validateParameters(parameters).bindings.map(binding => stepFormSource(stepDir, binding.source));
+  return [...new Set(sources)];
+}
+
 export async function stepMotionFiles(taskRoot, stepDir) {
   const manifest = await readStepTable(taskRoot, stepDir, 'motions');
   if (manifest === undefined) return [];
