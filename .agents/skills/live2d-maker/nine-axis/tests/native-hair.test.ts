@@ -536,9 +536,9 @@ test('native hair continues the same seven-round snapshot after interruption wit
       const before = await readRig({ taskRoot, stepDir, exporter });
       const input = { name: options.name, dir: root, step: bodyPhysicsStep };
       const poses = [
-        [bodyTurnStep, 'body_nine_axis_turn', 'bodyX', 'left', 'right', [-4, 0]],
-        [bodyVerticalStep, 'body_nine_axis_vertical', 'bodyY', 'down', 'up', [0, 3]],
-        [bodyTiltStep, 'body_nine_axis_tilt', 'bodyZ', 'left', 'right', [-6, 0]],
+        [bodyTurnStep, 'body_nine_axis_turn', 'bodyX', 'left', 'right', [-4, 0], 'body-turn.mp4'],
+        [bodyVerticalStep, 'body_nine_axis_vertical', 'bodyY', 'down', 'up', [0, 3], 'body-pitch.mp4'],
+        [bodyTiltStep, 'body_nine_axis_tilt', 'bodyZ', 'left', 'right', [-6, 0], 'body-tilt.mp4'],
         [bodyDistanceStep, 'body_nine_axis_distance', 'bodyDistance', 'back', 'forward', [-2, 0]],
         [bodyTranslationStep, 'body_nine_axis_translation', 'bodyTranslation', 'left', 'right', [-1, 0]],
       ] as const;
@@ -561,17 +561,15 @@ test('native hair continues the same seven-round snapshot after interruption wit
           assert.equal((await sharp(preview.savedPath).metadata()).format, 'png');
         }
       }
-      const poseStep = async ([id, role, source, negative, positive, delta]: typeof poses[number], upstream = head) => {
+      const poseStep = async ([id, role, source, negative, positive, delta, reference]: typeof poses[number], upstream = head) => {
         const path = join(taskRoot, 'body-nine-axis', id);
+        const clip = reference && stepKnowledge('body-nine-axis', id).reference(reference);
+        if (clip) assert.equal((await readFile(clip)).toString('ascii', 4, 8), 'ftyp');
         let calls = 0;
         const stageDeps = { rig: { exporter: exporter }, agents: { async run(task: AgentTask) {
           assert.equal(task.step, role);
           assert.equal(task.outputDirectory, path);
-          if (id === bodyTurnStep || id === bodyVerticalStep) {
-            const clip = stepKnowledge('body-nine-axis', id).reference(id === bodyTurnStep ? 'body-turn.mp4' : 'body-pitch.mp4');
-            assert.ok(task.prompt.includes(clip));
-            assert.equal((await readFile(clip)).toString('ascii', 4, 8), 'ftyp');
-          }
+          if (clip) assert.ok(task.prompt.includes(clip));
           assert.doesNotMatch(task.prompt, /\{(?:uri|reference):/);
           const tools = new Map(task.tools!.map(tool => [tool.name, tool]));
           for (const name of ['inspect_rig', 'view_rig', 'edit_form']) assert.ok(tools.has(name));
@@ -584,6 +582,7 @@ test('native hair continues the same seven-round snapshot after interruption wit
           const pose = ++calls === 1 ? negative : positive;
           if (calls > 2) {
             assert.ok(task.resumeContext);
+            if (clip) assert.ok(task.resumeContext.includes(clip));
             assert.ok(resolveGroup(snapshot.forms, source).poses[positive][ids[6]]);
             if (calls === 3) throw Error('interrupt self check');
             const guide = tools.get('draw_body_axis') ?? tools.get('draw_hip_line');
