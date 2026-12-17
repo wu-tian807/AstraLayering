@@ -730,16 +730,17 @@ test('local inspection and cross-group mirroring keep the source and destination
   assert.deepEqual(next.forms.get('left-eye'), upstream.forms.get('left-eye'));
 });
 
-test('a compressed opening lattice is accepted while inverted folds are rejected', async t => {
+test('an opening lattice can use a lower positive floor without accepting folds', async t => {
   const { context } = await fixture(t);
   const { revision } = await call(createInspectRigTool(context), {});
   const request = { revision, source: 'eye-opening', pose: 'closed', operations: [
     { op: 'transform', targetId: 'left', scale: [1, 0.06] },
   ] };
-  const tool = createEditFormTool(context);
-  const edited = await call(tool, request);
+  await assert.rejects(call(createEditFormTool(context), request), /minimum Jacobian 0.0600, required 0.28/);
+  const scoped = createEditFormTool({ ...context, latticeJacobianFloors: new Map([['left', 0.02]]) });
+  const edited = await call(scoped, request);
   assert.equal(edited.nodes[0].targetId, 'left');
-  await assert.rejects(call(tool, { ...request, revision: edited.revision, operations: [
+  await assert.rejects(call(scoped, { ...request, revision: edited.revision, operations: [
     { op: 'set_points', targetId: 'left', cols: 1, rows: 1, points: [[48, 24], [24, 24], [48, 48], [24, 48]] },
   ] }), /folded/);
 });

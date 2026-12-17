@@ -1,5 +1,5 @@
 import { kraFileNames } from '../shared/kra-paths.ts';
-import { bodyShadingStep, bodyPhysicsStep, bodyTiltStep, bodyTurnStep, bodyVerticalStep, bodyXposStep, bodyVtubeStep } from '../shared/body-nine-axis.ts';
+import { bodyShadingStep, bodyPhysicsStep, bodyTiltStep, bodyTurnStep, bodyVerticalStep, bodyXposStep } from '../shared/body-nine-axis.ts';
 import { defineSnapshotChain } from '../shared/deformer/snapshot-chain.ts';
 import { headModels, headPhysicsStep } from '../shared/nine-axis.ts';
 
@@ -13,7 +13,6 @@ export const bodyModels = defineSnapshotChain('body-nine-axis', [
   { id: bodyXposStep },
   { id: bodyShadingStep, artwork: kraFileNames.characterNineAxis, shadows: true },
   { id: bodyPhysicsStep, writes: ['physics'] },
-  { id: bodyVtubeStep, writes: ['vtube'] },
 ], headModels.stage(headPhysicsStep));
 
 export const bodyStages = bodyModels.ids.map(id => bodyModels.stage(id));
