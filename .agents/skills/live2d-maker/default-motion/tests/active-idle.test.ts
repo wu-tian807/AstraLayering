@@ -11,6 +11,8 @@ import { discoverRigSteps } from '../../shared/deformer/kra-catalog.ts';
 import { loadStepSnapshot, saveStepSnapshot } from '../../shared/deformer/snapshot.js';
 import type { StepSnapshot } from '../../shared/deformer/types.js';
 import { stepKnowledge } from '../../shared/knowledge.ts';
+import { createEditPhysicsTool } from '../../shared/tools/edit_physics/index.ts';
+import { createEditParameterTool, createInspectPhysicsTool } from '../../shared/tools/rig.ts';
 import { prepareDefaultMotionActiveIdle } from '../preparation.ts';
 import { runWorkflow } from '../run.ts';
 
@@ -196,6 +198,38 @@ test('step02_active-idle enforces static blend/idle boundaries while keeping loc
     Curves: [{ Target: 'Parameter', Id: 'ParamAngleX', Segments: [0, 0, 0, 2, 10] }],
   }]]);
   assert.throws(() => prepared.context.assertEdit?.(badIdle), /面捕主轴参数 ParamAngleX/);
+
+  // Deleting an inherited physics group ("hair") via edit_physics is rejected,
+  // while creating and removing a new local group in this step is allowed.
+  const inspectPhysics = createInspectPhysicsTool(prepared.context);
+  const editParameter = createEditParameterTool(prepared.context);
+  const editPhysics = createEditPhysicsTool(prepared.context);
+  const signal = new AbortController().signal;
+  const parse = (res: { contentItems: Array<{ type: string; text?: string }> }) => JSON.parse(res.contentItems[0].text!);
+  const initialPhys = parse(await inspectPhysics.execute({}, signal));
+  await assert.rejects(
+    editPhysics.execute({ revision: initialPhys.revision, remove: ['hair'] }, signal),
+    /已有物理组 hair 受保护，只能删除本步新建的物理组/,
+  );
+  const createdParam = parse(await editParameter.execute({
+    revision: initialPhys.revision,
+    operations: [{ op: 'create_parameter', parameter: { id: 'ParamZipperPhys', min: -1, max: 1, default: 0 } }],
+  }, signal));
+  const addedGroup = parse(await editPhysics.execute({
+    revision: createdParam.revision,
+    groups: [{
+      id: 'zipper_phys',
+      inputs: [{ param: 'ParamBreath', type: 'y', weight: 100 }],
+      pendulum: [{ length: 5, mobility: 0.9, delay: 0.8, acceleration: 1 }],
+      outputs: [{ param: 'ParamZipperPhys', vertexIndex: 1, scale: 1, weight: 100 }],
+    }],
+  }, signal));
+  assert.ok(addedGroup.groups.includes('zipper_phys'));
+  const removedGroup = parse(await editPhysics.execute({
+    revision: addedGroup.revision,
+    remove: ['zipper_phys'],
+  }, signal));
+  assert.deepEqual(removedGroup.groups, ['hair']);
 
   // Round-1 check rejects when no active physics or breathing form has been authored yet.
   await assert.rejects(prepared.verifyPhysicsRound(), /尚未写入任何有源物理/);

@@ -1,5 +1,6 @@
 import type { PhysicsDocument, PhysicsGroupDef, PhysicsVertexDef } from '../../deformer/types.js';
 import { editRig, rigTool } from '../rig-context.ts';
+import { classifyPhysicsGroups } from '../rig-scope.ts';
 import type { PhysicsContext } from './author.ts';
 
 type Link = Omit<PhysicsVertexDef, 'position' | 'radius'> & { length: number };
@@ -39,11 +40,19 @@ function update(group: GroupEdit, previous?: PhysicsGroupDef): PhysicsGroupDef {
   return { id, ...(name !== undefined ? { name } : {}), normalization, inputs, vertices: nodes, outputs };
 }
 
-function apply(physics: PhysicsDocument, { groups = [], order, remove = [], fps }: Args): PhysicsDocument {
+function apply(
+  physics: PhysicsDocument,
+  { groups = [], order, remove = [], fps }: Args,
+  protectedGroupIds: ReadonlySet<string>,
+): PhysicsDocument {
   const current = new Map(physics.groups.map(g => [g.id, g]));
   const ids = [...remove, ...groups.map(g => g.id)];
   if (ids.length !== new Set(ids).size || (!ids.length && !order && fps === undefined)) throw Error('Expected distinct group edits');
-  for (const id of remove) if (!current.delete(id)) throw Error('Unknown physics group: ' + id);
+  for (const id of remove) {
+    if (!current.has(id)) throw Error('Unknown physics group: ' + id);
+    if (protectedGroupIds.has(id)) throw Error(`已有物理组 ${id} 受保护，只能删除本步新建的物理组`);
+    current.delete(id);
+  }
   for (const group of groups) current.set(group.id, update(group, current.get(group.id)));
   if (order && (order.length !== current.size || new Set(order).size !== current.size || order.some(id => !current.has(id)))) {
     throw Error('Order must list every remaining group exactly once');
@@ -56,7 +65,12 @@ function apply(physics: PhysicsDocument, { groups = [], order, remove = [], fps 
 export function createEditPhysicsTool(context: PhysicsContext) {
   return rigTool<Args>('edit_physics', (args, signal) =>
     editRig(context, args.revision, signal, ({ snapshot }) => {
-      const physics = apply(snapshot.physics!, args);
+      const protectedGroupIds = new Set(
+        context.base?.physics
+          ? context.base.physics.groups.map(g => g.id)
+          : classifyPhysicsGroups(snapshot, context.source).existingGroupIds,
+      );
+      const physics = apply(snapshot.physics!, args, protectedGroupIds);
       return { snapshot: { ...snapshot, physics }, result: { fps: physics.fps, groups: physics.groups.map(g => g.id) } };
     }));
 }
