@@ -46,7 +46,6 @@ test('人物和衣服的逐层步骤使用共享工具目录和当前参数', ()
       type: 'object', additionalProperties: false, required: ['d'],
       properties: { d: { type: 'string' }, fillRule: { enum: ['nonzero', 'evenodd'] } },
     } },
-    directReason: { type: 'string', minLength: 1, maxLength: 2000 },
   });
   assert.deepEqual(catalog.get('update_group_note').inputSchema.required, ['groupId', 'oldText', 'newText']);
 });
@@ -108,7 +107,7 @@ test('未知字段、重复深度、缺失区域或检查返回具体错误；�
     [{ layers: [{ ...multi, levels: [{ ...multi.levels[0], layer: '051 | fixture' }, multi.levels[1]] }] }, /levels\[0\]\.layer：不支持的字段/],
     [{ layers: [{ ...multi, levels: [{ level: 0, region: '后' }, { level: 0, region: '前' }] }] }, /levels\[1\]\.level：深度值重复/],
     [{ layers: [{ ...multi, levels: [{ level: 0, region: '' }, multi.levels[1]] }] }, /levels\[0\]\.region：缺少区域描述/],
-    [{ layers: [{ ...multi, check: { passed: true, note: '未逐片检查' } }] }, /全部深度区域/],
+    [{ layers: [{ ...multi, check: { passed: true, note: '无效深度', regions: [{ level: 99, note: '不存在' }] } }] }, /多区域检查记录无效/],
     [{ layers: [row('unknown', 0)] }, /不是当前终止部件/],
     [{ layers: [row('fixture', -1)] }, /level：深度必须/],
     [{ layers: [row('fixture', NaN)] }, /level：深度必须/],

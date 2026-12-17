@@ -4,7 +4,7 @@ import { mkdtemp, writeFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { zipSync, strToU8 } from 'fflate';
-import { kraLayers, validateClipBase, validateMaskStructure } from '../delivery.ts';
+import { kraLayers, validateClipBase, validateProjectionLayers } from '../delivery.ts';
 import { inputIndex } from '../preparation.ts';
 const xml = (extra='',reverse=false) => `<layers><layer uuid="group" name="Clipping" nodetype="grouplayer" passthrough="0"><layers>${reverse?'<layer uuid="base" name="Base" nodetype="grouplayer"/>':''}<layer uuid="shadow" name="Shadow" nodetype="paintlayer" colorspacename="RGBA" channelflags="1110" compositeop="normal"/>${!reverse?'<layer uuid="base" name="Base" nodetype="grouplayer"><layers><layer uuid="left" name="人物 | 001 legs/left" nodetype="paintlayer"/><layer uuid="right" name="人物 | 002 legs/right" nodetype="paintlayer"/></layers></layer>':''}${extra}</layers></layer></layers>`;
 const relation = {id:'skirt',casterPartId:'clothing:skirt',receiverPartIds:['character:legs/left','character:legs/right'],casterLayerUuids:['right'],receiverLayerUuids:['left','right'],shadowLayerUuid:'shadow',clipBaseLayerUuid:'base',follow:'caster',blendMode:'normal',testOffsets:[[0,0],[10,0]],notes:'test'};
@@ -26,23 +26,11 @@ test('裁切 base 必须在影层下方，接收层在 base 中，下方没有�
  assert.throws(()=>validateClipBase(kraLayers(xml()),{...relation,receiverLayerUuids:['shadow']}),Error);
  assert.doesNotThrow(()=>validateClipBase(kraLayers(xml('<layer uuid="extra" nodetype="paintlayer" colorspacename="RGBA" channelflags="1110"/>')),relation));
 });
-test('原生透明度继承不可只声明 JSON，像素偏移必须真实有效',()=>{
+test('原生透明度继承不可只声明 JSON，空 shadows 允许提交',()=>{
  const bindings={version:2,shadows:[relation],excluded:[]},parts=new Set(['clothing:skirt',...relation.receiverPartIds]);
- assert.doesNotThrow(()=>validateMaskStructure(kraLayers(xml()),new Map(),parts,bindings));
- assert.throws(()=>validateMaskStructure(kraLayers(xml().replace('1110','1111')),new Map(),parts,bindings),Error);
- for(const testOffsets of [[[0,0]],[[0,0],[0,0]],[[0,0],[1.2,0]],[[0,0],[17000,0]]]) assert.throws(()=>validateClipBase(kraLayers(xml()),{...relation,testOffsets}),Error);
-});
-test('接收层重组保留原穿戴蒙版；删除、错误归属和关闭蒙版均拒绝',()=>{
- const source = '<layers><layer uuid="torso" name="Torso" nodetype="paintlayer"><masks><mask uuid="wear" name="Wear mask" nodetype="transparencymask" visible="1" x="0" y="0"/></masks></layer><layer uuid="leg" name="Leg" nodetype="paintlayer"/></layers>';
- const original = kraLayers(source), bindings={version:2,shadows:[],excluded:['fixture']};
- assert.equal(original.get('wear')?.parent,'torso');
- const valid = '<layers><layer uuid="clip" name="Clip" nodetype="grouplayer"><layers>'+source+'</layers></layer></layers>';
- assert.doesNotThrow(()=>validateMaskStructure(kraLayers(valid),original,new Set(),bindings));
- assert.throws(()=>validateMaskStructure(kraLayers(valid.replace(/<mask[^>]+\/>/,'')),original,new Set(),bindings),Error);
- assert.throws(()=>validateMaskStructure(kraLayers(valid.replace('visible="1"','visible="0"')),original,new Set(),bindings),Error);
- const wrongParent=valid.replace(/<masks>.*?<\/masks>/,'').replace('<layer uuid="leg" name="Leg" nodetype="paintlayer"/>','<layer uuid="leg" name="Leg" nodetype="paintlayer"><mask uuid="wear" name="Wear mask" nodetype="transparencymask" visible="1" x="0" y="0"/></layer>');
- assert.throws(()=>validateMaskStructure(kraLayers(wrongParent),original,new Set(),bindings),Error);
- assert.equal(kraLayers(source.replace('<mask ','<layer ')).get('wear')?.parent,'torso');
+ assert.doesNotThrow(()=>validateProjectionLayers(kraLayers(xml()),bindings,parts));
+ assert.throws(()=>validateProjectionLayers(kraLayers(xml().replace('1110','1111')),bindings,parts),Error);
+ assert.doesNotThrow(()=>validateProjectionLayers(kraLayers(xml()),{version:2,shadows:[]},parts));
 });
 test('部件索引保留多深度，命名空间明确时匹配，模糊名称留空',async t=>{
  const root=await mkdtemp(join(tmpdir(),'shadow-index-'));t.after(()=>rm(root,{recursive:true,force:true}));

@@ -4,4 +4,4 @@
 
 例如已有边界在 x=100，左侧为保留区，右侧要补形，可用 regenerate=[{"d":"M95 30 Q145 50 95 70","seed":[110,50]}]。
 
-从空白起稿时，可见件须填写 directReason 说明直接起稿依据；已开始生图提取的部件须先用 trace_part_alpha 起稿。preview 可选 svg、blend 或 edge，只传 groupId 和 preview 可查看现有稿，附路径时保存后预览。
+preview 可选 svg、blend 或 edge，只传 groupId 和 preview 可查看现有稿，附路径时保存后预览。

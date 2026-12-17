@@ -116,7 +116,7 @@ export async function submitDraft(task: AgentTask, directory: string, id: string
   const step = groupStep(directory, id, 'outline').directory;
   const draft = task.assignment ? join(directory, '..', workspaceKey(task.assignment), 'parts', id, 'outline.draft.svg') : join(step, 'workspace', 'outline.draft.svg');
   const paths = { [hidden ? 'regenerate' : 'preserve']: [{ d: 'M10 10H90V90H10Z' }] };
-  await callTool(task, 'edit_part_svg', { groupId: id, ...paths, directReason: 'simple square edge' });
+  await callTool(task, 'edit_part_svg', { groupId: id, ...paths });
   await observe(task, draft, hidden ? ['svg', 'blend'] : ['svg', 'edge']);
   await callTool(task, 'submit_part_svg', { groupId: id });
 }
@@ -129,13 +129,7 @@ export async function submitSplit(task: AgentTask, directory: string, parent: st
 export async function submitDepth(task: AgentTask, directory: string, order?: string[]) {
   const groups = (await GroupStore.open(directory)).snapshot().groups;
   const ids = order ?? walkGroups(groups).filter(({ group }) => !group.groups.length).map(({ group }) => group.id);
-  await observe(task, partPath(directory, 'preview'), ['blend']);
   await callTool(task, 'propose_occlusion', { layers: ids.map((id, level) => ({ id, level, note: 'fixture depth' })) });
-  await observe(task, task.assignment ? join(directory, '..', workspaceKey(task.assignment), 'candidate.svg') : join(directory, 'step14_occlusion/workspace/candidate.svg'), ['blend']);
-  for (const id of ids) {
-    await observe(task, artifactPath(directory, id, 'completion'), ['blend']);
-    await callTool(task, 'check_occlusion_part', { id, note: 'fixture checked' });
-  }
   await callTool(task, 'submit_occlusion', {});
 }
 export function workingTurn(directory: string, {

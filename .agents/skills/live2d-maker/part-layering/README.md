@@ -66,7 +66,7 @@ preparation 完成后，总控同时推进人物线（本管线逐层制作 → 
 
 ## 深度规划
 
-preview 完成后 `propose_occlusion` 提交全表，按原图、完整部件和可见轮廓检查候选，`check_occlusion_part` 确认每件与每个区域，最后 `submit_occlusion` 发布。组树表示包含关系，深度表表达绘制前后。
+preview 完成后 `propose_occlusion` 提交全表，按原图、完整部件和可见轮廓核对候选与多深度区域，确认无误后 `submit_occlusion` 发布。组树表示包含关系，深度表表达绘制前后。
 
 当前输出 v3、back-to-front，每个逻辑 part 对应一行：单深度为 `level`，跨层同动整体用 `levels: [{ level, region }]`。数值唯一、越大越靠前，可用小数插层；每个区域带说明与检查依据，v2 单深度表兼容读取。实际跨层像素由 raster step01 拆分，完整协议见 [shared](../shared/README.md#多深度与上游修正)。
 
