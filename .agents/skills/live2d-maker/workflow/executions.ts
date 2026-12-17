@@ -31,12 +31,26 @@ export async function readExecution(root: string, id: string): Promise<Execution
 type Begin = { kind: 'begin'; dir: string; step: string; sources?: readonly string[]; inputs?: string[]; outputs?: string[] };
 type Action = Begin | { kind: 'assign'; request: Allocation }
   | { kind: 'update'; executionId: string; unit: Member }
+  | { kind: 'outputs'; executionId: string; files: string[] }
   | { kind: 'save'; executionId: string; files: string[]; summary: string; optional?: string[] }
-  | { kind: 'stop'; executionId: string; state: 'interrupted' | 'blocked' | 'failed' };
+  | { kind: 'stop'; executionId: string; files?: readonly string[]; state: 'interrupted' | 'blocked' | 'failed' };
 type Reply = { execution: Execution; assignment?: Assignment; previous?: Assignment };
 export type Coordinator = ((action: Action) => Promise<Reply>) & { history?: TaskHistory; run?: TaskRun };
 export const steps = new AsyncLocalStorage<Coordinator>();
 export const activeExecution = new AsyncLocalStorage<{ root: string; execution: Execution }>();
+
+// Tools know dynamic names before the manifest exists. Record them before
+// writing, even if the process dies before stop. Save replaces this provisional
+// list with only the files selected for delivery.
+export async function reserveOutputs(files: string[]) {
+  const current = activeExecution.getStore(), dispatch = steps.getStore();
+  if (!current || !dispatch) return;
+  const { execution } = current;
+  const added = files.filter(file => !execution.outputs?.includes(file));
+  if (!added.length) return;
+  const reply = await dispatch({ kind: 'outputs', executionId: execution.executionId, files: added });
+  execution.outputs = reply.execution.outputs;
+}
 
 // Drafts owned by step code (e.g. an interrupted image conversion) are
 // independent of agent assignments. A retry gets a fresh execution.
@@ -151,9 +165,13 @@ export async function coordinator(root: string, history: TaskHistory, run: TaskR
       const previous = assignment.reason === 'resume' && assignment.replaces ? index.assignment(assignment.replaces) : undefined;
       return { execution, assignment, previous };
     }
-    if (action.kind === 'stop') {
-      execution.state = action.state;
-      execution.drafts = await history.versions(execution.outputs ?? []);
+    if (action.kind === 'outputs' || action.kind === 'stop') {
+      if (action.kind === 'outputs' && execution.state !== 'running') throw new Error('步骤已停止写入');
+      execution.outputs = [...new Set([...(execution.outputs ?? []), ...(action.files ?? [])])];
+      if (action.kind === 'stop') {
+        execution.state = action.state;
+        execution.drafts = await history.versions(execution.outputs);
+      }
     } else {
       const unit = action.unit;
       const previous = execution.units.findIndex(item => item.id === unit.id);

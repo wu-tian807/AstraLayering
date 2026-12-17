@@ -323,6 +323,7 @@ test('step02_active-idle runs two rounds on one persistent session, resumes mid-
               },
             }, new AbortController().signal);
             assert.equal(setRes.success, true);
+            assert.ok((await managed.execution(key)).outputs?.includes('animations/breath.motion3.json'));
             return finish();
           },
           async close() {},

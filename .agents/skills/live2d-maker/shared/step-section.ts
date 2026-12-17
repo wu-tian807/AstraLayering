@@ -190,7 +190,13 @@ export async function runSection(run: SectionRun): Promise<SectionRunPlan> {
           optional.push(file);
         }
       } catch (error) {
-        await dispatch({ kind: 'stop', executionId: execution.executionId,
+        // An agent can also deliver files directly. A partial manifest must
+        // not mask the original error or lose paths already reserved by tools.
+        let declared: readonly string[] = [];
+        if (typeof step.outputs === 'function') {
+          try { declared = await step.outputs(); } catch { /* not yet readable */ }
+        }
+        await dispatch({ kind: 'stop', executionId: execution.executionId, files: declared,
           state: findBlocker(error) ? 'blocked' : run.signal?.aborted ? 'interrupted' : 'failed' });
         throw error;
       }

@@ -178,6 +178,10 @@ test('the single-axis videos and frame-selection stages run in sequence', async 
         selected[view] = { video: saved.video, path: view + '.png', frameIndex, reason: 'Fixture frame',
           references: [{ video: saved.video, path: join(outputDirectory!, path), frameIndex: 5, reason: 'transition' }] };
       }
+      const provisional = (await manager.execution('nine-axis/step02_frames')).outputs;
+      for (const file of ['frames/references/left/transition.png', 'frames/frames/references/left/transition.png', 'frames/overlays/left.png']) {
+        assert.ok(provisional?.includes(file), file);
+      }
       await writeFile(join(outputDirectory!, 'selected-frames.json'), JSON.stringify({ version: 1, frames: selected }));
       return finish('已选主帧与过渡帧');
     },

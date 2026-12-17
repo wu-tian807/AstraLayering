@@ -8,7 +8,7 @@ import { prepareReferences as prepareClothing } from '../../clothing-part-layeri
 import { basename, dirname, join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { taskHistory } from '../task-history.ts';
-import { coordinator, readExecution, steps } from '../executions.ts';
+import { coordinator, readExecution, reserveOutputs, steps } from '../executions.ts';
 import { configureRun, readRun, saveRun } from '../state.ts';
 import { runSection } from '../../shared/step-section.ts';
 import { fixture as partFixture, runFixture, workingTurn } from '../../part-layering/tests/layering-fixture.ts';
@@ -190,6 +190,34 @@ test('同一衣服工程缺件，生产者返修两次并采用最后解释，�
     await assert.rejects(steps.run(await open(), create), /最后说明/);
   }
   assert.deepEqual(numbers, [1,1,1, 1,1,1, 2,2,2]);
+});
+
+test('retry restores dynamic outputs after failure without scanning siblings or committing', async t => {
+  const { root, history, open } = await fixture(t);
+  const name = 'default-motion/step02_active-idle';
+  const original = 'animations/idle.motion3.json', draft = 'animations/blink.motion3.json';
+  await mkdir(join(root, 'animations'));
+  await writeFile(join(root, original), 'previous');
+  await writeFile(join(root, 'animations/manual.motion3.json'), 'unrelated');
+  await steps.run(await open(), () => runSection({ directory: join(root, 'default-motion'),
+    steps: [{ number: 1, id: 'step01_plan', outputs: [original] }], async step() { return async () => {}; } }));
+  const base = await history.head();
+  await assert.rejects(steps.run(await open(), () => runSection({ directory: join(root, 'default-motion'),
+    steps: [{ number: 2, id: 'step02_active-idle', outputs: async () => [original], optionalOutputs: ['motions.json'] }],
+    async step() {
+      return async () => {
+        await reserveOutputs([draft]);
+        await writeFile(join(root, original), 'edited');
+        await writeFile(join(root, draft), 'new');
+        throw Error('incomplete delivery');
+      };
+    },
+  })), /incomplete delivery/);
+  await recoverExecution(root, (await readRun(root))!, name, 'retry', history);
+  assert.equal(await history.head(), base);
+  assert.equal(await readFile(join(root, original), 'utf8'), 'previous');
+  await assert.rejects(readFile(join(root, draft)), { code: 'ENOENT' });
+  assert.equal(await readFile(join(root, 'animations/manual.motion3.json'), 'utf8'), 'unrelated');
 });
 
 test('定向重试恢复原地改写，剔除新建交付，失效消费方，保留独立分支和旧执行', async t => {

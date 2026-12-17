@@ -26,6 +26,7 @@ export function loadStepSnapshot(taskRoot: string, stepDir: string, layers: KraL
  * Omitting an optional document clears its previous file when replacing a saved snapshot. */
 export function saveStepSnapshot(taskRoot: string, stepDir: string, snapshot: StepSnapshot,
   options?: {
+    beforeWrite?: (files: string[]) => Promise<void>;
     writableForms?: readonly string[];
     writableAnimations?: readonly string[];
     writeMotions?: boolean;

@@ -1,6 +1,7 @@
 import { mkdir, realpath } from 'node:fs/promises';
 import { isAbsolute, join, relative, resolve } from 'node:path';
 import lockfile from 'proper-lockfile';
+import { reserveOutputs } from '../../workflow/executions.ts';
 import { toolDefinition } from '../harness/tool-config.ts';
 import { textResult, type FunctionTool, type ToolResult } from '../harness/function-tools.ts';
 import { fromTaskPath, toTaskPath } from '../task-paths.ts';
@@ -94,7 +95,7 @@ export function editRig<T extends object>(context: RigToolContext, revision: str
     // Detect external artwork or snapshot saves before publishing.
     if ((await loadRig(context)).revision !== revision) throw Error('Stale rig revision; artwork or snapshot changed during the edit');
     signal.throwIfAborted();
-    await saveStepSnapshot(context.taskRoot, context.stepDir, checked, context);
+    await saveStepSnapshot(context.taskRoot, context.stepDir, checked, { ...context, beforeWrite: reserveOutputs });
     const saved = await loadAuthoringSnapshot(context, rig);
     return { ...result, revision: revisionOf(rig, saved) };
   });

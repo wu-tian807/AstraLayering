@@ -269,7 +269,7 @@ async function stageWrite(root, path, json) {
   }
 }
 
-export async function saveStepSnapshot(taskRoot, stepDir, snapshot, { writableForms, writableAnimations, writeMotions, writableExpressions, writeExpressions, upstream, policy } = {}) {
+export async function saveStepSnapshot(taskRoot, stepDir, snapshot, { beforeWrite, writableForms, writableAnimations, writeMotions, writableExpressions, writeExpressions, upstream, policy } = {}) {
   if (policy !== undefined && !upstream) fail('POLICY', 'policy', 'policy requires an upstream snapshot');
   const checked = validateSnapshot(snapshot);
   if (upstream && policy) assertStepPolicy(upstream, checked, policy);
@@ -348,6 +348,7 @@ export async function saveStepSnapshot(taskRoot, stepDir, snapshot, { writableFo
     });
     if (!equalJson(existing, doc)) files.push([path, JSON.stringify(doc, null, 2) + '\n']);
   }
+  if (beforeWrite) await beforeWrite(files.map(([path]) => relative(root, path).split(sep).join('/')));
   for (const dir of new Set(files.map(([path]) => dirname(path)))) {
     if (!await inspect(root, dir, 'directory', true)) await mkdir(dir, { recursive: true });
     await inspect(root, dir, 'directory');

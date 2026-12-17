@@ -790,6 +790,7 @@ test('step05_eye-detail 继承 step04_brows 后交接 step06_eyes 三轮自由�
     runWorkflow({ name: 'demo', dir: root, step: 'step09_expressions' }, { agents: exprAgents }),
     /模拟基础表情步骤中途中断/,
   );
+  assert.ok((await managed.execution(exprStep)).drafts?.['expressions/smile.exp3.json']);
   await runWorkflow({ name: 'demo', dir: root, step: 'step09_expressions', resume: true }, { agents: exprAgents });
   assert.equal((await managed.execution(exprStep)).state, 'completed');
   const finalExprIndex = JSON.parse(await readFile(join(task, 'expressions.json'), 'utf8'));
