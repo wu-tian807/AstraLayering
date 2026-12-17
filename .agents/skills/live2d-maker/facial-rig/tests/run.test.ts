@@ -575,10 +575,11 @@ test('step05_eye-detail 继承 step04_brows 后交接 step06_eyes 三轮自由�
         for (const uuid of ['eye-l-lid', 'eye-l-lash', 'eye-l-sclera', 'eye-l-iris', 'eye-r-lid', 'eye-r-lash', 'eye-r-sclera', 'eye-r-iris', 'brow-l', 'brow-r', 'mouth-in', 'lip-u', 'lip-l']) {
           await writeFile(join(layersDir, `${uuid}.png`), png1x1);
         }
+        const inspectPhysics = agent.tools!.find(tool => tool.name === 'inspect_physics')!;
         const editPhysics = agent.tools!.find(tool => tool.name === 'edit_physics')!;
         const editParam = agent.tools!.find(tool => tool.name === 'edit_parameter')!;
         const editForm = agent.tools!.find(tool => tool.name === 'edit_form')!;
-        const inspectedItem = (await editPhysics.execute({ action: 'inspect' }, signal)).contentItems[0];
+        const inspectedItem = (await inspectPhysics.execute({}, signal)).contentItems[0];
         if (inspectedItem.type !== 'inputText') throw Error('expected text');
         const inspected = JSON.parse(inspectedItem.text);
         const paramRes = await editParam.execute({
@@ -598,7 +599,6 @@ test('step05_eye-detail 继承 step04_brows 后交接 step06_eyes 三轮自由�
         assert.equal(paramRes.success, true);
         const afterParam = JSON.parse((paramRes.contentItems[0] as { text: string }).text);
         const physRes = await editPhysics.execute({
-          action: 'set',
           revision: afterParam.revision,
           groups: [{
             id: 'EyeSparkle',

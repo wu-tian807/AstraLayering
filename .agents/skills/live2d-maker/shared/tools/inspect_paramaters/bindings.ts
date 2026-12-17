@@ -1,32 +1,96 @@
 import { resolveGroup } from '../../deformer/mutate.js';
-import type { StepSnapshot } from '../../deformer/types.js';
+import type { ParameterBinding, StepSnapshot } from '../../deformer/types.js';
 import { layerPaths, matchesPath } from '../rig-context.ts';
+import { bindingParameterIds, bindingTargetIds, bindingTargetsByNode, summarizeBinding, targetPathMap } from '../rig-bindings.ts';
 
 type Section = 'layers' | 'deformers' | 'parameters' | 'forms';
-export type BindingQuery = { pathPrefix?: string; bindingStatus?: 'all' | 'bound' | 'unbound'; include?: Section[];
-  targetIds?: string[]; sources?: string[] };
+export type BindingQuery = {
+  pathPrefix?: string;
+  bindingStatus?: 'all' | 'bound' | 'unbound';
+  include?: Section[];
+  targetIds?: string[];
+  sources?: string[];
+  parameterIds?: string[];
+};
+
+export type ParameterBindingSummary = {
+  id: string;
+  mode: ParameterBinding['mode'];
+  axes: string[];
+  shape: number[];
+  constraints?: string[];
+};
+
+/** 供 L0 参数目录使用的轻量绑定指针；同时索引 axes 与 constraints，但不把约束算入网格 shape。 */
+export function parameterBindingSummaries(snapshot: StepSnapshot): Map<string, ParameterBindingSummary[]> {
+  const byParam = new Map<string, ParameterBindingSummary[]>();
+  for (const binding of snapshot.parameters.bindings) {
+    const { id, mode, axes, shape, constraints } = summarizeBinding(binding);
+    const summary: ParameterBindingSummary = { id, mode, axes, shape, ...(constraints ? { constraints } : {}) };
+    for (const parameterId of bindingParameterIds(binding)) {
+      const list = byParam.get(parameterId) ?? [];
+      list.push(summary);
+      byParam.set(parameterId, list);
+    }
+  }
+  return byParam;
+}
+
+function expandBindingKeyforms(
+  snapshot: StepSnapshot,
+  binding: ParameterBinding,
+  paths: Map<string, string>,
+  bindingsByTarget: Map<string, Set<string>>,
+) {
+  let group;
+  try { group = resolveGroup(snapshot.forms, binding.source); }
+  catch { group = undefined; }
+  const { keyforms: rawKeyforms, ...rest } = binding;
+  const keyforms = Object.entries(rawKeyforms).map(([slot, pose]) => {
+    const indices = slot.split(',').map(Number);
+    const params = Object.fromEntries(binding.axes.map((axis, index) => [axis.parameterId, axis.keys[indices[index]]]));
+    if (pose === 'rest') return { slot, params, pose };
+    const nodes = group?.poses[pose] ?? {};
+    const targets = Object.keys(nodes).map(id => {
+      const others = [...(bindingsByTarget.get(id) ?? [])].filter(other => other !== binding.id);
+      return { id, path: paths.get(id) ?? id, ...(others.length ? { otherBindings: others } : {}) };
+    });
+    return { slot, params, pose, targets };
+  });
+  return { ...rest, keyforms };
+}
 
 function deformerSummary(snapshot: StepSnapshot) {
   const { deformers, parents = {}, axis, layerOverrides, glues } = snapshot.deformers;
   return { deformers, parents, axis, layerOverrides, glues };
 }
 
-export function describeBindings(snapshot: StepSnapshot, { pathPrefix, bindingStatus, include, targetIds, sources }: BindingQuery) {
+export function describeBindings(
+  snapshot: StepSnapshot,
+  { pathPrefix, bindingStatus, include, targetIds, sources, parameterIds }: BindingQuery,
+) {
   const result: Record<string, unknown> = {};
   const { deformers, parents = {}, layerOverrides = {}, glues } = snapshot.deformers;
+  const hasParamsFilter = Boolean(parameterIds?.length);
+  if (hasParamsFilter) {
+    const known = new Set(snapshot.parameters.parameters.map(spec => spec.id));
+    for (const id of parameterIds!) {
+      if (!known.has(id)) throw Error('Unknown parameter: ' + id);
+    }
+  }
+
   const sections = new Set<Section>(include);
   if (!include) {
     if (pathPrefix || bindingStatus || targetIds) sections.add('layers');
     if (targetIds) sections.add('deformers');
-    if (targetIds || sources) {
-      sections.add('parameters');
-      sections.add('forms');
-    }
+    if (targetIds || sources || hasParamsFilter) sections.add('parameters');
+    if (targetIds || sources) sections.add('forms');
     if (!sections.size) return { ...result, counts: {
       layers: snapshot.layers.length, deformers: deformers.length, parameters: snapshot.parameters.parameters.length,
       bindings: snapshot.parameters.bindings.length, forms: snapshot.forms.size,
     } };
   }
+
   const requested = new Set(targetIds), relevant = new Set(requested), clipIds = new Set<string>();
   if (targetIds) {
     const byId = new Map(deformers.map(node => [node.id, node]));
@@ -55,19 +119,45 @@ export function describeBindings(snapshot: StepSnapshot, { pathPrefix, bindingSt
     layerOverrides: Object.fromEntries(Object.entries(layerOverrides).filter(([id]) => relevant.has(id))),
     glues: glues?.filter(glue => relevant.has(glue.meshA) || relevant.has(glue.meshB)),
   } : deformerSummary(snapshot));
+
   if (sections.has('parameters') || sections.has('forms')) {
     const namedGroups = new Set(sources?.map(source => resolveGroup(snapshot.forms, source)));
-    const groups = [...snapshot.forms].filter(([, group]) => !targetIds && !sources || namedGroups.has(group)
+    let groups = [...snapshot.forms].filter(([, group]) => !targetIds && !sources || namedGroups.has(group)
       || Object.values(group.poses).some(pose => Object.keys(pose).some(id => relevant.has(id))));
+    const selected = new Set(groups.map(([, group]) => group));
+    let bindings = targetIds || sources
+      ? snapshot.parameters.bindings.filter(binding => selected.has(resolveGroup(snapshot.forms, binding.source)))
+      : snapshot.parameters.bindings;
+
+    if (hasParamsFilter) {
+      const requestedParams = new Set(parameterIds);
+      bindings = bindings.filter(binding =>
+        bindingParameterIds(binding).some(id => requestedParams.has(id))
+        && (!targetIds || bindingTargetIds(snapshot, binding).some(id => relevant.has(id))));
+      const matchedGroups = new Set(bindings.map(binding => {
+        try { return resolveGroup(snapshot.forms, binding.source); }
+        catch { return undefined; }
+      }).filter(Boolean));
+      groups = groups.filter(([, group]) => matchedGroups.has(group));
+    }
+
     if (sections.has('parameters')) {
-      const selected = new Set(groups.map(([, group]) => group));
-      const bindings = targetIds || sources ? snapshot.parameters.bindings.filter(binding =>
-        selected.has(resolveGroup(snapshot.forms, binding.source))) : snapshot.parameters.bindings;
-      const paramIds = new Set(bindings.flatMap(binding => [
-        ...binding.axes.map(axis => axis.parameterId), ...(binding.constraints ?? []).map(item => item.parameterId),
-      ]));
-      result.parameters = targetIds || sources ? snapshot.parameters.parameters.filter(spec => paramIds.has(spec.id)) : snapshot.parameters.parameters;
-      result.bindings = bindings;
+      if (hasParamsFilter) {
+        const involvedParams = new Set(parameterIds);
+        for (const binding of bindings) {
+          for (const id of bindingParameterIds(binding)) involvedParams.add(id);
+        }
+        const paths = targetPathMap(snapshot);
+        const bindingsByTarget = bindingTargetsByNode(snapshot);
+        result.parameters = snapshot.parameters.parameters.filter(spec => involvedParams.has(spec.id));
+        result.bindings = bindings.map(binding => expandBindingKeyforms(snapshot, binding, paths, bindingsByTarget));
+      } else {
+        const paramIds = new Set(bindings.flatMap(bindingParameterIds));
+        result.parameters = targetIds || sources
+          ? snapshot.parameters.parameters.filter(spec => paramIds.has(spec.id))
+          : snapshot.parameters.parameters;
+        result.bindings = bindings;
+      }
     }
     if (sections.has('forms')) {
       result.forms = groups.map(([source, group]) => ({

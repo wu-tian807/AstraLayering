@@ -36,7 +36,7 @@ import { runContinuation } from '../shared/step-continuation.ts';
 import type { Bbox } from '../shared/deformer/types.js';
 import { readRig } from '../shared/tools/rig-context.ts';
 import { createEditContourSvgTool, createTraceAlphaContourTool, createEditDeformerTool, createEditParameterTool, createEditFormTool,
-  createFitFormTool, createInspectParametersTool, createInspectRigTool, createViewRigTool, type RigToolContext } from '../shared/tools/rig.ts';
+  createFitFormTool, createInspectParametersTool, createInspectPhysicsTool, createInspectRigTool, createViewRigTool, type RigToolContext } from '../shared/tools/rig.ts';
 import { createSvgPreviewTool } from '../shared/tools/preview_svg/index.ts';
 import { angleModelStep, protectNextAngleRound, readAcceptedAngles, readAngleSnapshot, seedAngleModel,
   verifyAngleProtection, verifyAngleRound, verifyAngleTable } from './angles-step.ts';
@@ -417,7 +417,7 @@ export async function runWorkflow(options: NineAxisOptions, dependencies: NineAx
       const { context, project, verify } = await prepareHeadPhysics(task, { krita: options.krita, ...dependencies.angleRig });
       const injected = dependencies.physicsAgent;
       if (!injected) await preflightAgentSteps(environment, [role], { runsRoot: root, progress, env: environment.env });
-      const tools = [createEditPhysicsTool(context), createEditParameterTool(context),
+      const tools = [createInspectPhysicsTool(context), createEditPhysicsTool(context), createEditParameterTool(context),
         createEditFormTool(context, project), createInspectParametersTool(context),
         createViewRigTool(context, { editablePhysics: context.source })];
       await withStepSession(injected ?? agents(), directory, id, runner => runAgentTurn(runner, directory, context.stepDir, {

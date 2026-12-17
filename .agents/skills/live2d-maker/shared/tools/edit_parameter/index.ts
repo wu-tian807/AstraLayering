@@ -2,6 +2,7 @@ import { STANDARD_PARAM_IDS } from '../../deformer/parameter-catalog.js';
 import { standardParameter } from '../../deformer/parameter-defaults.ts';
 import type { ParameterBinding, ParameterSpec, StepSnapshot } from '../../deformer/types.js';
 import { editRig, operations, rigTool, type RigToolContext } from '../rig-context.ts';
+import { bindingParameterIds, summarizeBinding } from '../rig-bindings.ts';
 
 type Operation =
   | { op: 'create_parameter' | 'set_parameter'; parameter: ParameterSpec }
@@ -109,7 +110,16 @@ export function createEditParameterTool(context: RigToolContext) {
     editRig(context, args.revision, signal, rig => {
       const edits = operations(args.operations);
       const snapshot = edits.reduce(edit, rig.snapshot);
-      return { snapshot, result: { applied: edits.map(operation => operation.op) } };
+      const touchedBindings = new Set<string>();
+      const touchedParams = new Set<string>();
+      for (const operation of edits) {
+        if (operation.op === 'set_binding') touchedBindings.add(operation.binding.id);
+        else if (operation.op === 'create_parameter' || operation.op === 'set_parameter') touchedParams.add(operation.parameter.id);
+      }
+      const bindings = snapshot.parameters.bindings
+        .filter(binding => touchedBindings.has(binding.id) || bindingParameterIds(binding).some(id => touchedParams.has(id)))
+        .map(summarizeBinding);
+      return { snapshot, result: { applied: edits.map(operation => operation.op), ...(bindings.length ? { bindings } : {}) } };
     }));
   return {
     ...base,

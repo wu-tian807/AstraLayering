@@ -18,7 +18,7 @@ import { stepKnowledge, selectKnowledge } from '../shared/knowledge.ts';
 import { createBitmapTool } from '../shared/tools/view_bitmap/index.ts';
 import { createUpscaleImageTool } from '../shared/tools/upscale_image/index.ts';
 import {
-  createInspectRigTool, createEditDeformerTool, createEditParameterTool, createEditFormTool, createInspectParametersTool, createViewRigTool, createEditVTubeTool, createEditExpressionTool, type RigToolContext,
+  createInspectRigTool, createEditDeformerTool, createEditParameterTool, createEditFormTool, createInspectParametersTool, createInspectPhysicsTool, createViewRigTool, createEditVTubeTool, createEditExpressionTool, type RigToolContext,
 } from '../shared/tools/rig.ts';
 import { createEditPhysicsTool } from '../shared/tools/edit_physics/index.ts';
 import { prepareEyePhysics } from './eye-physics.ts';
@@ -624,6 +624,7 @@ async function runFacialSection(task: string, root: string, sectionDir: string, 
           const progressPath = join(stepDirectory(id), 'rounds.json');
           const completed = await readCompletedRounds(progressPath, rounds);
           const provided = [
+            createInspectPhysicsTool(context),
             createEditPhysicsTool(context),
             createEditParameterTool(context),
             createEditFormTool(context, project),
@@ -686,6 +687,7 @@ async function runFacialSection(task: string, root: string, sectionDir: string, 
           const provided = [
             createInspectRigTool(context),
             createInspectParametersTool(context),
+            createInspectPhysicsTool(context),
             createEditVTubeTool(context, { allowedOutputs }),
             createViewRigTool(context),
             createBitmapTool(task, join(stepDirectory(id), 'observations')),
@@ -736,6 +738,7 @@ async function runFacialSection(task: string, root: string, sectionDir: string, 
           const provided = [
             createInspectRigTool(context),
             createInspectParametersTool(context),
+            createInspectPhysicsTool(context),
             createEditExpressionTool(context, { allowedParameters }),
             createViewRigTool(context),
             createBitmapTool(task, join(stepDirectory(id), 'observations')),

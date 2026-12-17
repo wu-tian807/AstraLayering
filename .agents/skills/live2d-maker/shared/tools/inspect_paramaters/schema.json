@@ -34,6 +34,15 @@
       "minItems": 1,
       "maxItems": 16
     },
+    "parameterIds": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "minItems": 1,
+      "maxItems": 32
+    },
     "pathPrefix": {
       "type": "string",
       "minLength": 1

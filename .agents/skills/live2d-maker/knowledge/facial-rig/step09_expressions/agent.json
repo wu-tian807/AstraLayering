@@ -1,6 +1,6 @@
 {
   "main": {
     "initial": ["prompts/基础表情预设.md"],
-    "tools": ["inspect_rig", "inspect_paramaters", "edit_expression", "view_rig", "view_bitmap"]
+    "tools": ["inspect_rig", "inspect_paramaters", "inspect_physics", "edit_expression", "view_rig", "view_bitmap"]
   }
 }
