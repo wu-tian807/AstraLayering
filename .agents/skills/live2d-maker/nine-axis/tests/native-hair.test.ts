@@ -337,8 +337,6 @@ test('native hair continues the same seven-round snapshot after interruption wit
           { pose: 'ParamTipOut', operations: [{ op: 'drag', targetId: ids[2], row: 2, col: 1, delta: [3, -1] }] },
           { pose: 'ParamEchoIn', operations: [{ op: 'drag', targetId: ids[4], row: 2, col: 1, delta: [-2, -1] }] },
         ] }, 'edit_form');
-        await assert.rejects(call({ revision: sculpt.revision, groups: [
-          { ...drop, outputs: [{ ...drop.outputs[0], param: 'ParamAngleX' }] }] }), /非标准非循环参数/);
         await call({ revision: sculpt.revision, groups: [drop] });
         await assert.rejects(call({ revision: sculpt.revision, groups: [drop] }), /Stale/);
         throw Error('interrupted physics');

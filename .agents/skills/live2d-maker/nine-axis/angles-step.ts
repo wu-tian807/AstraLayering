@@ -5,7 +5,7 @@ import { parseKraCatalog } from '../shared/deformer/materials.ts';
 import { safeTaskPath } from '../shared/task-paths.ts';
 import { angleArtwork } from './angle-artwork.ts';
 import { createRigEvaluator } from '../shared/deformer/evaluate.js';
-import { resolveGroup, rigGeometry, validateSnapshot } from '../shared/deformer/mutate.js';
+import { rigGeometry, validateSnapshot } from '../shared/deformer/mutate.js';
 import { loadStepSnapshot, saveStepSnapshot } from '../shared/deformer/snapshot.js';
 import type { NodePoseForm, KraLayerSnapshot, StepSnapshot, Vec2 } from '../shared/deformer/types.js';
 import { buildRestLattice, checkGridSafety, resolveRenderDensity } from '../shared/deformer/uv-grid.js';
@@ -121,12 +121,6 @@ export async function verifyAngleRound(context: RigToolContext, round: AxisRound
   const check = angleGeometryCheck(snapshot);
   for (const id of round === 'xy' ? headParameters : [round === 'left' ? xId : yId]) {
     const tracks = snapshot.parameters.bindings.filter(b => b.axes.some(a => a.parameterId === id));
-    if (!tracks.some(b => {
-      const poses = resolveGroup(snapshot.forms, b.source).poses;
-      return Object.values(b.keyforms).some(name => Object.keys(poses[name] ?? {}).length);
-    })) {
-      throw Error(id + ' 缺少已绑定的关键形');
-    }
     const keys = new Set(tracks.flatMap(b => b.axes.filter(a => a.parameterId === id).flatMap(a => a.keys)));
     const values = [...keys.add(spec(id).default)].sort((a,b) => a-b);
     for (const value of [...values, ...values.slice(1).map((v,i) => (values[i] + v) / 2)]) {

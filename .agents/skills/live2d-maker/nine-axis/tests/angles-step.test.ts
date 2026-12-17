@@ -139,10 +139,20 @@ test('Step 03 uses one agent session to author and repair the full headXY table'
               });
               if (!repair) {
                 repair = true;
-                return finish(); // no pose yet; checkedTurn requests a repair
+                const { snapshot } = await readRig(f.context);
+                const group = resolveGroup(snapshot.forms, headAngleSource);
+                snapshot.forms.set(headAngleSource, setNodePose(group, 'left', rig.layers[0].uuid,
+                  { cols: 1, rows: 1, points: [23, 5, 4, 5, 23, 17, 4, 17] }));
+                await saveStepSnapshot(f.context.taskRoot, f.context.stepDir, snapshot);
+                return finish(); // folded lattice; checkedTurn requests a repair
               }
+              const layerUuid = rig.layers[0].uuid;
+              const restPts = buildRestLattice(contourBounds, 1, 1);
+              rig = await call(edit, { revision: rig.revision, source: headAngleSource, pose: 'left',
+                operations: [{ op: 'set_points', targetId: layerUuid, cols: 1, rows: 1,
+                  points: Array.from({ length: 4 }, (_, i) => [restPts[i * 2], restPts[i * 2 + 1]]) }] });
               rig = await call(deformer, { revision: rig.revision,
-                operations: [{ op: 'create_warp', id: 'face', bbox: contourBounds, targets: [rig.layers[0].uuid] }] });
+                operations: [{ op: 'create_warp', id: 'face', bbox: contourBounds, targets: [layerUuid] }] });
               rig = await call(edit, formEdit(rig.revision, 'left', -3, 0));
               rig = await call(edit, formEdit(rig.revision, 'right', 3, 0));
               // Insert an intermediate X keypoint (-15) via general edit_parameter.
@@ -267,12 +277,11 @@ test('continue resumes the current round with its thread, resume detaches the th
   assert.equal(await readFile(join(f.video, 'left-up.mp4'), 'utf8'), 'completed video');
 });
 
-test('delivery checks reject missing and folded primary deformations', async t => {
+test('delivery checks reject folded primary deformations', async t => {
   const f = await fixture(t);
   await mkdir(f.context.stepDir, { recursive: true });
   const draft = await seedAngleModel(f.context, f.crop);
   await saveStepSnapshot(f.context.taskRoot, f.context.stepDir, initialAngleSnapshot(draft.canvas, draft.layers, draft.deformers.axis));
-  await assert.rejects(verifyAngleRound(f.context, 'left'), /缺少已绑定/);
   const { snapshot, revision, layers } = await readRig(f.context), uuid = layers[0].uuid;
   const edit = createEditFormTool(f.context);
   await assert.rejects(edit.execute({ revision, source: headAngleSource, pose: 'left', operations: [

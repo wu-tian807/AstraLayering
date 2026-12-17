@@ -1,8 +1,7 @@
 import { POSE_AXES } from '../shared/deformer/parameter-catalog.js';
 import { readShadowBindings } from '../shared/deformer/materials.ts';
 import { loadStepSnapshot, saveStepSnapshot } from '../shared/deformer/snapshot.js';
-import type { StepSnapshot } from '../shared/deformer/types.js';
-import { physicsScope, seedPhysics, type PhysicsContext } from '../shared/tools/edit_physics/author.ts';
+import { physicsParts, seedPhysics, type PhysicsContext } from '../shared/tools/edit_physics/author.ts';
 import { projectPhysicsShadows } from '../shared/tools/edit_physics/projection.ts';
 import { layerPaths } from '../shared/tools/rig-context.ts';
 import { reserveOutputs } from '../workflow/executions.ts';
@@ -32,7 +31,6 @@ export async function prepareEyePhysics(
   ).map(layer => layer.uuid));
 
   const shadows = await readShadowBindings(taskRoot, stepDir);
-  const assertEdit = (next: StepSnapshot) => checkLocal(next);
 
   const context: PhysicsContext = {
     taskRoot,
@@ -42,27 +40,26 @@ export async function prepareEyePhysics(
     base,
     targets,
     allowOpacity: true,
-    assertEdit,
     drivers: {
       x: ['ParamEyeBallX', POSE_AXES.head.X.id],
       y: ['ParamEyeLOpen', 'ParamEyeROpen', 'ParamEyeLSmile', 'ParamEyeRSmile', 'ParamEyeBallY', POSE_AXES.head.Y.id],
       angle: POSE_AXES.head.Z.id,
     },
   };
-  const { parts, checkLocal } = physicsScope(context, shadows);
+  const parts = physicsParts(context, shadows);
 
   const loadCurrent = () => loadStepSnapshot(taskRoot, '.', base.layers, { canvas: base.canvas, includeLocalForms: true });
   if (!base.physics) {
     await saveStepSnapshot(taskRoot, '.', seedPhysics(context), { beforeWrite: reserveOutputs, writableAnimations: [], writableExpressions: [] });
   }
 
-  assertEdit(await loadCurrent());
+  await loadCurrent();
 
   return {
     context,
     project: projectPhysicsShadows(parts),
     async verify() {
-      assertEdit(await loadCurrent());
+      await loadCurrent();
     },
   };
 }

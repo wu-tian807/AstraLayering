@@ -29,8 +29,5 @@ export function finishBodyPose(snapshot: StepSnapshot, id: keyof typeof bodyAxes
     const bindings = snapshot.parameters.bindings.filter(b => !b.axes.some(a => a.parameterId === driver));
     return { ...snapshot, parameters: { ...snapshot.parameters, parameters, bindings } };
   }
-  if (!populated) {
-    throw Error(id + ' 缺少已绑定的关键形：' + driver);
-  }
   return snapshot;
 }

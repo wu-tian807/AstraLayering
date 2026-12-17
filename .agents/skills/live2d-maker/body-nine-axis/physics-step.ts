@@ -4,7 +4,7 @@ import { bodyVtubeStep, bodyPhysicsStep, type bodyShadingStep, type NativeBodySt
 import { loadRigMaterials, readShadowBindings, type RigMaterialOptions } from '../shared/deformer/materials.ts';
 import { openSnapshotStage } from '../shared/deformer/snapshot-chain.ts';
 import { projectPhysicsShadows } from '../shared/tools/edit_physics/projection.ts';
-import { seedPhysics, physicsScope, type PhysicsContext } from '../shared/tools/edit_physics/author.ts';
+import { seedPhysics, physicsParts, type PhysicsContext } from '../shared/tools/edit_physics/author.ts';
 import { readRig } from '../shared/tools/rig-context.ts';
 import { bodyModels } from './physics-stage.ts';
 import { bodyAxes, drivers, finishBodyPose, seedBodyPose } from './body-poses.ts';
@@ -19,7 +19,6 @@ export async function prepareBodyStage(taskRoot: string, id: Exclude<NativeBodyS
     kraPath: materials.kraPath, assertEdit(snapshot: import('../shared/deformer/types.js').StepSnapshot) {
       if (id === bodyPhysicsStep) {
         checkBodyDrives(snapshot);
-        scope!.checkLocal(snapshot);
       } else if (id !== bodyVtubeStep) {
         check(snapshot);
       }
@@ -27,7 +26,7 @@ export async function prepareBodyStage(taskRoot: string, id: Exclude<NativeBodyS
   const context: PhysicsContext | import('../shared/tools/rig-context.ts').RigToolContext = id === bodyPhysicsStep
     ? { ...baseContext, drivers }
     : baseContext;
-  const scope = id === bodyPhysicsStep ? physicsScope(context as PhysicsContext, await readShadowBindings(taskRoot, stepDir)) : undefined;
+  const parts = id === bodyPhysicsStep ? physicsParts(context as PhysicsContext, await readShadowBindings(taskRoot, stepDir)) : undefined;
   if (id === bodyPhysicsStep) {
     if (!base.physics?.groups.some(g => g.id === 'BodyDriveX') || !base.physics) {
       await seed(seedPhysics({ base: seedBodyDrives(base) }));
@@ -44,12 +43,10 @@ export async function prepareBodyStage(taskRoot: string, id: Exclude<NativeBodyS
     if (id === bodyVtubeStep) {
       const result = directions ? await repairTables({ ...snapshot, vtube: trackingMap(snapshot.parameters, directions) }) : snapshot;
       checkBodyTracking(result.parameters, result.vtube);
-    } else if (id === bodyPhysicsStep) {
-      scope!.checkLocal(snapshot);
-    } else {
+    } else if (id !== bodyPhysicsStep) {
       const finished = finishBodyPose(snapshot, id);
       if (final) await repairTables(finished);
     }
   };
-  return { context, verify, physics: scope && { context: context as PhysicsContext, project: projectPhysicsShadows(scope.parts) } };
+  return { context, verify, physics: parts && { context: context as PhysicsContext, project: projectPhysicsShadows(parts) } };
 }

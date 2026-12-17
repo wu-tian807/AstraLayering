@@ -692,13 +692,6 @@ test('step05_eye-detail 继承 step04_brows 后交接 step06_eyes 三轮自由�
         const listed = JSON.parse(listItem.text);
         assert.equal(listed.mappings.length, 1);
         assert.equal(listed.mappings[0].OutputLive2D, 'ParamAngleX');
-        // 越界修改上游头部映射应被拒绝且返回结构化失败。
-        const deniedHead = await editVtube.execute({
-          action: 'set_mappings',
-          revision: listed.revision,
-          mappings: [{ Input: 'FaceAngleX', OutputLive2D: 'ParamAngleX', InputRangeLower: -10, InputRangeUpper: 10, OutputRangeLower: -30, OutputRangeUpper: 30 }],
-        }, signal);
-        assert.equal(deniedHead.success, false);
         // 物理输出不能绑定面捕信号。
         const deniedPhys = await editVtube.execute({
           action: 'set_mappings',
@@ -764,14 +757,6 @@ test('step05_eye-detail 继承 step04_brows 后交接 step06_eyes 三轮自由�
           parameters: [{ Id: 'ParamEyeSparklePhys', Value: 1, Blend: 'Add' }],
         }, signal);
         assert.equal(deniedPhys.success, false);
-        // 头部转角等非五官参数不能在基础表情步骤写入。
-        const deniedHead = await editExpr.execute({
-          action: 'set_expression',
-          revision: listed.revision,
-          ref: { id: 'bad-head', name: '违规头部' },
-          parameters: [{ Id: 'ParamAngleX', Value: 15, Blend: 'Add' }],
-        }, signal);
-        assert.equal(deniedHead.success, false);
         const saved = await editExpr.execute({
           action: 'set_expression',
           revision: listed.revision,

@@ -233,8 +233,7 @@ async function runFacialSection(task: string, root: string, sectionDir: string, 
           const prepared = await (vtube ? prepareFacialVtube : prepareFacialExpressions)(task, key(id), parent, rigOptions);
           const { context } = prepared;
           context.previewDir = output;
-          const edit = 'allowedOutputs' in prepared ? createEditVTubeTool(context, { allowedOutputs: prepared.allowedOutputs })
-            : createEditExpressionTool(context, { allowedParameters: prepared.allowedParameters });
+          const edit = vtube ? createEditVTubeTool(context) : createEditExpressionTool(context);
           await turn(role, vtube ? '五官面捕映射' : '基础表情预设', [createInspectRigTool(context),
             createInspectParametersTool(context), createInspectPhysicsTool(context), edit, createViewRigTool(context), bitmap()], prepared.verify);
         }

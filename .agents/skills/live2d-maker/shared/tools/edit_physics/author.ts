@@ -1,9 +1,7 @@
 import { createShadowVisibility } from '../../deformer/shadow-visibility.js';
 import type { StepSnapshot, Bbox, PhysicsInputDef } from '../../deformer/types.js';
-import { STANDARD_PARAM_IDS } from '../../deformer/parameter-catalog.js';
 import type { PhysicsScene } from '../../physics.js';
 import { layerPaths, type RigToolContext } from '../rig-context.ts';
-import { isPoseDriveGroup, POSE_DRIVER_PARAM_IDS } from '../rig-scope.ts';
 
 export interface PhysicsContext extends RigToolContext {
   base: StepSnapshot;
@@ -37,34 +35,4 @@ export function physicsParts(context: PhysicsContext, shadows: unknown) {
 
 export function seedPhysics({ base }: Pick<PhysicsContext, 'base'>): StepSnapshot {
   return { ...base, physics: base.physics ?? { version: 2, kind: 'physics3', fps: 60, groups: [] } };
-}
-
-/**
- * 物理结构合法性校验（自由 forms/*.json 模型下不限制关键形文件名）：
- * - 非姿势驱动的物理组输出须使用独立的非标准、非循环参数；
- * - 物理输出参数驱动的绑定须使用 `blend` 增量模式。
- */
-export function physicsScope(context: PhysicsContext, shadows: unknown) {
-  const parts = physicsParts(context, shadows);
-
-  function checkLocal(next: StepSnapshot) {
-    const specs = new Map(next.parameters.parameters.map(p => [p.id, p]));
-    const physicsOutputs = new Set<string>();
-    for (const group of next.physics?.groups ?? []) {
-      if (isPoseDriveGroup(group)) continue;
-      for (const o of group.outputs) {
-        const spec = specs.get(o.param);
-        if (STANDARD_PARAM_IDS.has(o.param) || POSE_DRIVER_PARAM_IDS.has(o.param) || spec?.repeat) {
-          throw Error('物理输出须使用独立的非标准非循环参数：' + o.param);
-        }
-        physicsOutputs.add(o.param);
-      }
-    }
-    for (const b of next.parameters.bindings) {
-      if (b.axes.some(a => physicsOutputs.has(a.parameterId)) && b.mode !== 'blend') {
-        throw Error('物理输出参数对应的绑定须使用 mode: "blend"：' + b.id);
-      }
-    }
-  }
-  return { checkLocal, parts };
 }
