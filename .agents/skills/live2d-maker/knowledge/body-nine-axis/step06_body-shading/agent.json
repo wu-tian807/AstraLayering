@@ -1,7 +1,7 @@
 {
   "main": {
     "initial": [
-      "prompts/接地阴影与身体明暗.md"
+      "prompts/身体明暗.md"
     ],
     "tools": [
       "krita",

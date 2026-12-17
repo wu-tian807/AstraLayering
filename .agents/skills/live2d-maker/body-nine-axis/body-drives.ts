@@ -9,19 +9,17 @@ const range = (maximum: number) => ({ minimum: -maximum, default: 0, maximum });
 export function seedBodyDrives(base: StepSnapshot): StepSnapshot {
   const parameters = [...base.parameters.parameters];
   const groups: PhysicsGroupDef[] = [];
-  for (const [suffix, { id: target, driver: param }] of Object.entries(POSE_AXES.position)) {
-    const spec = parameters.find(p => p.id === target);
-    if (!spec) throw Error('缺少身体姿势参数 ' + target);
-    parameters.push({ ...spec, id: param });
-    // Cushion the planted squat in its own drive, without feeding in head or torso pitch.
-    const vertical = suffix === 'PosY';
+  const { id: target, driver: param } = POSE_AXES.position.PosX;
+  const position = parameters.find(p => p.id === target);
+  if (position) {
+    parameters.push({ ...position, id: param });
     groups.push({
-      id: 'BodyDrive' + suffix,
-      normalization: { position: range(vertical ? 0.58 : 1), angle: range(limit) },
-      inputs: [{ param, type: 'angle', weight: 100 }, { param, type: 'x', weight: vertical ? 45 : 36 }],
+      id: 'BodyDrivePosX',
+      normalization: { position: range(1), angle: range(limit) },
+      inputs: [{ param, type: 'angle', weight: 100 }, { param, type: 'x', weight: 36 }],
       vertices: [
         { position: [0, 0], mobility: 1, delay: 1, acceleration: 1, radius: 0 },
-        { position: [0, 7], mobility: vertical ? 0.7 : 0.77, delay: 1, acceleration: vertical ? 2.2 : 1, radius: 7 },
+        { position: [0, 7], mobility: 0.77, delay: 1, acceleration: 1, radius: 7 },
       ],
       outputs: [{ param: target, type: 'angle', vertexIndex: 1, scale: 180 / Math.PI, weight: 100 }],
     });
@@ -64,12 +62,12 @@ export function seedBodyDrives(base: StepSnapshot): StepSnapshot {
 
 export function checkBodyDrives(base: StepSnapshot, next: StepSnapshot) {
   const groups = next.physics!.groups;
-  for (const drive of base.physics!.groups.slice(0, 9)) {
-    const target = drive.outputs[0].param;
+  const poses = [...Object.values(POSE_AXES.head), ...Object.values(POSE_AXES.body), POSE_AXES.position.PosX];
+  for (const { id: target, driver } of poses) {
+    if (!base.parameters.parameters.some(p => p.id === target)) continue;
+    const drive = base.physics!.groups.find(g => g.outputs.some(o => o.param === target))!;
     const group = groups.find(g => g.id === drive.id);
-    if (!group?.inputs.some(i => i.param === drive.inputs[0].param && i.type === 'angle' && i.weight > 0)
-      || (drive.id === 'BodyDrivePosY' && group.inputs.some(i => i.param !== 'ParamBodyPosInputY'))
-      || (drive.id === 'BodyDriveY' && group.inputs.some(i => i.param === 'ParamBodyPosInputY' || i.param === 'ParamBodyPosY'))
+    if (!group?.inputs.some(i => i.param === driver && i.type === 'angle' && i.weight > 0)
       || !group.outputs.some(o => o.param === target && o.weight > 0)
       || groups.flatMap(g => g.outputs).filter(o => o.param === target).length !== 1) {
       throw Error('必须保留独立驱动 ' + drive.id + ' → ' + target);

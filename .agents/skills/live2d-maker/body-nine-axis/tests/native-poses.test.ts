@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { prepareRigPoses } from '../../cubism-export/rig-poses.ts';
-import { bodyTranslationStep, bodyDistanceStep, bodyTiltStep, bodyTurnStep, bodyVerticalStep } from '../../shared/body-nine-axis.ts';
+import { bodyXposStep, bodyTiltStep, bodyTurnStep, bodyVerticalStep } from '../../shared/body-nine-axis.ts';
 import { checkBodyTracking, trackingMap } from '../../shared/deformer/tracking.ts';
 import { checkBodyDrives, seedBodyDrives } from '../body-drives.ts';
 import { createRigEvaluator, evaluateVTubeMapping } from '../../shared/deformer/index.js';
@@ -9,7 +9,7 @@ import { validateSnapshot } from '../../shared/deformer/mutate.js';
 import type { NodePoseForm, PhysicsGroupDef, StepSnapshot } from '../../shared/deformer/types.js';
 import type { PhysicsPrimitive } from '../../shared/physics.js';
 import { authorPhysics } from '../../shared/tests/physics-fixture.ts';
-import { drivers, finishBodyPose, seedBodyPose } from '../body-poses.ts';
+import { drivers, finishBodyPose, seedBodyPose, seedBodyShading } from '../body-poses.ts';
 import { createVTubeMapper } from '../../shared/deformer/vtube.js';
 import { createPhysicsRuntime } from '../../shared/deformer/physics.js';
 import { fps, planPreview, type Key } from '../../shared/tools/view_rig/motion.ts';
@@ -32,7 +32,7 @@ const group = (id: string, input: string): PhysicsGroupDef => ({
   ],
 });
 
-function character(parts: string[], corner = false) {
+function character(parts: string[], corner = false, xpos = true) {
   const groups = [group('fringe', 'ParamAngleX'), group('sway', drivers.y)];
   let snapshot: StepSnapshot = {
     canvas: [32, 32], deformers: { kind: 'deformer-tree', version: 3, deformers: [] },
@@ -49,7 +49,6 @@ function character(parts: string[], corner = false) {
     [bodyTurnStep, 'bodyX', 'left', 'right', -3, 0],
     [bodyVerticalStep, 'bodyY', 'down', 'up', 0, 4],
     [bodyTiltStep, 'bodyZ', 'left', 'right', -2, 0],
-    [bodyDistanceStep, 'bodyDistance', 'back', 'forward', 0, -1],
   ] as const) {
     const draft = seedBodyPose(snapshot, step, source);
     const { poses } = draft.forms.get(source)!;
@@ -60,18 +59,16 @@ function character(parts: string[], corner = false) {
     if (step === bodyVerticalStep && corner) poses.rightUp[parts[0]] = move(1, 0);
     snapshot = validateSnapshot(finishBodyPose(draft, step, source));
   }
-  const translated = seedBodyPose(snapshot, bodyTranslationStep, 'bodyTranslation');
-  const { poses } = translated.forms.get('bodyTranslation')!;
-  for (const part of parts) {
+  const translated = seedBodyPose(snapshot, bodyXposStep, 'bodyPosX');
+  const { poses } = translated.forms.get('bodyPosX')!;
+  if (xpos) for (const part of parts) {
     poses.left[part] = move(-1, 0);
     poses.right[part] = move(1, 0);
-    poses.up[part] = move(0, -1);
-    poses.down[part] = move(0, 1);
   }
-  if (corner) poses.rightDown[parts[0]] = move(0, 2);
-  const driven = validateSnapshot(seedBodyDrives(finishBodyPose(translated, bodyTranslationStep, 'bodyTranslation')));
+  if (corner && xpos) poses.rightShiftLeft[parts[0]] = move(0, 2);
+  const driven = validateSnapshot(seedBodyDrives(finishBodyPose(translated, bodyXposStep, 'bodyPosX')));
   assert.deepEqual(driven.vtube, snapshot.vtube);
-  return { ...driven, vtube: trackingMap(driven.parameters, { reverseX: false, reverseZ: false, movement: 'off' }) };
+  return { ...driven, vtube: trackingMap(driven.parameters, { reverseX: false, reverseZ: false, movement: xpos ? 'model' : 'off' }) };
 }
 
 test('timed signal previews apply the Studio mapper and solver once, through a stop and an explicit return', () => {
@@ -149,9 +146,9 @@ test('direct inputs work before tracking and candidate previews match saved mapp
   assert.throws(() => planPreview(s, [keys[0], { ...keys[1], time: 0 }]), /increasing/);
 });
 
-test('absolute axes compose once, optional XY correction vanishes on each axis, distance has no Y input', () => {
+test('absolute axes compose once, optional XY correction vanishes on each axis', () => {
   const plain = character(['torso', 'sleeve']);
-  assert.deepEqual(plain.parameters.bindings.map(b => b.id), ['bodyX', 'bodyY', 'bodyZ', 'bodyDistance', 'bodyPosX', 'bodyPosY']);
+  assert.deepEqual(plain.parameters.bindings.map(b => b.id), ['bodyX', 'bodyY', 'bodyZ', 'bodyPosX']);
   const s = character(['torso'], true);
   assert.equal(s.parameters.bindings.find(b => b.id === 'bodyXY')?.source, 'bodyY');
   assert.deepEqual(Object.keys(s.forms.get('bodyX')!.poses).sort(), ['left', 'right']);
@@ -161,38 +158,68 @@ test('absolute axes compose once, optional XY correction vanishes on each axis, 
   assert.equal(pose(10, 0).drawables[0].positions[0], 3);
   assert.equal(pose(0, 10).drawables[0].positions[0], 0);
   assert.equal(pose(10, 10).drawables[0].positions[0], 4);
-  const near = evaluateVTubeMapping(s.vtube!, { FacePositionZ: -10 });
-  assert.deepEqual(near, { ParamBodyDistanceInput: 10 });
-  const frame = ev.evaluate(ev.stabilize(near), { applyPhysics: false });
-  assert.ok(Math.abs(frame.parameters.ParamBodyDistance - 10) < .001);
-  assert.equal(frame.parameters.ParamBodyAngleY, 0);
-  assert.ok(Math.abs(frame.drawables[0].positions[1] - 1) < .001);
+  assert.deepEqual(evaluateVTubeMapping(s.vtube!, { FacePositionY: 2, FacePositionZ: -10 }), {});
   for (const setting of s.vtube!.ParameterSettings) {
     if (setting.OutputLive2D === 'ParamHeadInputZ') assert.equal(setting.Smoothing, 30);
     else if (setting.OutputLive2D.startsWith('ParamHeadInput')) assert.equal(setting.Smoothing, 15);
-    if (setting.OutputLive2D.startsWith('ParamBodyInput') || setting.OutputLive2D === 'ParamBodyDistanceInput') {
+    if (setting.OutputLive2D.startsWith('ParamBodyInput')) {
       assert.equal(setting.Smoothing, 20);
     }
   }
 });
 
-test('host movement preserves fixed backgrounds and limits seated XY without double depth', () => {
+test('a held lateral position interpolates grounded stances, including between the guide samples', () => {
+  const base = character(['leftFoot', 'rightFoot', 'torso'], false, false);
+  const draft = seedBodyPose(base, bodyXposStep, 'bodyPosX');
+  const { poses } = draft.forms.get('bodyPosX')!;
+  assert.deepEqual(draft.parameters.bindings.filter(b => b.source === 'bodyPosX').map(b => b.id), ['bodyPosX', 'bodyXPosX']);
+  poses.left = { leftFoot: move(-4, 0), torso: move(-2, 0) };
+  poses.right = { rightFoot: move(4, 0), torso: move(2, 0) };
+  const ev = createRigEvaluator(validateSnapshot(finishBodyPose(draft, bodyXposStep, 'bodyPosX')));
+  for (const shift of [-10, -5, -2.5, 0, 2.5, 5, 10]) {
+    const { drawables } = ev.evaluate({ ParamBodyPosX: shift }, { applyPhysics: false });
+    const point = (id: string) => Array.from(drawables.find(d => d.id === id)!.positions.slice(0, 2));
+    assert.deepEqual(point('leftFoot'), [Math.min(shift, 0) * 0.4, 0]);
+    assert.deepEqual(point('rightFoot'), [Math.max(shift, 0) * 0.4, 0]);
+    assert.deepEqual(point('torso'), [shift * 0.2, 0]);
+  }
+});
+
+test('lateral tracking chooses model, host or neither, never both', () => {
   const base = character(['leg']);
-  for (const movement of ['off', 'minimal', 'seated'] as const) {
-    const weight = { off: 0, minimal: 1, seated: 2 }[movement];
+  for (const movement of ['off', 'model', 'host'] as const) {
     const map = trackingMap(base.parameters, { reverseX: false, reverseZ: false, movement });
     checkBodyTracking(base.parameters, map);
-    assert.deepEqual(map.ModelPositionMovement, { Use: !!weight, X: weight, Y: weight, Z: 0,
+    assert.deepEqual(map.ModelPositionMovement, { Use: movement === 'host', X: movement === 'host' ? 2 : 0, Y: 0, Z: 0,
       SmoothingX: 18, SmoothingY: 18, SmoothingZ: 20 });
     assert.deepEqual(evaluateVTubeMapping(map, { FacePositionX: 3.5, FacePositionY: -2.5, FacePositionZ: -3 }),
-      { ParamBodyPosInputX: 10, ParamBodyPosInputY: -10, ParamBodyDistanceInput: 10 });
+      movement === 'model' ? { ParamBodyPosInputX: 10 } : {});
   }
+  const double = structuredClone(base.vtube);
+  Object.assign(double.ModelPositionMovement!, { Use: true, X: 2 });
+  assert.throws(() => checkBodyTracking(base.parameters, double));
+});
+
+test('skipping a shift leaves no binding, shading, driver or tracking target', () => {
+  const s = character(['seat'], false, false);
+  assert.ok(!s.parameters.parameters.some(p => p.id.startsWith('ParamBodyPos')));
+  assert.ok(!s.physics!.groups.some(g => g.id === 'BodyDrivePosX'));
+  checkBodyDrives(s, s);
+  assert.ok(!seedBodyShading(s).parameters.bindings.some(b => b.id === 'bodyShadePosX'));
+  const options = { reverseX: false, reverseZ: false };
+  for (const movement of ['host', 'off'] as const) {
+    checkBodyTracking(s.parameters, trackingMap(s.parameters, { ...options, movement }));
+  }
+  assert.throws(() => trackingMap(s.parameters, { ...options, movement: 'model' }), /ParamBodyPosInputX/);
+  const draft = seedBodyPose(s, bodyXposStep, 'bodyPosX');
+  draft.forms.get('bodyPosX')!.poses.right.seat = move(1, 0);
+  assert.throws(() => finishBodyPose(draft, bodyXposStep, 'bodyPosX'), /left/);
 });
 
 test('tracking reverses either body input independently of head, static poses and physics', () => {
   const base = character(['leg']);
   for (const reverseX of [false, true]) for (const reverseZ of [false, true]) {
-    const options = { reverseX, reverseZ, movement: 'minimal' as const };
+    const options = { reverseX, reverseZ, movement: 'model' as const };
     const s = { ...base, vtube: trackingMap(base.parameters, options) };
     assert.equal(s.parameters, base.parameters);
     assert.equal(s.physics, base.physics);
@@ -223,59 +250,59 @@ test('small turn leads, overshoots and settles with temporary cross-axis motion 
   }
   const { PhysicsSettings: settings } = prepareRigPoses(s, [], 'bake').physics!.wire;
   assert.deepEqual(settings.map(g => g.Output[0].Destination.Id), s.physics!.groups.map(g => g.outputs[0].param));
-  assert.equal(settings[2].Input[0].Source.Id, 'ParamBodyDistanceInput');
+  assert.equal(settings[0].Input[0].Source.Id, 'ParamBodyPosInputX');
   assert.equal(settings.find(g => g.Output[0].Destination.Id === 'ParamBodyAngleX')!.Input[0].Source.Id, 'ParamBodyInputX');
 });
 
-test('distance drive overshoots and settles and can feed existing body physics groups', () => {
+test('lateral drive overshoots and settles and can feed existing body physics groups', () => {
   const s = character(['torso']);
   const coupled: StepSnapshot = {
     ...s,
     physics: {
       ...s.physics!,
       groups: s.physics!.groups.map(g => g.id === 'BodyDriveY'
-        ? { ...g, inputs: [...g.inputs, { param: 'ParamBodyDistance', type: 'x' as const, weight: 12 }] }
+        ? { ...g, inputs: [...g.inputs, { param: 'ParamBodyPosX', type: 'x' as const, weight: 12 }] }
         : g),
     },
   };
   const [, moving, overshot, held] = sampleMotion(coupled, [
     { time: 0, params: {} },
-    { time: 1 / 6, params: { ParamBodyDistanceInput: 8 } },
+    { time: 1 / 6, params: { ParamBodyPosInputX: 8 } },
     { time: .35, params: {} },
     { time: 2, params: {} },
   ]);
-  assert.ok(moving.params.ParamBodyDistance > 0 && moving.params.ParamBodyDistance < 8);
-  assert.ok(overshot.params.ParamBodyDistance > 8);
+  assert.ok(moving.params.ParamBodyPosX > 0 && moving.params.ParamBodyPosX < 8);
+  assert.ok(overshot.params.ParamBodyPosX > 8);
   assert.ok(Math.abs(moving.params.ParamBodyAngleY) > .02);
   assert.ok(Math.abs(moving.params.sway) > .001);
-  assert.ok(Math.abs(held.params.ParamBodyDistance - 8) < .001);
+  assert.ok(Math.abs(held.params.ParamBodyPosX - 8) < .001);
   assert.ok(Math.abs(held.params.ParamBodyAngleY) < .001);
 });
 
-test('pitch and squat have independent mapping, drivers, corners and export', () => {
+test('pitch and lateral shift have independent mapping, drivers, corners and export', () => {
   const s = character(['torso'], true);
   const ev = createRigEvaluator(s);
-  const corner = (pitch: number, squat: number) => ev.evaluate({
-    ParamBodyAngleX: 10, ParamBodyAngleY: pitch, ParamBodyPosY: squat,
+  const corner = (pitch: number, shift: number) => ev.evaluate({
+    ParamBodyAngleX: 10, ParamBodyAngleY: pitch, ParamBodyPosX: shift,
   }, { applyPhysics: false }).drawables[0].positions[1];
   assert.equal(corner(-10, 0), 4);
-  assert.equal(corner(0, -10), 3);
-  assert.equal(corner(-10, -10), 7);
+  assert.equal(corner(0, -10), 2);
+  assert.equal(corner(-10, -10), 6);
   for (const [angle, head, chest] of [[-18, -10, -6], [20, 10, 20 / 3]]) {
     const pitch = evaluateVTubeMapping(s.vtube!, { FaceAngleY: angle });
     assert.equal(pitch.ParamHeadInputY, head);
     assert.ok(Math.abs(pitch.ParamBodyInputY - chest) < 1e-9);
-    assert.equal(ev.stabilize(pitch).ParamBodyPosY, 0);
+    assert.equal(ev.stabilize(pitch).ParamBodyPosX, 0);
   }
-  const squat = evaluateVTubeMapping(s.vtube!, { FacePositionY: -2.5 });
-  assert.deepEqual(squat, { ParamBodyPosInputY: -10 });
-  assert.equal(ev.stabilize(squat).ParamBodyAngleY, 0);
+  const shift = evaluateVTubeMapping(s.vtube!, { FacePositionX: -3.5 });
+  assert.deepEqual(shift, { ParamBodyPosInputX: -10 });
+  assert.equal(ev.stabilize(shift).ParamBodyAngleY, 0);
   const wire = prepareRigPoses(s, [], 'bake').physics!.wire.PhysicsSettings;
-  const pos = wire.find(g => g.Output[0].Destination.Id === 'ParamBodyPosY')!;
-  assert.deepEqual([...new Set(pos.Input.map(v => v.Source.Id))], ['ParamBodyPosInputY']);
+  const pos = wire.find(g => g.Output[0].Destination.Id === 'ParamBodyPosX')!;
+  assert.deepEqual([...new Set(pos.Input.map(v => v.Source.Id))], ['ParamBodyPosInputX']);
   const broken = structuredClone(s);
-  broken.physics!.groups.find(g => g.id === 'BodyDrivePosY')!.inputs.push({ param: 'ParamAngleY', type: 'x', weight: 1 });
-  assert.throws(() => checkBodyDrives(s, broken), /BodyDrivePosY/);
+  broken.physics!.groups.find(g => g.id === 'BodyDrivePosX')!.inputs = [{ param: 'ParamAngleY', type: 'x', weight: 1 }];
+  assert.throws(() => checkBodyDrives(s, broken), /BodyDrivePosX/);
 });
 
 for (const primitive of [
@@ -289,7 +316,7 @@ for (const primitive of [
   base.layers.push({ ...base.layers[0], uuid: 'leg', name: 'leg', order: 1, bbox: [1340, 1878, 1746, 3965] },
     { ...base.layers[0], uuid: 'shade', name: 'shade', order: 2, bbox: [1340, 3104, 1746, 3965] });
   const s = validateSnapshot(authorPhysics({ base, taskRoot: '', stepDir: '', drivers, angleRange: 10, source: 'physics' },
-    [{ id: 'ThighSoft', inputs: [{ param: 'ParamBodyPosY', type: 'y', scale: 2.2, weight: 1 },
+    [{ id: 'ThighSoft', inputs: [{ param: 'ParamBodyPosX', type: 'y', scale: 2.2, weight: 1 },
       { param: 'ParamBodyAngleX', type: 'x', scale: .145, weight: 1 }],
       pendulum: [{ length: 6, mobility: .78, delay: .94, acceleration: 1.6 }],
       primitives: [primitive] }],
@@ -307,7 +334,7 @@ for (const primitive of [
     assert.deepEqual(mesh(params, 'shade'), shade);
   }
   const frames = planPreview(s, [0, -5, -10, -10, 10, 10, 0, 0].map((y, i) => ({
-    time: i * .15, params: { ParamBodyPosInputY: y, ParamBodyInputX: y / 2 },
+    time: i * .15, params: { ParamBodyPosInputX: y, ParamBodyInputX: y / 2 },
   }))).frames;
   let recoil = 0;
   for (const { params } of frames) {
@@ -336,7 +363,7 @@ test('two cushions add on one layer in rest space, compile native forms and expo
   });
   const source = 'forms/physics.json';
   const build = (xs: number[]) => validateSnapshot(authorPhysics({ base, taskRoot: '', stepDir: '', drivers, angleRange: 10, source },
-    [{ id: 'Pads', inputs: [{ param: 'ParamBodyPosY', type: 'y', weight: 1 }, { param: 'ParamBodyAngleX', type: 'x', weight: 1 }],
+    [{ id: 'Pads', inputs: [{ param: 'ParamBodyPosX', type: 'y', weight: 1 }, { param: 'ParamBodyAngleX', type: 'x', weight: 1 }],
       pendulum: [{ length: 6, mobility: .8, delay: .9, acceleration: 1.6 }],
       primitives: xs.flatMap(x => [pad(x), pad(x, 'trim')]) }],
     { shadows: [{ shadowLayerUuid: 'shade', casterLayerUuids: ['cloth'] }] }));
@@ -355,14 +382,15 @@ test('two cushions add on one layer in rest space, compile native forms and expo
   assert.deepEqual(wire.slice(-4).map(g => g.Id), ['Pads', 'ParamLift_Pads_0', 'ParamShapeLag_Pads', 'ParamSideLag_Pads']);
 });
 
-test('body workflow selects only the eight cumulative stages', async () => {
+test('body workflow selects only the current cumulative stages', async () => {
   const { runWorkflow } = await import('../run.ts');
   const { bodyModels } = await import('../physics-stage.ts');
   assert.deepEqual(bodyModels.ids, [
-    'step01_body-x', 'step02_body-y', 'step03_body-z', 'step04_body-distance',
-    'step05_body-translation', 'step06_body-shading', 'step07_body-physics', 'step08_body-vtube',
+    'step01_body-x', 'step02_body-y', 'step03_body-z',
+    'step05_xpos', 'step06_body-shading', 'step07_body-physics', 'step08_body-vtube',
   ]);
-  for (const step of ['step01_body-y', 'step02_body-x']) {
+  assert.equal(bodyModels.stage(bodyXposStep).previous, bodyModels.stage(bodyTiltStep));
+  for (const step of ['step01_body-y', 'step02_body-x', 'step04', 'step94_body-distance', 'step05_body-translation']) {
     await assert.rejects(runWorkflow({ name: 'example', step, dryRun: true }));
   }
   await assert.rejects(runWorkflow({ name: 'example', step: 'step03_body-plan', dryRun: true }));

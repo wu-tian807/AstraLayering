@@ -73,11 +73,11 @@ test('completed v3 KRA, group masking, native parameters and physics reach the C
     },
   };
   for (const id of ['ParamAngleY', 'ParamAngleZ', 'ParamBodyAngleX', 'ParamBodyAngleY', 'ParamBodyAngleZ',
-    'ParamBodyPosX', 'ParamBodyPosY', 'ParamBodyDistance']) {
+    'ParamBodyPosX', 'ParamBreath']) {
     snapshot.parameters.parameters.push({ id, min: -10, max: 10, default: 0 });
   }
   const driven = seedBodyDrives(snapshot);
-  driven.vtube = trackingMap(driven.parameters, { reverseX: false, reverseZ: true, movement: 'off' });
+  driven.vtube = trackingMap(driven.parameters, { reverseX: false, reverseZ: true, movement: 'model' });
   await mkdir(join(root, step), { recursive: true });
   const png = await sharp({ create: { width: 64, height: 64, channels: 4, background: '#f8c3aa' } }).png().toBuffer();
   const document = join(root, step, 'character.kra');
@@ -94,7 +94,7 @@ test('completed v3 KRA, group masking, native parameters and physics reach the C
     { id: 'breath', source: 'breath', role: 'idle' }, { id: 'glance', source: 'glance', role: 'idle' },
     { id: 'wave', source: 'wave', role: 'trigger', name: 'Wave' },
   ] };
-  driven.animations = new Map([['breath', motion('ParamBodyPosY', 4)], ['glance', motion('ParamAngleX', 2)], ['wave', wave]]);
+  driven.animations = new Map([['breath', motion('ParamBreath', 4)], ['glance', motion('ParamAngleX', 2)], ['wave', wave]]);
   const angryExp = { Type: 'Live2D Expression' as const, FadeInTime: 0.25, FadeOutTime: 0.25,
     Parameters: [{ Id: 'ParamAngleX', Value: -5, Blend: 'Add' as const }] };
   driven.expressions = { version: 1, kind: 'expressions', expressions: [
@@ -117,7 +117,7 @@ test('completed v3 KRA, group masking, native parameters and physics reach the C
   assert.deepEqual(ir.vtube?.ModelPositionMovement, {
     Use: false, X: 0, Y: 0, Z: 0, SmoothingX: 18, SmoothingY: 18, SmoothingZ: 20,
   });
-  for (const id of ['ParamBodyPosX', 'ParamBodyPosY', 'ParamBodyPosInputX', 'ParamBodyPosInputY']) {
+  for (const id of ['ParamBodyPosX', 'ParamBodyPosInputX']) {
     assert.ok(ir.model.parameters.some(p => p.runtime_id === id), id);
   }
   const hairMesh = ir.model.meshes.find(mesh => mesh.name === 'Hair')!;
@@ -195,7 +195,7 @@ test('completed v3 KRA, group masking, native parameters and physics reach the C
   assert.equal(previous.File, waveFile);
   assert.equal(vts.Hotkeys[1].Name, 'Wave');
   assert.deepEqual(driven.vtube.Hotkeys, [existing]);
-  for (const id of ['ParamBodyPosX', 'ParamBodyPosY', 'ParamBodyPosInputX', 'ParamBodyPosInputY']) {
+  for (const id of ['ParamBodyPosX', 'ParamBodyPosInputX']) {
     assert.ok(moc.bytes.includes(Buffer.from(id + '\0')), id);
   }
 

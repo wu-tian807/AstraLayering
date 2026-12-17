@@ -13,6 +13,8 @@ type Declaration = {
   id: string;
   /** Binding ID -> local group ID. Omitted groups remain owned by their original step. */
   forms?: Record<string, string>;
+  /** Bindings for an optional pose in a shared group exist only when this parameter does. */
+  whenParameter?: Record<string, string>;
   /** A local group of dynamically authored additive bindings. */
   blendForm?: string;
   writes?: readonly OptionalTable[];
@@ -27,6 +29,7 @@ export type SnapshotStage = {
   previous?: SnapshotStage;
   blendForm?: string;
   sources: ReadonlyMap<string, string>;
+  whenParameter?: ReadonlyMap<string, string>;
   writableForms: readonly string[];
   writes: readonly OptionalTable[];
   required: readonly OptionalTable[];
@@ -40,9 +43,10 @@ export function defineSnapshotChain<const T extends readonly Declaration[]>(sect
   type Id = T[number]['id'];
   const stages = new Map<string, SnapshotStage>();
   const sources = new Map(predecessor?.sources), required = new Set(predecessor?.required);
+  const whenParameter = new Map(predecessor?.whenParameter);
   let previous = predecessor;
   const rules: readonly Declaration[] = declarations;
-  for (const { id, forms = {}, blendForm, writes = [], artwork, shadows } of rules) {
+  for (const { id, forms = {}, whenParameter: ruleConditions, blendForm, writes = [], artwork, shadows } of rules) {
     if ([section, id, ...(artwork ? [artwork] : [])].some(value => value.includes('\\') ||
         value.split('/').some(part => !part || part === '.' || part === '..' || part.includes(':')))) {
       throw Error('Invalid snapshot path: ' + id);
@@ -53,6 +57,10 @@ export function defineSnapshotChain<const T extends readonly Declaration[]>(sect
       if (sources.has(binding)) throw Error('Binding already owned: ' + binding);
       if (group.includes('/')) throw Error('Expected a local form ID: ' + group);
       sources.set(binding, stepFormSource(path, group));
+    }
+    for (const [binding, parameter] of Object.entries(ruleConditions ?? {})) {
+      if (!Object.hasOwn(forms, binding)) throw Error('Unknown conditional binding: ' + binding);
+      whenParameter.set(binding, parameter);
     }
     for (const key of writes) required.add(key);
     const groups = new Set(Object.values(forms));
@@ -65,7 +73,8 @@ export function defineSnapshotChain<const T extends readonly Declaration[]>(sect
     for (let parent = previous; blendForm && parent; parent = parent.previous) {
       if (parent.blendForm === blendForm) localBlend = 'forms/' + blendForm + '.json';
     }
-    previous = { path, previous, blendForm: localBlend, sources: new Map(sources), writableForms: [...groups],
+    previous = { path, previous, blendForm: localBlend, sources: new Map(sources),
+      whenParameter: new Map(whenParameter), writableForms: [...groups],
       writes, required: [...required], shadowPath: shadows ? posix.join(path, 'shadows.json') : previous?.shadowPath,
       artwork: artwork ? posix.join(path, artwork) : previous?.artwork };
     stages.set(id, previous);
@@ -92,6 +101,11 @@ function checkSources(stage: SnapshotStage, parameters: ParameterDocument) {
   const inherited = inheritedBlends(stage);
   for (const [id, file] of stage.sources) {
     const binding = parameters.bindings.find(b => b.id === id);
+    const parameter = stage.whenParameter?.get(id);
+    if (parameter && !parameters.parameters.some(p => p.id === parameter)) {
+      if (binding) throw Error(stage.path + ' 缺少 ' + parameter + '，不能使用 ' + id);
+      continue;
+    }
     if (!binding || stepFormSource(stage.path, binding.source) !== file) {
       throw Error(`${stage.path} 的 ${id} 应引用 ${file}，请核对模型或续跑该步骤。`);
     }

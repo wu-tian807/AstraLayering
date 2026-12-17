@@ -1,7 +1,7 @@
 {
   "main": {
     "initial": [
-      "prompts/起落.md"
+      "prompts/俯仰.md"
     ],
     "then": [
       {
@@ -17,21 +17,15 @@
         ]
       },
       {
-        "id": "translation",
+        "id": "xpos",
         "prompts": [
-          "prompts/平移.md"
-        ]
-      },
-      {
-        "id": "distance",
-        "prompts": [
-          "prompts/探身.md"
+          "prompts/横移.md"
         ]
       },
       {
         "id": "combined",
         "prompts": [
-          "prompts/六轴联合.md"
+          "prompts/联合运动.md"
         ]
       }
     ],

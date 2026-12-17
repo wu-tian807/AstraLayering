@@ -32,8 +32,7 @@ test('preview masks multiline and inherited credentials while exposing resolved 
  assert.deepEqual(data.fields.filter(f=>f.section==='llm'&&f.key.startsWith('nine_axis_')).map(f=>f.key),['nine_axis_head_agent_model','nine_axis_head_physics_agent_model']);
  assert.deepEqual(data.fields.filter(f=>f.section==='llm'&&f.key.startsWith('body_nine_axis_')).map(f=>[f.key,f.label,f.effective]),[
   ['body_nine_axis_xyz_agent_model','身体几何 X/Y/Z','gpt-6.3-astra-high'],
-  ['body_nine_axis_distance_agent_model','身体前后倾','gpt-6.2-sol-medium'],
-  ['body_nine_axis_translation_agent_model','身体平移','gpt-6.2-sol-medium'],
+  ['body_nine_axis_xpos_agent_model','角色横移','gpt-6.2-sol-medium'],
   ['body_nine_axis_shading_agent_model','身体阴影','gpt-6.2-sol-medium'],
   ['body_nine_axis_physics_agent_model','身体物理','gpt-6.2-sol-medium'],
   ['body_nine_axis_vtube_agent_model','头身面捕映射','gpt-6.2-sol-medium'],
@@ -164,7 +163,6 @@ test('saving body models keeps geometry linked and independent from body physics
  assert.deepEqual(stepModels.body_nine_axis_vertical,stepModels.body_nine_axis_turn);
  assert.deepEqual(stepModels.body_nine_axis_tilt,stepModels.body_nine_axis_turn);
  assert.equal(stepModels.body_nine_axis_physics.effort,'high');
- assert.equal(stepModels.body_nine_axis_distance.model,'gpt-6.2-sol');
  assert.equal(stepModels.nine_axis_head_physics.model,'gpt-6.2-sol');
 });
 

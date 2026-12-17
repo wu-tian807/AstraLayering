@@ -29,8 +29,7 @@ export function svgOverlay(size: [number, number], body: string) {
   return Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${size[0]}" height="${size[1]}">${body}</svg>`);
 }
 
-export function labeledSheet(images: Buffer[], labels: string[], size: [number, number]) {
-  const columns = Math.ceil(Math.sqrt(images.length));
+export function labeledSheet(images: Buffer[], labels: string[], size: [number, number], columns = Math.ceil(Math.sqrt(images.length))) {
   const layout = contactSheetLayout(...size, images.length, columns, 24);
   return contactSheet(images, layout, () => svgOverlay([layout.width, layout.height],
     labels.map((label, i) => {

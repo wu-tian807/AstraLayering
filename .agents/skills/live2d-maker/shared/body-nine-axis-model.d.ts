@@ -182,7 +182,6 @@ export function bodyCapabilities(doc: BodyNineAxis): {
   x: { keys: number[]; min: number; max: number };
   y: { keys: number[]; min: number; max: number };
   z: { keys: number[]; min: number; max: number };
-  lean: { keys: number[]; min: number; max: number };
   kneeInward: { keys: number[]; min: number; max: number };
 };
 export function lattice(part: { bbox: number[]; cols: number; rows: number }): Float32Array;

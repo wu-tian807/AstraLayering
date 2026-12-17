@@ -1,4 +1,4 @@
-import { bodyTurnStep, bodyVerticalStep, bodyTiltStep } from './body-nine-axis.ts';
+import { bodyTurnStep, bodyVerticalStep, bodyTiltStep, bodyXposStep } from './body-nine-axis.ts';
 import { nineAxisModelRounds, nineAxisHairRounds } from './nine-axis.ts';
 
 // Steps whose prompts and tools come from knowledge/<section>/<step>/agent.json.
@@ -45,11 +45,10 @@ export const knowledgeSteps: readonly KnowledgeStep[] = [
   { section: 'body-nine-axis', step: bodyTurnStep, mainContinuation: ['self_check'], required: ['edit_form', 'view_rig'] },
   { section: 'body-nine-axis', step: bodyVerticalStep, mainContinuation: ['self_check'], required: ['edit_form', 'view_rig'] },
   { section: 'body-nine-axis', step: bodyTiltStep, mainContinuation: ['self_check'], required: ['edit_form', 'view_rig'] },
+  { section: 'body-nine-axis', step: bodyXposStep, mainContinuation: ['self_check'], required: ['edit_form', 'view_rig'] },
   { section: 'body-nine-axis', step: 'step06_body-shading', required: ['krita', 'view_rig', 'edit_form'] },
-  { section: 'body-nine-axis', step: 'step07_body-physics', mainContinuation: ['x', 'z', 'translation', 'distance', 'combined'], required: ['inspect_physics', 'edit_physics', 'view_rig'] },
-  { section: 'body-nine-axis', step: 'step05_body-translation', mainContinuation: ['self_check'], required: ['edit_form', 'view_rig'] },
+  { section: 'body-nine-axis', step: 'step07_body-physics', mainContinuation: ['x', 'z', 'xpos', 'combined'], required: ['inspect_physics', 'edit_physics', 'view_rig'] },
   { section: 'body-nine-axis', step: 'step08_body-vtube', required: ['inspect_physics', 'view_rig'] },
-  { section: 'body-nine-axis', step: 'step04_body-distance', mainContinuation: ['self_check'], required: ['edit_form', 'view_rig'] },
   { section: 'facial-rig', step: 'step01_artwork', required: ['krita', 'view_bitmap', 'inspect_rig', 'edit_deformer', 'view_rig'] },
   { section: 'facial-rig', step: 'step02_clean-overlays', required: ['krita', 'view_bitmap'] },
   { section: 'facial-rig', step: 'step03_mouth', required: ['inspect_rig', 'edit_deformer', 'edit_parameter', 'edit_form', 'view_rig'] },

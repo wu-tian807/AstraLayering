@@ -669,7 +669,6 @@ export function bodyCapabilities(doc) {
     x: axis('ParamBodyAngleX', 'keyforms'),
     y: axis('ParamBodyAngleY', 'keyformsY'),
     z: axis('ParamBodyAngleZ', 'keyformsZ'),
-    lean: axis('ParamBodyDistance', 'keyformsLean'),
     kneeInward: axis('ParamBodyKneeInward', 'keyformsKneeInward'),
   };
 }

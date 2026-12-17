@@ -75,7 +75,7 @@ Krita 使用独立选择与扫描组件。扫描先检查 PATH 和常见安装�
 | 头部 Z 轴 | `nine-axis/step07_head-roll/{deformers.json,parameters.json,forms/head-z.json}`。共用 Step06 画稿与投影关系。可在「模型参数」中直接调节 `ParamAngleZ`。
 | 头部物理 | `nine-axis/step09_head-physics/{deformers.json,parameters.json,forms/physics.json,physics.json}`。三轴与画稿沿用 Step08。Studio 使用同一份原生物理表。模型配置「头部物理制作」对应 `nine_axis_head_physics_agent_model`。 |
 | 头身面捕映射 | 身体物理完成后由 `body-nine-axis/step08_body-vtube/vtube.json` 统一交付。此前可在「模型参数」中拖动滑杆或绑定鼠标 X/Y |
-| 身体九轴 | [八步累计模型](../.agents/skills/live2d-maker/body-nine-axis/README.md)，Step06 继承画稿并补画，Step07 物理，Step08 生成头身映射 |
+| 身体九轴 | [累计模型](../.agents/skills/live2d-maker/body-nine-axis/README.md)，Step03 直接交给 Step05 角色横移，Step06 继承画稿并补画，Step07 物理，Step08 生成头身映射 |
 
 工作台、流程预览与模型工具统一通过 `shadowBindingsPath` 选择阴影表。Step05 及之前读取 `shadow/step01_mask/shadows.json`，Step06 和 Step08 各自读取本步副本，Step07 沿用 Step06。项目接口按模型步骤提供 `rigStepBindings`，切换模型时同时切换画稿和投影。显隐联动按当前图层 UUID 判断投射者和受影者。预览过滤只改变当次绘制，阴影图层保存的显隐及 Rig 形变数据由各自的编辑入口维护。
 

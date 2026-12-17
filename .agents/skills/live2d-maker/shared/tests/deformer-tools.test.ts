@@ -136,12 +136,12 @@ test('inspect_paramaters reads current files after edits and distinguishes direc
   const { context, taskRoot, step } = await fixture(t);
   const snapshot = await readSnapshot(context);
   snapshot.parameters.parameters = ['ParamAngleX', 'ParamAngleY', 'ParamAngleZ', 'ParamBodyAngleX',
-    'ParamBodyAngleY', 'ParamBodyAngleZ', 'ParamBodyPosX', 'ParamBodyPosY', 'ParamBodyDistance'].map(param);
+    'ParamBodyAngleY', 'ParamBodyAngleZ', 'ParamBodyPosX'].map(param);
   const inspect = createInspectParametersTool(context);
   await saveStepSnapshot(taskRoot, step, snapshot);
   const first = await call(inspect, {});
   assert.deepEqual(first.vtube, {});
-  assert.equal(first.position.length, 3);
+  assert.equal(first.position.length, 1);
   const locked = createInspectParametersTool(context, ['ParamAngleY']);
   assert.equal((await call(locked, { group: 'head' })).head.length, 2);
   assert.equal((await call(locked, { group: 'head', includeReadOnly: true })).head[1].readOnly, '本轮锁定');
@@ -157,7 +157,7 @@ test('inspect_paramaters reads current files after edits and distinguishes direc
   assert.equal(pending.head[0].id, 'ParamHeadInputX');
   assert.equal(pending.head[0].physicsInput, true);
   assert.equal(pending.head.length, 3);
-  driven.vtube = trackingMap(driven.parameters, { reverseX: true, reverseZ: false, movement: 'off' });
+  driven.vtube = trackingMap(driven.parameters, { reverseX: true, reverseZ: false, movement: 'model' });
   await saveStepSnapshot(taskRoot, step, driven);
   const final = await call(inspect, {});
   assert.deepEqual(final.vtube.FaceAngleX, ['ParamHeadInputX', 'ParamBodyInputX']);
