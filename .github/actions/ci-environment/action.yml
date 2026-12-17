@@ -7,6 +7,9 @@ inputs:
   full:
     description: Prepare native test tools in addition to Chromium
     default: 'true'
+  chromium:
+    description: Install and verify Chromium for browser and rendering tests
+    default: 'true'
 runs:
   using: composite
   steps:
@@ -107,6 +110,7 @@ runs:
         echo "ASTRA_TEST_PYTHON=$python" >> "$GITHUB_ENV"
 
     - name: Cache Chromium
+      if: inputs.chromium == 'true'
       id: chromium
       uses: actions/cache@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5.0.5
       with:
@@ -114,16 +118,17 @@ runs:
         key: astra-ci-chromium-${{ runner.os }}-${{ runner.arch }}-${{ steps.environment.outputs.playwright }}
 
     - name: Install Chromium
-      if: steps.chromium.outputs.cache-hit != 'true'
+      if: inputs.chromium == 'true' && steps.chromium.outputs.cache-hit != 'true'
       shell: bash
       run: pnpm exec playwright install chromium
 
     - name: Prepare Chromium system libraries on Linux
-      if: runner.os == 'Linux' && inputs.full != 'true'
+      if: inputs.chromium == 'true' && runner.os == 'Linux' && inputs.full != 'true'
       shell: bash
       run: pnpm exec playwright install-deps chromium
 
     - name: Check Chromium startup
+      if: inputs.chromium == 'true'
       shell: bash
       run: |
         node --input-type=module -e 'import { chromium } from "playwright"; const browser = await chromium.launch(); await browser.close();'
