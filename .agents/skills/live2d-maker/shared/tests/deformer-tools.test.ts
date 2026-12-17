@@ -1527,16 +1527,28 @@ test('inspect_paramaters exposes L0 binding summaries, L1 parameterIds multi-axi
   assert.deepEqual(closedEntry.params, { ParamEyeLOpen: 0, ParamEyeLSmile: 0 });
   assert.equal(closedEntry.pose, 'l-closed');
   assert.deepEqual(closedEntry.targets, [{ id: 'left', path: 'face/eyes/left', otherBindings: ['headXY'] }]);
-  // Combining parameterIds with sources intersects both filters consistently.
+  // Combining parameterIds with sources or targetIds intersects at binding level (even inside a shared source).
+  snapshot.parameters.parameters.push({ id: 'ParamOnlyRight', min: 0, max: 1, default: 0 });
+  snapshot.parameters.bindings.push({
+    id: 'only-right', mode: 'blend', source: 'eye-left',
+    axes: [axis('ParamOnlyRight', [0, 1])],
+    keyforms: { 0: 'rest', 1: 'l-wide' },
+  });
+  await saveStepSnapshot(taskRoot, step, snapshot);
+  const refreshed = await readRig(context);
   const intersected = await call(inspect, { parameterIds: ['ParamAngleX', 'ParamEyeLOpen'], sources: ['eye-left'] });
   assert.deepEqual(intersected.bindings.map((b: { id: string }) => b.id), ['eye-l-2d']);
   assert.deepEqual(intersected.forms.map((f: { id: string }) => f.id), ['eye-left']);
+  const byTargetAndParam = await call(inspect, { parameterIds: ['ParamOnlyRight'], targetIds: ['left'] });
+  assert.deepEqual(byTargetAndParam.bindings, []);
+  const byRightAndParam = await call(inspect, { parameterIds: ['ParamOnlyRight'], targetIds: ['right'] });
+  assert.deepEqual(byRightAndParam.bindings.map((b: { id: string }) => b.id), ['only-right']);
   await assert.rejects(call(inspect, { parameterIds: ['ParamDoesNotExist'] }), /Unknown parameter/);
 
   // L2 edit_parameter receipt reports affected bindings for both axis and constraint parameters.
   const editParam = createEditParameterTool(context);
   const edited = await call(editParam, {
-    revision: drill.revision,
+    revision: refreshed.revision,
     operations: [{ op: 'set_parameter', parameter: { id: 'ParamGate', name: '权重门控', min: 0, max: 1, default: 0.5 } }],
   });
   assert.deepEqual(edited.applied, ['set_parameter']);
@@ -1607,18 +1619,25 @@ test('inspect_physics exposes progressive summary-to-detail views, solver-ordere
         vertices: link2,
         outputs: [{ param: 'ParamStrand', type: 'angle', vertexIndex: 1, scale: 1, weight: 50 }],
       },
+      {
+        id: 'zero_weight_group', normalization: norm,
+        inputs: [{ param: 'ParamMid', type: 'x', weight: 0 }],
+        vertices: link2,
+        outputs: [{ param: 'ParamStrand', type: 'angle', vertexIndex: 1, scale: 1, weight: 0 }],
+      },
     ],
   };
   await saveStepSnapshot(taskRoot, step, base);
 
-  // L0 summary: solver-ordered downstream feedsGroups excludes earlier readers and stops at 100% overwrite; outputs stay pure Physics3 shape.
+  // L0 summary: solver-ordered downstream feedsGroups excludes earlier readers, zero-weight links, and stops at 100% overwrite; outputs stay pure Physics3 shape.
   const summary = await call(emptyInspect, {});
-  assert.equal(summary.groupCount, 5);
+  assert.equal(summary.groupCount, 6);
   assert.deepEqual(summary.groups[0].downstream.ParamGate.targets, [{ id: 'left', path: 'face/eyes/left' }]);
   assert.equal(summary.groups[1].pendulumLinks, 1);
   assert.equal(summary.groups[1].pendulum, undefined);
   assert.deepEqual(summary.groups[1].downstream.ParamMid.feedsGroups, ['strand_group']);
   assert.deepEqual(summary.groups[3].downstream.ParamMid.feedsGroups, ['after_overwrite']);
+  assert.equal(summary.groups[5].downstream, undefined);
   assert.equal(summary.groups[2].pendulumLinks, 2);
   assert.deepEqual(summary.groups[2].outputs[0], { param: 'ParamStrand', vertexIndex: 2, scale: 2, weight: 100 });
   assert.deepEqual(summary.groups[2].downstream.ParamStrand.targets, [{ id: 'left', path: 'face/eyes/left' }]);
@@ -1635,7 +1654,25 @@ test('inspect_physics exposes progressive summary-to-detail views, solver-ordere
   const byPrefix = await call(emptyInspect, { pathPrefix: 'face/eyes' });
   assert.deepEqual(byPrefix.groups.map((g: { id: string }) => g.id), ['early_reader', 'strand_group', 'after_overwrite']);
 
+  // A 100% overwrite of ParamStrand truncates earlier groups' downstream targets and target-filtered queries.
+  base.physics.groups.push({
+    id: 'clobber_strand', normalization: norm,
+    inputs: [{ param: 'ParamAngleX', type: 'x', weight: 100 }],
+    vertices: link2,
+    outputs: [{ param: 'ParamStrand', type: 'angle', vertexIndex: 1, scale: 1, weight: 100 }],
+  });
+  await saveStepSnapshot(taskRoot, step, base);
+  const afterClobber = await call(emptyInspect, { targetIds: ['left'] });
+  assert.deepEqual(afterClobber.groups.map((g: { id: string }) => g.id), ['early_reader', 'clobber_strand']);
+
   await assert.rejects(call(emptyInspect, { groupIds: ['no_such_group'] }), /Unknown physics group/);
+
+  // A read-only stage context with source: undefined must not leak editing drivers or candidates.
+  const readOnlyCtx = { ...context, base, source: undefined as unknown as string, drivers: { x: 'ParamAngleX' } };
+  const readOnlyResult = await call(createInspectPhysicsTool(readOnlyCtx), { includeCandidates: true });
+  assert.equal(readOnlyResult.source, undefined);
+  assert.equal(readOnlyResult.drivers, undefined);
+  assert.equal(readOnlyResult.candidates, undefined);
 
   // With PhysicsContext, source & drivers are always exposed and candidates stay opt-in; pure fields round-trip straight into edit_physics.
   const physContext = { ...context, base, source: 'physics', drivers: { x: 'ParamAngleX' } };
@@ -1646,7 +1683,7 @@ test('inspect_physics exposes progressive summary-to-detail views, solver-ordere
   assert.equal(withMeta.candidates, undefined);
   const { downstream: _downstream, ...roundTripGroup } = withMeta.groups[0];
   const roundTripped = await call(createEditPhysicsTool(physContext), { revision: withMeta.revision, groups: [roundTripGroup] });
-  assert.equal(roundTripped.groups.length, 5);
+  assert.equal(roundTripped.groups.length, 7);
   const withCandidates = await call(physInspect, { includeCandidates: true });
   assert.ok(Array.isArray(withCandidates.candidates) && withCandidates.candidates.length > 0);
 });

@@ -55,15 +55,24 @@ export function buildPhysicsOutputMap(snapshot: StepSnapshot): Map<string, Outpu
   return result;
 }
 
-/** 按物理求解顺序计算某组输出的实际下游物理组；若后续组以 100% 权重覆写同参数则停止传播。 */
-function downstreamPhysicsGroups(groups: readonly PhysicsGroupDef[], groupIndex: number, param: string): string[] {
-  const consumers: string[] = [];
+/** 按物理求解顺序计算某组单条输出能到达的下游物理组，以及是否能到达最终参数绑定（零权重或被后续 100% 覆写则截断）。 */
+function tracePhysicsOutput(
+  groups: readonly PhysicsGroupDef[],
+  groupIndex: number,
+  output: PhysicsGroupDef['outputs'][number],
+): { feedsGroups: string[]; reachesBindings: boolean } {
+  if (!(output.weight > 0)) return { feedsGroups: [], reachesBindings: false };
+  const feedsGroups: string[] = [];
   for (let i = groupIndex + 1; i < groups.length; i++) {
     const candidate = groups[i];
-    if (candidate.inputs.some(input => input.param === param)) consumers.push(candidate.id);
-    if (candidate.outputs.some(output => output.param === param && output.weight >= 100)) break;
+    if (candidate.inputs.some(input => input.param === output.param && input.weight > 0)) {
+      feedsGroups.push(candidate.id);
+    }
+    if (candidate.outputs.some(other => other.param === output.param && other.weight >= 100)) {
+      return { feedsGroups, reachesBindings: false };
+    }
   }
-  return consumers;
+  return { feedsGroups, reachesBindings: true };
 }
 
 function buildDownstream(
@@ -74,12 +83,17 @@ function buildDownstream(
   full: boolean,
 ): Record<string, DownstreamEntry> | undefined {
   const downstream: Record<string, DownstreamEntry> = {};
-  const seen = new Set<string>();
-  for (const { param } of group.outputs) {
-    if (seen.has(param)) continue;
-    seen.add(param);
-    const info = outputMap.get(param);
-    const feedsGroups = downstreamPhysicsGroups(allGroups, groupIndex, param);
+  const byParam = new Map<string, { feeds: Set<string>; reachesBindings: boolean }>();
+  for (const output of group.outputs) {
+    const trace = tracePhysicsOutput(allGroups, groupIndex, output);
+    const acc = byParam.get(output.param) ?? { feeds: new Set<string>(), reachesBindings: false };
+    for (const id of trace.feedsGroups) acc.feeds.add(id);
+    acc.reachesBindings ||= trace.reachesBindings;
+    byParam.set(output.param, acc);
+  }
+  for (const [param, acc] of byParam) {
+    const info = acc.reachesBindings ? outputMap.get(param) : undefined;
+    const feedsGroups = [...acc.feeds];
     const entry: DownstreamEntry = {
       ...(full && info?.bindings.length ? { bindings: info.bindings } : {}),
       ...(info?.targets.length ? { targets: info.targets } : {}),
@@ -121,7 +135,7 @@ export function describePhysicsGroup(
 }
 
 function isPhysicsContext(context: RigToolContext | PhysicsContext): context is PhysicsContext {
-  return 'base' in context && 'source' in context && 'drivers' in context;
+  return 'base' in context && typeof context.source === 'string' && context.source.length > 0 && 'drivers' in context;
 }
 
 export function createInspectPhysicsTool(context: RigToolContext | PhysicsContext) {
@@ -148,7 +162,8 @@ export function createInspectPhysicsTool(context: RigToolContext | PhysicsContex
       if (inputSet && !group.inputs.some(input => inputSet.has(input.param))) return [];
       if (outputSet && !group.outputs.some(output => outputSet.has(output.param))) return [];
       if (targetSet || prefix) {
-        const targets = group.outputs.flatMap(output => outputMap.get(output.param)?.targets ?? []);
+        const downstream = buildDownstream(group, outputMap, physics.groups, index, false);
+        const targets = Object.values(downstream ?? {}).flatMap(entry => entry.targets ?? []);
         if (targetSet && !targets.some(target => targetSet.has(target.id))) return [];
         if (prefix && !targets.some(target => matchesPath(target.path, prefix))) return [];
       }

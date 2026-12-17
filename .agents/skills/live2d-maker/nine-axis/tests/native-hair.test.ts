@@ -807,8 +807,12 @@ test('native hair continues the same seven-round snapshot after interruption wit
         assert.ok(!task.tools!.some(tool => tool.name === 'view_bitmap'));
         assert.ok(!task.tools!.some(tool => tool.name === 'edit_physics'));
         const inspectPhysics = task.tools!.find(t => t.name === 'inspect_physics')!;
-        const inspected = await inspectPhysics.execute({}, new AbortController().signal);
+        const inspected = await inspectPhysics.execute({ includeCandidates: true }, new AbortController().signal);
         assert.equal(inspected.success, true);
+        const inspectedBody = JSON.parse((inspected.contentItems[0] as { text: string }).text);
+        assert.equal(inspectedBody.source, undefined);
+        assert.equal(inspectedBody.drivers, undefined);
+        assert.equal(inspectedBody.candidates, undefined);
         const view = task.tools!.find(t => t.name === 'view_rig')!;
         const preview = await view.execute({ size: 128, candidate: { reverseX: true, reverseZ: false, movement: 'off' },
           frames: [{ signals: { FaceAngleX: 12 } }, { signals: { FaceAngleX: -12 } }] }, new AbortController().signal);

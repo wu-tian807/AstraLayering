@@ -1,7 +1,7 @@
 import { resolveGroup } from '../../deformer/mutate.js';
 import type { ParameterBinding, StepSnapshot } from '../../deformer/types.js';
 import { layerPaths, matchesPath } from '../rig-context.ts';
-import { bindingParameterIds, bindingTargetsByNode, summarizeBinding, targetPathMap } from '../rig-bindings.ts';
+import { bindingParameterIds, bindingTargetIds, bindingTargetsByNode, summarizeBinding, targetPathMap } from '../rig-bindings.ts';
 
 type Section = 'layers' | 'deformers' | 'parameters' | 'forms';
 export type BindingQuery = {
@@ -131,7 +131,9 @@ export function describeBindings(
 
     if (hasParamsFilter) {
       const requestedParams = new Set(parameterIds);
-      bindings = bindings.filter(binding => bindingParameterIds(binding).some(id => requestedParams.has(id)));
+      bindings = bindings.filter(binding =>
+        bindingParameterIds(binding).some(id => requestedParams.has(id))
+        && (!targetIds || bindingTargetIds(snapshot, binding).some(id => relevant.has(id))));
       const matchedGroups = new Set(bindings.map(binding => {
         try { return resolveGroup(snapshot.forms, binding.source); }
         catch { return undefined; }
