@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import test from 'node:test';
 import * as k from '../deformer/index.js';
 import { defineSnapshotChain, openSnapshotStage, snapshotFiles } from '../deformer/snapshot-chain.ts';
-import { inheritStepSnapshot, loadStepSnapshot, saveStepSnapshot, STEP_FILES, assertStepPolicy } from '../deformer/snapshot.js';
+import { inheritStepSnapshot, loadStepSnapshot, saveStepSnapshot, STEP_FILES } from '../deformer/snapshot.js';
 import type {
 Bbox, BindingAxis, FormGroupDocument, NodePoseForm, ParameterBinding, PhysicsDocument, PhysicsGroupDef,
 StepSnapshot, VTubeParameterSetting, Vec2
@@ -293,44 +293,7 @@ test('axis expansion repeats slots and preserves default coordinates and the ble
   assert.throws(() => k.removeKeyform(freeze(d), 'motion', 0, 1), code('DEFAULT'));
 });
 
-test('policy compares normalized protected content and both ends of a parameter binding edit', () => {
-  const s = cartesian(2, false);
-  s.physics = k.setPhysicsGroup(emptyPhysics, physical);
-  s.vtube = { Name: 'catalog', ParameterSettings: [setting, { ...setting, OutputLive2D: 'x' }] };
-  freeze(s);
-  const all = { protectedBindingIds: ['motion', 'future'], protectedFormSources: ['motion', 'future'], allowedParameters: ['z'] };
-  const original = s.parameters.bindings[0];
-  const normalized = { ...s, parameters: k.validateParameters(s.parameters) };
-  normalized.parameters.bindings[0].keyforms = Object.fromEntries(Object.entries(original.keyforms).reverse());
-  assertStepPolicy(s, normalized, all);
-  const rejected = (next: StepSnapshot, policy: k.StepPolicy = all) =>
-    assert.throws(() => assertStepPolicy(s, freeze(next), policy), code('POLICY'));
-  rejected({ ...s, parameters: k.removeBinding(s.parameters, 'motion') }, { protectedBindingIds: ['motion'] });
-  rejected({ ...s, parameters: { ...s.parameters, bindings: [{ ...original, source: 'other' }] } }, { protectedBindingIds: ['motion'] });
-  rejected({ ...s, forms: new Map() }, { protectedFormSources: ['motion'] });
-  rejected({ ...s, forms: new Map([['motion', k.createFormGroup('motion')]]) }, { protectedFormSources: ['motion'] });
-  const allowed = { allowedParameters: ['z'] };
-  rejected({ ...s, parameters: k.removeBinding(s.parameters, 'motion') }, allowed);
-  rejected({ ...s, parameters: { ...s.parameters, bindings: [binding('motion', 'z')] } }, allowed);
-  rejected({ ...s, parameters: { ...s.parameters, bindings: [...s.parameters.bindings, binding('new', 'y')] } }, allowed);
-  rejected({ ...s, parameters: k.updateParameterRange(s.parameters, 'x', { name: 'new' }) }, allowed);
-  rejected({ ...s, parameters: k.defineParameter(s.parameters, spec('w')) }, allowed);
-  rejected({ ...s, parameters: { ...s.parameters, parameters: s.parameters.parameters.slice(1) } }, allowed);
-  rejected({ ...s, physics: { ...s.physics, wind: [2, 3] } }, allowed);
-  rejected({ ...s, physics: undefined }, allowed);
-  rejected({ ...s, physics: k.setPhysicsGroup(s.physics, { ...physical, inputs: [], outputs: [] }) }, allowed);
-  rejected({ ...s, vtube: k.removeVTubeParameterSetting(s.vtube, 1) }, allowed);
-  rejected({ ...s, vtube: k.setVTubeParameterSetting(s.vtube, { ...setting, OutputLive2D: 'x' }) }, allowed);
-  const independent = { ...s,
-    physics: k.setPhysicsGroup(s.physics, { ...physical, id: 'independent', inputs: [], outputs: [{ ...physical.outputs[0], param: 'z' }] }),
-    vtube: { ...k.removeVTubeParameterSetting(s.vtube, 0), Name: 'renamed' },
-    parameters: k.setBinding(k.updateParameterRange(s.parameters, 'z', { name: 'new' }), binding('z-binding', 'z')) };
-  assertStepPolicy(s, freeze(independent), all);
-  assert.equal(s.vtube.ParameterSettings.length, 2);
-  assert.equal(s.physics.groups.length, 1);
-});
-
-test('step files inherit upstream forms by reference, enforce write scope, and round-trip optional documents', async t => {
+test('step files inherit upstream forms by reference and round-trip optional documents', async t => {
   const root = await mkdtemp(join(tmpdir(), 'deformer-snapshot-'));
   t.after(() => rm(root, { recursive: true, force: true }));
   const s = rig();
@@ -348,7 +311,7 @@ test('step files inherit upstream forms by reference, enforce write scope, and r
   const both = { ...inherited, forms: new Map([...inherited.forms,
     [hair, k.createFormGroup('hair', { on: { mesh: { drawOrder: 22 } } })]]),
     parameters: { ...s.parameters, bindings: [...inherited.parameters.bindings, { ...binding('hair', 'y'), source: hair }] } };
-  await saveStepSnapshot(root, 'step02', freeze(both), { writableForms: ['hair'] });
+  await saveStepSnapshot(root, 'step02', freeze(both));
   const loaded = await loadStepSnapshot(root, 'step02', s.layers, { canvas: [20, 30] });
   assert.deepEqual(loaded.canvas, [20, 30]);
   assert.deepEqual([...loaded.forms.keys()], [source, hair]);
@@ -359,19 +322,13 @@ test('step files inherit upstream forms by reference, enforce write scope, and r
   const tampered = { ...loaded, forms: new Map(loaded.forms).set(source, k.setNodePose(loaded.forms.get(source)!, 'on', 'mesh', { opacity: .4 })) };
   await assert.rejects(saveStepSnapshot(root, 'rejected', tampered), code('POLICY'));
   await assert.rejects(stat(join(root, 'rejected')), { code: 'ENOENT' });
-  await assert.rejects(saveStepSnapshot(root, 'readonly', loaded, { writableForms: [] }), code('POLICY'));
-  await assert.rejects(stat(join(root, 'readonly')), { code: 'ENOENT' });
-  const before = (await stat(join(root, 'step02/parameters.json'), { bigint: true })).mtimeNs;
-  await assert.rejects(saveStepSnapshot(root, 'step02', { ...loaded, parameters: k.removeBinding(loaded.parameters, 'hair') },
-    { upstream: loaded, policy: { protectedBindingIds: ['hair'] } }), code('POLICY'));
-  assert.equal((await stat(join(root, 'step02/parameters.json'), { bigint: true })).mtimeNs, before);
   await assert.rejects(saveStepSnapshot(root, 'invalid', { ...loaded, vtube: { ParameterSettings: [{ ...setting, OutputLive2D: 'unknown' }] } }), code('REFERENCE'));
   await assert.rejects(stat(join(root, 'invalid')), { code: 'ENOENT' });
   const extras = freeze({ ...loaded, physics: k.setPhysicsGroup(emptyPhysics, physical), vtube: { ParameterSettings: [setting] } });
-  await saveStepSnapshot(root, 'step02', extras, { writableForms: [] });
+  await saveStepSnapshot(root, 'step02', extras);
   const saved = await loadStepSnapshot(root, 'step02', s.layers);
   const moved = 'step02/forms/hair.json';
-  await saveStepSnapshot(root, 'step03', await inheritStepSnapshot(root, 'step02', saved), { writableForms: [] });
+  await saveStepSnapshot(root, 'step03', await inheritStepSnapshot(root, 'step02', saved));
   const child = await loadStepSnapshot(root, 'step03', s.layers);
   assert.deepEqual([...child.forms.keys()], [source, moved]);
   assert.deepEqual(child.parameters.bindings.map(b => b.source), [source, moved]);
@@ -388,14 +345,11 @@ test('independent stages retain original owners and accumulate optional tables a
   const root = await mkdtemp(join(tmpdir(), 'snapshot-chain-'));
   t.after(() => rm(root, { recursive: true, force: true }));
   const chain = defineSnapshotChain('models', [
-    { id: 'start/rig', forms: { pose: 'pose' } },
+    { id: 'start/rig' },
     { id: 'mapping', writes: ['vtube'] },
-    { id: 'motion', forms: { sway: 'sway' }, writes: ['physics'], artwork: 'edited.kra' },
+    { id: 'motion', writes: ['physics'], artwork: 'edited.kra' },
     { id: 'final' },
   ]);
-  assert.throws(() => defineSnapshotChain('models', [
-    { id: 'a', forms: { group: 'first' } }, { id: 'b', forms: { group: 'second' } },
-  ]), /already owned/);
   const s = rig();
   drive(s, binding('pose'), { on: { mesh: { opacity: .5 } } });
   const first = chain.stage('start/rig'), mapping = chain.stage('mapping'), motion = chain.stage('motion');
@@ -413,9 +367,6 @@ test('independent stages retain original owners and accumulate optional tables a
   drive(draft, binding('sway', 'y'), { on: {} });
   draft.physics = emptyPhysics;
   const pose = 'pose';
-  draft.parameters.bindings[0].source = 'other';
-  await assert.rejects(third.seed(draft), /forms\/pose.json/);
-  draft.parameters.bindings[0].source = pose;
   draft.parameters.parameters[0].max = 2;
   draft.forms.set('sway', k.createFormGroup('sway', { on: { mesh: { opacity: .8 } } }));
   await assert.rejects(third.seed(draft), /already driven/);
@@ -521,7 +472,6 @@ test('the complete browser entry graph resolves to local ESM, and Node persisten
   await visit(new URL('../deformer/index.js', import.meta.url));
   assert.deepEqual([...seen].map(u => u.split('/').at(-1)).sort(),
     ['evaluate.js', 'expression.js', 'glue.js', 'index.js', 'motion.js', 'mutate.js', 'physics.js', 'uv-grid.js', 'validate.js', 'vtube.js']);
-  assert.equal(k.assertStepPolicy, assertStepPolicy);
   assert.ok(!('loadStepSnapshot' in k));
 });
 
@@ -592,18 +542,6 @@ test('axis activation and fractional blend visibility cannot silently change a f
   assert.throws(() => k.insertKeyform(freeze(hidden), 'blend', 0, .25), code('INTERPOLATION'));
 });
 
-test('physics policy protects earlier producers that feed a protected solve', () => {
-  const s = rig();
-  const producer = { ...physical, id: 'producer', inputs: [], outputs: [{ ...physical.outputs[0], param: 'x' }] };
-  s.physics = { ...emptyPhysics, groups: [producer, physical] };
-  freeze(s);
-  const policy = { allowedParameters: ['x'] };
-  assert.throws(() => assertStepPolicy(s, { ...s, physics: { ...emptyPhysics, groups: [physical, producer] } }, policy), code('POLICY'));
-  assert.throws(() => assertStepPolicy(s, { ...s, physics: { ...emptyPhysics, groups: [physical] } }, policy), code('POLICY'));
-  const independent = { ...s, physics: { ...emptyPhysics, groups: [physical, producer] } };
-  assertStepPolicy(independent, { ...s, physics: { ...emptyPhysics, groups: [physical] } }, policy);
-});
-
 test('world authoring inverts the actual cross-density parent at interior and exterior coordinates', () => {
   const s = rig();
   s.deformers = { ...s.deformers, deformers: [warp], parents: { mesh: 'warp' } };
@@ -615,79 +553,6 @@ test('world authoring inverts the actual cross-density parent at interior and ex
   const params = { x: .7, y: .45, z: 1 };
   const next = k.setNodePoseWorld(freeze(s), 'meshPose', 'on', 'mesh', world, { params });
   close(vertices(next, params), world.points);
-});
-
-test('writableForms checks canonical paths, rejects policy without upstream, and blocks policy aliases', async () => {
-  const root = await mkdtemp(join(tmpdir(), 'deformer-r1-'));
-  try {
-    const base = rig();
-    base.forms.set('face', k.createFormGroup('face', { on: { mesh: meshPose } }));
-    base.forms.set('hair', k.createFormGroup('hair', { on: { mesh: meshPose } }));
-    base.parameters.bindings = [
-      { id: 'face', source: 'face', mode: 'primary', axes: [axis('x')], keyforms: { 0: 'rest', 1: 'on' } },
-      { id: 'hair', source: 'hair', mode: 'blend', axes: [axis('y')], keyforms: { 0: 'rest', 1: 'on' } },
-    ];
-    await saveStepSnapshot(root, 'step01', base, { writableForms: ['face', 'hair'] });
-
-    // Spoofed doc.id='hair' under forms/evil.json must not bypass writableForms: ['hair']
-    const spoofed = rig();
-    spoofed.forms.set('forms/evil.json', k.createFormGroup('hair', { on: { mesh: meshPose } }));
-    await assert.rejects(
-      () => saveStepSnapshot(root, 'step01', spoofed, { writableForms: ['hair'] }),
-      code('POLICY'),
-    );
-
-    // Passing policy without upstream must fail closed instead of silently skipping policy checks
-    await assert.rejects(
-      () => saveStepSnapshot(root, 'step01', base, { policy: { allowedParameters: ['y'] }, writableForms: ['hair'] }),
-      code('POLICY'),
-    );
-
-    // Case-variant alias on case-insensitive filesystems must not overwrite a read-only form file
-    if (process.platform === 'darwin' || process.platform === 'win32') {
-      const cased = rig();
-      cased.forms.set('forms/Face.json', k.createFormGroup('Face', { on: { mesh: meshPose } }));
-      await assert.rejects(
-        () => saveStepSnapshot(root, 'step01', cased, { writableForms: ['hair'] }),
-        code('POLICY'),
-      );
-    }
-  } finally {
-    await rm(root, { recursive: true, force: true });
-  }
-
-  // assertStepPolicy: alias normalization, constraint edits, and locked-binding pose edits
-  const up = rig();
-  up.forms.set('face', k.createFormGroup('face', { on: { mesh: meshPose } }));
-  up.forms.set('forms/hair.json', k.createFormGroup('hair', { on: { mesh: meshPose } }));
-  up.parameters.bindings = [
-    { id: 'face', source: 'face', mode: 'primary', axes: [axis('x')], keyforms: { 0: 'rest', 1: 'on' } },
-    { id: 'hair', source: 'forms/hair.json', mode: 'blend', axes: [axis('y')], keyforms: { 0: 'rest', 1: 'on' } },
-  ];
-  freeze(up);
-
-  const mutatedFace = { ...up, forms: new Map(up.forms) };
-  mutatedFace.forms.set('face', k.createFormGroup('face', { on: { mesh: { opacity: 0.5 } } }));
-  assert.throws(() => assertStepPolicy(up, mutatedFace, { protectedFormSources: ['forms/face.json'] }), code('POLICY'));
-  assert.throws(() => assertStepPolicy(up, mutatedFace, { allowedParameters: ['y'] }), code('POLICY'));
-
-  const mutatedHair = { ...up, forms: new Map(up.forms) };
-  mutatedHair.forms.set('forms/hair.json', k.createFormGroup('hair', { on: { mesh: { opacity: 0.5 } } }));
-  assert.throws(() => assertStepPolicy(up, mutatedHair, { protectedFormSources: ['hair'] }), code('POLICY'));
-
-  const hairBinding = up.parameters.bindings[1];
-  assert.equal(hairBinding.mode, 'blend');
-  const mutatedConstraint: StepSnapshot = {
-    ...up,
-    parameters: {
-      ...up.parameters,
-      bindings: [
-        up.parameters.bindings[0],
-        { ...hairBinding, constraints: [{ parameterId: 'x', keys: [0, 1], weights: [1, 0] }] },
-      ],
-    },
-  };
-  assert.throws(() => assertStepPolicy(up, mutatedConstraint, { allowedParameters: ['y'] }), code('POLICY'));
 });
 
 test('damped mixed-density Warp inversion converges and unreachable Rotation scale throws RANGE', () => {

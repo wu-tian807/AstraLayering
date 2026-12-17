@@ -5,11 +5,6 @@ import { stepExpressionSource } from '../../deformer/snapshot.js';
 import { editRig, readRig, rigTool, type RigToolContext } from '../rig-context.ts';
 import type { FunctionTool } from '../../harness/function-tools.ts';
 
-export type EditExpressionOptions = {
-  /** Optional allowlist of parameter IDs that expressions authored in this step may drive. */
-  allowedParameters?: ReadonlySet<string>;
-};
-
 type SetExpression = {
   action: 'set_expression';
   revision: string;
@@ -41,8 +36,7 @@ function mergeParameters(base: readonly ExpressionParameter[], patch: readonly E
   return next;
 }
 
-export function createEditExpressionTool(context: RigToolContext, options: EditExpressionOptions = {}): FunctionTool {
-  const allowedParams = options.allowedParameters;
+export function createEditExpressionTool(context: RigToolContext): FunctionTool {
   const tool = rigTool<Args>('edit_expression', async (args, signal) => {
     if (args.action === 'list_expressions') {
       const { revision, snapshot } = await readRig(context);
@@ -57,7 +51,6 @@ export function createEditExpressionTool(context: RigToolContext, options: EditE
           min: spec.min,
           default: spec.default,
           max: spec.max,
-          writable: !allowedParams || allowedParams.has(spec.id),
         }));
       return { revision, expressions, docs, controllableInputs };
     }
@@ -69,16 +62,8 @@ export function createEditExpressionTool(context: RigToolContext, options: EditE
       const id = args.action === 'set_expression' ? args.ref.id : args.id;
       const index = expressions.findIndex(ref => ref.id === id);
 
-      const requireWritable = (source: string) => {
-        if (context.writableExpressions && !context.writableExpressions.some(entry =>
-          stepExpressionSource('.', entry) === stepExpressionSource('.', source))) {
-          throw Error('Read-only expression: ' + id);
-        }
-      };
-
       if (args.action === 'remove_expression') {
         if (index < 0) throw Error('Unknown expression: ' + id);
-        requireWritable(expressions[index].source);
         expressions.splice(index, 1);
       } else if (args.action === 'set_expression') {
         if ((args.doc !== undefined) === (args.parameters !== undefined)) {
@@ -87,7 +72,6 @@ export function createEditExpressionTool(context: RigToolContext, options: EditE
         const source = args.ref.source ?? id;
         const file = stepExpressionSource('.', source);
         if (!file.startsWith('expressions/')) throw Error('Expected a local expression source');
-        requireWritable(source);
         if (expressions.some(ref => ref.id !== id && stepExpressionSource('.', ref.source) === file)) {
           throw Error('Expression file already used: ' + file);
         }
@@ -124,16 +108,9 @@ export function createEditExpressionTool(context: RigToolContext, options: EditE
         }
 
         const checkedDoc = validateExpression3Document(nextDoc, snapshot.parameters);
-        const incomingParams = args.doc ? args.doc.Parameters : (args.parameters ?? []);
-        const touchedIds = args.merge && existingDoc
-          ? new Set(incomingParams.map(p => p.Id))
-          : new Set(checkedDoc.Parameters.map(p => p.Id));
         for (const param of checkedDoc.Parameters) {
           if (physOutputs.has(param.Id)) {
             throw Error(`参数 ${param.Id} 是物理输出参数，由物理求解器驱动，不能写入表情预设`);
-          }
-          if (allowedParams && touchedIds.has(param.Id) && !allowedParams.has(param.Id)) {
-            throw Error(`参数 ${param.Id} 不在本步骤允许编辑的表情参数范围内`);
           }
         }
 

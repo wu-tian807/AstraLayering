@@ -13,7 +13,7 @@ pnpm body-nine-axis --name <任务名> --dir <绝对运行根目录> --krita <�
 
 步骤状态、Agent 请求和过程图见[运行目录与恢复](../workflow/README.md#输入产物与续跑)。继续保留原会话，恢复从当前进度换会话，重试只撤回目标及受影响的交付。
 
-[bodyModels](physics-stage.ts) 定义[模型交接](../shared/README.md#累计模型快照)。身体步骤使用根目录的画稿和累计模型表。Step07 在 `physics.json` 添加身体物理，关键形组写入 `forms/body-physics.json`。Step08 生成统一的头身 `vtube.json`。
+[bodyModels](physics-stage.ts) 定义[模型交接](../shared/README.md#累计模型快照)。身体步骤使用根目录的画稿和累计模型表，各步按形变应用自由创建 `forms/*.json`。Step07 在 `physics.json` 添加身体物理，Step08 生成统一的头身 `vtube.json`。
 
 | 步骤 | 交付 | 验收重点 |
 | --- | --- | --- |

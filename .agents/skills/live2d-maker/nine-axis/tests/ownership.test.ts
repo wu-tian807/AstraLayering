@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { checkOwnedEdit, nodeOwners, ownsNode, previewAvailability } from '../ownership.ts';
+import { nodeOwners, ownsNode, previewAvailability } from '../ownership.ts';
 import type { HeadDeformer, HeadNineAxis } from '../../shared/nine-axis-model.js';
 import { hairRoundLabel, type HairRound } from '../hair-progress.ts';
 import { withinPart, partVisible } from '../ownership.ts';
@@ -62,17 +62,8 @@ test('part ownership, carrier permissions and preview survive arbitrary node ren
 test('a carrier containing protected hair cannot acquire permission through its name',()=>{
   const before=fixture();before.parts[1].parent=before.deformers[0].id;
   before.deformers[0].id='hair/bangs/claim';for(const p of before.parts)if(p.parent)p.parent='hair/bangs/claim';
-  const after=structuredClone(before);after.deformers[0].keyforms['0'][0][0]+=1;
   const front=hairPreviewScope('front');
   assert.equal(ownsNode(before,before.deformers[0],front),false);
-  assert.throws(()=>checkOwnedEdit(before,after,front),Error);
-});
-test('side parts can attach to a read-only front carrier without acquiring permission to edit it',()=>{
-  const before=fixture(),after=structuredClone(before),side=hairPreviewScope('side');
-  after.parts[1].parent=after.deformers[0].id;
-  checkOwnedEdit(before,after,side);
-  const changed=structuredClone(after);changed.deformers[0].keyforms['0'][0][0]+=1;
-  assert.throws(()=>checkOwnedEdit(after,changed,side),Error);
 });
 test('a projection is deferred until both endpoints are available and belongs to the round making either endpoint',()=>{
   const doc=fixture(),front=hairPreviewScope('front'),side=hairPreviewScope('side');

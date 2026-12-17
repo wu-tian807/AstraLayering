@@ -163,8 +163,7 @@ test('multi-step publication reuses root motion clips, checks missing indexes an
   const original = rig(), owner = 'animations/eye-sparkle.motion3.json';
   const managed = await managedTask(root);
   const mark = (step: string) => managed.seed('nine-axis', ['deformers.json', 'parameters.json', 'motions.json', owner], step.split('/')[1]);
-  await assert.rejects(saveStepSnapshot(root, '.', original, { writableAnimations: [] }), /read-only animation/);
-  await saveStepSnapshot(root, '.', original, { writableAnimations: [idle.id] });
+  await saveStepSnapshot(root, '.', original);
   const external = clip();
   delete external.Meta.TotalPointCount;
   external.Meta.CurveCount = 99;
@@ -187,10 +186,7 @@ test('multi-step publication reuses root motion clips, checks missing indexes an
     await assert.rejects(stat(join(root, stage.path, 'animations')), { code: 'ENOENT' });
     assert.ok((await snapshotFiles(root, stage, true)).includes(join(root, owner)));
   }
-  const changed = structuredClone(saved);
-  changed.animations!.get(idle.source)!.Curves[0].Segments[1] = 1;
-  await assert.rejects(saveStepSnapshot(root, '.', changed, { writableAnimations: [] }), /read-only animation/);
-  assert.deepEqual(JSON.parse(await readFile(join(root, owner), 'utf8')), external);
+  assert.deepEqual(JSON.parse(await readFile(join(root, owner), 'utf8')), clip());
   await unlink(join(root, owner));
   await assert.rejects(snapshotFiles(root, c, true), /eye-sparkle/);
   await saveStepSnapshot(root, 'legacy', { ...original, motions: undefined, animations: undefined });

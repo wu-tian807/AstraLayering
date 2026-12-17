@@ -23,20 +23,20 @@
 
 ## 累计模型快照
 
-当前模型保存在任务根目录。同一路径在不同提交中形成连续的版本。使用 [defineSnapshotChain](deformer/snapshot-chain.ts) 声明有序模型步骤、必要表和工具可写的组。`snapshotFiles` 校验输入，`modelOutputs` 声明写入范围。动作、Studio、普通导出和 Cubism 通过当前执行记录查找版本。
+当前模型保存在任务根目录。同一路径在不同提交中形成连续的版本。使用 [defineSnapshotChain](deformer/snapshot-chain.ts) 声明有序模型步骤和必要表。`snapshotFiles` 校验输入，`modelDeliveryOutputs` 动态合并当前绑定的 `forms/*.json` 作为写入与交付范围。动作、Studio、普通导出和 Cubism 通过当前执行记录查找版本。
 
 - `character.kra` 的原生 UUID 是图层依据。`deformers.json` 和 `parameters.json` 保留累计几何与参数，读取时只应用一次上游变形。
-- 关键形引用稳定的组 ID，文件放在 `forms/`。头部、身体物理使用 `forms/head-physics.json` 和 `forms/body-physics.json`，共同更新 `physics.json`。
+- 关键形文件放在 `forms/`，由制作者按形变应用自由命名、创建和编辑（推荐一个形变应用一个独立 `forms/<id>.json`），不按步骤预设固定文件白名单。
 - `motions.json`、`expressions.json` 分别列出 `animations/` 和 `expressions/` 的资源。切换提交时按同一版本读取参数、图层、关键形和资源。
-- 编辑遵循当前工具静态能力、参数定义、UUID 与结构检查。[任务 Git 历史](../workflow/README.md#git-与完成状态)用于版本追溯与恢复。禁止从历史、开工快照和创建者推断编辑或删除权限。
+- 参数与关键形编辑保持开放，仅阻止删除内置标准参数及破坏引用/几何合法性。[任务 Git 历史](../workflow/README.md#git-与完成状态)用于版本追溯与恢复。禁止从历史、开工快照和创建者推断编辑或删除权限。
 
 ### Cubism 动画
 
-动画制作步骤在快照链声明 `writes: ['motions']`，并把 [edit_motion](../knowledge/shared/tools/edit_motion/description.md) 和本步的 `assertEdit` 一起接入。可用 `writableAnimations` 限定可写的本地文件。直接调用 `saveStepSnapshot` 首次发布空表时传入 `writeMotions: true`。未声明动画编辑的步骤沿用上游清单和曲线。
+动画制作步骤在快照链声明 `writes: ['motions']`，接入 [edit_motion](../knowledge/shared/tools/edit_motion/description.md)。直接调用 `saveStepSnapshot` 首次发布空表时传入 `writeMotions: true`。未声明动画编辑的步骤沿用上游清单和曲线。
 
-表情预设步骤在快照链声明 `writes: ['expressions']`，并把 [edit_expression](../knowledge/shared/tools/edit_expression/description.md) 与本步的 `assertEdit` 一起接入。可用 `writableExpressions` 限定可写的本地 `.exp3.json` 文件，首次发布空表时传入 `writeExpressions: true`。未声明表情编辑的步骤沿用上游清单和文件。
+表情预设步骤在快照链声明 `writes: ['expressions']`，接入 [edit_expression](../knowledge/shared/tools/edit_expression/description.md)，首次发布空表时传入 `writeExpressions: true`。未声明表情编辑的步骤沿用上游清单和文件。
 
-面捕映射步骤可通过通用工具 [edit_vtube](../knowledge/shared/tools/edit_vtube/description.md) 查询与批量维护 `vtube.json`，并用 `allowedOutputs` 与 `assertEdit` 保护上游映射与非目标参数，再通过 `view_rig` 的 `signals` 模式联合验证面捕读数、平滑与物理反馈。
+面捕映射步骤可通过通用工具 [edit_vtube](../knowledge/shared/tools/edit_vtube/description.md) 查询与批量维护 `vtube.json`，再通过 `view_rig` 的 `signals` 模式联合验证面捕读数、平滑与物理反馈。
 
 Studio 和连续 `view_rig` 共用 [motion.js](deformer/motion.js)。每帧先处理面捕或直接参数输入，再应用待机和已触发的参数曲线，最后进行物理求解和变形。动画以 `parameters.json` 中的参数 ID 为目标，`add` 叠加曲线值相对参数默认值的差。标准文件里的 `Model` 和 `PartOpacity` 曲线保留供导出，本地播放器只写入 `Parameter`。
 
@@ -184,12 +184,12 @@ step01 绘制与返修对轮廓、隐藏补全、画风和结构负责。读取�
 
 头身物理分开编辑加算关键形与[原生摆链](../knowledge/shared/tools/edit_physics/description.md)。输入标准化、权重、方向、多段摆锤、取节、弧度倍率和输出影响度直接写入原生表。多个输出依次与参数当前值混合，调整时序、权重或分组顺序不改网格。编辑网格时按投射层的局部位移重采样投影。静态关键形对照可隔离本地通道。连续预览在信号映射或物理求解之前按通道作保形三次 Hermite 插值，同向通过，起止、停留和换向处速度为零。
 
-跨流程调用 `defineSnapshotChain` 时可传入前一段的末步作为第三个参数。只读步骤复制物理表，沿用上游关键形引用。物理编辑步骤声明 `writes: ['physics']` 和 `blendForm`，将解析后的 `stage.blendForm` 传给工具作为 source。`edit_physics` 按 ID 编辑和删除当前模型中的物理组，沿用的组和新建的组规则相同。`inspect_physics` 按当前输出绑定展示分组。只改输入时沿用原有关键形。
+跨流程调用 `defineSnapshotChain` 时可传入前一段的末步作为第三个参数。物理编辑步骤声明 `writes: ['physics']`。`edit_physics` 按 ID 编辑和删除当前模型中的物理组，沿用的组和新建的组规则相同。`inspect_physics` 按当前输出绑定展示分组。只改输入时沿用原有关键形。
 
 制作时的权重取值 0–1，原生表中的权重取值 0–100。发布文件是 `physics.json`（版本 2，`kind: physics3`）、`parameters.json` 和对应的本地关键形。续作、预览和导出都直接使用这些文件。工作台和工具均用 [deformer/physics.js](deformer/physics.js) 推进模拟。摆链和关键形可以各自调整数量与细节。旧版链条的拟合只在显式迁移脚本中执行。
 
 ### 参数定义与关键形
 
-参数目录统一提供标准 ID、分组、用途和建议起点。实际范围、默认值、说明与绑定键位由 parameters.json 保存。物理输出根据当前物理组推导，未归类的自定义参数列入其他。工作台与 inspect_paramaters 使用同一份目录，view_rig 只接收当前有效输入并渲染。
+参数目录统一提供标准 ID、分组、用途和建议起点。实际范围、默认值、说明与绑定键位由 `parameters.json` 保存，内置标准参数不可删除。物理输出根据当前物理组推导，未归类的自定义参数列入其他。工作台与 `inspect_paramaters` 使用同一份目录，`view_rig` 只接收当前有效输入并渲染。
 
-快照声明中的 formGroup 指定本步可写的姿势文件，绑定名称、轴和键位由制作者决定。下游通过原步骤相对路径引用姿势。插键从当前插值生成独立姿势，多轴绑定同步补齐相交位置。工作台单轴标记取实际键值并集，二维标记仅取共同绑定中的交点。导出按受影响目标保留主形和修形的键。
+关键形文件由制作者按形变应用在 `forms/` 下自由创建，绑定名称、轴和键位由制作者决定。插键从当前插值生成独立姿势，多轴绑定同步补齐相交位置。工作台单轴标记取实际键值并集，二维标记仅取共同绑定中的交点。导出按受影响目标保留主形和修形的键。

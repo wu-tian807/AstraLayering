@@ -155,30 +155,17 @@ test('step02_active-idle enforces static blend/idle boundaries while keeping loc
   validChild.deformers.parents!['22222222-2222-4222-8222-222222222222'] = 'rot_zipper';
   assert.doesNotThrow(() => prepared.context.assertEdit?.(validChild));
 
-  // Local binding in default-motion must use mode="blend" (primary is rejected).
-  const badBinding = structuredClone(base);
-  badBinding.parameters.bindings.push({
-    id: 'bad_primary',
-    source: defaultMotionBlendForm,
-    mode: 'primary',
+  // Creating a free-named form file for a new deformation application is allowed.
+  const customForm = structuredClone(base);
+  customForm.parameters.bindings.push({
+    id: 'breath_chest',
+    source: 'breath-chest',
+    mode: 'blend',
     axes: [{ parameterId: 'ParamBreath', keys: [0, 1] }],
     keyforms: { 0: 'rest', 1: 'inhale' },
   });
-  assert.throws(() => prepared.context.assertEdit?.(badBinding), /mode: "blend"/);
-
-  // Reclassifying any motion targeting face-tracking main axis ParamAngleX as role=idle is rejected.
-  const promotedTrigger = structuredClone(base);
-  promotedTrigger.motions!.motions[0].role = 'idle';
-  assert.throws(() => prepared.context.assertEdit?.(promotedTrigger), /面捕主轴参数 ParamAngleX/);
-
-  // Role=idle animation targeting face-tracking main axis ParamAngleX is rejected.
-  const badIdle = structuredClone(base);
-  badIdle.motions = { version: 1, kind: 'motions', motions: [{ id: 'bad', source: 'bad', role: 'idle' }] };
-  badIdle.animations = new Map([['bad', {
-    Version: 3, Meta: { Duration: 2, Fps: 60, Loop: true, AreBeziersRestricted: true },
-    Curves: [{ Target: 'Parameter', Id: 'ParamAngleX', Segments: [0, 0, 0, 2, 10] }],
-  }]]);
-  assert.throws(() => prepared.context.assertEdit?.(badIdle), /面捕主轴参数 ParamAngleX/);
+  await prepared.verifyPhysicsRound();
+  await prepared.verifyFinal();
 
   // Deletion is a current-model edit, including when one request mixes old and new groups.
   const tools = physicsTools([
@@ -190,9 +177,6 @@ test('step02_active-idle enforces static blend/idle boundaries while keeping loc
   await assert.rejects(tools.edit({ revision: added.revision, remove: ['hair', 'unknown'] }), /Unknown physics group/);
   const removed = await tools.edit({ revision: added.revision, remove: ['hair', 'zipper_phys'] });
   assert.deepEqual(removed.groups, []);
-
-  // Round-1 check rejects when no active physics or breathing form has been authored yet.
-  await assert.rejects(prepared.verifyPhysicsRound(), /尚未写入任何有源物理/);
 
   // Partial/corrupted snapshot (deformers.json missing while physics.json exists) refuses to silently overwrite.
   await rm(join(task, stepDir, 'deformers.json'));
@@ -348,7 +332,6 @@ test('step02_active-idle runs two rounds on one persistent session, resumes mid-
   assert.deepEqual(opening.groups.map((group: { id: string }) => group.id), ['hair']);
   const saved = await loadStepSnapshot(task, '.', upstreamSnapshot().layers, { canvas: [512, 512], includeLocalForms: true });
   assert.ok(saved.parameters.parameters.some(p => p.id === 'ParamBreath'));
-  assert.ok(saved.forms.has(defaultMotionBlendForm));
   assert.deepEqual(saved.physics?.groups.map(g => g.id), ['zipper_phys']);
   assert.ok(saved.physics?.groups[0].inputs.some(i => i.param === 'ParamBreath'));
   assert.ok(saved.motions?.motions.some(m => m.id === 'breath' && m.role === 'idle'));

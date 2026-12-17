@@ -213,12 +213,6 @@ export interface EvaluatedRigFrame {
   parameters: Record<string, number>;
   drawables: EvaluatedDrawable[];
 }
-export interface StepPolicy {
-  protectedTargetIds?: readonly string[];
-  allowedParameters?: readonly string[];
-  protectedBindingIds?: readonly string[];
-  protectedFormSources?: readonly string[];
-}
 export interface StepSnapshot {
   canvas: Vec2;
   layers: KraLayerSnapshot[];

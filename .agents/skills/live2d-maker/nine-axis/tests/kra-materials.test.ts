@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os';
 import { createHash } from 'node:crypto';
 import { zipSync, strToU8 } from 'fflate';
 import sharp from 'sharp';
-import { bindKraDocument, checkNativeProtection, KraMaterials, KRA_MATERIAL_CACHE_VERSION, nativeMaterialExport, type MaterialExport } from '../kra-materials.ts';
+import { bindKraDocument, KraMaterials, KRA_MATERIAL_CACHE_VERSION, nativeMaterialExport, type MaterialExport } from '../kra-materials.ts';
 import { kraContents, kraLayers } from '../../shadow/delivery.ts';
 import { SectionKrita } from '../../shared/krita/section-krita.ts';
 import { BridgeError } from '../../shared/krita/bridge/client.mjs';
@@ -191,16 +191,6 @@ test('saved KRA order reaches the shared stack without rewriting arrays, includi
   const hidden = await materials.resolve(root, directory, input);
   assert.equal(hidden.paintStack!.find(layer => layer.id === hairUuid)?.visible, false);
   assert.ok(hidden.doc.parts.some(part => part.uuid === hairUuid), 'a hidden KRA layer still binds its geometry');
-});
-
-test('KRA protection allows an owned layer to move across fixed layers, preserving fixed paint and order', () => {
-  const built = materialFixture(), digests = { face: 'f', hair: 'h', body: 'b' };
-  const before = { ...built, nativeProtection: { order: ['face', 'hair', 'body'], digests } };
-  const after = (order: string[], paints = digests) => ({ ...built, nativeProtection: { order, digests: paints } });
-  const editable = new Set(['hair']);
-  assert.doesNotThrow(() => checkNativeProtection(before, after(['hair', 'face', 'body'], { ...digests, hair: 'new' }), editable));
-  assert.throws(() => checkNativeProtection(before, after(['body', 'face', 'hair']), editable), /相对顺序/);
-  assert.throws(() => checkNativeProtection(before, after(['face', 'hair', 'body'], { ...digests, body: 'new' }), editable), /原始像素/);
 });
 
 test('exports never reuse a cache from the old ancestor-projection contract', async t => {

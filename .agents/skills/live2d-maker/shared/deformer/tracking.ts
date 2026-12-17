@@ -1,6 +1,5 @@
 import { POSE_AXES } from './parameter-catalog.js';
-import type { ParameterDocument, VTubeDocument, VTubeParameterSetting } from './types.js';
-import { equalJson } from './mutate.js';
+import type { ParameterDocument, VTubeParameterSetting } from './types.js';
 import { validateVTube } from './validate.js';
 
 export const movementModes = ['off', 'model', 'host'] as const;
@@ -34,17 +33,4 @@ export function trackingMap(parameters: ParameterDocument, body: BodyDirections)
   return validateVTube({ ParameterSettings, ModelPositionMovement: {
     Use: host, X: host ? 2 : 0, Y: 0, Z: 0, SmoothingX: 18, SmoothingY: 18, SmoothingZ: 20,
   } }, parameters);
-}
-
-export function checkBodyTracking(parameters: ParameterDocument, vtube?: VTubeDocument) {
-  const reversed = (axis: 'X' | 'Z') => {
-    const setting = vtube?.ParameterSettings.find(s => s.OutputLive2D === POSE_AXES.body[axis].driver);
-    return !!setting && setting.OutputRangeLower > setting.OutputRangeUpper;
-  };
-  const reverseX = reversed('X'), reverseZ = reversed('Z');
-  const hasShift = parameters.parameters.some(p => p.id === POSE_AXES.position.PosX.driver);
-  if (!movementModes.some(movement => (movement !== 'model' || hasShift)
-    && equalJson(vtube, trackingMap(parameters, { reverseX, reverseZ, movement })))) {
-    throw Error('身体面捕映射缺失或与当前参数不符，请重试身体面捕收尾。');
-  }
 }

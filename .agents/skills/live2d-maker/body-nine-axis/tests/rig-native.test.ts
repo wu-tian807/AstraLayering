@@ -41,7 +41,7 @@ test('native Body X previews saved KRA layers through the current pose and view 
         poses[key][target.uuid] = { cols: 1, rows: 1,
           points: [[l + x, top], [r + x, top], [l + x, bottom], [r + x, bottom]] };
       }
-      return { snapshot: finishBodyPose(draft, bodyTurnStep, 'bodyX'), result: {} };
+      return { snapshot: finishBodyPose(draft, bodyTurnStep), result: {} };
     });
     const result = await createViewRigTool(context).execute({
       frames: [-10, 10].map(x => ({ params: { [drivers.x]: x } })), only: [target.uuid], size: [128, 64],

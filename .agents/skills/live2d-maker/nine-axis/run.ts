@@ -21,7 +21,7 @@ import { writeHeadRoll } from './roll-step.ts';
 import { prepareHeadPhysics } from './physics-step.ts';
 import { createEditPhysicsTool } from '../shared/tools/edit_physics/index.ts';
 import { completedRounds, modelWorkspace, runModelTurn } from '../shared/agents/model-turn.ts';
-import { modelOutputs, snapshotFiles } from '../shared/deformer/snapshot-chain.ts';
+import { modelDeliveryOutputs, modelOutputs, snapshotFiles } from '../shared/deformer/snapshot-chain.ts';
 import { headPhysicsStep, headRollStep, finishingSteps, headAccessoriesStep, headJawStep, type FinishingStep, headHairStep, headModels, nineAxisSteps, nineAxisProgressSteps } from '../shared/nine-axis.ts';
 import { ensureFFmpeg, ffmpegEnvironment } from '../shared/ffmpeg.ts';
 import { createFrameTool } from '../shared/tools/extract_video_frame/index.ts';
@@ -151,7 +151,9 @@ export async function runWorkflow(options: NineAxisOptions, dependencies: NineAx
     const stage = headModels.stage(step.id);
     const editable = finishingSteps.some(id => id === step.id);
     const references = step.id === angleModelStep || step.id === headHairStep || step.id === headAccessoriesStep;
-    return { ...step, outputs: [...modelOutputs(stage), ...editable ? ['character.kra', 'shadows.json'] : step.id === headHairStep ? ['character.kra'] : []],
+    const extra = editable ? ['character.kra', 'shadows.json'] : step.id === headHairStep ? ['character.kra'] : [];
+    return { ...step, optionalOutputs: [...modelOutputs(stage), ...extra],
+      outputs: async () => [...new Set([...await modelDeliveryOutputs(task, stage), ...extra])],
       inputs: async () => [
         ...stage.previous ? from(stage.previous.path, await snapshotFiles(task, stage.previous)) : from('shadow / character-assembly', ['character.kra']),
         ...references ? from('nine-axis/step02_frames', await frameFiles(task)) : [],
@@ -228,7 +230,7 @@ export async function runWorkflow(options: NineAxisOptions, dependencies: NineAx
     const prompts = anglePrompts(), completed = completedRounds(angleRounds);
     const angleModel = await modelWorkspace(join(directory, angleModelStep));
     const context: RigToolContext = { taskRoot: task, stepDir: task, previewDir: angleModel, kraPath: await angleArtwork(task),
-      krita: options.krita, editableParameters: headParameters, assertEdit: checkHeadParameters, writableForms: headModels.stage(angleModelStep).writableForms, ...dependencies.angleRig };
+      krita: options.krita, assertEdit: checkHeadParameters, ...dependencies.angleRig };
     if (completed.length < prompts.length) {
       if (!dependencies.angleAgent) await preflightAgentSteps(environment, ['nine_axis_head'], { runsRoot: root, progress, env: environment.env });
       const snapshot = completed.length ? (await readRig(context)).snapshot : await seedAngleModel(context, join(videos, 'crop.json'));
@@ -351,7 +353,7 @@ export async function runWorkflow(options: NineAxisOptions, dependencies: NineAx
       if (!injected) await preflightAgentSteps(environment, [role], { runsRoot: root, progress, env: environment.env });
       const tools = [createInspectPhysicsTool(context), createEditPhysicsTool(context), createEditParameterTool(context),
         createEditFormTool(context, project), createInspectParametersTool(context),
-        createViewRigTool(context, { editablePhysics: context.source })];
+        createViewRigTool(context, { editablePhysics: true })];
       await runAgentTurn(injected ?? agents(), directory, context.previewDir, {
         step: role, knowledge: id, name: '头部物理', tools, prompt, verify,
       }, options.signal);

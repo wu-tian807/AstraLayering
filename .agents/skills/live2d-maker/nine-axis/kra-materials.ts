@@ -126,19 +126,6 @@ export function buildPaintStack(layers: ReturnType<typeof kraLayers>, doc: Built
   return walk('');
 }
 
-export function checkNativeProtection(before: MaterialBuilt, after: MaterialBuilt, editable: ReadonlySet<string>) {
-  const a = before.nativeProtection, b = after.nativeProtection;
-  if (!a || !b) return;
-  const protectedOrder = a.order.filter(id => {
-    for (let at = id; at; at = a.parents?.[at] ?? '') if (editable.has(at)) return false;
-    return true;
-  }), ids = new Set(protectedOrder);
-  if (b.order.filter(id => ids.has(id)).join() !== protectedOrder.join()) throw Error('KRA 受保护图层的相对顺序或绑定已变化');
-  for (const id of protectedOrder) {
-    if (a.digests[id] !== b.digests[id]) throw Error(`KRA 受保护图层 ${id} 的原始像素已变化`);
-  }
-}
-
 /** Native export is read-only. Never reuse a user's open, possibly unsaved,
  * document: the saved KRA revision is the reproducible source of this preview. */
 export function nativeMaterialExport(

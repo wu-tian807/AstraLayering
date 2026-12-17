@@ -7,7 +7,6 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { kraContents, kraLayers, validateProjectionLayers } from '../shadow/delivery.ts';
 import { createKritaRigExporter, parseKraCatalog, type RigLayerExporter } from '../shared/deformer/materials.ts';
-import { createFormGroup } from '../shared/deformer/mutate.js';
 import { openSnapshotStage, type SnapshotStage } from '../shared/deformer/snapshot-chain.ts';
 import { loadStepSnapshot } from '../shared/deformer/snapshot.js';
 import type { StepSnapshot } from '../shared/deformer/types.js';
@@ -35,14 +34,13 @@ export async function withArtwork(
 }
 
 export async function prepareFinishingStep(root: string,
-  step: FinishingStep | { stage: SnapshotStage; initial: (base: StepSnapshot) => StepSnapshot },
+  step: FinishingStep | { stage: SnapshotStage; initial?: (base: StepSnapshot) => StepSnapshot },
   _mode: 'start' | 'resume') {
   const stage = typeof step === 'string' ? headModels.stage(step) : step.stage;
   const kraPath = join(root, stage.artwork!);
   const read = async (path: string) => readFile(await safeTaskPath(root, path));
   const catalog = parseKraCatalog(await read(stage.artwork!));
-  const { base, check: assertEdit, seed, initialized } = await openSnapshotStage(root, stage, catalog);
-  const [source] = stage.writableForms;
+  const { check: assertEdit } = await openSnapshotStage(root, stage, catalog);
   const shadowPath = stage.shadowPath!;
   if (!await hasFile(join(root, shadowPath))) {
     if (stage.previous?.shadowPath || (await readStep(join(root, 'shadow/step01_mask'))).status === 'completed') {
@@ -50,10 +48,7 @@ export async function prepareFinishingStep(root: string,
     }
     await writeAtomic(join(root, shadowPath), '{"version":2,"shadows":[],"excluded":[]}\n');
   }
-  if (!initialized) {
-    await seed(typeof step === 'string' ? { ...base, forms: new Map(base.forms).set(source, createFormGroup(source)) } : step.initial(base));
-  }
-  const context = { taskRoot: root, stepDir: root, kraPath, editableParameters: [], writableForms: stage.writableForms, assertEdit };
+  const context = { taskRoot: root, stepDir: root, kraPath, assertEdit };
   return { context, async verify() {
     const bytes = await read(stage.artwork!);
     const { canvas, layers } = parseKraCatalog(bytes);

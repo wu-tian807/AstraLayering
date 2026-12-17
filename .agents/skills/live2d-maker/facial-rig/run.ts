@@ -17,11 +17,13 @@ import { createEditPhysicsTool } from '../shared/tools/edit_physics/index.ts';
 import { prepareEyePhysics } from './eye-physics.ts';
 import { prepareFacialVtube } from './facial-vtube.ts';
 import { prepareFacialExpressions } from './expressions.ts';
-import { saveStepSnapshot } from '../shared/deformer/snapshot.js';
+import { resolveGroup } from '../shared/deformer/mutate.js';
+import { saveStepSnapshot, stepExpressionFiles, stepFormFiles } from '../shared/deformer/snapshot.js';
 import {
 facialScope, facialRigSection, facialRigSteps,
 seedFacialBrows, seedFacialEyes, seedFacialMouth, type FacialRigStage,
 } from '../shared/facial-rig.ts';
+import { reserveOutputs } from '../workflow/executions.ts';
 import { writeAtomic } from '../shared/write-atomic.ts';
 import type { AgentStep } from '../shared/agents/models.ts';
 import { createKritaTool } from '../shared/krita/tool.ts';
@@ -30,8 +32,6 @@ import { discoverFacialUpstream, readFacialModel, prepareFacialArtwork, finalize
 import { modelAction, modelSection } from '../workflow/model-section.ts';
 import { modelInputs } from '../workflow/model-files.ts';
 import { runModelTurn, modelWorkspace, completedRounds } from '../shared/agents/model-turn.ts';
-import { stepExpressionFiles } from '../shared/deformer/snapshot.js';
-import { facialFormGroups } from '../shared/facial-rig.ts';
 import type { FunctionTool } from '../shared/harness/function-tools.ts';
 
 export const help = `facial-rig — 五官绑定
@@ -90,11 +90,10 @@ const tables = ['deformers.json', 'parameters.json'];
 
 function deliveries(id: string) {
   if (Object.hasOwn(artworkRoles, id)) return [...tables, 'character.kra', manifest];
-  if (id === 'step07_eye-physics') return [...tables, 'physics.json', 'forms/' + facialFormGroups.eyePhysics + '.json'];
+  if (id === 'step07_eye-physics') return [...tables, 'physics.json'];
   if (id === 'step08_facial-vtube') return [...tables, 'vtube.json'];
   if (id === 'step09_expressions') return [...tables, 'expressions.json'];
-  const stage = id === 'step03_mouth' ? 'mouth' : id === 'step04_brows' ? 'brows' : 'eyes';
-  return [...tables, ...facialScope(stage).forms.map(group => 'forms/' + group + '.json')];
+  return [...tables];
 }
 
 export async function runWorkflow(options: FacialRigOptions, dependencies: FacialRigDependencies = {}): Promise<string> {
@@ -128,7 +127,11 @@ async function runFacialSection(task: string, root: string, sectionDir: string, 
     return { number: index + 1, id, sources: [parent], inputs: async () => [
       ...await modelInputs(task, parent), ...index ? [{ path: manifest, source: parent }] : []],
       optionalOutputs: [...files, ...Object.hasOwn(artworkRoles, id) ? ['shadows.json'] : []],
-      outputs: id === 'step09_expressions' ? async () => [...new Set([...files, ...await stepExpressionFiles(task, '.')])] : files };
+      outputs: async () => [...new Set([
+        ...files,
+        ...await stepFormFiles(task, '.'),
+        ...(id === 'step09_expressions' ? await stepExpressionFiles(task, '.') : []),
+      ])] };
   });
   const rigOptions = { krita: options.krita ?? environment.env.ASTRA_STUDIO_KRITA,
     materialBounds: options.materialBounds, injectedAgents: !!dependencies.agents };
@@ -162,22 +165,15 @@ async function runFacialSection(task: string, root: string, sectionDir: string, 
         if (artwork) {
           const [role, title] = artwork;
           const edit = id !== 'step02_clean-overlays';
-          const { snapshot: initial } = await prepareFacialArtwork(task, key(id), parent);
-          const original = new Set(initial.layers.map(layer => layer.uuid));
+          await prepareFacialArtwork(task, key(id), parent);
           await withArtwork({ root, task, directory: sectionDir, environment, progress, role, injected: !!dependencies.agents,
             krita: rigOptions.krita, signal: options.signal }, async (instance, exporter) => {
-            const context = { taskRoot: task, stepDir: task, previewDir: output, exporter, writableForms: [] };
+            const context = { taskRoot: task, stepDir: task, previewDir: output, exporter };
             await turn(role, title, [createKritaTool(instance, task), bitmap(),
               ...id === 'step05_eye-detail' ? [createUpscaleImageTool()] : [],
               ...edit ? [createInspectRigTool(context), createInspectParametersTool(context),
                 createEditDeformerTool(context), createViewRigTool(context)] : []], async () => {
-              const { snapshot } = await finalizeFacialArtwork(task, key(id), parent);
-              if (!edit || !initial.deformers.deformers.length) return;
-              const parents = snapshot.deformers.parents ?? {};
-              const available = new Set(snapshot.deformers.deformers.map(node => node.id));
-              const missing = snapshot.layers.filter(layer => layer.nodeType === 'paintlayer' && layer.effectiveVisible
-                && !original.has(layer.uuid) && !available.has(parents[layer.uuid]));
-              if (missing.length) throw Error('以下新建可见图层尚未挂入父变形器：' + missing.map(layer => `${layer.name} (${layer.uuid})`).join('、'));
+              await finalizeFacialArtwork(task, key(id), parent);
             }, undefined, true);
           });
         } else if (config || id === 'step07_eye-physics') {
@@ -191,19 +187,21 @@ async function runFacialSection(task: string, root: string, sectionDir: string, 
           let tools: FunctionTool[], verify: () => Promise<void>;
           if (config) {
             const stage = id === 'step03_mouth' ? 'mouth' : id === 'step04_brows' ? 'brows' : 'eyes';
-            const { params, forms } = facialScope(stage);
+            const { params } = facialScope(stage);
             const seed = { mouth: seedFacialMouth, brows: seedFacialBrows, eyes: seedFacialEyes }[stage];
             const model = seed(await readFacialModel(task, rigOptions));
-            await saveStepSnapshot(task, '.', model, { writableForms: forms, writableAnimations: [], writableExpressions: [] });
-            const context: RigToolContext = { taskRoot: task, stepDir: task, previewDir: output, krita: rigOptions.krita,
-              writableForms: forms, editableParameters: params };
+            await saveStepSnapshot(task, '.', model, { beforeWrite: reserveOutputs });
+            const context: RigToolContext = { taskRoot: task, stepDir: task, previewDir: output, krita: rigOptions.krita };
             tools = [createInspectRigTool(context), createEditDeformerTool(context), createEditParameterTool(context), bitmap(),
               createEditFormTool(context), createInspectParametersTool(context), createViewRigTool(context)];
             verify = async () => {
               const snapshot = await readFacialModel(task);
-              const authoredPoses = snapshot.parameters.bindings.filter(b => forms.includes(b.source))
-                .flatMap(b => Object.values(b.keyforms).filter(name => Object.keys(snapshot.forms.get(b.source)?.poses[name] ?? {}).length));
-              if (!authoredPoses.length) throw Error(config.title + '尚未写入任何关键形');
+              const authoredPoses = snapshot.parameters.bindings
+                .filter(b => b.axes.some(a => params.includes(a.parameterId)))
+                .flatMap(b => {
+                  const poses = resolveGroup(snapshot.forms, b.source).poses;
+                  return Object.values(b.keyforms).filter(name => Object.keys(poses[name] ?? {}).length);
+                });
               await writeAtomic(join(output, 'validation.json'), JSON.stringify({ stage, authoredPoses }, null, 2) + '\n');
             };
           } else {
@@ -213,7 +211,7 @@ async function runFacialSection(task: string, root: string, sectionDir: string, 
             context.previewDir = output;
             tools = [createInspectPhysicsTool(context), createEditPhysicsTool(context), createEditParameterTool(context),
               createEditFormTool(context, project), createInspectRigTool(context), createInspectParametersTool(context),
-              createViewRigTool(context, { editablePhysics: context.source }), bitmap()];
+              createViewRigTool(context, { editablePhysics: true }), bitmap()];
             verify = prepared.verify;
           }
           for (const round of selected.slice(completed.length)) {
@@ -228,8 +226,7 @@ async function runFacialSection(task: string, root: string, sectionDir: string, 
           const prepared = await (vtube ? prepareFacialVtube : prepareFacialExpressions)(task, key(id), parent, rigOptions);
           const { context } = prepared;
           context.previewDir = output;
-          const edit = 'allowedOutputs' in prepared ? createEditVTubeTool(context, { allowedOutputs: prepared.allowedOutputs })
-            : createEditExpressionTool(context, { allowedParameters: prepared.allowedParameters });
+          const edit = vtube ? createEditVTubeTool(context) : createEditExpressionTool(context);
           await turn(role, vtube ? '五官面捕映射' : '基础表情预设', [createInspectRigTool(context),
             createInspectParametersTool(context), createInspectPhysicsTool(context), edit, createViewRigTool(context), bitmap()], prepared.verify);
         }

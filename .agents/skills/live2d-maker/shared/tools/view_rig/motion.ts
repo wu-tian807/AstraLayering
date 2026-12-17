@@ -7,10 +7,11 @@ import { trackingMap, movementModes, type BodyDirections } from '../../deformer/
 import type { StepSnapshot, Vec2 } from '../../deformer/types.js';
 import type { RenderFrame } from '../rig-preview.ts';
 import { summarizePhysics } from './observations.ts';
+import { isPoseDriveGroup } from '../rig-scope.ts';
 
 type Values = Record<string, number>;
 export type Key = { label?: string; time?: number; params?: Values; signals?: Values; expressions?: string[] };
-export type PreviewScope = { lockedIds?: readonly string[]; bodyMapping?: boolean; editablePhysics?: string };
+export type PreviewScope = { lockedIds?: readonly string[]; bodyMapping?: boolean; editablePhysics?: boolean | string };
 export type PreviewOptions = { candidate?: BodyDirections; isolate?: boolean; window?: Vec2 };
 export const fps = 60;
 
@@ -54,8 +55,11 @@ export function planPreview(snapshot: StepSnapshot, keys: Key[], scope: PreviewS
   }
   const vtube = candidate ? trackingMap(snapshot.parameters, candidate) : snapshot.vtube;
   const catalog = buildParameterCatalog({ ...snapshot, vtube }, scope.lockedIds);
-  const isolated = new Set(isolate ? snapshot.parameters.bindings
-    .filter(b => b.source === scope.editablePhysics).flatMap(b => b.axes.map(a => a.parameterId)) : []);
+  const isolated = new Set(isolate
+    ? typeof scope.editablePhysics === 'string'
+      ? snapshot.parameters.bindings.filter(b => b.source === scope.editablePhysics).flatMap(b => b.axes.map(a => a.parameterId))
+      : (snapshot.physics?.groups ?? []).filter(g => !isPoseDriveGroup(g)).flatMap(g => g.outputs.map(o => o.param))
+    : []);
   const expressionRefs = snapshot.expressions?.expressions ?? [];
   const expressionIds = new Set(expressionRefs.map(ref => ref.id));
   const defaultActiveExpressions = expressionRefs.filter(ref => ref.defaultActive).map(ref => ref.id);

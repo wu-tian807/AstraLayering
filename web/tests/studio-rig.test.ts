@@ -169,7 +169,7 @@ async function createCubismFixture(t: any, options: { withPhysics?: boolean; wit
     } : {}),
   };
 
-  await saveStepSnapshot(project, stepDir, snapshot, { writableForms: ['head', 'expr'] });
+  await saveStepSnapshot(project, stepDir, snapshot);
   return { root, dir, project, stepDir, snapshot };
 }
 
@@ -306,7 +306,7 @@ test('parameter panel restores fractional author keys and linked intersections f
   snapshot.parameters.bindings.push({ id: 'jawTransition', source: 'head', mode: 'blend',
     axes: [{ parameterId: 'ParamAngleY', keys: [2, 7.25, 21] }, { parameterId: 'ParamAngleX', keys: [0, 30] }],
     keyforms: { '0,0': 'rest', '0,1': 'rest', '1,0': 'rest', '1,1': 'right', '2,0': 'rest', '2,1': 'rest' } });
-  await saveStepSnapshot(f.project, f.stepDir, snapshot, { writableForms: [] });
+  await saveStepSnapshot(f.project, f.stepDir, snapshot);
   const { url } = await startWorkbench(t, { defaultDir: f.dir, settingsPath: join(f.root, 'settings.json') });
   await page.goto(url + '/studio?folder=' + encodeURIComponent(f.project) + '&workspace=rig');
   const values = () => page.evaluate(() => (window as any).studioDiagnostics().rig.params);
@@ -367,7 +367,7 @@ test('Model Parameters combines signal simulation with per-target overrides, fil
   snapshot.parameters.parameters.push({ id: 'ParamAngleZ', min: -30, max: 30, default: 0 });
   const driven = seedBodyDrives(snapshot);
   driven.vtube = trackingMap(driven.parameters, { reverseX: false, reverseZ: false, movement: 'model' });
-  await saveStepSnapshot(f.project, f.stepDir, driven, { writableForms: [] });
+  await saveStepSnapshot(f.project, f.stepDir, driven);
   const { url } = await startWorkbench(t, { defaultDir: f.dir, settingsPath: join(f.root, 'settings.json') });
   // Legacy body-nine-axis URL redirects into consolidated Model Parameters (rig)
   await page.goto(`${url}/studio?folder=${encodeURIComponent(f.project)}&workspace=body-nine-axis`);
@@ -605,7 +605,7 @@ test('VTuber edits affect signal bindings and leave direct model bindings indepe
     ...settings[0], Name: 'Head Y', Input: 'FaceAngleY', OutputLive2D: 'ParamAngleY',
     OutputRangeLower: -12, OutputRangeUpper: 12,
   });
-  await saveStepSnapshot(f.project, f.stepDir, f.snapshot, { writableForms: [] });
+  await saveStepSnapshot(f.project, f.stepDir, f.snapshot);
   const path = join(f.project, f.stepDir, 'vtube.json');
   const original = await readFile(path, 'utf8');
   const { url } = await startWorkbench(t, { defaultDir: f.dir, settingsPath: join(f.root, 'settings.json') });
@@ -730,7 +730,7 @@ test('Studio excludes inherited mappings to solver outputs and handles a snapsho
   if (!page) return;
   const f = await createCubismFixture(t, { withPhysics: true, withVTube: true });
   f.snapshot.vtube!.ParameterSettings[0].OutputLive2D = 'ParamHairSway';
-  await saveStepSnapshot(f.project, f.stepDir, f.snapshot, { writableForms: [] });
+  await saveStepSnapshot(f.project, f.stepDir, f.snapshot);
   const { url } = await startWorkbench(t, { defaultDir: f.dir, settingsPath: join(f.root, 'settings.json') });
   await page.goto(url + '/studio?folder=' + encodeURIComponent(f.project) + '&workspace=rig');
   await page.waitForSelector('#vtube-workspace .inactive', { state: 'attached' });
@@ -909,7 +909,7 @@ test('Studio and view_rig paint the same mapped pose through a translucent KRA g
     { ...settings[0], Name: 'Blush', OutputLive2D: 'ParamBlush', OutputRangeLower: 0, OutputRangeUpper: .5 },
     { ...settings[0], Name: 'Badge', OutputLive2D: 'ParamBadge', OutputRangeLower: 0, OutputRangeUpper: 1 },
   );
-  await saveStepSnapshot(f.project, f.stepDir, f.snapshot, { writableForms: [] });
+  await saveStepSnapshot(f.project, f.stepDir, f.snapshot);
   const { url } = await startWorkbench(t, { defaultDir: f.dir, settingsPath: join(f.root, 'settings.json') });
   await page.goto(`${url}/studio?folder=${encodeURIComponent(f.project)}&workspace=rig`);
   await page.click('#rig-signals > summary');

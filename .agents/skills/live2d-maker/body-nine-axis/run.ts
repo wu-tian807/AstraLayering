@@ -1,4 +1,4 @@
-import { modelOutputs, snapshotFiles } from '../shared/deformer/snapshot-chain.ts';
+import { modelDeliveryOutputs, modelOutputs, snapshotFiles } from '../shared/deformer/snapshot-chain.ts';
 import { readStepTable } from '../shared/deformer/snapshot.js';
 import { validateParameters } from '../shared/deformer/validate.js';
 import { POSE_AXES } from '../shared/deformer/parameter-catalog.js';
@@ -21,7 +21,6 @@ import { createKritaTool } from '../shared/krita/tool.ts';
 import type { FunctionTool } from '../shared/harness/function-tools.ts';
 import { createFitFormTool, createInspectPhysicsTool, type RigToolContext } from '../shared/tools/rig.ts';
 import { prepareFinishingStep, withArtwork } from '../nine-axis/finishing-step.ts';
-import { seedBodyShading } from './body-poses.ts';
 import { createBitmapTool } from '../shared/tools/view_bitmap/index.ts';
 import {
 bodyShadingStep, bodyPhysicsStep, bodyVerticalStep, bodyTurnStep, bodyTiltStep, bodyXposStep, bodyVtubeStep,
@@ -106,7 +105,9 @@ export async function runWorkflow(options: BodyNineAxisOptions, dependencies: Bo
   const range = resolveStepRange(bodyModels.ids, selection);
   const steps = bodyModels.ids.map(id => {
     const stage = bodyModels.stage(id), parent = stage.previous!;
-    return { id, number: stepNumber(id)!, outputs: [...modelOutputs(stage), ...id === bodyShadingStep ? ['character.kra', 'shadows.json'] : []],
+    const extra = id === bodyShadingStep ? ['character.kra', 'shadows.json'] : [];
+    return { id, number: stepNumber(id)!, optionalOutputs: [...modelOutputs(stage), ...extra],
+      outputs: async () => [...new Set([...await modelDeliveryOutputs(task, stage), ...extra])],
       inputs: async () => (await snapshotFiles(task, parent)).map(path => ({ path, source: parent.path })) };
   });
   if (options.recovery && (!options.step || !range || options.dryRun)) {
@@ -153,7 +154,7 @@ export async function runWorkflow(options: BodyNineAxisOptions, dependencies: Bo
         : id === bodyXposStep ? [createStepGuideTool(context)] : [];
       const tools = knowledge.tools('main', [...specific, ...guides, createInspectRigTool(context),
         createInspectParametersTool(context), createViewRigTool(context, { bodyMapping: id === bodyVtubeStep,
-          editablePhysics: id === bodyPhysicsStep ? bodyModels.stage(id).blendForm : undefined }),
+          editablePhysics: id === bodyPhysicsStep }),
         ...(id === bodyPhysicsStep || id === bodyVtubeStep ? [] : [createEditParameterTool(context), createEditFormTool(context), createEditDeformerTool(context)]),
         ...(knowledge.toolNames('main').includes('view_bitmap') ? [createBitmapTool(directory, join(output, 'observations'))] : [])]);
       const runner = agents();
@@ -170,7 +171,7 @@ export async function runWorkflow(options: BodyNineAxisOptions, dependencies: Bo
       });
     };
     if (id === bodyShadingStep) {
-      const { context, verify } = await prepareFinishingStep(task, { stage: bodyModels.stage(id), initial: seedBodyShading }, 'start');
+      const { context, verify } = await prepareFinishingStep(task, { stage: bodyModels.stage(id) }, 'start');
       await withArtwork({ root, task, directory, environment, progress, role, injected: !!dependencies.agents,
         krita: options.krita ?? environment.env.ASTRA_STUDIO_KRITA, signal: options.signal, exporter: dependencies.rig?.exporter },
       async (instance, exporter) => {
@@ -183,7 +184,7 @@ export async function runWorkflow(options: BodyNineAxisOptions, dependencies: Bo
         krita: options.krita ?? environment.env.ASTRA_STUDIO_KRITA, ...dependencies.rig,
       });
       await author(context, verify, physics
-        ? [createInspectPhysicsTool(context), createEditPhysicsTool(context), createEditParameterTool(context), createEditFormTool(context, physics.project)]
+        ? [createInspectPhysicsTool(physics.context), createEditPhysicsTool(physics.context), createEditParameterTool(context), createEditFormTool(context, physics.project)]
         : id === bodyVtubeStep ? [createInspectPhysicsTool(context)] : []);
     }
     return done;

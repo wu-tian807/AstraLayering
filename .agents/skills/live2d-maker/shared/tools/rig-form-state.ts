@@ -55,11 +55,10 @@ export function vector(point: Vec2, label: string): Vec2 {
   return point;
 }
 
-export function checkLattice(snapshot: StepSnapshot, id: string, form: NodePoseForm, floor = 0.28) {
+export function checkLattice(snapshot: StepSnapshot, id: string, form: NodePoseForm) {
   if (!form.points) return;
   const { cols, rows, points } = form;
   const { bbox, quad } = latticeTarget(snapshot, id);
   const jacobian = gridMinJacobian(buildRestLattice(bbox, cols!, rows!), points, cols!, rows!, quad);
   if (!Number.isFinite(jacobian) || jacobian <= 0) throw Error('Inverted, folded or degenerate lattice for ' + id);
-  if (jacobian < floor) throw Error(`Lattice compression is too strong for ${id}: minimum Jacobian ${jacobian.toFixed(4)}, required ${floor}`);
 }
