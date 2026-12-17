@@ -719,14 +719,11 @@ test('local inspection and cross-group mirroring keep the source and destination
   assert.deepEqual(combined.forms, other.forms);
   assert.ok(!('deformers' in combined));
 
-  const wrongScope = createEditFormTool({ ...context, writableForms: ['left-eye'] });
   const request = { revision, source: 'right-eye', pose: 'close', operations: [
     { op: 'mirror', sourceGroup: 'left-eye', sourcePose: 'close', sourceTargetId: 'left', targetId: 'changed' },
   ] };
-  await assert.rejects(call(wrongScope, request), /read-only form/);
   const upstream = await readSnapshot(context);
-  const result = await call(createEditFormTool({ ...context, upstream, writableForms: ['right-eye'],
-    policy: { protectedFormSources: ['left-eye'] } }), request);
+  const result = await call(createEditFormTool(context), request);
   assert.equal(result.nodes[0].pointCount, 4);
   const next = await readSnapshot(context);
   assert.deepEqual(next.forms.get('right-eye')!.poses.close.changed.points, [[73, 21], [105, 21], [73, 47], [105, 47]]);
@@ -748,8 +745,8 @@ test('an opening lattice can use a lower positive floor without accepting folds'
   ] }), /folded/);
 });
 
-test('stale and concurrent writes, protected targets, parameters and forms, writable sources, and local catalog', async t => {
-  const { context, step } = await fixture(t);
+test('stale and concurrent writes and local catalog', async t => {
+  const { context } = await fixture(t);
   const inspect = createInspectRigTool(context), deform = createEditDeformerTool(context), form = createEditFormTool(context);
   const initial = await call(inspect, {});
   const updates = await Promise.allSettled([36, 64].map(value => call(deform, {
@@ -774,29 +771,11 @@ test('stale and concurrent writes, protected targets, parameters and forms, writ
     }, { formGroups: snapshot.forms, deformerTree: snapshot.deformers, layers: snapshot.layers });
     return { snapshot: { ...snapshot, parameters }, result: parameters };
   }));
-  const upstream = await readSnapshot(context);
   assert.ok(!JSON.stringify(deform.inputSchema).includes('insert_keyform'));
   await assert.rejects(call(deform, { revision, operations: [
     { op: 'set_axis', axis: 12 },
     { op: 'insert_keyform', bindingId: 'headXY', axisIndex: 0, value: 15 },
   ] }), /Unknown deformer operation/);
-  assert.equal((await call(inspect, {})).revision, revision);
-  const locked = { ...context, upstream, policy: { allowedParameters: [], protectedFormSources: [source], protectedTargetIds: ['left'] } };
-  const before = await readFile(join(step, 'deformers.json'), 'utf8');
-  await assert.rejects(call(createEditDeformerTool(locked), { revision, operations: [
-    { op: 'set_layer_override', targetId: 'left', override: { blendMode: 'multiply' } },
-  ] }), /POLICY|protected content changed/);
-  assert.equal(await readFile(join(step, 'deformers.json'), 'utf8'), before);
-  await assert.rejects(editRig({ ...context, upstream, policy: { allowedParameters: [] } }, revision, signal, ({ snapshot }) => ({
-    snapshot: { ...snapshot, parameters: updateParameterRange(snapshot.parameters, 'ParamAngleX', { max: 40 }) },
-    result: {},
-  })), /parameter outside step scope/);
-  await assert.rejects(call(createEditFormTool({ ...context, upstream, policy: { protectedFormSources: [source] } }), { revision, source, pose: 'turn', operations: [
-    { op: 'set_appearance', targetId: 'left', appearance: { opacity: 0.75 } },
-  ] }), /protected content changed/);
-  await assert.rejects(call(createEditFormTool({ ...context, writableForms: ['another'] }), { revision, source, pose: 'turn',
-    operations: [{ op: 'set_appearance', targetId: 'left', appearance: { opacity: 0.75 } }],
-  }), /read-only form/);
   assert.equal((await call(inspect, {})).revision, revision);
   const shared = new ToolCatalog();
   for (const name of ['inspect_rig', 'inspect_physics', 'edit_deformer', 'edit_motion', 'edit_expression', 'edit_vtube', 'edit_form', 'fit_form', 'inspect_paramaters', 'view_rig']) assert.ok(shared.names().includes(name));
@@ -1159,12 +1138,12 @@ test('ArtMesh mesh override, curved-Warp auto density floor, asymmetric/self mir
   assert.deepEqual(fitted.features.map((f: { id: string }) => f.id), ['top', 'right', 'bottom', 'left-edge']);
 });
 
-test('edit_motion lists, creates, validates and removes local clips with revision and scope checks', async t => {
+test('edit_motion lists, creates, validates and removes local clips with revision checks', async t => {
   const { context, step } = await fixture(t);
   const snapshot = await readSnapshot(context);
   snapshot.parameters.parameters = [param('ParamAngleX')];
   await saveStepSnapshot(context.taskRoot, step, snapshot);
-  const tool = createEditMotionTool({ ...context, writableAnimations: ['turn'] });
+  const tool = createEditMotionTool(context);
   const list = () => call(tool, { action: 'list_motions' });
   const { revision } = await list();
   const set = { action: 'set_motion', revision, ref: { id: 'turn', role: 'idle' },
@@ -1179,13 +1158,10 @@ test('edit_motion lists, creates, validates and removes local clips with revisio
     assert.match(body.error, pattern);
   };
   await failed({ ...set, keyframes: [{ ...set.keyframes[0], parameterId: 'Ghost' }] }, /Ghost/);
-  await failed({ ...set, ref: { id: 'other', role: 'idle' } }, /Read-only/);
   await failed(set, /denied/, createEditMotionTool({ ...context, assertEdit() { throw Error('denied'); } }));
   assert.equal((await list()).revision, revision);
   const added = await call(tool, set);
   assert.deepEqual(added.motions, [{ ...set.ref, source: 'turn' }]);
-  await failed({ ...set, revision: added.revision, ref: { ...set.ref, source: 'other' } }, /Read-only/,
-    createEditMotionTool({ ...context, writableAnimations: ['other'] }));
   const file = join(step, 'animations/turn.motion3.json');
   const doc = JSON.parse(await readFile(file, 'utf8'));
   assert.deepEqual(doc.Curves[0].Segments, [0, 0, 0, .25, 12, 0, 1, 0]);
@@ -1241,8 +1217,7 @@ test('edit_vtube lists, upserts, removes mappings with scope/physics checks and 
   };
   await saveStepSnapshot(context.taskRoot, step, base);
 
-  const allowedOutputs = new Set(['ParamEyeLOpen', 'ParamMouthOpenY']);
-  const tool = createEditVTubeTool(context, { allowedOutputs });
+  const tool = createEditVTubeTool(context);
   const failed = async (args: object, pattern: RegExp) => {
     const response = await tool.execute(args, signal);
     assert.equal(response.success, false);
@@ -1256,24 +1231,12 @@ test('edit_vtube lists, upserts, removes mappings with scope/physics checks and 
   const listed = await call(tool, { action: 'list_mappings' });
   assert.equal(listed.mappings.length, 1);
   assert.equal(listed.controllableInputs.some((p: { id: string }) => p.id === 'ParamSwingOut'), false);
-  assert.equal(listed.controllableInputs.find((p: { id: string }) => p.id === 'ParamAngleX').writable, false);
-  assert.equal(listed.controllableInputs.find((p: { id: string }) => p.id === 'ParamEyeLOpen').writable, true);
 
   await failed({
     action: 'set_mappings',
     revision: listed.revision,
     mappings: [{ Input: 'EyeOpenLeft', OutputLive2D: 'ParamSwingOut', InputRangeLower: 0, InputRangeUpper: 1, OutputRangeLower: -1, OutputRangeUpper: 1 }],
   }, /物理输出参数/);
-  await failed({
-    action: 'set_mappings',
-    revision: listed.revision,
-    mappings: [{ Input: 'FaceAngleX', OutputLive2D: 'ParamAngleX', InputRangeLower: -20, InputRangeUpper: 20, OutputRangeLower: -30, OutputRangeUpper: 30 }],
-  }, /不允许编辑|范围/);
-  await failed({
-    action: 'remove_mappings',
-    revision: listed.revision,
-    targets: ['ParamAngleX'],
-  }, /受保护/);
 
   const saved = await call(tool, {
     action: 'set_mappings',
@@ -1337,8 +1300,7 @@ test('edit_expression manages exp3 presets with merge/scope checks and view_rig 
   };
   await saveStepSnapshot(context.taskRoot, step, base);
 
-  const allowedParameters = new Set(['ParamEyeLOpen', 'ParamMouthForm']);
-  const tool = createEditExpressionTool(context, { allowedParameters });
+  const tool = createEditExpressionTool(context);
   const failed = async (args: object, pattern: RegExp) => {
     const response = await tool.execute(args, signal);
     assert.equal(response.success, false);
@@ -1352,7 +1314,6 @@ test('edit_expression manages exp3 presets with merge/scope checks and view_rig 
   const listed = await call(tool, { action: 'list_expressions' });
   assert.deepEqual(listed.expressions, []);
   assert.equal(listed.controllableInputs.some((p: { id: string }) => p.id === 'ParamSwingOut'), false);
-  assert.equal(listed.controllableInputs.find((p: { id: string }) => p.id === 'ParamAngleX').writable, false);
 
   await failed({
     action: 'set_expression',
@@ -1360,12 +1321,6 @@ test('edit_expression manages exp3 presets with merge/scope checks and view_rig 
     ref: { id: 'bad_phys' },
     parameters: [{ Id: 'ParamSwingOut', Value: 1 }],
   }, /物理输出参数/);
-  await failed({
-    action: 'set_expression',
-    revision: listed.revision,
-    ref: { id: 'bad_scope' },
-    parameters: [{ Id: 'ParamAngleX', Value: 10 }],
-  }, /不允许编辑|范围/);
 
   const created = await call(tool, {
     action: 'set_expression',

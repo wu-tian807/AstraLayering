@@ -64,13 +64,13 @@ export async function seedAngleModel(context: RigToolContext, cropFile: string) 
     const crop = await readOptionalJson(cropFile);
     const seeded = initialAngleSnapshot(rig.canvas, rig.layers, crop?.axis);
     const recovered = { ...rig.snapshot, deformers: seeded.deformers };
-    await saveStepSnapshot(taskRoot, stepDir, recovered, context);
+    await saveStepSnapshot(taskRoot, stepDir, recovered);
     return recovered;
   }
   if (tree) throw Error('Step 03 is missing parameters.json. Restore the Cubism snapshot or retry the model branch.');
   const [{ canvas, layers }, crop] = await Promise.all([readRig(context), readOptionalJson(cropFile)]);
   const snapshot = initialAngleSnapshot(canvas, layers, crop?.axis);
-  await saveStepSnapshot(taskRoot, stepDir, snapshot, context);
+  await saveStepSnapshot(taskRoot, stepDir, snapshot);
   return snapshot;
 }
 

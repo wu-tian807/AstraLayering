@@ -197,7 +197,7 @@ async function runFacialSection(task: string, root: string, sectionDir: string, 
             const { params } = facialScope(stage);
             const seed = { mouth: seedFacialMouth, brows: seedFacialBrows, eyes: seedFacialEyes }[stage];
             const model = seed(await readFacialModel(task, rigOptions));
-            await saveStepSnapshot(task, '.', model, { beforeWrite: reserveOutputs, writableAnimations: [], writableExpressions: [] });
+            await saveStepSnapshot(task, '.', model, { beforeWrite: reserveOutputs });
             const context: RigToolContext = { taskRoot: task, stepDir: task, previewDir: output, krita: rigOptions.krita };
             tools = [createInspectRigTool(context), createEditDeformerTool(context), createEditParameterTool(context), bitmap(),
               createEditFormTool(context), createInspectParametersTool(context), createViewRigTool(context)];

@@ -1,7 +1,7 @@
 import type {
   BindingAxis, DeformerTreeDocument, FormGroupDocument, GlueDef, LayerOverrideDef, NodePoseForm,
   ParameterBinding, ParameterDocument, ParameterSpec, PhysicsDocument, PhysicsGroupDef, RotationDeformerDef,
-  RotationPoseForm, Vec2, StepPolicy, StepSnapshot, VTubeDocument, VTubeParameterSetting, WarpDeformerDef,
+  RotationPoseForm, Vec2, StepSnapshot, VTubeDocument, VTubeParameterSetting, WarpDeformerDef,
 } from './types.js';
 import type { validateDeformerTree, validateParameters } from './validate.js';
 import type { resampleGrid } from './uv-grid.js';
@@ -53,18 +53,11 @@ export function setVTubeParameterSetting(vtubeDoc: VTubeDocument, setting: VTube
   options?: { index?: number; parameterDoc?: ParameterDocument }): VTubeDocument;
 export function removeVTubeParameterSetting(vtubeDoc: VTubeDocument, index: number): VTubeDocument;
 
-/** Changes to groups using protected inputs or outputs (including solver globals) and to
- * mappings writing protected outputs are forbidden. Independent settings and metadata are editable. */
-export function assertStepPolicy(upstream: StepSnapshot, next: StepSnapshot, policy: StepPolicy): void;
 /** @internal Shared with the Node persistence boundary. */
 export function validateSnapshot(snapshot: StepSnapshot): StepSnapshot;
 /** @internal Uses the same source lookup rules as parameter validation. */
 export function resolveGroup(forms: ReadonlyMap<string, FormGroupDocument>, source: string,
   options?: { createLocal?: boolean }): FormGroupDocument;
-/** @internal Compare the manifest and all referenced clips, including inherited ones. */
-export function equalMotions(a: StepSnapshot, b: StepSnapshot): boolean;
-/** @internal Compare the expressions manifest and all referenced exp3 docs, including inherited ones. */
-export function equalExpressions(a: StepSnapshot, b: StepSnapshot): boolean;
 /** @internal Structural JSON comparison independent of object key order. */
 export function equalJson(a: unknown, b: unknown): boolean;
 

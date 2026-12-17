@@ -226,7 +226,7 @@ test('native hair continues the same seven-round snapshot after interruption wit
           }, new AbortController().signal);
           assert.equal(made.success, true);
           const refined = insertKeyform((await readRig({ taskRoot, stepDir: dir, exporter })).snapshot, 'jawXY', 1, 9);
-          await saveStepSnapshot(taskRoot, dir, refined, { writableForms: ['jaw-xy'] });
+          await saveStepSnapshot(taskRoot, dir, refined);
           throw Error('interrupted jaw');
         }
         assert.ok(snapshot.parameters.bindings.find(b => b.id === 'jawXY')?.axes[1].keys.includes(9));

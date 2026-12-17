@@ -22,7 +22,6 @@ export async function prepareFacialExpressions(
     stepDir: taskRoot,
     kraPath,
     krita: options.krita,
-    writableAnimations: [],
   };
 
   const loadCurrent = () => loadStepSnapshot(taskRoot, '.', base.layers, { canvas: base.canvas, includeLocalForms: true });

@@ -1,5 +1,4 @@
-import type { FormGroupDocument, KraLayerSnapshot, StepPolicy, StepSnapshot, Vec2 } from './types.js';
-export { assertStepPolicy } from './mutate.js';
+import type { FormGroupDocument, KraLayerSnapshot, StepSnapshot, Vec2 } from './types.js';
 export const STEP_FILES: Readonly<{
   deformers: 'deformers.json'; parameters: 'parameters.json'; physics: 'physics.json';
   vtube: 'vtube.json'; motions: 'motions.json'; expressions: 'expressions.json';
@@ -28,11 +27,6 @@ export function loadStepSnapshot(taskRoot: string, stepDir: string, layers: KraL
 export function saveStepSnapshot(taskRoot: string, stepDir: string, snapshot: StepSnapshot,
   options?: {
     beforeWrite?: (files: string[]) => Promise<void>;
-    writableForms?: readonly string[];
-    writableAnimations?: readonly string[];
     writeMotions?: boolean;
-    writableExpressions?: readonly string[];
     writeExpressions?: boolean;
-    upstream?: StepSnapshot;
-    policy?: StepPolicy;
   }): Promise<void>;

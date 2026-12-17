@@ -50,7 +50,7 @@ export async function prepareEyePhysics(
 
   const loadCurrent = () => loadStepSnapshot(taskRoot, '.', base.layers, { canvas: base.canvas, includeLocalForms: true });
   if (!base.physics) {
-    await saveStepSnapshot(taskRoot, '.', seedPhysics(context), { beforeWrite: reserveOutputs, writableAnimations: [], writableExpressions: [] });
+    await saveStepSnapshot(taskRoot, '.', seedPhysics(context), { beforeWrite: reserveOutputs });
   }
 
   await loadCurrent();

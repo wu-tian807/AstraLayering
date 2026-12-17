@@ -12,5 +12,5 @@ export {
   createFormGroup, setNodePose, removeNodePose, setNodePoseWorld, resampleNodePose,
   defineParameter, updateParameterRange, removeParameter, setBinding, removeBinding,
   insertKeyform, expandBindingAxis, removeKeyform, setPhysicsGroup, removePhysicsGroup,
-  setVTubeParameterSetting, removeVTubeParameterSetting, assertStepPolicy,
+  setVTubeParameterSetting, removeVTubeParameterSetting,
 } from './mutate.js';

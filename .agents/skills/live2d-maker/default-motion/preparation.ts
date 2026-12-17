@@ -87,8 +87,6 @@ export async function prepareDefaultMotionActiveIdle(taskRoot: string, _stepDir:
     krita: options.krita,
     base,
     allowOpacity: true,
-    writableAnimations: undefined,
-    writableExpressions: [],
     drivers: {
       x: [defaultMotionBreathSpec.id, POSE_AXES.head.X.id, POSE_AXES.body.X.id],
       y: [defaultMotionBreathSpec.id, POSE_AXES.head.Y.id, POSE_AXES.body.Y.id],
@@ -97,7 +95,7 @@ export async function prepareDefaultMotionActiveIdle(taskRoot: string, _stepDir:
   };
 
   const loadCurrent = () => loadStepSnapshot(taskRoot, '.', base.layers, { canvas: base.canvas, includeLocalForms: true });
-  await saveStepSnapshot(taskRoot, '.', base, { beforeWrite: reserveOutputs, writeMotions: true, writableAnimations: [], writableExpressions: [] });
+  await saveStepSnapshot(taskRoot, '.', base, { beforeWrite: reserveOutputs, writeMotions: true });
   await loadCurrent();
 
   return {

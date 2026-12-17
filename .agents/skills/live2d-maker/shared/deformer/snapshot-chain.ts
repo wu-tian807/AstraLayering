@@ -116,8 +116,6 @@ export async function openSnapshotStage(root: string, stage: SnapshotStage, cata
     check(next);
     await saveStepSnapshot(root, '.', next, {
       beforeWrite: reserveOutputs,
-      writableAnimations: stage.writes.includes('motions') ? undefined : [],
-      writableExpressions: stage.writes.includes('expressions') ? undefined : [],
       writeMotions: stage.writes.includes('motions'), writeExpressions: stage.writes.includes('expressions'),
     });
     const saved = await load();

@@ -37,11 +37,6 @@ export function createEditMotionTool(context: RigToolContext): FunctionTool {
       const motions = [...snapshot.motions!.motions], animations = new Map(snapshot.animations);
       const id = args.action === 'set_motion' ? args.ref.id : args.id;
       const index = motions.findIndex(ref => ref.id === id);
-      const requireWritable = (source: string) => {
-        if (context.writableAnimations && !context.writableAnimations.some(entry =>
-          stepAnimationSource('.', entry) === stepAnimationSource('.', source))) throw Error('Read-only motion: ' + id);
-      };
-      if (index >= 0) requireWritable(motions[index].source);
       if (args.action === 'remove_motion') {
         if (index < 0) throw Error('Unknown motion: ' + id);
         motions.splice(index, 1);
@@ -50,7 +45,6 @@ export function createEditMotionTool(context: RigToolContext): FunctionTool {
         const source = args.ref.source ?? id;
         const file = stepAnimationSource('.', source);
         if (!file.startsWith('animations/')) throw Error('Expected a local animation source');
-        requireWritable(source);
         if (motions.some(ref => ref.id !== id && stepAnimationSource('.', ref.source) === file)) {
           throw Error('Animation file already used: ' + file);
         }
