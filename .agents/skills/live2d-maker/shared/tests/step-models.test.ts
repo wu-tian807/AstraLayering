@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import childProcess from 'node:child_process';
+import { AgentLog } from '../harness/agent-log.ts';
 import { mkdtemp, realpath, mkdir, readFile, writeFile, rm, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, relative, dirname, delimiter, isAbsolute, sep } from 'node:path';
@@ -393,6 +395,18 @@ test('unavailable CLI sessions are replaced once without deleting existing deliv
   } finally { await session.close(); }
 });
 
+test('a prompt log failure stops dispatch before the CLI can start', async t => {
+  const cwd = await fixture(t), cli = join(cwd, 'fake-cli.mjs');
+  await writeFile(cli, fakeCli, { mode: 0o700 });
+  const settings = loadWorkflowEnvironment({ claude_path: cli }, cwd);
+  const model = parseAgentModel('claude-sonnet-5-5-high', 'test');
+  const spawned = t.mock.method(childProcess, 'spawn');
+  t.mock.method(AgentLog.prototype, 'sent', async () => { throw Error('prompt write failed'); });
+  await assert.rejects(runCliTask({ name: 'fixture', cwd, prompt: 'task' }, model, settings,
+    { cwd, logDirectory: join(cwd, 'agents') }, new AbortController().signal), /prompt write failed/);
+  assert.equal(spawned.mock.callCount(), 0);
+});
+
 test('a CLI session over its context window is replaced once from the recovery prompt', async t => {
   const root = await fixture(t), cwd = join(root, '.run/case/part-layering'), cli = join(root, 'fake-cli.mjs');
   await mkdir(cwd, { recursive: true }); await writeFile(cli, fakeCli, { mode: 0o700 });
@@ -409,6 +423,8 @@ test('a CLI session over its context window is replaced once from the recovery p
     const result = await session.run({ step: 'part_children', name: 'review', cwd, prompt: '继续任务', recoveryPrompt: '从头完成任务' });
     assert.notEqual(result.threadId, 'full'); assert.deepEqual(reasons, ['上下文超出模型窗口']);
     const invocation = JSON.parse(await readFile(join(cwd, 'workspace', 'invocation.json'), 'utf8'));
+    assert.equal(invocation.resumed, undefined);
+    assert.ok(invocation.input.message.content[0].text.startsWith('从头完成任务'));
   } finally { await session.close(); }
 });
 

@@ -301,6 +301,11 @@ export async function runCliTask(task: AgentTask, model: AgentModel, settings: W
       threadId = id; await sessions.save(id, { harness: model.harness, data: toTaskPath(paths.root, data), workspace: toTaskPath(paths.root, cwd) });
       await options.onEvent?.({ type: 'thread.started', thread_id: id });
     };
+    // A CLI can reject --resume and exit without reading stdin. Finish disk I/O
+    // before spawn so stdout cannot close before its reader is attached.
+    const prompt = !resumed && requestedSession && (task.recoveryPrompt || task.resumeContext) ? freshPrompt(task) : task.prompt;
+    const input: any[] = [{ type: 'text', text: workspacePrompt(prompt, paths) }];
+    await log.sent(paths.root, input[0].text);
     options.progress?.(`开始：${task.name}；${model.harness} / ${model.model} / ${model.effort}；记录：${log.directory}`);
     signal.throwIfAborted();
     const child = spawn(executable, args, { cwd, env, detached: process.platform !== 'win32', stdio: ['pipe', 'pipe', 'pipe'] });
@@ -322,9 +327,6 @@ export async function runCliTask(task: AgentTask, model: AgentModel, settings: W
     try {
       child.stderr!.on('data', chunk => { stderr = (stderr + chunk.toString()).slice(-16000); });
       child.stdin!.on('error', error => { spawnError ||= error; });
-      const prompt = !resumed && requestedSession && (task.recoveryPrompt || task.resumeContext) ? freshPrompt(task) : task.prompt;
-      const input: any[] = [{ type: 'text', text: workspacePrompt(prompt, paths) }];
-      await log.sent(paths.root, input[0].text);
       child.stdin!.end(JSON.stringify(model.harness === 'agv' ? { event: 'user', message: { role: 'user', content: input } } : { type: 'user', message: { role: 'user', content: input } }) + '\n');
       for await (const line of createInterface({ input: child.stdout!, crlfDelay: Infinity })) {
         if (!line.trim()) continue;
