@@ -18,6 +18,7 @@ export type Observation = {
   replies: Record<string, Reply[]>;
   requests: string[];
   threadId?: string;
+  saving?: string;
 };
 
 function card(section: string, step: string) {
@@ -57,6 +58,7 @@ export async function executionIndex(root: string, ids: Record<string, string>, 
       entry.steps[step] = execution;
       if (execution.state === 'pending') continue;
       const phase = card(section, step);
+      if (execution.state === 'saving') entry.saving = phase;
       stages.push({ entry, phase, execution });
       entry.workspaces[phase] = 'workspace/' + execution.dir;
       for (const unit of execution.units) {

@@ -5,7 +5,7 @@ import { aggregateStatus } from './execution-state.js';
 export const groupPhases = [['outline', '提取与修刻 SVG'], ['children', '直属结构拆分']];
 // throttled: waiting to retry after a 429 or other temporary error; the agent keeps its slot and resumes on its own.
 // A summary stays running or throttled while any part still is, and only then shows a failure.
-export const statusNames = {pending:'待执行', running:'进行中', throttled:'限流等待', available:'已有产物', done:'已完成', failed:'执行失败', blocked:'上游阻断', interrupted:'已中断', unconfirmed:'待续跑'};
+export const statusNames = {pending:'待执行', running:'进行中', throttled:'限流等待', available:'已有产物', done:'已完成', failed:'执行失败', blocked:'上游阻断', interrupted:'已中断', saving:'待完成提交', unconfirmed:'待续跑'};
 export const displayStatus = (status, hasArtifacts = false) => status === 'skipped' ? 'done'
   : Object.hasOwn(statusNames, status) ? status : hasArtifacts ? 'available' : 'pending';
 export const statusLabel = status => statusNames[displayStatus(status)];

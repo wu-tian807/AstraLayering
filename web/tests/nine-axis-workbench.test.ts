@@ -8,7 +8,7 @@ import { nineAxisProgress } from '../nine-axis-progress.ts';
 import { inventory } from '../files.ts';
 import { executionIndex } from '../execution-index.ts';
 import { snapshot } from '../snapshot.ts';
-import { sectionSteps, stepArtifacts } from '../progress.js';
+import { sectionSteps, stepArtifacts, statusLabel } from '../progress.js';
 import { nineAxisSteps } from '../../.agents/skills/live2d-maker/shared/nine-axis.ts';
 import { angleRoundLabel, angleRounds } from '../../.agents/skills/live2d-maker/nine-axis/angle-progress.ts';
 import { hairRounds, hairRoundLabel } from '../../.agents/skills/live2d-maker/nine-axis/hair-progress.ts';
@@ -98,6 +98,22 @@ for (const [id, rounds, field] of [['step03_angles', angleRounds, 'angles'], ['s
     assert.deepEqual(f.errors, []);
   });
 }
+
+test('a stopped publisher shows pending commit on the owning cards and keeps recovery actions', async t => {
+  const { root } = await fixture(t);
+  const keys = [['nine-axis', 'step04_hair', 'step04_hair'], ['part-layering', 'step08_initial', 'initial'],
+    ['raster-layering', 'step01', 'step01'], ['shadow', 'step01_mask', 'step01']];
+  for (const [section, id] of keys) await recordStep(root, section + '/' + id, 'saving');
+  const view = await snapshot(root, basename(root), dirname(root));
+  assert.deepEqual(view.errors, []);
+  for (const [section, id, card] of keys) {
+    const lane = view.sections.find(item => item.id === section)!;
+    assert.equal(lane.status, 'saving');
+    assert.equal(lane.states[card], 'saving');
+    assert.notEqual(statusLabel(lane.states[card]), statusLabel('interrupted'));
+    assert.ok(lane.steps.some(item => item.id === id && item.status === 'running'), id);
+  }
+});
 
 test('completed archive steps show finished rounds without agent logs', async t => {
   const f = await fixture(t);

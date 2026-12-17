@@ -196,6 +196,7 @@ export async function snapshot(directory: string, name: string, dir: string) {
   // Every section, including nine-axis, reads the existing machine-wide slot
   // record. Artifacts and runner history cannot establish a Krita reservation.
   const blocked = new Set(Object.entries(record.run?.sections ?? {}).filter(([, saved]) => saved?.status === 'blocked').map(([id]) => id));
+  const stopped = !record.runnerAlive && !record.lockHeld;
   const observedSections = await Promise.all(sections.map(async section => {
     const record = section.id === 'body-nine-axis' ? bodyKrita : await readKritaRecord(section.id in workflowDefinitions ? join(directory, 'agents', section.id + '-' + kritaRecordFile) : join(directory, section.id, kritaRecordFile));
     const krita = !record ? null : { state: record.state, since: record.since, limit: record.limit,
@@ -203,6 +204,17 @@ export async function snapshot(directory: string, name: string, dir: string) {
     const observed = indexed.get(section.id);
     const view = { ...section, krita, ...(observed && { versions: observed.versions, replies: observed.replies, workspaces: observed.workspaces, latest: observed.latest,
       ...(observed.threadId && { threadId: observed.threadId }) }) };
+    // A stopped publisher can finish the same commit without another agent turn.
+    if (observed?.saving && stopped) {
+      const phase = observed.saving;
+      const states = { ...section.states, [phase]: 'saving' as const };
+      if (['original', 'options', 'subject', 'standard', 'cutout', 'passthrough', 'simplified', 'base', 'ready', 'clothing'].includes(phase)) {
+        states.preparation = 'saving';
+      }
+      if (phase === 'outline' || phase === 'children') states.layers = 'saving';
+      return { ...view, states, status: 'saving' as const, messages: { ...section.messages,
+        [phase]: '产物已通过校验。继续运行会核对并完成本步提交，无需重新制作。' } };
+    }
     if (!blocked.has(section.id)) return view;
     const states = { ...section.states };
     for (const key of Object.keys(states)) if (states[key] === 'failed') states[key] = 'blocked';

@@ -64,7 +64,7 @@ dialog{border:1px solid #e1e5ec;box-shadow:0 25px 110px #142a4366;border-radius:
 @media(max-width:620px){.app-header{--header-gap:18px;height:56px}.brand{font-size:16px;gap:6px}.brand-mark{height:27px;width:27px}.global-tabs{gap:14px}.global-tabs button{font-size:11px;gap:5px}.global-tabs svg{display:none}.page-heading{min-height:76px;gap:10px}.heading-actions{gap:6px}.heading-actions button{padding:0 8px;font-size:10px}.task-heading{gap:7px}h1{font-size:21px}.flow-toolbar{gap:8px;padding:12px}.flow-toolbar>span{font-size:10px}.flow-footnote{font-size:9px;padding:10px}.canvas-tools button{font-size:10px;min-width:24px}.canvas-tools button:last-child{padding:0 5px}.config-workspace{grid-template-columns:150px 1fr}.config-file-heading{padding:12px;gap:8px}.config-file-heading h2{font-size:14px}.config-file-heading code{font-size:9px;overflow-wrap:anywhere}.config-file-icon,.config-file-heading .small-tag{display:none}.config-content-footer{height:auto;min-height:40px;font-size:9px;padding:10px}.new-task-columns{grid-template-columns:1fr}.upload-zone{height:180px}.modal-footer{padding:14px}.modal-footer>span{display:none}}
 /* Runtime controls share the same canvas as the artifact map. */
 #task-select{max-width:390px;font-size:20px;font-weight:650;border:0;background:transparent;padding:8px 22px 8px 0;color:var(--text)}
-button:disabled{opacity:.5;cursor:wait}.phase-mark:is(.failed,.blocked),.phase-mark.interrupted{color:#bc3945;background:#fff0f1}.phase-mark.available{color:#647598;background:#eef1f7}.phase-mark.unconfirmed{color:#9a7331;background:#fff7e7}.phase-mark.skipped{color:#84909c;background:#f3f5f7}
+button:disabled{opacity:.5;cursor:wait}.phase-mark:is(.failed,.blocked),.phase-mark.interrupted{color:#bc3945;background:#fff0f1}.phase-mark.available{color:#647598;background:#eef1f7}.phase-mark:is(.unconfirmed,.saving){color:#9a7331;background:#fff7e7}.phase-mark.skipped{color:#84909c;background:#f3f5f7}
 .krita-badge{flex:none;margin-left:6px;padding:1px 6px;border-radius:9px;background:#e8f1ff;color:#2f6fd6;border:1px solid #9fc0f2;font-size:11px;font-weight:600;white-space:nowrap}
 .krita-badge::before{content:'';display:inline-block;width:6px;height:6px;margin-right:4px;border-radius:50%;background:#2f6fd6;vertical-align:1px;animation:krita-pulse 1.6s ease-in-out infinite}
 .krita-badge small{margin-left:5px;font-size:10px;font-weight:500;opacity:.75}
@@ -396,7 +396,7 @@ button:disabled{opacity:.5;cursor:wait}.phase-mark:is(.failed,.blocked),.phase-m
 .live-detail{font-size:12px;line-height:1.6;color:var(--muted)}
 .head-preview-panel{margin:12px;min-width:0}.head-preview-panel canvas{display:block;width:100%;height:210px;background:#f0f1f4;border-radius:7px}
 .head-preview-panel p{font-size:11px;margin:8px 0}.head-preview-panel small,.head-preview-panel a{display:block;font-size:10px;line-height:1.8;color:var(--muted)}
-.execution-state.interrupted{color:#b34b45}.execution-state.unconfirmed{color:#9a7331}.overview-card.interrupted,.overview-card.unconfirmed{border-color:#dfc9a5}
+.execution-state.interrupted{color:#b34b45}.execution-state:is(.unconfirmed,.saving){color:#9a7331}.overview-card.interrupted,.overview-card:is(.unconfirmed,.saving){border-color:#dfc9a5}
 
 /* One surface per nine-axis stage; branches use rows with optional outputs. */
 .step-node.nine-axis-branches{width:360px}
