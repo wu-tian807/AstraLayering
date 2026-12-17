@@ -44,7 +44,7 @@ pnpm body-nine-axis --name <任务名> [--krita <可执行文件>] [--dir <绝�
   [--step <步骤> | --from-step <步骤> --to-step <步骤>] [--dry-run]
 原生步骤默认继续。--step 可搭配 --continue 沿用会话，或 --resume 保留成果并换会话，或 --retry 清除本步与后续步骤重做。
 ${bodyTurnStep}：全身转向、近远透视与支撑。
-${bodyVerticalStep}：胸肩俯仰和必要的 XY 四角修形。
+${bodyVerticalStep}：胸肩俯仰、下肢承重和必要的 XY 组合修形。
 step03_body-z：身体侧倾和承重。
 step05_xpos：按姿势条件选择是否让角色整体横移，复查转身和侧倾组合。
 step06_body-shading：姿态明暗与按需补画。
