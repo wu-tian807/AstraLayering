@@ -138,6 +138,18 @@ function isPhysicsContext(context: RigToolContext | PhysicsContext): context is 
   return 'base' in context && typeof context.source === 'string' && context.source.length > 0 && 'drivers' in context;
 }
 
+function physicsFormSources(snapshot: StepSnapshot, groups: readonly PhysicsGroupDef[]): string[] {
+  const outputParams = new Set(groups.flatMap(group => group.outputs.map(output => output.param)));
+  if (!outputParams.size) return [];
+  const sources = new Set<string>();
+  for (const binding of snapshot.parameters.bindings) {
+    if (binding.axes.some(axis => outputParams.has(axis.parameterId))) {
+      sources.add(binding.source);
+    }
+  }
+  return [...sources];
+}
+
 export function createInspectPhysicsTool(context: RigToolContext | PhysicsContext) {
   return rigTool<PhysicsInspectArgs>('inspect_physics', async (args = {}) => {
     const { snapshot, revision } = await readRig(context);
@@ -170,14 +182,32 @@ export function createInspectPhysicsTool(context: RigToolContext | PhysicsContex
       return [describePhysicsGroup(group, outputMap, detail, physics.groups, index)];
     });
 
+    const existingForms = physicsFormSources(snapshot, physics.groups);
+    const editable = isPhysicsContext(context);
+    const scope = editable
+      ? (() => {
+        const baseGroupIds = new Set(context.base.physics?.groups.map(group => group.id) ?? []);
+        return {
+          writableForm: context.source,
+          readOnlyForms: existingForms.filter(source => source !== context.source),
+          inheritedGroupIds: physics.groups.filter(group => baseGroupIds.has(group.id)).map(group => group.id),
+          localGroupIds: physics.groups.filter(group => !baseGroupIds.has(group.id)).map(group => group.id),
+        };
+      })()
+      : {
+        readOnly: true,
+        readOnlyForms: existingForms,
+      };
+
     const result: Record<string, unknown> = {
       revision,
       fps: physics.fps,
       groupCount: physics.groups.length,
-      ...(isPhysicsContext(context) ? { source: context.source, drivers: context.drivers } : {}),
+      ...(editable ? { source: context.source, drivers: context.drivers } : {}),
+      scope,
       groups: matched,
     };
-    if (args.includeCandidates && isPhysicsContext(context)) {
+    if (args.includeCandidates && editable) {
       const shadows = await readShadowBindings(context.taskRoot, context.stepDir);
       result.canvas = snapshot.canvas;
       result.candidates = physicsParts({ ...context, base: snapshot }, shadows).candidates;

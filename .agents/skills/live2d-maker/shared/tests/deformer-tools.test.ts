@@ -308,8 +308,16 @@ test('physics groups survive a read-only stage and support scoped multi-driver e
   const seeded = await readSnapshot(child);
   const edit = createEditPhysicsTool(child);
   const inspect = () => call(createInspectPhysicsTool(child), { detail: 'full' });
-  const { revision, groups } = await inspect();
+  const { revision, groups, scope } = await inspect();
   assert.deepEqual(groups.slice(0, before.physics!.groups.length).map((g: { id: string }) => g.id), before.physics!.groups.map(g => g.id));
+  assert.equal(scope.writableForm, 'body-physics');
+  assert.deepEqual(scope.readOnlyForms, ['rig/authoring/forms/head-physics.json']);
+  assert.deepEqual(scope.inheritedGroupIds, before.physics!.groups.map(g => g.id));
+  assert.deepEqual(scope.localGroupIds, groups.slice(before.physics!.groups.length).map((g: { id: string }) => g.id));
+  const readOnlyInspected = await call(createInspectPhysicsTool({ taskRoot, stepDir: stage.path, kraPath: kra }), {});
+  assert.equal(readOnlyInspected.scope.readOnly, true);
+  assert.ok(readOnlyInspected.scope.readOnlyForms.includes('rig/authoring/forms/head-physics.json'));
+  assert.ok(readOnlyInspected.scope.readOnlyForms.includes('body-physics'));
   assert.ok(!await readdir(step).then(items => items.includes('workspace')));
   const patches = before.physics!.groups.filter(g => ['left', 'ParamLift_left_0'].includes(g.id)).map(g => {
     const y = g.inputs.find(i => i.param === 'Y')!;
