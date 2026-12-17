@@ -14,7 +14,6 @@ export interface RigToolContext extends RigMaterialOptions {
   taskRoot: string;
   stepDir: string;
   previewDir?: string;
-  latticeJacobianFloors?: ReadonlyMap<string, number>;
   assertEdit?: (snapshot: StepSnapshot) => void;
   reviewEdit?: (current: Awaited<ReturnType<typeof readRig>>, next: StepSnapshot) => Promise<void>;
 }

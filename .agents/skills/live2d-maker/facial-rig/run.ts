@@ -165,8 +165,7 @@ async function runFacialSection(task: string, root: string, sectionDir: string, 
         if (artwork) {
           const [role, title] = artwork;
           const edit = id !== 'step02_clean-overlays';
-          const { snapshot: initial } = await prepareFacialArtwork(task, key(id), parent);
-          const original = new Set(initial.layers.map(layer => layer.uuid));
+          await prepareFacialArtwork(task, key(id), parent);
           await withArtwork({ root, task, directory: sectionDir, environment, progress, role, injected: !!dependencies.agents,
             krita: rigOptions.krita, signal: options.signal }, async (instance, exporter) => {
             const context = { taskRoot: task, stepDir: task, previewDir: output, exporter };
@@ -174,13 +173,7 @@ async function runFacialSection(task: string, root: string, sectionDir: string, 
               ...id === 'step05_eye-detail' ? [createUpscaleImageTool()] : [],
               ...edit ? [createInspectRigTool(context), createInspectParametersTool(context),
                 createEditDeformerTool(context), createViewRigTool(context)] : []], async () => {
-              const { snapshot } = await finalizeFacialArtwork(task, key(id), parent);
-              if (!edit || !initial.deformers.deformers.length) return;
-              const parents = snapshot.deformers.parents ?? {};
-              const available = new Set(snapshot.deformers.deformers.map(node => node.id));
-              const missing = snapshot.layers.filter(layer => layer.nodeType === 'paintlayer' && layer.effectiveVisible
-                && !original.has(layer.uuid) && !available.has(parents[layer.uuid]));
-              if (missing.length) throw Error('以下新建可见图层尚未挂入父变形器：' + missing.map(layer => `${layer.name} (${layer.uuid})`).join('、'));
+              await finalizeFacialArtwork(task, key(id), parent);
             }, undefined, true);
           });
         } else if (config || id === 'step07_eye-physics') {

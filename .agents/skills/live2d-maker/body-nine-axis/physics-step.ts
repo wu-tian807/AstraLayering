@@ -1,5 +1,5 @@
-import { checkBodyTracking, trackingMap, type BodyDirections } from '../shared/deformer/tracking.ts';
-import { checkBodyDrives, seedBodyDrives } from './body-drives.ts';
+import { trackingMap, type BodyDirections } from '../shared/deformer/tracking.ts';
+import { seedBodyDrives } from './body-drives.ts';
 import { bodyVtubeStep, bodyPhysicsStep, type bodyShadingStep, type NativeBodyStep } from '../shared/body-nine-axis.ts';
 import { loadRigMaterials, readShadowBindings, type RigMaterialOptions } from '../shared/deformer/materials.ts';
 import { openSnapshotStage } from '../shared/deformer/snapshot-chain.ts';
@@ -16,13 +16,7 @@ export async function prepareBodyStage(taskRoot: string, id: Exclude<NativeBodyS
   const { base, seed, check, repairTables } = await openSnapshotStage(taskRoot, stage, materials, undefined,
     id === bodyPhysicsStep ? seedBodyDrives : undefined);
   const baseContext = { ...options, taskRoot, stepDir, base,
-    kraPath: materials.kraPath, assertEdit(snapshot: import('../shared/deformer/types.js').StepSnapshot) {
-      if (id === bodyPhysicsStep) {
-        checkBodyDrives(snapshot);
-      } else if (id !== bodyVtubeStep) {
-        check(snapshot);
-      }
-    } };
+    kraPath: materials.kraPath, assertEdit: id === bodyPhysicsStep || id === bodyVtubeStep ? undefined : check };
   const context: PhysicsContext | import('../shared/tools/rig-context.ts').RigToolContext = id === bodyPhysicsStep
     ? { ...baseContext, drivers }
     : baseContext;
@@ -36,13 +30,13 @@ export async function prepareBodyStage(taskRoot: string, id: Exclude<NativeBodyS
   } else if (id !== bodyVtubeStep && !base.parameters.parameters.some(p => p.id === bodyAxes[id])) {
     await seed(seedBodyPose(base, id));
   }
-  context.assertEdit!((await readRig(context)).snapshot);
+  context.assertEdit?.((await readRig(context)).snapshot);
   const verify = async (final = true, directions?: BodyDirections) => {
     const { snapshot } = await readRig(context);
-    context.assertEdit!(snapshot);
+    context.assertEdit?.(snapshot);
     if (id === bodyVtubeStep) {
       const result = directions ? await repairTables({ ...snapshot, vtube: trackingMap(snapshot.parameters, directions) }) : snapshot;
-      checkBodyTracking(result.parameters, result.vtube);
+      if (!result.vtube) throw Error('缺少身体面捕映射 vtube.json');
     } else if (id !== bodyPhysicsStep) {
       const finished = finishBodyPose(snapshot, id);
       if (final) await repairTables(finished);

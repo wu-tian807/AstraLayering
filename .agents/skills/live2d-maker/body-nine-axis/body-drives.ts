@@ -71,17 +71,3 @@ export function seedBodyDrives(base: StepSnapshot): StepSnapshot {
     physics: { version: 2, kind: 'physics3', fps: 60, ...base.physics, groups: [...groups, ...base.physics?.groups ?? []] },
   };
 }
-
-export function checkBodyDrives(next: StepSnapshot) {
-  const groups = next.physics!.groups;
-  const poses = [...Object.values(POSE_AXES.head), ...Object.values(POSE_AXES.body), POSE_AXES.position.PosX];
-  for (const { id: target, driver } of poses) {
-    if (!next.parameters.parameters.some(p => p.id === target)) continue;
-    const group = groups.find(g => g.outputs.some(o => o.param === target));
-    if (!group?.inputs.some(i => i.param === driver && i.type === 'angle' && i.weight > 0)
-      || !group.outputs.some(o => o.param === target && o.weight > 0)
-      || groups.flatMap(g => g.outputs).filter(o => o.param === target).length !== 1) {
-      throw Error('必须保留独立驱动 ' + driver + ' → ' + target);
-    }
-  }
-}

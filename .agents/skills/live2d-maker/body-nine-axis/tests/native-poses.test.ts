@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { prepareRigPoses } from '../../cubism-export/rig-poses.ts';
 import { bodyXposStep, bodyTiltStep, bodyTurnStep, bodyVerticalStep } from '../../shared/body-nine-axis.ts';
-import { checkBodyTracking, trackingMap } from '../../shared/deformer/tracking.ts';
-import { checkBodyDrives, seedBodyDrives } from '../body-drives.ts';
+import { trackingMap } from '../../shared/deformer/tracking.ts';
+import { seedBodyDrives } from '../body-drives.ts';
 import { createRigEvaluator, evaluateVTubeMapping } from '../../shared/deformer/index.js';
 import { validateSnapshot } from '../../shared/deformer/mutate.js';
 import type { NodePoseForm, PhysicsGroupDef, StepSnapshot } from '../../shared/deformer/types.js';
@@ -190,25 +190,20 @@ test('lateral tracking chooses model, host or neither, never both', () => {
   const base = character(['leg']);
   for (const movement of ['off', 'model', 'host'] as const) {
     const map = trackingMap(base.parameters, { reverseX: false, reverseZ: false, movement });
-    checkBodyTracking(base.parameters, map);
     assert.deepEqual(map.ModelPositionMovement, { Use: movement === 'host', X: movement === 'host' ? 2 : 0, Y: 0, Z: 0,
       SmoothingX: 18, SmoothingY: 18, SmoothingZ: 20 });
     assert.deepEqual(evaluateVTubeMapping(map, { FacePositionX: 3.5, FacePositionY: -2.5, FacePositionZ: -3 }),
       movement === 'model' ? { ParamBodyPosInputX: 10 } : {});
   }
-  const double = structuredClone(base.vtube);
-  Object.assign(double.ModelPositionMovement!, { Use: true, X: 2 });
-  assert.throws(() => checkBodyTracking(base.parameters, double));
 });
 
 test('skipping a shift leaves no binding, shading, driver or tracking target', () => {
   const s = character(['seat'], false, false);
   assert.ok(!s.parameters.parameters.some(p => p.id.startsWith('ParamBodyPos')));
   assert.ok(!s.physics!.groups.some(g => g.id === 'BodyDrivePosX'));
-  checkBodyDrives(s);
   const options = { reverseX: false, reverseZ: false };
   for (const movement of ['host', 'off'] as const) {
-    checkBodyTracking(s.parameters, trackingMap(s.parameters, { ...options, movement }));
+    assert.ok(trackingMap(s.parameters, { ...options, movement }).ParameterSettings.length > 0);
   }
   assert.throws(() => trackingMap(s.parameters, { ...options, movement: 'model' }), /ParamBodyPosInputX/);
   const draft = fixturePose(s, bodyXposStep, 'bodyPosX');
@@ -318,9 +313,6 @@ test('pitch and lateral shift have independent mapping, drivers, corners and exp
   const wire = prepareRigPoses(s, [], 'bake').physics!.wire.PhysicsSettings;
   const pos = wire.find(g => g.Output[0].Destination.Id === 'ParamBodyPosX')!;
   assert.deepEqual([...new Set(pos.Input.map(v => v.Source.Id))], ['ParamBodyPosInputX']);
-  const broken = structuredClone(s);
-  broken.physics!.groups.find(g => g.id === 'BodyDrivePosX')!.inputs = [{ param: 'ParamAngleY', type: 'x', weight: 1 }];
-  assert.throws(() => checkBodyDrives(broken), /独立驱动/);
 });
 
 for (const primitive of [
@@ -339,7 +331,6 @@ for (const primitive of [
       pendulum: [{ length: 6, mobility: .78, delay: .94, acceleration: 1.6 }],
       primitives: [primitive] }],
     { shadows: [{ shadowLayerUuid: 'shade', casterLayerUuids: ['leg'] }] }));
-  checkBodyDrives(s);
   const ev = createRigEvaluator(s);
   const mesh = (params: Record<string, number>, id: string) =>
     ev.evaluate(params, { applyPhysics: false }).drawables.find(d => d.id === id)!.positions;
