@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { mkdir, mkdtemp, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { zipSync, strToU8 } from 'fflate';
 import { shadowBindingsPath } from '../../nine-axis/angle-artwork.ts';
@@ -97,14 +97,16 @@ test('step01_plan discovers facial-rig upstream, keeps previews local, and runs 
   assert.ok(declaredTools.includes('submit_default_motion_plan'));
   assert.ok(!declaredTools.some(name => name.startsWith('edit_')));
 
-  await mkdir(join(task, 'workspace/default-motion/step01_plan/001'), {recursive:true});
-  const prepared = await prepareDefaultMotionPlan(task, 'workspace/default-motion/step01_plan/001', { injectedAgents: true });
+  const workspace = 'workspace/default-motion/step01_plan/001';
+  const views = join(task, workspace, 'views');
+  await mkdir(join(task, workspace), { recursive: true });
+  const prepared = await prepareDefaultMotionPlan(task, workspace, { injectedAgents: true });
   assert.equal(prepared.source.upstream, 'facial-rig/step09_expressions');
   assert.equal(prepared.source.document, 'character.kra');
   assert.equal(prepared.source.shadows, 'shadows.json');
 
   const generatedPreview = await previewPath(prepared.context, undefined, 'check', 'png');
-  assert.ok(generatedPreview.replace(/\\/g, '/').includes('workspace/default-motion/step01_plan/001/views/'), generatedPreview);
+  assert.equal(dirname(generatedPreview), views);
   await assert.rejects(
     previewPath(prepared.context, join(task, 'facial-rig/step09_expressions/hijack.png'), 'check', 'png'),
     /must stay inside workspace\/default-motion\/step01_plan/,
@@ -126,11 +128,11 @@ test('step01_plan discovers facial-rig upstream, keeps previews local, and runs 
   // inspect and validate the committed source and still write views locally.
   await rm(join(task, 'parameters.json'));
   await manager.run(async () => {
-    const { context } = await prepareDefaultMotionPlan(task, 'workspace/default-motion/step01_plan/001', { injectedAgents: true });
+    const { context } = await prepareDefaultMotionPlan(task, workspace, { injectedAgents: true });
     assert.notEqual(context.stepDir, task);
     assert.equal(context.taskRoot, task);
     assert.ok(context.kraPath?.startsWith(context.stepDir));
-    assert.ok((await previewPath(context, undefined, 'check', 'png')).includes('workspace/default-motion/step01_plan/001/views'));
+    assert.equal(dirname(await previewPath(context, undefined, 'check', 'png')), views);
   });
 
   let observedTask: AgentTask | undefined;

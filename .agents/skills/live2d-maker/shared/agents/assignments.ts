@@ -49,7 +49,8 @@ export class AgentIndex {
         try { row = JSON.parse(bytes.subarray(length).toString('utf8')); }
         catch (error) { if (!(error instanceof SyntaxError)) throw error; }
         if (row !== undefined) index.validate(row);
-        const handle = await open(file, 'a+');
+        // Windows append handles cannot truncate a torn record.
+        const handle = await open(file, row === undefined ? 'r+' : 'a+');
         try {
           if (row !== undefined) { await handle.appendFile('\n'); index.record(row); }
           else await handle.truncate(length);
