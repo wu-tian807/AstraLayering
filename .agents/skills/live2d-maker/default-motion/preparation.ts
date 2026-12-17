@@ -12,7 +12,6 @@ import {
 } from '../shared/default-motion.ts';
 import { discoverRigSteps, isOfficialNineAxisStep, resolveStepKraPath } from '../shared/deformer/kra-catalog.ts';
 import { loadRigMaterials, parseKraCatalog } from '../shared/deformer/materials.ts';
-import { equalExpressions, equalJson } from '../shared/deformer/mutate.js';
 import { FACE_PARAM_IDS, POSE_AXES } from '../shared/deformer/parameter-catalog.js';
 import { inheritStepSnapshot, loadStepSnapshot, readStepTable, saveStepSnapshot } from '../shared/deformer/snapshot.js';
 import type { StepSnapshot } from '../shared/deformer/types.js';
@@ -20,6 +19,7 @@ import { readStep } from '../shared/step-chain.ts';
 import { hasFile } from '../shared/step-section.ts';
 import { fromTaskPath, toTaskPath } from '../shared/task-paths.ts';
 import type { PhysicsContext } from '../shared/tools/edit_physics/author.ts';
+import { isWritableForm } from '../shared/tools/rig-scope.ts';
 import { writeAtomic } from '../shared/write-atomic.ts';
 
 /** 面捕主轴参数集合：默认待机（role=idle）动画禁止覆盖这些参数，防止与实时面捕打架。 */
@@ -103,26 +103,6 @@ export async function discoverDefaultMotionUpstream(taskRoot: string, explicitSt
     throw Error(`未找到已完成的上游原生模型${candidates.length ? '（未完成：' + candidates.join('、') + '）' : ''}，请先完成九轴或五官绑定。`);
   }
   return preferred;
-}
-
-/** 校验图层新父级是否挂在原上游父变形器下，且中间新增链路不包含其他已有上游变形器。 */
-function isInsertedUnderUpstream(
-  deformers: ReadonlyMap<string, { parent: string | null }>,
-  upstreamDeformerIds: ReadonlySet<string>,
-  oldParent: string,
-  newParent: string | null | undefined,
-): boolean {
-  if (!newParent) return false;
-  if (newParent === oldParent) return true;
-  let cursor: string | null = newParent;
-  const visited = new Set<string>();
-  while (cursor) {
-    if (cursor === oldParent) return true;
-    if (upstreamDeformerIds.has(cursor) || visited.has(cursor)) return false;
-    visited.add(cursor);
-    cursor = deformers.get(cursor)?.parent ?? null;
-  }
-  return false;
 }
 
 /**
@@ -233,96 +213,13 @@ export async function prepareDefaultMotionActiveIdle(
 
   const localFormSource = defaultMotionBlendForm;
   const localFormFile = `forms/${localFormSource}.json`;
-  const isLocalForm = (source: string) => source === localFormSource || source === localFormFile;
-  const baseDeformers = new Map(base.deformers.deformers.map(d => [d.id, d]));
-  const baseDeformerIds = new Set(baseDeformers.keys());
-  const baseParams = new Map(base.parameters.parameters.map(p => [p.id, p]));
-  const baseBindings = new Map(base.parameters.bindings.map(b => [b.id, b]));
-  const basePhysicsGroups = new Map((base.physics?.groups ?? []).map(g => [g.id, g]));
-  const baseIdleMotionSources = new Map(
-    (base.motions?.motions ?? []).filter(m => m.role === 'idle').map(m => [m.id, m.source]),
-  );
+  const writableForms = [localFormSource];
 
   function assertEdit(next: StepSnapshot, phase: 'edit' | 'physics' | 'final' = 'edit') {
-    if (!equalJson(next.vtube, base.vtube)) {
-      throw Error('默认动画与有源物理步骤不能修改上游面捕映射表 vtube.json');
-    }
-    if (!equalExpressions(base, next)) {
-      throw Error('默认动画与有源物理步骤不能修改上游表情预设 expressions.json');
-    }
-    if (next.deformers.axis !== base.deformers.axis) {
-      throw Error('不能修改上游中轴 axis');
-    }
-    if (!equalJson(next.deformers.glues ?? [], base.deformers.glues ?? [])) {
-      throw Error('不能修改上游胶水 glues');
-    }
-    if (!equalJson(next.deformers.layerOverrides ?? {}, base.deformers.layerOverrides ?? {})) {
-      throw Error('不能修改上游图层覆写 layerOverrides');
-    }
-
-    const nextDeformers = new Map(next.deformers.deformers.map(d => [d.id, d]));
-    for (const [id, upstreamDef] of baseDeformers) {
-      const currentDef = nextDeformers.get(id);
-      if (!currentDef || !equalJson(currentDef, upstreamDef)) {
-        throw Error('上游变形器受保护，不能修改或删除：' + id);
-      }
-    }
-    const baseParents = base.deformers.parents ?? {};
-    const nextParents = next.deformers.parents ?? {};
-    for (const [layerId, oldParent] of Object.entries(baseParents)) {
-      const newParent = nextParents[layerId];
-      if (!isInsertedUnderUpstream(nextDeformers, baseDeformerIds, oldParent, newParent)) {
-        throw Error(`图层 ${layerId} 只能挂在原上游父变形器 ${oldParent} 或其下本步新建的子变形器下，不能脱离或改挂到其他上游变形器`);
-      }
-    }
-
-    const nextParams = new Map(next.parameters.parameters.map(p => [p.id, p]));
-    for (const [id, upstreamParam] of baseParams) {
-      if (!equalJson(upstreamParam, nextParams.get(id))) {
-        throw Error('上游参数受保护，不能修改或删除：' + id);
-      }
-    }
-
-    const nextBindings = new Map(next.parameters.bindings.map(b => [b.id, b]));
-    for (const [id, upstreamBinding] of baseBindings) {
-      if (!equalJson(upstreamBinding, nextBindings.get(id))) {
-        throw Error('上游绑定受保护，不能修改或删除：' + id);
-      }
-    }
     for (const binding of next.parameters.bindings) {
-      if (baseBindings.has(binding.id)) continue;
-      if (!isLocalForm(binding.source)) {
-        throw Error(`本步骤新增绑定 ${binding.id} 必须写入局部关键形组 ${localFormSource}`);
-      }
+      if (!isWritableForm(writableForms, binding.source)) continue;
       if (binding.mode !== 'blend') {
-        throw Error(`本步骤新增绑定 ${binding.id} 必须使用 mode: "blend"，避免覆盖上游几何`);
-      }
-    }
-
-    for (const [formSource, baseGroup] of base.forms) {
-      if (isLocalForm(formSource)) continue;
-      if (!equalJson(baseGroup, next.forms.get(formSource))) {
-        throw Error('上游关键形组受保护，不能修改：' + formSource);
-      }
-    }
-
-    const nextPhysicsGroups = new Map((next.physics?.groups ?? []).map(g => [g.id, g]));
-    for (const [groupId, baseGroup] of basePhysicsGroups) {
-      const nextGroup = nextPhysicsGroups.get(groupId);
-      if (!nextGroup) {
-        throw Error('必须保留上游物理组：' + groupId);
-      }
-      if (!equalJson(nextGroup.outputs, baseGroup.outputs)
-        || !equalJson(nextGroup.vertices, baseGroup.vertices)
-        || !equalJson(nextGroup.normalization, baseGroup.normalization)) {
-        throw Error('上游物理组的输出通道、摆链节点与归一化配置受保护，不能修改：' + groupId);
-      }
-      for (const baseInput of baseGroup.inputs) {
-        const preserved = nextGroup.inputs.some(input =>
-          input.param === baseInput.param && input.type === baseInput.type && input.weight > 0);
-        if (!preserved) {
-          throw Error(`上游物理组 ${groupId} 必须保留原有输入驱动 ${baseInput.param} (${baseInput.type})`);
-        }
+        throw Error(`本步骤新增绑定 ${binding.id} 必须使用 mode: "blend"，避免覆盖既有几何`);
       }
     }
 
@@ -330,7 +227,6 @@ export async function prepareDefaultMotionActiveIdle(
       if (ref.role !== 'idle') continue;
       const doc = next.animations?.get(ref.source);
       if (!doc) continue;
-      if (baseIdleMotionSources.get(ref.id) === ref.source && equalJson(doc, base.animations?.get(ref.source))) continue;
       for (const curve of doc.Curves) {
         if (curve.Target === 'Parameter' && TRACKING_MAIN_PARAM_IDS.has(curve.Id)) {
           throw Error(`默认待机动画 ${ref.id} 不能覆盖面捕主轴参数 ${curve.Id}，请改用 ParamBreath 或独立局部参数`);
@@ -342,8 +238,9 @@ export async function prepareDefaultMotionActiveIdle(
 
     const localGroup = next.forms.get(localFormSource) ?? next.forms.get(localFormFile);
     const hasLocalPose = Object.values(localGroup?.poses ?? {}).some(pose => Object.keys(pose).length > 0);
-    const physicsChanged = !equalJson(next.physics, base.physics);
-    if (!hasLocalPose && !physicsChanged) {
+    const hasBreathPhysics = (next.physics?.groups ?? []).some(group =>
+      group.inputs.some(input => input.param === defaultMotionBreathSpec.id && input.weight > 0));
+    if (!hasLocalPose && !hasBreathPhysics) {
       throw Error('尚未写入任何有源物理或呼吸关键形改动，请先完成有源物理轮次');
     }
 

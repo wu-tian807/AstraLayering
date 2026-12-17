@@ -303,50 +303,12 @@ async function runFacialSection(task: string, root: string, sectionDir: string, 
     throw Error(`缺少五官候选图层清单（facial_parts_manifest.json）`);
   };
 
-  /** 现代通用自由步骤的最小写入边界：只守上游表不被破坏，不限制图层名或固定关键点。 */
-  const freeFacialScope = (upstream: StepSnapshot, allowedParameterIds: readonly string[], writableFormIds: readonly string[]) => {
-    const allowedParams = new Set(allowedParameterIds);
-    const allowedForms = new Set(writableFormIds);
-    const upstreamParams = new Map(upstream.parameters.parameters.filter(p => !allowedParams.has(p.id)).map(p => [p.id, p]));
-    const upstreamBindings = new Map(upstream.parameters.bindings.filter(b => !allowedForms.has(b.source)).map(b => [b.id, b]));
-    return {
-      writableForms: writableFormIds, editableParameters: allowedParameterIds,
-      assertEdit(next: StepSnapshot): void {
-        if (!equalMotions(upstream, next)) throw Error('本步不能修改上游动画');
-        if (!equalExpressions(upstream, next)) throw Error('本步不能修改上游表情');
-        if (!equalJson(next.physics, upstream.physics) || !equalJson(next.vtube, upstream.vtube)) {
-          throw Error('本步不能修改 physics 或 vtube 配置');
-        }
-        for (const [paramId, spec] of upstreamParams) {
-          const current = next.parameters.parameters.find(p => p.id === paramId);
-          if (!equalJson(current, spec)) throw Error(`本步不能改动上游参数 ${paramId}`);
-        }
-        for (const spec of next.parameters.parameters) {
-          if (!upstreamParams.has(spec.id) && !allowedParams.has(spec.id)) {
-            throw Error(`本步只能增改 ${allowedParameterIds.join(' / ')} 参数，不能新增 ${spec.id}`);
-          }
-        }
-        for (const [bindingId, binding] of upstreamBindings) {
-          const current = next.parameters.bindings.find(b => b.id === bindingId);
-          if (!equalJson(current, binding)) throw Error(`本步不能改动上游绑定 ${bindingId}`);
-        }
-        for (const binding of next.parameters.bindings) {
-          if (!upstreamBindings.has(binding.id) && !allowedForms.has(binding.source)) {
-            throw Error(`本步新增或修改的绑定 ${binding.id} 只能指向 ${writableFormIds.join(' / ')}`);
-          }
-        }
-        for (const [source, group] of upstream.forms) {
-          if (allowedForms.has(source)) continue;
-          if (!equalJson(next.forms.get(source), group)) throw Error(`本步不能改写上游表单 ${source}`);
-        }
-        for (const source of next.forms.keys()) {
-          if (!upstream.forms.has(source) && !allowedForms.has(source)) {
-            throw Error(`本步不能新建表单 ${source}`);
-          }
-        }
-      },
-    };
-  };
+  /** 现代通用自由步骤的静态写入边界：由工具层按 writableForms 与 editableParameters 静态把关。 */
+  const freeFacialScope = (_upstream: StepSnapshot, allowedParameterIds: readonly string[], writableFormIds: readonly string[]) => ({
+    writableForms: writableFormIds,
+    editableParameters: allowedParameterIds,
+    assertEdit(_next: StepSnapshot): void {},
+  });
 
   const runAgentStep = async (id: string, config: NonNullable<typeof agentSteps[string]>) => {
     const step = stepPath(id);

@@ -154,7 +154,7 @@ async function seedFixture(task: string) {
   }
 }
 
-test('step02_active-idle assertEdit protects upstream assets while allowing local child deformers, physics, and idle motions', async t => {
+test('step02_active-idle enforces static blend/idle boundaries while keeping local deformers and custom parameters open', async t => {
   const root = await mkdtemp(join(tmpdir(), 'default-motion-guard-'));
   t.after(() => rm(root, { recursive: true, force: true }));
   const task = join(root, 'demo');
@@ -172,35 +172,18 @@ test('step02_active-idle assertEdit protects upstream assets while allowing loca
   validChild.deformers.parents!['22222222-2222-4222-8222-222222222222'] = 'rot_zipper';
   assert.doesNotThrow(() => prepared.context.assertEdit?.(validChild));
 
-  // Detaching zipper to root (losing body_root ancestor) is rejected.
-  const detached = structuredClone(base);
-  detached.deformers.deformers.push({ id: 'rot_orphan', kind: 'rotation', parent: null, pivot: [260, 320], baseAngle: 0 });
-  detached.deformers.parents!['22222222-2222-4222-8222-222222222222'] = 'rot_orphan';
-  assert.throws(() => prepared.context.assertEdit?.(detached), /不能脱离或改挂到其他上游变形器/);
+  // Local binding in default-motion must use mode="blend" (primary is rejected).
+  const badBinding = structuredClone(base);
+  badBinding.parameters.bindings.push({
+    id: 'bad_primary',
+    source: defaultMotionBlendForm,
+    mode: 'primary',
+    axes: [{ parameterId: 'ParamBreath', keys: [0, 1] }],
+    keyforms: { 0: 'rest', 1: 'inhale' },
+  });
+  assert.throws(() => prepared.context.assertEdit?.(badBinding), /mode: "blend"/);
 
-  // Reparenting zipper onto an existing sibling/child upstream deformer (head_rotation) is rejected.
-  const hijackedParent = structuredClone(base);
-  hijackedParent.deformers.parents!['22222222-2222-4222-8222-222222222222'] = 'head_rotation';
-  assert.throws(() => prepared.context.assertEdit?.(hijackedParent), /不能脱离或改挂到其他上游变形器/);
-
-  // Editing vtube.json, dropping an upstream physics group/input, or mutating output scale is rejected.
-  const badVtube = structuredClone(base);
-  badVtube.vtube = { ParameterSettings: [] };
-  assert.throws(() => prepared.context.assertEdit?.(badVtube), /vtube\.json/);
-
-  const droppedPhys = structuredClone(base);
-  droppedPhys.physics = { version: 2, kind: 'physics3', fps: 60, groups: [] };
-  assert.throws(() => prepared.context.assertEdit?.(droppedPhys), /必须保留上游物理组/);
-
-  const wipedInput = structuredClone(base);
-  wipedInput.physics!.groups[0].inputs = [{ param: 'ParamBreath', type: 'y', weight: 20 }];
-  assert.throws(() => prepared.context.assertEdit?.(wipedInput), /必须保留原有输入驱动 ParamAngleX/);
-
-  const weakenedOutput = structuredClone(base);
-  weakenedOutput.physics!.groups[0].outputs[0].scale = 0.01;
-  assert.throws(() => prepared.context.assertEdit?.(weakenedOutput), /输出通道、摆链节点与归一化配置受保护/);
-
-  // Reclassifying an upstream non-idle motion targeting ParamAngleX as role=idle is rejected.
+  // Reclassifying any motion targeting face-tracking main axis ParamAngleX as role=idle is rejected.
   const promotedTrigger = structuredClone(base);
   promotedTrigger.motions!.motions[0].role = 'idle';
   assert.throws(() => prepared.context.assertEdit?.(promotedTrigger), /面捕主轴参数 ParamAngleX/);

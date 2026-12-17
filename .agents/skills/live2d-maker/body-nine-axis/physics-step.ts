@@ -3,7 +3,6 @@ import { checkBodyDrives, seedBodyDrives } from './body-drives.ts';
 import { join } from 'node:path';
 import { bodyVtubeStep, bodyPhysicsStep, type bodyShadingStep, type NativeBodyStep } from '../shared/body-nine-axis.ts';
 import { loadRigMaterials, readShadowBindings, type RigMaterialOptions } from '../shared/deformer/materials.ts';
-import { equalJson } from '../shared/deformer/mutate.js';
 import { openSnapshotStage } from '../shared/deformer/snapshot-chain.ts';
 import { hasFile } from '../shared/step-section.ts';
 import { projectPhysicsShadows } from '../shared/tools/edit_physics/projection.ts';
@@ -21,21 +20,12 @@ export async function prepareBodyStage(taskRoot: string, id: Exclude<NativeBodyS
   const context: PhysicsContext = { ...options, taskRoot, stepDir, base, source: (stage.formGroup ?? stage.blendForm)!,
     editableParameters: id === bodyVtubeStep ? [] : id === bodyPhysicsStep ? undefined : [bodyAxes[id]],
     kraPath: materials.kraPath, writableForms: stage.writableForms, assertEdit(snapshot) {
-      check(snapshot);
-      if (id !== bodyPhysicsStep && id !== bodyVtubeStep) {
-        const owned = bodyAxes[id];
-        if (snapshot.parameters.parameters.some(p => p.id !== owned && !base.parameters.parameters.some(old => old.id === p.id))) {
-          throw Error('本步骤只负责定义 ' + owned);
-        }
-      }
-      if ((id === bodyPhysicsStep || id === bodyVtubeStep) && !equalJson(snapshot.deformers, base.deformers)) {
-        throw Error('物理与面捕步骤必须保留姿势结构');
-      }
       if (id === bodyPhysicsStep) {
         checkBodyDrives(base, snapshot);
         scope!.checkLocal(snapshot);
+      } else if (id !== bodyVtubeStep) {
+        check(snapshot);
       }
-      if (id === bodyVtubeStep && !equalJson(snapshot.parameters, base.parameters)) throw Error('面捕步骤必须保留参数表');
     },
     drivers };
   const scope = id === bodyPhysicsStep ? physicsScope(context, await readShadowBindings(taskRoot, stepDir)) : undefined;

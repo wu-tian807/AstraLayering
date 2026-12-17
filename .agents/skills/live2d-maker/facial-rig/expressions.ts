@@ -1,7 +1,6 @@
 import { join, posix } from 'node:path';
 import { FACE_PARAM_IDS, physicsOutputIds } from '../shared/deformer/parameter-catalog.js';
 import { loadRigMaterials, resolveStepKraPath } from '../shared/deformer/materials.ts';
-import { equalJson, equalMotions } from '../shared/deformer/mutate.js';
 import { inheritStepSnapshot, loadStepSnapshot, readStepTable, saveStepSnapshot } from '../shared/deformer/snapshot.js';
 import type { StepSnapshot } from '../shared/deformer/types.js';
 import { hasFile } from '../shared/step-section.ts';
@@ -46,25 +45,15 @@ export async function prepareFacialExpressions(
       .map(spec => spec.id)
       .filter(id => !physOutputs.has(id) && (FACE_PARAM_IDS.has(id) || EXTRA_FACIAL_PARAM_RE.test(id))),
   );
-  const upstreamById = new Map((base.expressions?.expressions ?? []).map(ref => [ref.id, ref]));
 
   function assertEdit(next: StepSnapshot, final = false) {
-    if (!equalJson(next.deformers, base.deformers)) throw Error('基础表情预设步骤不能修改模型结构');
-    if (!equalJson(next.parameters, base.parameters)) throw Error('基础表情预设步骤不能修改参数定义与绑定');
-    if (!equalJson(next.physics, base.physics)) throw Error('基础表情预设步骤不能修改物理配置');
-    if (!equalJson(next.vtube, base.vtube)) throw Error('基础表情预设步骤不能修改面捕映射配置');
-    if (!equalMotions(base, next)) throw Error('基础表情预设步骤不能修改动画配置');
-
+    const outputs = physicsOutputIds(next.physics);
     const refs = next.expressions?.expressions ?? [];
     for (const ref of refs) {
-      const upstream = upstreamById.get(ref.id);
       const doc = next.expressionDocs?.get(ref.source);
       if (!doc) throw Error('缺少表情文档：' + ref.source);
-      if (upstream && upstream.source === ref.source && equalJson(doc, base.expressionDocs?.get(upstream.source))) {
-        continue;
-      }
       for (const param of doc.Parameters) {
-        if (physOutputs.has(param.Id)) {
+        if (outputs.has(param.Id)) {
           throw Error('表情预设不能写入物理输出参数：' + param.Id);
         }
         if (!allowedParameters.has(param.Id)) {
