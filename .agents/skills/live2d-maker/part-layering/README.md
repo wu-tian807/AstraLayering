@@ -42,7 +42,7 @@ preparation 完成后，总控同时推进人物线（本管线逐层制作 → 
 1. `step09_outline` 制作本层各待办节点的完整三态 SVG（Depth 0 整层处理，Depth ≥ 1 按父组分批，同层不同一级根组可并发绘制，同一根组内按序执行）。蓝色表示保留原图，橙色表示待绘制的形体，透明表示空白。父稿已画出主要外轮廓的简单切分（左右分离对件、单条关节线分段）可直接从父稿裁取，完全遮挡的形体全部标为待绘制。需要生图提取时，`imagegen` 提取透明 PNG（小部件先用 `view_bitmap` 局部裁剪再传 `crop` 给 `trace_part_alpha` 自动回贴原画布），`edit_part_svg` 修正草稿。用 `update_group_note` 可修订本组职责。
 2. `step12_children` 在本层轮廓交付后用 `submit_layer_groups` 登记直属节点。能够继续拆分的节点标为 `group`，终止节点标为 `part`。提交空列表可终止当前组，已标为 `part` 的节点由程序写入空的子节点记录。完成本层后按执行范围与回环次数处理下一层。
 
-`submit_part_svg` 要求可见件完成 `svg` 独显与 `edge` 双色边线对照（全遮挡件看 `svg` 与 `blend`），并校验父边界。明确标注 `outOfParent` 的子节点可以超出父轮廓。不含待补全区且保留区未超出已配准提取图时（含纯 `erase` 清理杂点）可提交 `reuseExtraction=true`，程序在不放大的前提下将提取图按原画布比例裁齐、按最终 `preserve` 掩膜裁净并发布为 `parts/<id>.png`。Raster Step01 启动时按文件存在性把终止部件的 `parts/<id>.png` 直接预置到 `step01/workspace/reused-parts/<id>.png`（无额外清单 JSON）；需要重绘时，可随时用 `prepare_part_reference` 从正式三态 `parts/<id>.svg` 直接生成绘画参考图与控制图。
+`submit_part_svg` 校验父边界，明确标注 `outOfParent` 的子节点可以超出父轮廓。不含待补全区且保留区未超出已配准提取图时（含纯 `erase` 清理杂点）可提交 `reuseExtraction=true`，程序在不放大的前提下将提取图按原画布比例裁齐、按最终 `preserve` 掩膜裁净并发布为 `parts/<id>.png`。Raster Step01 启动时按文件存在性把终止部件的 `parts/<id>.png` 直接预置到 `step01/workspace/reused-parts/<id>.png`（无额外清单 JSON）；需要重绘时，可随时用 `prepare_part_reference` 从正式三态 `parts/<id>.svg` 直接生成绘画参考图与控制图。
 
 两步分别在自己的角色会话中运行。`agent.json` 的 `main.initial` 用于首次调用，后续使用可重复的 `layer` 轮次。两种提示都在 `"@priors"` 处按 `main.priors` 匹配本轮待办节点，每个先验文件每轮载入一次。轮次中更换会话时，用通用初始规则恢复上下文，部位先验随当前轮次提供。路径与参考见 [人物分件先验](../knowledge/part-layering/README.md)。
 
