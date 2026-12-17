@@ -64,7 +64,9 @@ export async function modelProgress(directory: string, files: Set<string>, error
   function progress<T extends string>(id: string, order: readonly T[]) {
     const entry = index?.steps[id];
     if (!entry || entry.state === 'pending') return;
-    const done = new Set(entry.units.filter(unit => unit.state === 'completed').map(unit => unit.id));
+    // Exported archives keep the completed step but omit its session rounds.
+    const done = new Set(entry.state === 'completed' && !entry.units.length ? order
+      : entry.units.filter(unit => unit.state === 'completed').map(unit => unit.id));
     const next = order.find(round => !done.has(round)) ?? 'done';
     const rounds = Object.fromEntries(order.map(round => [round, done.has(round) ? 'done' :
       round === next && entry.units.some(unit => unit.id === round && unit.state !== 'pending') ? states[id] : 'pending'])) as Record<T, Status>;

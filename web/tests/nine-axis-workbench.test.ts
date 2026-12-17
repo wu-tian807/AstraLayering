@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { nineAxisProgress } from '../nine-axis-progress.ts';
 import { inventory } from '../files.ts';
+import { executionIndex } from '../execution-index.ts';
 import { snapshot } from '../snapshot.ts';
 import { sectionSteps, stepArtifacts } from '../progress.js';
 import { nineAxisSteps } from '../../.agents/skills/live2d-maker/shared/nine-axis.ts';
@@ -97,6 +98,18 @@ for (const [id, rounds, field] of [['step03_angles', angleRounds, 'angles'], ['s
     assert.deepEqual(f.errors, []);
   });
 }
+
+test('completed archive steps show finished rounds without agent logs', async t => {
+  const f = await fixture(t);
+  const delivered = { 'nine-axis/step03_angles': [], 'nine-axis/step04_hair': [] };
+  const index = await executionIndex(f.root, {}, new Set(), f.errors, delivered);
+  const head = await f.get({ index: index.get('nine-axis') });
+  assert.deepEqual(f.errors, []);
+  for (const [field, rounds] of [['angles', angleRounds], ['hair', hairRounds]] as const) {
+    assert.equal(head[field]?.next, 'done');
+    assert.deepEqual(head[field]?.rounds, Object.fromEntries(rounds.map(id => [id, 'done'])));
+  }
+});
 
 test('empty tasks use the current staged progress and a live section reports startup before the first model call', async t => {
   const f = await fixture(t);
