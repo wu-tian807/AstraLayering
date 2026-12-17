@@ -1,6 +1,7 @@
 import type { ParameterSpec, PhysicsDocument, PhysicsInputDef, StepSnapshot, VTubeParameterSetting } from './types.js';
 
 export const facialParameterSpecs: readonly (ParameterSpec & { name: string })[];
+export const BREATH_PARAM_SPEC: ParameterSpec & { name: string };
 export const FACE_PARAM_GROUPS: { id: string; label: string; ids: string[] }[];
 export const FACE_PARAM_IDS: ReadonlySet<string>;
 export const STANDARD_PARAM_IDS: ReadonlySet<string>;

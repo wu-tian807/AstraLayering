@@ -4,6 +4,18 @@ const DOWN = [0, 1];
 const TAU = 2 * Math.PI;
 const MAX_SUBSTEPS = 1024;
 
+function normalizeRange(value, spec) {
+  if (!spec.repeat) return Math.max(spec.min, Math.min(spec.max, value));
+  if (value >= spec.min && value < spec.max) return value;
+  const span = spec.max - spec.min;
+  if (!(span > 0)) return spec.min;
+  let offset = value - spec.min;
+  if (Math.abs(offset / span) >= Number.MAX_SAFE_INTEGER) offset = (value % span) - (spec.min % span);
+  const remainder = offset % span;
+  const wrapped = spec.min + (remainder < 0 ? remainder + span : remainder);
+  return wrapped < spec.min || wrapped >= spec.max ? spec.min : wrapped;
+}
+
 function directionRadian(from, to) {
   const angle = Math.atan2(to[1], to[0]) - Math.atan2(from[1], from[0]);
   if (angle > Math.PI) return angle - TAU;
@@ -13,7 +25,7 @@ function directionRadian(from, to) {
 
 function normalizeInput(value, spec, range, input) {
   const middle = spec.min + (spec.max - spec.min) / 2;
-  const offset = Math.max(spec.min, Math.min(spec.max, value)) - middle;
+  const offset = normalizeRange(value, spec) - middle;
   let normalized = range.default;
   if (offset > 0) normalized += (offset / (spec.max - middle)) * (range.maximum - range.default);
   if (offset < 0) normalized += (offset / (spec.min - middle)) * (range.minimum - range.default);

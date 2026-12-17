@@ -474,8 +474,10 @@ export class RigPanel {
     const num = document.createElement('input');
     num.type = 'number';
     num.className = 'axis-value-input';
-    num.min = String(spec.min);
-    num.max = String(spec.max);
+    if (!spec.repeat) {
+      num.min = String(spec.min);
+      num.max = String(spec.max);
+    }
     num.step = 'any';
     num.value = formatValue(initial);
     num.setAttribute('aria-label', `${spec.name || spec.id} 数值`);
@@ -487,7 +489,7 @@ export class RigPanel {
         num.value = formatValue(range.valueAsNumber);
         return;
       }
-      onChange(Math.max(spec.min, Math.min(spec.max, num.valueAsNumber)));
+      onChange(clampParameter(spec, num.valueAsNumber));
     });
     head.append(label, num);
     wrap.append(head);
@@ -589,15 +591,17 @@ export class RigPanel {
       const num = document.createElement('input');
       num.type = 'number';
       num.className = 'axis-value-input';
-      num.min = String(spec.min);
-      num.max = String(spec.max);
+      if (!spec.repeat) {
+        num.min = String(spec.min);
+        num.max = String(spec.max);
+      }
       num.step = 'any';
       num.value = formatValue(this.baseParams[spec.id] ?? spec.default);
       num.setAttribute('aria-label', `${spec.name || spec.id} 数值`);
       num.addEventListener('change', () => {
         if (!Number.isFinite(num.valueAsNumber)) return;
-        const clamped = Math.max(spec.min, Math.min(spec.max, num.valueAsNumber));
-        this.setManualParams({ [this.paramDriver(spec.id)]: clamped });
+        const normalized = clampParameter(spec, num.valueAsNumber);
+        this.setManualParams({ [this.paramDriver(spec.id)]: normalized });
       });
       field.append(text, num);
       const mouseButtons = this.buildParameterTools(spec, field);
@@ -1448,6 +1452,9 @@ export class RigPanel {
     const out = this.inputParams();
     this.player?.apply(out, this.motionDefaults);
     this.droppedPlayer?.apply(out, this.motionDefaults);
+    for (const spec of this.snapshot?.parameters.parameters ?? []) {
+      if (Object.hasOwn(out, spec.id)) out[spec.id] = clampParameter(spec, out[spec.id]);
+    }
     return out;
   }
 

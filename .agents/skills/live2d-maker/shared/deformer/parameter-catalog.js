@@ -41,6 +41,7 @@ export const POSE_AXES = {
 export const PARAMETER_GROUPS = {
   face: '五官', head: '头部九轴', body: '身体九轴', position: '身体位置', vtube: 'VTuber 参数', other: '其他',
 };
+export const BREATH_PARAM_SPEC = { id: 'ParamBreath', name: '呼吸', min: 0, max: 1, default: 0 };
 const definitions = new Map();
 for (const id of FACE_PARAM_IDS) definitions.set(id, { group: 'face' });
 for (const [group, axes] of Object.entries(POSE_AXES)) {
@@ -50,6 +51,7 @@ for (const [group, axes] of Object.entries(POSE_AXES)) {
     definitions.set(driver, { group, role });
   }
 }
+definitions.set(BREATH_PARAM_SPEC.id, { group: 'body' });
 export const STANDARD_PARAM_IDS = new Set(definitions.keys());
 
 // The registry is searchable before a model uses any of its parameters.
@@ -63,9 +65,17 @@ export function standardParameterIds(group) {
 }
 
 // Apply model limits after the mapping's own range, direction and smoothing.
-// This also bounds extrapolation before the solver interpolates between inputs.
+// Repeat parameters wrap modulo their span instead of clamping at the boundary.
 export function clampParameter(spec, value) {
-  return Math.max(spec.min, Math.min(spec.max, value));
+  if (!spec.repeat) return Math.max(spec.min, Math.min(spec.max, value));
+  if (value >= spec.min && value <= spec.max) return value;
+  const span = spec.max - spec.min;
+  if (!(span > 0)) return spec.min;
+  let offset = value - spec.min;
+  if (Math.abs(offset / span) >= Number.MAX_SAFE_INTEGER) offset = (value % span) - (spec.min % span);
+  const remainder = offset % span;
+  const wrapped = spec.min + (remainder < 0 ? remainder + span : remainder);
+  return wrapped < spec.min || wrapped >= spec.max ? spec.min : wrapped;
 }
 
 export function physicsOutputIds(physics) {

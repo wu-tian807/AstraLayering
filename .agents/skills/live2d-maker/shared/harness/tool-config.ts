@@ -8,7 +8,7 @@ type Definition = Pick<FunctionTool, 'name' | 'description' | 'inputSchema'>;
 export const toolsDirectory = fileURLToPath(new URL('../tools/', import.meta.url));
 // Sections whose tools/<name>/schema.json add or replace a shared schema.
 export const sectionToolDirectories = [
-  '../../part-layering/tools/', '../../body-nine-axis/tools/',
+  '../../part-layering/tools/', '../../body-nine-axis/tools/', '../../default-motion/tools/',
 ].map(path => fileURLToPath(new URL(path, import.meta.url)));
 
 function optional(path: string): string | undefined {

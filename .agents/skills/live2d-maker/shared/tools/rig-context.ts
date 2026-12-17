@@ -12,6 +12,7 @@ import type { StepPolicy, StepSnapshot } from '../deformer/types.js';
 export interface RigToolContext extends RigMaterialOptions {
   taskRoot: string;
   stepDir: string;
+  previewDir?: string;
   writableForms?: readonly string[];
   writableAnimations?: readonly string[];
   writableExpressions?: readonly string[];

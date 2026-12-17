@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { standardParameter } from '../deformer/parameter-defaults.ts';
-import { buildParameterCatalog, PARAMETER_GROUPS, STANDARD_PARAM_IDS, standardParameterIds } from '../deformer/parameter-catalog.js';
+import { buildParameterCatalog, clampParameter, PARAMETER_GROUPS, STANDARD_PARAM_IDS, standardParameterIds } from '../deformer/parameter-catalog.js';
 import type { ParameterDocument, PhysicsDocument, PhysicsGroupDef, VTubeParameterSetting } from '../deformer/types.js';
 import { knowledgeSteps } from '../knowledge-steps.ts';
 import { stepKnowledge } from '../knowledge.ts';
@@ -84,4 +84,19 @@ test('every rig preview step grants the read-only parameter query alongside it',
     const tools = stepKnowledge(section, step).toolNames('main');
     assert.equal(tools.includes('inspect_paramaters'), tools.includes('view_rig'), section + '/' + step);
   }
+});
+
+test('clampParameter clamps normal parameters and wraps repeat parameters modulo their span', () => {
+  const normal = { id: 'ParamPinwheel', min: 0, max: 4, default: 0 };
+  assert.equal(clampParameter(normal, -1), 0);
+  assert.equal(clampParameter(normal, 2.5), 2.5);
+  assert.equal(clampParameter(normal, 9.5), 4);
+
+  const repeated = { id: 'ParamPinwheel', min: 0, max: 4, default: 0, repeat: true };
+  assert.equal(clampParameter(repeated, 0), 0);
+  assert.equal(clampParameter(repeated, 4), 4);
+  assert.equal(clampParameter(repeated, 4.5), 0.5);
+  assert.equal(clampParameter(repeated, 80), 0);
+  assert.equal(clampParameter(repeated, 81.25), 1.25);
+  assert.equal(clampParameter(repeated, -0.5), 3.5);
 });

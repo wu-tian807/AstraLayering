@@ -235,12 +235,20 @@ export async function edgeOverlay(model: Buffer, reference?: Buffer) {
 }
 
 export async function previewPath(context: RigToolContext, output: string | undefined, prefix: string, extension: 'png' | 'mp4' = 'png') {
-  const path = output ? fromTaskPath(context.taskRoot, output) : join(stepPath(context), 'workspace', 'views', prefix + '-' + randomUUID() + '.' + extension);
+  const baseDir = context.previewDir ? fromTaskPath(context.taskRoot, context.previewDir) : stepPath(context);
+  const path = output ? fromTaskPath(context.taskRoot, output) : join(baseDir, 'workspace', 'views', prefix + '-' + randomUUID() + '.' + extension);
   const lexical = await toTaskPathReal(context.taskRoot, path);
   // Also check physical parent resolution for absolute paths under a symlink.
   const parent = await toTaskPathReal(context.taskRoot, await physicalParent(dirname(path)));
   if (isAbsolute(lexical) || isAbsolute(parent) || !path.toLowerCase().endsWith('.' + extension)) {
     throw Error('Output must be a ' + extension.toUpperCase() + ' inside the task');
+  }
+  if (context.previewDir) {
+    const insideBase = await toTaskPathReal(baseDir, path);
+    const parentInsideBase = await toTaskPathReal(baseDir, await physicalParent(dirname(path)));
+    if (isAbsolute(insideBase) || isAbsolute(parentInsideBase)) {
+      throw Error('Read-only step preview output must stay inside ' + context.previewDir);
+    }
   }
   await mkdir(dirname(path), { recursive: true });
   return path;

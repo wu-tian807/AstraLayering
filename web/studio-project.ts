@@ -21,7 +21,7 @@ export const studioPaths = new Set<string>([
   ...['normal.png', 'depth.png'].map(name => legacyNormalDepthDirectory + '/' + name),
 ]);
 
-const CUBISM_ARTIFACT_RE = /^(?:(?:nine-axis\/[\w.-]+(?:\/[\w.-]+)?|body-nine-axis\/[\w.-]+|facial-rig\/[\w.-]+)\/)?(?:deformers\.json|parameters\.json|physics\.json|vtube\.json|motions\.json|expressions\.json|shadows\.json|animations\/[\p{L}\p{N}_.-]+\.motion3\.json|expressions\/[\p{L}\p{N}_.-]+\.exp3\.json|character\.kra|[\w.-]+\.kra|forms\/[\w.-]+\.json)$/u;
+const CUBISM_ARTIFACT_RE = /^(?:(?:nine-axis\/[\w.-]+(?:\/[\w.-]+)?|body-nine-axis\/[\w.-]+|facial-rig\/[\w.-]+|default-motion\/[\w.-]+)\/)?(?:deformers\.json|parameters\.json|physics\.json|vtube\.json|motions\.json|expressions\.json|shadows\.json|animations\/[\p{L}\p{N}_.-]+\.motion3\.json|expressions\/[\p{L}\p{N}_.-]+\.exp3\.json|character\.kra|[\w.-]+\.kra|forms\/[\w.-]+\.json)$/u;
 
 export const isStudioPath = (path: string) => {
   if (path.split(/[\\/]/).includes('..')) return false;
