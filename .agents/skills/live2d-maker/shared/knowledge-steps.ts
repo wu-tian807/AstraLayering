@@ -85,5 +85,5 @@ export const runtimePrompts = [
   'raster-repair-resume',
   'visual-context-summary',
   'check-repair',
-  'checks/missing-submit', 'checks/invalid-output', 'checks/missing-file', 'checks/bad-result',
+  'checks/missing-submit', 'checks/invalid-output', 'checks/missing-file',
 ] as const;
