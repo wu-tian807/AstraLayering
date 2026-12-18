@@ -1,4 +1,5 @@
-import { bodyTurnStep, bodyVerticalStep, bodyTiltStep, bodyZposStep, bodyXposStep } from './body-nine-axis.ts';
+import { headPhysicsStep, headJawStep } from './nine-axis.ts';
+import { bodyTurnStep, bodyVerticalStep, bodyTiltStep, bodyZposStep, bodyXposStep, bodyPhysicsStep, bodyShadingStep } from './body-nine-axis.ts';
 import { stepKnowledge, type KnowledgeRole } from './knowledge.ts';
 import type { AgentStep } from './agents/models.ts';
 
@@ -34,17 +35,17 @@ const agents: Record<AgentStep, { section: string; step: string; role?: Knowledg
   shadow_maps: { section: 'shadow', step: 'step01_normal-depth' },
   nine_axis_view_frames: { section: 'nine-axis', step: 'step02_frames' },
   nine_axis_head: { section: 'nine-axis', step: 'step03_angles' },
-  nine_axis_head_jaw: { section: 'nine-axis', step: 'step07_jaw-line' },
+  nine_axis_head_jaw: { section: 'nine-axis', step: headJawStep },
   nine_axis_head_hair: { section: 'nine-axis', step: 'step04_hair' },
   nine_axis_head_accessories: { section: 'nine-axis', step: 'step05_head-accessories' },
-  nine_axis_head_physics: { section: 'nine-axis', step: 'step08_head-physics' },
+  nine_axis_head_physics: { section: 'nine-axis', step: headPhysicsStep },
   body_nine_axis_turn: { section: 'body-nine-axis', step: bodyTurnStep },
   body_nine_axis_vertical: { section: 'body-nine-axis', step: bodyVerticalStep },
   body_nine_axis_tilt: { section: 'body-nine-axis', step: bodyTiltStep },
   body_nine_axis_zpos: { section: 'body-nine-axis', step: bodyZposStep },
   body_nine_axis_xpos: { section: 'body-nine-axis', step: bodyXposStep },
-  body_nine_axis_shading: { section: 'body-nine-axis', step: 'step06_body-shading' },
-  body_nine_axis_physics: { section: 'body-nine-axis', step: 'step07_body-physics' },
+  body_nine_axis_shading: { section: 'body-nine-axis', step: bodyShadingStep },
+  body_nine_axis_physics: { section: 'body-nine-axis', step: bodyPhysicsStep },
   facial_rig_artwork: { section: 'facial-rig', step: 'step01_artwork' },
   facial_rig_clean_overlays: { section: 'facial-rig', step: 'step02_clean-overlays' },
   facial_rig_mouth: { section: 'facial-rig', step: 'step03_mouth' },

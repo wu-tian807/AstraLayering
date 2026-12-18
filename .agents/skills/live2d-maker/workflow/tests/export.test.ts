@@ -86,7 +86,7 @@ test('configured maps and completed post-shadow files follow their declarations'
   await f.manager.seed('normal-depth', ['lighting/normal.png', 'lighting/depth.png'], 'step01_normal-depth');
   const files = ['forms/body-physics.json', 'animations/idle.motion3.json', 'expressions/smile.exp3.json'];
   for (const path of files) await f.put(path, '{}');
-  await f.manager.seed('body-nine-axis', files, 'step07_body-physics');
+  await f.manager.seed('body-nine-axis', files, 'step06_body-physics');
   await exportCompletedRun({ name: f.name, dir: f.dir, output });
   for (const path of files) assert.equal(await readFile(join(output, path), 'utf8'), '{}');
   for (const name of ['normal', 'depth']) assert.deepEqual(await readFile(join(output, 'lighting', name + '.png')), f.png);
@@ -106,7 +106,8 @@ test('live export requires completed physics and the selected route, including o
   await f.manager.persist();
   await f.put('physics.json', '{}');
   await assert.rejects(publish(), /物理模型/);
-  await f.manager.seed('nine-axis', ['physics.json'], 'step08_head-physics');
+  await f.manager.seed('nine-axis', ['physics.json'], 'step07_head-physics');
+  await f.manager.seed('nine-axis', ['character.kra', 'shadows.json'], 'step08_jaw-line');
   await publish();
   assert.equal(await readFile(join(output, 'physics.json'), 'utf8'), '{}');
 });

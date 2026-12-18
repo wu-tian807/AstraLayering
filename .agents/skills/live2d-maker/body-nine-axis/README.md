@@ -2,10 +2,10 @@
 
 ## 累计模型流程
 
-从已完成的头部 `nine-axis/step08_head-physics` 接续。工作目录为本 skill 根目录。
+从已完成的头部 `nine-axis/step08_jaw-line` 接续。工作目录为本 skill 根目录。
 
 ```sh
-pnpm nine-axis --name <任务名> --dir <绝对运行根目录> --step step08_head-physics
+pnpm nine-axis --name <任务名> --dir <绝对运行根目录> --step step08_jaw-line
 pnpm body-nine-axis --name <任务名> --dir <绝对运行根目录> --krita <可执行文件> --from-step step01 --to-step step07
 ```
 
@@ -13,7 +13,7 @@ pnpm body-nine-axis --name <任务名> --dir <绝对运行根目录> --krita <�
 
 步骤状态、Agent 请求和过程图见[运行目录与恢复](../workflow/README.md#输入产物与续跑)。继续保留原会话，恢复从当前进度换会话，重试只撤回目标及受影响的交付。
 
-[bodyModels](physics-stage.ts) 定义[模型交接](../shared/README.md#累计模型快照)。身体步骤使用根目录的画稿和累计模型表，各步按形变应用自由创建 `forms/*.json`。Step07 在 `physics.json` 添加身体物理。
+[bodyModels](physics-stage.ts) 定义[模型交接](../shared/README.md#累计模型快照)。身体步骤使用根目录的画稿和累计模型表，各步按形变应用自由创建 `forms/*.json`。Step06 在 `physics.json` 添加身体物理。
 
 | 步骤 | 交付 | 验收重点 |
 | --- | --- | --- |
@@ -22,8 +22,8 @@ pnpm body-nine-axis --name <任务名> --dir <绝对运行根目录> --krita <�
 | `step03_body-z` | bodyZ | 侧倾、承重和肩颈衔接 |
 | `step04_zpos` | `ParamBodyPosZ` 及其关键形 | 日常靠近与退远的透视，肩颈、衣物遮挡和支撑连贯 |
 | `step05_xpos` | bodyPosX | 固定画幅看角色整体移位，站姿向移动侧迈开一步。依托固定支撑、无法挪位时可留空 |
-| `step06_body-shading` | bodyShading、KRA 和投影 | 修补运动露底，按实际姿态调整明暗和投影 |
-| `step07_body-physics` | physics、physics.json 与内部输入 | 俯仰、转身、侧倾、已有的横移、联合运动 |
+| `step06_body-physics` | physics、physics.json 与内部输入 | 躯干与四肢联动、衣裙与垂饰物理、联合运动 |
+| `step07_body-shading` | 沿用当前画稿与投影，按需修画、调整投影关系或补充关键形 | 按遮挡修正袖影与裙下投影，另据站姿、服装和下沉幅度判断是否需要从脚底向上渐隐的下蹲暗部 |
 
 Step04 在 Step03 的姿势上制作日常远近，Step05 继承这份快照。前倾的制作资料保存在 [step94_body-distance](../knowledge/body-nine-axis/step94_body-distance)，留给后续独立快捷键动作设计。它不参加调度、快照继承或导出。
 
@@ -41,8 +41,10 @@ Step05 的 [draw_step_guide](../knowledge/body-nine-axis/step05_xpos/tools/draw_
 
 横移的 `left`、`right` 表示两侧站定的姿势。站姿在整个行程内都能双脚着地。参照图的左右半程用于观察插值，和中位、两端共用同一取景。移动过程中短暂的提脚留待后续物理制作。
 
-若坐姿、倚靠或构图只适合整幅跟随，Step05 保留空的本地关键形组，移除横移参数和绑定，Step06 相应省略横移明暗，Step07 省略横移驱动与该轮。
+若坐姿、倚靠或构图只适合整幅跟随，Step05 保留空的本地关键形组，移除横移参数和绑定。Step06 按角色已有的自由度制作物理，Step07 按实际姿势处理明暗。
 
-Step07 用 `ParamHeadInputX/Y/Z`、`ParamBodyInputX/Y/Z` 和已有横移对应的 `ParamBodyPosInputX` 驱动姿势，再求解末梢链。本地形变按各自的原始来源叠加。只调时序或输入时保留已有形状。流程只制作无源物理。
+Step06 用 `ParamHeadInputX/Y/Z`、`ParamBodyInputX/Y/Z` 和已有横移对应的 `ParamBodyPosInputX` 驱动姿势，再求解末梢链。本地形变按各自的原始来源叠加。只调时序或输入时保留已有形状。流程只制作无源物理。
 
-位置 Y 暂不制作。位置 Z 保留为直接可调的模型姿势，暂不接入物理、面捕映射或宿主缩放。工作台可直接绑定模型参数，面捕信号则经已有映射驱动参数。固定画幅预览不模拟宿主移动。
+Step07 在同一会话分两轮。先核对已有衣物、手臂与挂饰的投影关系、父级随动和受影裁切，修正局部偏差。再补齐动作露底与姿态明暗，按衣着和屈膝表现决定是否增加由脚底向上渐隐的暗部。两轮共用画稿与关键形，接续时从未完成的轮次开始。
+
+位置 Y 暂不制作。位置 Z 保留为直接可调的日常远近姿势，可作为身体物理的输入，暂不接入面捕映射或宿主缩放。工作台可直接绑定模型参数，面捕信号则经已有映射驱动参数。固定画幅预览不模拟宿主移动。

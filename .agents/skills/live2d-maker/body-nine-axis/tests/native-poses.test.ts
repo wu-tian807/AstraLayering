@@ -422,7 +422,7 @@ test('body workflow selects only the current cumulative stages', async () => {
   const { bodyModels } = await import('../physics-stage.ts');
   assert.deepEqual(bodyModels.ids, [
     'step01_body-x', 'step02_body-y', 'step03_body-z',
-    'step04_zpos', 'step05_xpos', 'step06_body-shading', 'step07_body-physics',
+    'step04_zpos', 'step05_xpos', 'step06_body-physics', 'step07_body-shading',
   ]);
   assert.equal(bodyModels.stage(bodyZposStep).previous, bodyModels.stage(bodyTiltStep));
   assert.equal(bodyModels.stage(bodyXposStep).previous, bodyModels.stage(bodyZposStep));

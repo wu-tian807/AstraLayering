@@ -1,25 +1,13 @@
 {
   "main": {
     "initial": [
-      "prompts/俯仰.md"
+      "prompts/躯干与四肢联动.md"
     ],
     "then": [
       {
-        "id": "x",
+        "id": "garments",
         "prompts": [
-          "prompts/转身.md"
-        ]
-      },
-      {
-        "id": "z",
-        "prompts": [
-          "prompts/侧倾.md"
-        ]
-      },
-      {
-        "id": "xpos",
-        "prompts": [
-          "prompts/横移.md"
+          "prompts/衣裙与垂饰物理.md"
         ]
       },
       {
@@ -32,6 +20,7 @@
     "tools": [
       "inspect_physics",
       "edit_physics",
+      "edit_deformer",
       "edit_parameter",
       "edit_form",
       "inspect_rig",

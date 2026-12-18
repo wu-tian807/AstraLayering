@@ -1,10 +1,15 @@
 {
   "main": {
     "initial": [
-      "prompts/身体明暗.md"
+      "prompts/投影挂载与修形.md"
+    ],
+    "then": [
+      { "id": "shading", "prompts": ["prompts/身体明暗.md"] }
     ],
     "tools": [
       "krita",
+      "edit_shadows",
+      "inspect_physics",
       "view_bitmap",
       "inspect_rig",
       "edit_deformer",
