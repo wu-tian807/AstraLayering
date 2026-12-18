@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { constants } from 'node:buffer';
+import { isDeepStrictEqual } from 'node:util';
 import { createRigEvaluator } from '../shared/deformer/evaluate.js';
 import { resolveGroup, rigGeometry } from '../shared/deformer/mutate.js';
 import type { Bbox, EvaluatedDrawable, ParameterBinding, StepSnapshot, Vec2 } from '../shared/deformer/types.js';
@@ -11,7 +12,7 @@ import type { Deformer, Mode } from './poses.ts';
 import type { Diagnostic } from './sources.ts';
 
 export type BakeTarget = { mesh: Mesh; bounds: Bounds; paintBounds: Bounds; hidden: boolean; groupMask: boolean; anchor?: string };
-type SampleAxis = { parameter: Parameter; keys: number[] };
+type SampleAxis = { parameter: Parameter; keys: number[]; constraints?: Morph['constraints'] };
 type Pose = Record<string, number>;
 type Frame = Map<string, EvaluatedDrawable>;
 
@@ -64,6 +65,9 @@ export function prepareRigPoses(snapshot: StepSnapshot, diagnostics: Diagnostic[
     }
   }
   const separateOpacity = new Set([...opacityByMesh.values()].filter(ids => ids.size > 1).flatMap(ids => [...ids]));
+  for (const track of bindings) {
+    if (track.constraints?.length && track.axes.length === 1) separateOpacity.add(track.axes[0].parameterId);
+  }
   for (const ids of opacityByMesh.values()) {
     for (const id of ids) if (!separateOpacity.has(id)) appearanceParamIds.add(id);
   }
@@ -111,10 +115,17 @@ export function prepareRigPoses(snapshot: StepSnapshot, diagnostics: Diagnostic[
   const animatedVisibility = new Set(snapshot.layers.filter(layer => visibilityNodes.has(layer.uuid)).map(layer => layer.uuid));
   if (mode === 'fit') diagnostics.push({ severity: 'loss', code: 'RIG_V3_FIT_UNSUPPORTED',
     message: 'v3 快照使用 ArtMesh 烘焙，Warp 拟合仅适用于旧版九轴模型。' });
-  if (bindings.some(track => track.mode === 'blend' && track.constraints?.length)) {
-    diagnostics.push({ severity: 'loss', code: 'RIG_V3_BLEND_CONSTRAINT',
-      message: 'BlendShape 约束按各参数分别采样，约束响应会有偏差。' });
-  }
+  // Sample full-strength deltas. Cubism applies the live constraint once,
+  // including when its weight at the controlling parameter's default is zero.
+  const samplingBindings = bindings.map(track => {
+    if (!track.constraints?.length) return track;
+    if (track.axes.length !== 1 || byParameter.get(track.axes[0].parameterId)?.kind !== 'blend_shape') {
+      diagnostics.push({ severity: 'loss', code: 'RIG_V3_BLEND_CONSTRAINT', objectId: track.id,
+        message: `${track.id} 无法作为原生单轴 BlendShape 保留约束。` });
+      return track;
+    }
+    return { ...track, constraints: [] };
+  });
   if (Object.values(snapshot.deformers.layerOverrides ?? {}).some(override => override.textureRepeat)) {
     diagnostics.push({ severity: 'loss', code: 'RIG_V3_TEXTURE_REPEAT', message: '贴图图集使用 Clamp，省略 v3 贴图重复设置。' });
   }
@@ -150,7 +161,9 @@ export function prepareRigPoses(snapshot: StepSnapshot, diagnostics: Diagnostic[
 
   function axesFor(id: string) {
     const tracks = relevantTracks(id);
-    const byId = Map.groupBy(tracks.flatMap(track => track.axes), axis => axis.parameterId);
+    const byId = Map.groupBy(tracks.flatMap(track => track.axes.map(axis => ({
+      ...axis, constraints: track.constraints ?? [],
+    }))), axis => axis.parameterId);
     return [...byId].map(([runtimeId, axes]): SampleAxis => {
       const parameter = byParameter.get(runtimeId)!;
       // Corrective tracks may introduce their own transition keys between primary poses.
@@ -162,7 +175,19 @@ export function prepareRigPoses(snapshot: StepSnapshot, diagnostics: Diagnostic[
         keys.add(parameter.minimum);
         keys.add(parameter.maximum);
       }
-      return { parameter, keys: [...keys].sort((a, b) => a - b) };
+      const result: SampleAxis = { parameter, keys: [...keys].sort((a, b) => a - b) };
+      if (parameter.kind === 'blend_shape' && axes.some(axis => axis.constraints.length)) {
+        const constraints = axes[0].constraints;
+        if (axes.some(axis => !isDeepStrictEqual(axis.constraints, constraints))) {
+          diagnostics.push({ severity: 'loss', code: 'RIG_V3_BLEND_CONSTRAINT', objectId: id,
+            message: `${id} 上的 ${runtimeId} 使用了不同的约束，不能合并为同一个 BlendShape。` });
+        } else {
+          result.constraints = constraints.map(c => ({
+            parameter: byParameter.get(c.parameterId)!.id, keys: c.keys, weights: c.weights,
+          }));
+        }
+      }
+      return result;
     }).filter(axis => axis.keys.length > 1);
   }
 
@@ -216,7 +241,8 @@ export function prepareRigPoses(snapshot: StepSnapshot, diagnostics: Diagnostic[
       deformers: tree.deformers.map(d => d.parent && rotations.has(d.parent) ? { ...d, parent: null } : d),
       parents: Object.fromEntries(Object.entries(tree.parents ?? {}).filter(([, p]) => !p || !rotations.has(p))),
     } : tree;
-    const evaluator = createRigEvaluator({ ...snapshot, deformers: localTree, layers: catalog });
+    const evaluator = createRigEvaluator({ ...snapshot, deformers: localTree, layers: catalog,
+      parameters: { ...snapshot.parameters, bindings: samplingBindings } });
     const evaluate = (pose?: Pose) => evaluator.evaluate(pose, { applyPhysics: false, includeHiddenGeometry: true });
     const base = new Map(evaluate().drawables.map(drawable => [drawable.id, drawable]));
     const finishCorrections: (() => void)[] = [];
@@ -394,8 +420,8 @@ export function prepareRigPoses(snapshot: StepSnapshot, diagnostics: Diagnostic[
           });
         }
       }
-      if (!unusedHidden) for (const { parameter, keys } of axes.filter(axis => axis.parameter.kind === 'blend_shape')) {
-        const morph: Morph = { parameter: parameter.id, keys, baseIndex: keys.indexOf(parameter.default_value), positions: [] };
+      if (!unusedHidden) for (const { parameter, keys, constraints } of axes.filter(axis => axis.parameter.kind === 'blend_shape')) {
+        const morph: Morph = { parameter: parameter.id, keys, baseIndex: keys.indexOf(parameter.default_value), positions: [], constraints };
         mesh.morphs.push(morph);
         keys.forEach((value, index) => enqueue([[parameter.runtime_id, value]], frame => {
           if (rest && opacityByMesh.get(id)?.has(parameter.runtime_id)) {

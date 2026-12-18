@@ -108,6 +108,15 @@ struct Morph {
     base_index: usize,
     positions: Vec<Vec<[f32; 2]>>,
     opacity_deltas: Option<Vec<f32>>,
+    #[serde(default)]
+    constraints: Vec<MorphConstraint>,
+}
+
+#[derive(Deserialize)]
+struct MorphConstraint {
+    parameter: String,
+    keys: Vec<f32>,
+    weights: Vec<f32>,
 }
 
 fn id() -> String {
@@ -250,9 +259,18 @@ fn build(model: Model) -> Result<DocumentState, Status> {
                 id: table.clone(), parameter_id: morph.parameter, keys: morph.keys, base_key_idx: morph.base_index,
                 samples: Default::default(), base_sample_id: Default::default(),
             })?;
+            let mut constraint_ids = Vec::new();
+            for constraint in morph.constraints {
+                let key = id();
+                builder.create_blend_constraint(BlendShapeConstraint {
+                    id: key.clone(), parameter_id: constraint.parameter,
+                    keys: constraint.keys, weights: constraint.weights, samples: Vec::new(),
+                })?;
+                constraint_ids.push(key);
+            }
             builder.create_blend_binding(BlendShapeBinding {
                 id: id(), target_id: item.id.clone(), key_table_id: table,
-                target_kind: BlendShapeTargetKind::Mesh, constraint_ids: Vec::new(),
+                target_kind: BlendShapeTargetKind::Mesh, constraint_ids,
                 keyforms: DeltaKeyforms::Mesh(morph.positions.iter().enumerate().map(|(i, sample)| DeltaMeshKeyform {
                     positions: points(sample),
                     opacity: morph.opacity_deltas.as_ref().map(|d| d[i]),

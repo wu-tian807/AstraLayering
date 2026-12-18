@@ -5,7 +5,10 @@ import type { PhysicsDocument as RigPhysics } from '../shared/deformer/types.js'
 
 export type Parameter = { id: string; runtime_id: string; name: string; minimum: number; maximum: number;
   default_value: number; kind?: 'blend_shape'; repeat?: boolean };
-export type Morph = { parameter: string; keys: number[]; baseIndex: number; positions: Point[][]; opacityDeltas?: number[] };
+export type Morph = {
+  parameter: string; keys: number[]; baseIndex: number; positions: Point[][]; opacityDeltas?: number[];
+  constraints?: { parameter: string; keys: number[]; weights: number[] }[];
+};
 const target = (parameter_id: string) => ({ kind: 'resolved', parameter_id });
 const ref = (Id: string) => ({ Target: 'Parameter', Id });
 const vector = ([X, Y]: Point) => ({ X, Y });

@@ -78,6 +78,9 @@ test('completed v3 KRA, group masking, native parameters and physics reach the C
   }
   const driven = seedBodyDrives(snapshot);
   driven.vtube = fixtureTracking(driven.parameters, { reverseX: false, reverseZ: true, movement: 'model' });
+  const lift = driven.parameters.bindings.find(b => b.id === 'lift')!;
+  assert.ok(lift.mode === 'blend');
+  lift.constraints = [{ parameterId: 'ParamAngleX', keys: [-30, 0, 25], weights: [0, 0.25, 1] }];
   await mkdir(join(root, step), { recursive: true });
   const png = await sharp({ create: { width: 64, height: 64, channels: 4, background: '#f8c3aa' } }).png().toBuffer();
   const document = join(root, step, 'character.kra');
@@ -140,6 +143,19 @@ test('completed v3 KRA, group masking, native parameters and physics reach the C
   assert.deepEqual(movedMask.positions[0], movedHair.positions[0]);
   assert.deepEqual(hairMesh.morphs[0].keys, [-2, 0, 3, 6]);
   assert.equal(hairMesh.morphs[0].baseIndex, 1);
+  // The runtime applies the 0.25 rest weight. Baking it here would attenuate twice.
+  assert.equal(hairMesh.morphs[0].positions[2][0][0], 2);
+  assert.deepEqual(hairMesh.morphs[0].constraints, [
+    { parameter: poses.parameters[0].id, keys: [-30, 0, 25], weights: [0, 0.25, 1] },
+  ]);
+  assert.deepEqual(maskMesh.morphs[0].constraints, hairMesh.morphs[0].constraints);
+  const mixed = structuredClone(driven);
+  mixed.parameters.bindings.push({ ...lift, id: 'independent-lift', constraints: [] });
+  const mixedDiagnostics: Diagnostic[] = [];
+  prepareRigPoses(mixed, mixedDiagnostics, 'bake').bake(new Map([
+    [hair, { ...target, bounds: [...target.bounds], paintBounds: [...target.paintBounds], mesh: { ...hairMesh }, groupMask: false }],
+  ]), false);
+  assert.ok(mixedDiagnostics.some(d => d.code === 'RIG_V3_BLEND_CONSTRAINT' && d.severity === 'loss'));
   assert.equal(poses.physics?.wire.PhysicsSettings.at(-1)!.Input[1].Type, 'Y');
   for (const asset of ir.model.assets) asset.bytes = png.length;
   const textures = ir.model.assets.map(() => png);
@@ -152,16 +168,21 @@ test('completed v3 KRA, group masking, native parameters and physics reach the C
   const fringe = editable.physics!.data.settings.find(group => group.external_id === 'fringe')!;
   fringe.inputs = fringe.inputs.filter(input => input.kind !== 'Y');
   const cmo = await runCubismWasm({ ...request, model: editable, format: 'cmo3', operation: 'encode' }, textures);
-  const cmoRead = await runCubismWasm<{ physicsGroups: unknown; blendShapes: number }>(
+  const cmoRead = await runCubismWasm<{ physicsGroups: unknown; blendShapes: number; blendConstraints: number }>(
     { operation: 'roundtrip', format: 'cmo3', name: '' }, [cmo.bytes],
   );
   assert.equal((cmoRead.physicsGroups as unknown[]).length, driven.physics!.groups.length);
   assert.deepEqual((cmoRead.physicsGroups as unknown[]).slice(-1), [{ id: 'fringe', inputs: 1, outputs: 1, vertices: 2 }]);
   assert.equal(cmoRead.blendShapes, 2);
+  assert.equal(cmoRead.blendConstraints, 2);
   lowerModelForMoc3V5(request.model);
   const moc = await runCubismWasm({ ...request, format: 'moc3', operation: 'encode' }, textures);
   assert.equal(moc.bytes.toString('ascii', 0, 4), 'MOC3');
   assert.equal(moc.bytes[4], 5);
+  const mocRead = await runCubismWasm<{ blendConstraints: number }>(
+    { operation: 'roundtrip', format: 'moc3', name: '' }, [moc.bytes],
+  );
+  assert.equal(mocRead.blendConstraints, 2);
   for (const asset of ir.model.assets) ir.pngs.set(asset.id, png);
   const zip = unzipSync(packageRuntime('physics', ir, moc).bytes);
   const json = (path: string) => JSON.parse(Buffer.from(zip[path]).toString());
