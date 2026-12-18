@@ -25,6 +25,15 @@
     "priors": [
       {
         "match": [
+          "head_accessories",
+          "head_accessories/*"
+        ],
+        "prompts": [
+          "prompts/priors/head-accessories.md"
+        ]
+      },
+      {
+        "match": [
           "face"
         ],
         "prompts": [
