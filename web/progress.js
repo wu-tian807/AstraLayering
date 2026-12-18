@@ -87,7 +87,7 @@ export const sectionSteps = [
     { ...step('step04_hair', '头发制作', 'pending', [], '同一会话完成四轮左右转头、整头发抬头、低头与二维斜角。'),
       rounds: Object.entries({ front: '前发', side: '侧发', back: '后发', remaining: '其余头发',
         up: '头发抬头', down: '头发低头', xy: '头发二维斜角' }).map(([id, title]) => ({ id, title, status: 'pending' })) },
-    step('step05_head-accessories', '头部饰品', 'pending', [], '跟随脸和发束，检查各角度的佩戴位置和遮挡。'),
+    step('step05_head-accessories', '头部其他物件', 'pending', [], '同会话分两轮：先制作贴合与刚性随动件，再制作兽角、帽子、立体眼镜与面具等强纵深立体件。'),
     step('step06_head-roll', '头部 Z 轴', 'pending', [], '根据已完成的头部模型生成有限幅度的歪头。'),
     step('step07_head-physics', '头部物理', 'pending', [], '同会话分两轮：先制作头发惯性随动，再按需制作兽耳与柔软头饰物理。'),
     step('step08_jaw-line', '下颌线与头部阴影', 'pending', [], '先处理已有投影挂载与修形，再完成下颌线、头颈衔接和转面明暗。')],

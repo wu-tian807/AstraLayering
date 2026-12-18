@@ -58,7 +58,7 @@ step01_video：直接读取上游 KRA，裁切正面参考并生成 left/up/down
 step02_frames：同一会话从三段视频选取主参考及有用的过渡帧，交付选帧目录与清单。
 step03_angles：同一个 agent 制作左右转头、抬头、低头和二维转面。
 step04_hair：继承 Step03 脸部快照。先做前发、侧发、后发、其余头发左右转面，再在同一会话做整头发抬头、低头和二维斜角。
-step05_head-accessories：接续已完成的脸和头发制作头饰。
+step05_head-accessories：接续已完成的脸和头发，分两轮制作头部其他物件（先贴合随动件，再兽角/帽子/立体眼镜/面具等强纵深件）。
 step06_head-roll：生成 ±${HEAD_ROLL_LIMIT}° 的独立 Z 轴倾斜。
 step07_head-physics：在已完成的三轴模型上制作头发及悬垂饰品物理。
 step08_jaw-line：先处理已有投影挂载与修形，再完成下颌线、头颈衔接和转面明暗。
@@ -322,7 +322,7 @@ export async function runWorkflow(options: NineAxisOptions, dependencies: NineAx
   const runFinishing = async (id: FinishingStep) => {
     const accessories = id === headAccessoriesStep;
     const role = accessories ? 'nine_axis_head_accessories' : 'nine_axis_head_jaw';
-    const name = accessories ? '头饰' : '下颌线与头部阴影';
+    const name = accessories ? '头部其他物件' : '下颌线与头部阴影';
     const knowledge = stepKnowledge('nine-axis', id);
     const rounds = knowledge.rounds('main');
     const prompt = (round: typeof rounds[number]) => knowledge.render('main', {}, { taskRoot: task, round });
@@ -340,24 +340,22 @@ export async function runWorkflow(options: NineAxisOptions, dependencies: NineAx
         createInspectRigTool(scope), createEditDeformerTool(scope), createEditParameterTool(scope), createEditFormTool(scope),
         createFitFormTool(scope), createInspectParametersTool(scope), createViewRigTool(scope, { editablePhysics: !accessories }), ...(contour?.tools ?? [])];
       const runner = injected ?? agents();
-      if (accessories) {
-        await runAgentTurn(runner, directory, stepDir, {
-          step: role, knowledge: id, name, tools, prompt: prompt(rounds[0]), verify, onImageSaved: contour?.onImageSaved,
-        }, options.signal);
-      } else {
-        const completed = completedRounds(rounds.map(round => round.id));
-        if (completed.length === rounds.length) await verify();
-        await runContinuation({
-          rounds, completed, signal: options.signal,
-          async run(round, { first }) {
-            await runAgentTurn(runner, directory, stepDir, {
-              step: role, knowledge: id, name: first ? '头部投影挂载与修形' : '下颌线与转面明暗',
-              unit: round.id, tools, prompt: prompt(round), resumeContext: first ? undefined : prompt(rounds[0]), verify,
-            }, options.signal);
-          },
-          async commit() {},
-        });
-      }
+      const completed = completedRounds(rounds.map(round => round.id));
+      if (completed.length === rounds.length) await verify();
+      await runContinuation({
+        rounds, completed, signal: options.signal,
+        async run(round, { first }) {
+          const roundName = accessories
+            ? (first ? '头部贴合与随动件' : '头部强纵深立体件')
+            : (first ? '头部投影挂载与修形' : '下颌线与转面明暗');
+          await runAgentTurn(runner, directory, stepDir, {
+            step: role, knowledge: id, name: roundName,
+            unit: round.id, tools, prompt: prompt(round), resumeContext: first ? undefined : prompt(rounds[0]), verify,
+            onImageSaved: contour?.onImageSaved,
+          }, options.signal);
+        },
+        async commit() {},
+      });
       summary = 'nine-axis/' + id + ' 已完成：' + name;
     });
   };

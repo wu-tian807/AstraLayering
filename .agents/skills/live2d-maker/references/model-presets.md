@@ -29,7 +29,7 @@
 | 头部参考选帧（`step02_frames`） | `gpt-6.3-astra-medium` | `nine_axis_view_frames_agent_model` |
 | 头部脸部九轴（`step03_angles`） | `gpt-6.3-astra-high` | `nine_axis_head_agent_model` |
 | 头部头发九轴（`step04_hair`） | `gpt-6.3-astra-high` | `nine_axis_head_hair_agent_model` |
-| 头部饰品九轴（`step05_head-accessories`） | `gpt-6.3-astra-medium` | `nine_axis_head_accessories_agent_model` |
+| 头部其他物件九轴（`step05_head-accessories`） | `gpt-6.3-astra-high` | `nine_axis_head_accessories_agent_model` |
 | 头部物理（`step07_head-physics`） | `gpt-6.3-astra-high` | `nine_axis_head_physics_agent_model` |
 | 头部投影与下颌线（`step08_jaw-line`） | `gpt-6.3-astra-high` | `nine_axis_head_jaw_agent_model` |
 | 身体几何 X/Y/Z | `gpt-6.3-astra-high` | `body_nine_axis_xyz_agent_model` |

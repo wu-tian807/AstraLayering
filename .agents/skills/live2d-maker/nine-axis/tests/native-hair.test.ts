@@ -197,8 +197,19 @@ test('native hair continues the same seven-round snapshot after interruption wit
     await mkdir(masks, { recursive: true });
     const previous = await readFile(join(hair, 'character.kra'));
     const edited = Buffer.from(zipSync({ 'maindoc.xml': strToU8(xml), 'mergedimage.png': png, 'fixture': strToU8('edited') }));
-    let calls = 0, mountCalls = 0;
+    let calls = 0, accessoryDepthCalls = 0, mountCalls = 0;
     const finishingAgent = { async run(task: AgentTask) {
+      if (task.step === 'nine_axis_head_accessories' && task.resumeContext) {
+        accessoryDepthCalls++;
+        assert.equal(task.name, '头部强纵深立体件');
+        assert.ok(task.prompt.includes(join(taskRoot, 'frames/up.png')));
+        assert.ok(task.prompt.includes(join(taskRoot, 'frames/down.png')));
+        assert.doesNotMatch(task.prompt, /\{(?:uri|reference):/);
+        assert.equal(task.tools?.some(tool => tool.name === 'trace_alpha_contour'), true);
+        if (accessoryDepthCalls === 1) throw Error('interrupted accessory depth');
+        // Zero-edit delivery in depth round when no deep head objects exist.
+        return { text: '无强纵深头部物件，保持原模型交付', threadId: task.step, images: [], harness: 'codex' as const };
+      }
       if (task.step === 'nine_axis_head_jaw' && !task.resumeContext) {
         mountCalls++;
         const tools = new Map(task.tools!.map(tool => [tool.name, tool]));
@@ -224,6 +235,12 @@ test('native hair continues the same seven-round snapshot after interruption wit
       assert.equal(task.tools?.some(tool => tool.name === 'edit_shadows'), !first);
       for (const tool of ['krita', 'inspect_rig', 'edit_deformer', 'edit_form', 'fit_form', 'view_rig']) {
         assert.ok(task.tools?.some(t => t.name === tool), tool);
+      }
+      if (first) {
+        assert.equal(task.name, '头部贴合与随动件');
+        assert.ok(task.prompt.includes(join(taskRoot, 'frames/left.png')));
+        assert.ok(task.prompt.includes(join(taskRoot, 'frames/up.png')));
+        assert.ok(task.prompt.includes(join(taskRoot, 'frames/down.png')));
       }
       const kra = join(dir, 'character.kra');
       if (calls <= 3) assert.ok(task.prompt.includes(kra));
@@ -268,8 +285,15 @@ test('native hair continues the same seven-round snapshot after interruption wit
     const range = { name: 'case', dir: root, selection: { fromStep: accessories, toStep: accessories } };
     await runWorkflow({ ...range, dryRun: true }, deps);
     await assert.rejects(readFile(join(nine, accessories, 'shadows.json')), { code: 'ENOENT' });
+    await assert.rejects(runWorkflow(range, deps), /interrupted accessory depth/);
+    assert.equal(calls, 1);
+    assert.equal(accessoryDepthCalls, 1);
+    assert.deepEqual((await manager.execution('nine-axis/' + accessories)).units
+      .filter(unit => unit.state === 'completed').map(unit => unit.id), ['initial']);
+    await manager.recover('nine-axis/' + accessories, 'continue');
     await runWorkflow(range, deps);
     assert.equal(calls, 1);
+    assert.equal(accessoryDepthCalls, 2);
     assert.deepEqual(await manager.history.read(hairCommit, 'character.kra'), previous);
     const accessory = await manager.execution('nine-axis/' + accessories);
     assert.equal((await manager.history.read((await manager.history.find(accessory.executionId, accessory.dir))!, 'shadows.json')).toString(), document('original'));
