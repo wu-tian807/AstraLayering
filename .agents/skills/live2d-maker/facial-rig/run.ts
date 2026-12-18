@@ -40,7 +40,7 @@ pnpm facial-rig --name <任务名> [--dir <绝对运行根目录>] [--krita <可
   [--step <步骤> | --from-step <步骤> --to-step <步骤>] [--continue | --resume | --retry] [--to-eye-round <initial|smile|gaze>] [--dry-run]
 step01_artwork：继承上游九轴轻量表，沿用当前 KRA 与投影关系，由 Krita agent 审计眼/眉/嘴基础部件、嘴唇内部构型与睫毛投影，并按需补绘（不新增五官参数）。
 step02_clean-overlays：继承 step01_artwork 轻量表与画稿，由 Krita agent 关掉非基础特殊表情图案（星星眼、流汗、脸红等）的默认显隐开关（不新增五官参数）。
-step03_mouth：继承 step02_clean-overlays 画稿与累计模型，制作 4×4 精细二维嘴形（ParamMouthForm × ParamMouthOpenY，不写 vtube.json）。
+step03_mouth：继承 step02_clean-overlays 画稿与累计模型，制作二维精细嘴形（ParamMouthForm × ParamMouthOpenY，不写 vtube.json）。
 step04_brows：继承 step03_mouth 累计模型，制作左右眉六轴（ParamBrowLY/RY、Angle、Form，不写 vtube.json）。
 step05_eye-detail：继承 step04_brows 累计模型，对眼珠按角色画风做晶体精修与细节分层（不新增参数）。
 step06_eyes：继承 step05_eye-detail 画稿与累计模型，3 轮制作左右眼睁闭弧线、笑眼二维与视线二维（不写 vtube.json）。

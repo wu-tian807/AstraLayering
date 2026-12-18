@@ -94,7 +94,7 @@ export const sectionSteps = [
   nativeBodySteps,
   [step('step01_artwork', '五官画稿补全', 'pending', [], '复制上游 KRA 与 shadows.json，由 Krita agent 审计眼/眉/嘴基础部件、嘴唇构型与睫毛投影并按需补绘。'),
     step('step02_clean-overlays', '隐藏非基础图案', 'pending', [], '由 Krita agent 关掉非基础特殊表情图案（星星眼、流汗、脸红等）的默认可见开关。'),
-    step('step03_mouth', '嘴部绑定（4×4）', 'pending', [], '继承干净画稿与累计模型，制作 ParamMouthForm × ParamMouthOpenY 4×4 精细二维嘴形（不做 vtube.json）。'),
+    step('step03_mouth', '嘴部绑定（二维）', 'pending', [], '继承干净画稿与累计模型，制作 ParamMouthForm × ParamMouthOpenY 二维精细嘴形（不做 vtube.json）。'),
     step('step04_brows', '眉毛绑定（6 轴）', 'pending', [], '继承嘴部累计模型，制作左右眉高度、角度与形状六轴（不做 vtube.json）。'),
     step('step05_eye-detail', '眼部晶体精修', 'pending', [], '按角色画风对眼珠做晶体精修与细节分层（不新增参数）。'),
     step('step06_eyes', '眼部几何绑定', 'pending', [], '继承眼部精修画稿与累计模型，3 轮制作睁闭弧线、笑眼二维与视线二维（不做 vtube.json）。'),
