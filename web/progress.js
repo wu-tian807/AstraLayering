@@ -180,7 +180,6 @@ stepArtifacts.push(Object.fromEntries(nativeBodySteps.map(({ id, source }) => [i
   ...source === 'bodyShading' ? artwork : [], file('physics.json', '累计物理'),
   ...id === 'step08_body-vtube' ? [file('vtube.json', '头身面捕映射')] : [],
 ])])));
-stepArtifacts[7].step04_zpos = modelArtifacts('bodyPosZ');
 export function groupArtifacts(section, group, files = new Set()) {
   const svg = (path, label, draft) => [
     image(path.replace(/\.svg$/, '.draft.svg'), `${label} · 中间产物`),

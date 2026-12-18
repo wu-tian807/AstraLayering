@@ -127,7 +127,10 @@ test('the shadow and lighting branches share one card width while model stages r
     await page.locator(`[data-connection="${id}"]`).waitFor({ state: 'attached' });
   }
   assert.equal(await page.locator('[data-node="5:step01"] .shadow-references a').count(), 2);
-  assert.equal(await page.locator('[data-step="7:step06_body-shading"] .step-ordinal').textContent(), '06');
+  for (const step of ['step04_zpos', 'step06_body-physics', 'step07_body-shading', 'step08_body-vtube']) {
+    const ordinal = page.locator(`[data-step="7:${step}"] .step-ordinal`);
+    assert.equal(await ordinal.textContent(), step.slice(4, 6));
+  }
   for (const size of [{width: 809, height: 764}, {width: 1440, height: 960}]) {
     await page.setViewportSize(size);
     const boxes = await page.evaluate(() => {
