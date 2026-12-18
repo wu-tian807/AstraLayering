@@ -61,7 +61,7 @@ test('flow preview retains the right edge, manual zoom and a middle position acr
     assert.deepEqual(errors, []);
   });
 
-test('selecting a part and expanding its group details preserve the flow viewport', { timeout: 20_000 }, async t => {
+test('selecting groups and leaf parts keeps both phases in one fixed-width card', { timeout: 20_000 }, async t => {
   const root = await mkdtemp(join(tmpdir(), 'part-viewport-'));
   t.after(() => rm(root, { recursive: true, force: true }));
   const section = join(root, 'case');
@@ -89,12 +89,21 @@ test('selecting a part and expanding its group details preserve the flow viewpor
   await expandTree.click();
   assert.equal(await expandTree.getAttribute('aria-expanded'), 'true');
   await assertPosition();
+  const width = await card.evaluate(el => el.clientWidth);
+  const phases = card.locator('[data-phase] .phase-info');
+  assert.equal(await phases.count(), 2);
+  assert.equal(await card.locator('[data-group-toggle]').count(), 0);
+  assert.ok(await phases.last().isVisible());
+  const parent = await phases.last().innerText();
   await card.locator('[data-tree-group="face/upper_lip"]').click();
   assert.equal(await card.locator('.cycle-context b').textContent(), 'face/upper_lip');
   await assertPosition();
-  const toggleDetails = card.locator('.cycle-context [data-group-toggle]');
-  await toggleDetails.click();
-  assert.equal(await toggleDetails.getAttribute('aria-expanded'), 'true');
+  assert.notEqual(await phases.last().innerText(), parent);
+  assert.equal(await card.evaluate(el => el.clientWidth), width);
+  assert.ok(await card.locator('[data-svg-preview]').isVisible());
+  await card.locator('[data-tree-group="face"]').click();
+  assert.equal(await phases.last().innerText(), parent);
+  assert.equal(await card.evaluate(el => el.clientWidth), width);
   await assertPosition();
 });
 

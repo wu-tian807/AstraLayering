@@ -65,8 +65,10 @@ test('预览只读生效请求的回复与工具结论，同一步聚合工作�
     page.on('pageerror', error => errors.push(error.message));
     await page.goto(url + '/?name=test&page=preview&stage=0');
     const node = page.locator('[data-node="0:simplified"]');
-    await node.locator('.agent-reply').first().waitFor();
-    assert.deepEqual(await node.locator('.agent-reply').allTextContents(), ['painting\n最后的解释', 'review\n通过的依据']);
+    await node.locator('.agent-reply').last().waitFor();
+    await node.locator('[data-unit="painting"] summary').click();
+    assert.ok(await node.locator('.agent-reply').first().isVisible());
+    assert.deepEqual(await node.locator('.agent-reply').allTextContents(), ['最后的解释', '通过的依据']);
     assert.equal(await node.locator('.report-evidence').count(), 1);
     assert.match(await node.locator('.process-files > summary').first().innerText(), /2 个过程文件/);
     assert.deepEqual(errors, []);

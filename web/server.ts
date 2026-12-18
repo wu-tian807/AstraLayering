@@ -411,7 +411,7 @@ export async function createWorkbench({ settingsPath = join(root, '.web/settings
       if (taskSnapshot || cubismExport || path === '/artifact' || path === '/api/export') {
         if (url.searchParams.get('dir') !== requestDir) { json({ error: '追踪目录已改变' }, 409); return; }
         const name = url.searchParams.get('name') ?? '', directory = await task(name, requestDir);
-        if (taskSnapshot) { json(await snapshot(directory, name, requestDir)); return; }
+        if (taskSnapshot) { json(await snapshot(directory, name, requestDir, settings.knowledge)); return; }
         if (path === '/api/export/cmo3' || path === '/api/export/cmo3/inspect') {
           const query = url.searchParams;
           const options = { name, dir: requestDir, krita: settings.krita,
@@ -606,6 +606,7 @@ export async function createWorkbench({ settingsPath = join(root, '.web/settings
       staticFiles['/execution-state.js'] = 'execution-state.js';
       staticFiles['/nine-axis-flow.js'] = 'nine-axis-flow.js';
       staticFiles['/flow-step-ui.js'] = 'flow-step-ui.js';
+      staticFiles['/unit-progress.js'] = 'unit-progress.js';
       staticFiles['/cubism-export-dialog.js'] = 'cubism-export-dialog.js';
       staticFiles['/video-preview.js'] = 'video-preview.js';
       staticFiles['/parameter-catalog.js'] = '../.agents/skills/live2d-maker/shared/deformer/parameter-catalog.js';

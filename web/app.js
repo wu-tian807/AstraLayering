@@ -1,6 +1,6 @@
 import { facialStepPreviews, processFileList } from './process-files.js';
 import { sectionSteps as stepTemplates, groupLayers, stepArtifacts, groupArtifacts,
- groupSummary, groupPreviewArtifacts, groupStagePreviewArtifacts, groupStageNodes, replacementGroupDraft,
+ groupSummary, groupPreviewArtifacts, groupStageNodes, replacementGroupDraft,
  statusNames, displayStatus, statusLabel, workflowSectionHasProducts, workflowSectionVisible } from './progress.js';
 import { selectedTask, rememberTask } from './task-selection.js';
 import { renderReport } from './report-markdown.js';
@@ -10,6 +10,7 @@ import { createEnvEditor } from './env-editor.js';
 import { createSettings } from './settings-dialog.js';
 import { RigPreview } from './rig-preview.js';
 import { nineAxisStepCard } from './nine-axis-flow.js';
+import { unitProgress } from './unit-progress.js';
 import { flowStepHeading, flowStepList } from './flow-step-ui.js';
 import { partFiles, groupStepId, stepNeedsRecovery } from './step-paths.js';
 import { openCubismExport } from './cubism-export-dialog.js';
@@ -57,7 +58,7 @@ const state = {
  page:new URLSearchParams(location.search).get('page')||'project', name:selectedTask(initial.directory,tasks,new URLSearchParams(location.search).get('name')), loading:true,
  stage:0, selectedStep:'preparation', inspect:false, compare:false, asset:null, zoom:null, autoHeight:true, canvasLeft:0, canvasTop:0, lane:0, mergeShift:0,
  directory:initial.directory, ref:new URLSearchParams(location.search).get('ref')||'worktree', file:new URLSearchParams(location.search).get('file')||'', diff:false, configFilter:'', configFolders:new Map(), uploaded:null, configMode:new URLSearchParams(location.search).get('file')?'files':'env',
- collapsedSections:new Set(), collapsedSteps:new Set(), collapsedPhases:new Set(),
+ collapsedSections:new Set(), collapsedSteps:new Set(),
  details:new Map(),
 };
 const stages = [
@@ -135,17 +136,17 @@ function pageHeading() {
 }
 let archivedFiles = new Set();
 const assetLookup = new Map();
-const groupViews = {0:{selected:'',depth:-1,search:'',open:false,expanded:new Set()},2:{selected:'',depth:-1,search:'',open:false,expanded:new Set()}};
+const groupViews = {0:{selected:'',depth:-1,search:'',expanded:new Set()},2:{selected:'',depth:-1,search:'',expanded:new Set()}};
 // Expanded and collapsed sections survive a page reload (per browser tab).
 const viewKey='astra-layering-view';
 function saveView() {
- try{sessionStorage.setItem(viewKey,JSON.stringify({details:[...state.details],sections:[...state.collapsedSections],steps:[...state.collapsedSteps],phases:[...state.collapsedPhases],notice:state.noticeStatus,
+ try{sessionStorage.setItem(viewKey,JSON.stringify({details:[...state.details],sections:[...state.collapsedSections],steps:[...state.collapsedSteps],notice:state.noticeStatus,
   groups:Object.fromEntries(Object.entries(groupViews).map(([index,view])=>[index,{...view,expanded:[...view.expanded]}]))}));}catch{}
 }
 try{
  const saved=JSON.parse(sessionStorage.getItem(viewKey)||'null');
  if(saved){
-  state.details=new Map(saved.details);state.collapsedSections=new Set(saved.sections);state.collapsedSteps=new Set(saved.steps);state.collapsedPhases=new Set(saved.phases);state.noticeStatus=saved.notice;
+  state.details=new Map(saved.details);state.collapsedSections=new Set(saved.sections);state.collapsedSteps=new Set(saved.steps);state.noticeStatus=saved.notice;
   for(const [index,view] of Object.entries(saved.groups||{}))if(groupViews[index])Object.assign(groupViews[index],{...view,expanded:new Set(view.expanded)});
  }
 }catch{}
@@ -184,6 +185,8 @@ function applySnapshot(next) {
   }
  }
  sectionSteps=structuredClone(stepTemplates);
+ if(data.sections[7]?.states?.step04_zpos)
+  sectionSteps[7].splice(3,0,{id:'step04_zpos',title:'角色前后移动',note:'历史步骤',children:[]});
  if(state.stage===7&&!sectionSteps[7].some(step=>step.id===state.selectedStep))state.selectedStep=defaultStep(7);
  const nativeHeadSteps=data.sections[6]?.nativeSteps;
  if(nativeHeadSteps)sectionSteps[6]=sectionSteps[6].filter(step=>nativeHeadSteps.includes(step.id));
@@ -296,9 +299,6 @@ function inlineTreeRows(nodes,index,depth=0,flatView=false) {
   return `<div class="tree-row ${view.selected===node.id?'selected':''}" style="--depth:${depth}" title="${esc(node.id+' · '+status.text)}">${branch&&!flatView?`<button class="tree-toggle" data-tree-expand="${esc(node.id)}" data-tree-stage="${index}" aria-label="${open?'收起':'展开'} ${esc(node.id)}" aria-expanded="${open}">${icon(open?'down':'chevron')}</button>`:'<span class="tree-toggle"></span>'}<button class="tree-label" data-tree-group="${esc(node.id)}" data-tree-stage="${index}">${statusMark(status.status)}<span>${esc(node.id.split('/').at(-1))}</span><small>${esc(status.text)}</small></button></div>${open?inlineTreeRows(node.groups,index,depth+1):''}`;
  }).join('');
 }
-function svgPreviewPanel(index,group,items) {
- return `<section class="kra-preview-panel svg-preview-panel" data-svg-preview="${index}:outline" aria-label="${esc(group.id)} 三态 SVG"><h3>${icon('layers')}三态 SVG</h3><p class="preview-source" title="${esc(items[0]?.path||group.id)}">${esc(items[0]?.label||group.id)}</p><p class="preview-source">蓝色保留原图 · 橙色待重绘 · 透明留空</p>${items.length?artifacts(items,index,'outline','live-kra-artifacts'):'<p class="archive-gap">等待首次保存 SVG</p>'}</section>`;
-}
 // 继续 reuses sessions. 恢复 hands unfinished work to new sessions.
 // 重试 restores affected outputs from Git. All three preserve session history.
 // Each acts on the matching steps of the task at once, then runs the task again.
@@ -326,39 +326,56 @@ function stepToolbar() {
  const scope=action=>{const steps=recoverySteps(targets,action);return steps.length?`作用于 ${steps.length} 个步骤：${steps.map(stepLabel).join('、')}`:'从未完成处续跑';};
  return `<div class="step-toolbar" role="group" aria-label="任务恢复">${Object.keys(stepActionNames).map(action=>`<span class="step-action"><button class="${action==='continue'?'primary':'button'}" data-step-toolbar="${action}" aria-describedby="step-tip-${action}" ${!allowed(action)?'disabled':''}>${stepActionNames[action]}</button><span class="step-tip" role="tooltip" id="step-tip-${action}"><b>${stepActionNames[action]}</b>${!targets.length?'<span>使用保存的参数，从未完成处继续执行。</span>':stepActionHelp[action].map(line=>`<span>${line}</span>`).join('')}${!targets.length?'':!allowed(action)?'<small>当前没有适用的步骤。</small>':`<small>${esc(scope(action))}。<span class="nowrap">命令行 --${action}</span></small>`}</span></span>`).join('')}${exportButton}</div>`;
 }
-function groupPhaseNode(index,id,label,status,detail,items,number,hasPreview,missing) {
- const key=`${index}:${id}`,closed=state.collapsedPhases.has(key);
- return `<section class="cycle-phase ${status==='skipped'?'skipped-node':''} ${closed?'collapsed':''}" data-phase="${key}"><button data-phase-toggle="${key}" aria-expanded="${!closed}" aria-label="${closed?'展开':'收起'}${label}"><span class="cycle-number">${number}</span><b>${esc(label)}</b>${statusMark(status)}${icon(closed?'chevron':'down')}</button>${closed?'':`<p class="phase-state ${displayStatus(status)}" title="${esc(detail)}">${status==='skipped'?'无需执行':esc(statusLabel(status))}</p>${status==='throttled'?waitBox(detail):''}${missing?.length?errorBox('缺少交付产物：'+missing.join('、')):''}${artifacts(items,index,id,'phase-artifacts')}${status==='skipped'?'':hasPreview?'<span class="phase-explanation">SVG 见左侧预览</span>':!available(items).length?'<span class="phase-explanation">尚无本步骤产物</span>':''}`}</section>`;
-}
-function groupDetailPhases(index,group,phaseFiles) {
- const preview=groupStagePreviewArtifacts('outline',phaseFiles,archivedFiles,data.fileVersions);
- return groupStageNodes(group).map(({id,title,status,detail},i)=>{
+function groupDetail(index,group) {
+ const section=stages[index].id;
+ const files=groupArtifacts(section,group,archivedFiles);
+ const preview=groupPreviewArtifacts(group,files,archivedFiles,data.fileVersions);
+ const missing=data.sections[index]?.steps?.flatMap(step=>step.missing||[])
+  .filter(path=>path===partFiles(section).parts+'/'+group.id+'.svg');
+ const count=group.groups?.length||0;
+ const split=group.kind==='part'?'已是独立部件，无需继续拆分。'
+  :count?`拆出 ${count} 个直属子节点，点击左侧分组查看。`
+  :group.splitReason?'已确定拆分范围。':'判断哪些部分要独立成组或作为单个部件。';
+ const phases=groupStageNodes(group).map(({id,title,status,detail},i)=>{
   const outline=id==='outline';
-  const items=outline?phaseFiles.outline.filter(item=>!/\.svg$/i.test(item.path)):phaseFiles[id];
-  const missing=id==='outline'?data.sections[index]?.steps?.flatMap(step=>step.missing||[]).filter(path=>path===partFiles(stages[index].id).parts+'/'+group.id+'.svg'):[];
-  return (outline?svgPreviewPanel(index,group,preview):'')
-   +groupPhaseNode(index,id,title,status,outline?detail:group.splitReason||detail,items,i+1,outline&&preview.length>0,missing);
+  const purpose=outline?'沿部件轮廓标出保留、重绘和留空区域。':split;
+  const message=status==='throttled'?waitBox(detail):['failed','blocked'].includes(status)&&detail?errorBox(detail):'';
+  return `<section class="cycle-phase" data-phase="${index}:${id}">
+   <div class="phase-info">
+    <h4><span class="cycle-number">0${i+1}</span>${esc(title)}${statusMark(status)}<span class="phase-state ${displayStatus(status)}" title="${esc(detail)}">${status==='skipped'?'无需执行':esc(statusLabel(status))}</span></h4>
+    <p>${esc(purpose)}</p>${message}
+    ${outline&&missing?.length?errorBox('缺少交付产物：'+missing.join('、')):''}
+    ${!outline&&group.splitReason?`<p class="group-note">${esc(group.splitReason)}</p>`:''}
+   </div>
+   ${artifacts(files[id].filter(item=>!/\.svg$/i.test(item.path)),index,id,'phase-artifacts')}
+  </section>`;
  }).join('');
+ return `<div class="group-detail">${phases}
+  <section class="svg-preview-panel" data-svg-preview="${index}:outline" aria-label="${esc(group.id)} 三态 SVG">
+   <h3>三态 SVG</h3><p>蓝色保留原图 · 橙色待重绘 · 透明留空</p>
+   ${preview.length?artifacts(preview,index,'outline','group-svg'):'<p class="archive-gap">等待首次保存 SVG</p>'}
+  </section>
+  ${group.note?`<p class="group-note">${esc(group.note)}</p>`:''}
+ </div>`;
 }
 function groupCycle(index) {
  const roots=sectionTree(index), view=groupViews[index], layers=groupLayers(roots), all=flat(roots);
  const group=all.find(node=>node.id===view.selected)||roots[0];
  if(!group)return '<p class="empty-tree">尚无分组记录。分组生成后，这里会展示部件树和各节点的制作进度。</p>';
  const prefix=stages[index].id;
- const depth=layers.findIndex(nodes=>nodes.includes(group)), phaseFiles=groupArtifacts(prefix,group,archivedFiles);
+ const depth=layers.findIndex(nodes=>nodes.includes(group)), summary=groupSummary(group);
  const candidates=view.depth>=0?layers[view.depth]||[]:view.search?all:roots;
  const nodes=view.search?candidates.filter(node=>node.id.toLowerCase().includes(view.search.toLowerCase())):candidates;
- return `<div class="group-cycle" data-cycle="${index}"><p class="cycle-rule">提取与修刻三态 SVG → 拆分直属结构 → 下一层</p>
- <div class="cycle-context"><span>第 ${depth+1} 层</span><b title="${esc(group.id)}">${esc(group.id)}</b><button class="button group-expand" data-group-toggle="${index}" aria-expanded="${view.open}">${icon(view.open?'chevron':'expand')}${view.open?'收起详情':'横向展开'}</button></div>
- <div class="group-workspace ${view.open?'expanded':''}">
+ return `<div class="group-cycle" data-cycle="${index}">
+ <div class="cycle-context"><span>第 ${depth+1} 层</span><b title="${esc(group.id)}">${esc(group.id)}</b>${statusMark(summary.status)}<span>${esc(summary.text)}</span></div>
+ <div class="group-workspace">
  <div class="inline-tree"><div class="inline-tree-heading">${icon('branch')}group / part 树<small>${all.length} 个节点</small></div>
  <div class="tree-controls"><select data-tree-depth="${index}" aria-label="${stages[index].name}拆分树深度"><option value="-1">完整层级</option>${layers.map((nodes,i)=>`<option value="${i}" ${view.depth===i?'selected':''}>第 ${i+1} 层 · ${nodes.length} 个节点</option>`).join('')}</select><button class="icon-button" data-expand-all="${index}" title="展开全部层级">${icon('expand')}</button></div>
  <div class="tree-search">${icon('search')}<input data-tree-search="${index}" aria-label="搜索${stages[index].name}部件" placeholder="搜索部件" value="${esc(view.search)}"></div>
  <div class="inline-tree-rows" data-tree-scroll="${index}">${inlineTreeRows(nodes,index,0,view.depth>=0||!!view.search)||'<p class="empty-tree">没有匹配的部件</p>'}</div>
- <p class="tree-note">点击部件切换预览；详情由“横向展开”控制。</p>
  ${artifacts([{path:partFiles(prefix).groups,label:'完整 groups.json',kind:'file'}],index,'layers')}
  </div>
- ${view.open?`<div class="group-detail"><p class="group-note">${esc(group.note||'')}</p><div class="cycle-phases">${groupDetailPhases(index,group,phaseFiles)}</div></div>`:`<div class="group-compact"><p>${statusMark(groupSummary(group).status)}${esc(groupSummary(group).text)}</p><div class="compact-phases">${groupStageNodes(group).map(({title,status})=>`<button data-group-toggle="${index}" aria-label="展开 ${esc(group.id)} 的${title}">${statusMark(status)}${title}</button>`).join('')}</div>${artifacts(groupPreviewArtifacts(group,phaseFiles,archivedFiles,data.fileVersions),index,'layers')}</div>`}
+ ${groupDetail(index,group)}
  </div></div>`;
 }
 function statusMark(status) {
@@ -389,15 +406,6 @@ function kraPreviewPanel(index) {
  const image=artifacts([{path,label:'当前画稿',kind:'image',sharedPreview:true}],index,defaultStep(index),'live-kra-artifacts');
  return `<section class="kra-preview-panel" data-kra-preview="${index}" aria-label="${path} 当前画稿"><h3>${icon('layers')}${path}</h3>${image||'<p class="archive-gap">等待首次保存 KRA</p>'}</section>`;
 }
-function reviewNodes(index,children) {
- let html='',skipping=false;
- for(const child of children) {
-  if(child.status==='skipped'&&!skipping){html+='<div class="skipped-steps" aria-label="无需执行的后续步骤">';skipping=true;}
-  if(child.status!=='skipped'&&skipping){html+='</div>';skipping=false;}
-  html+=stepNode(index,child,true);
- }
- return html+(skipping?'</div>':'');
-}
 function subjectPanel() {
  const selection=data.subjectSelection;
  if(!selection)return '';
@@ -412,31 +420,45 @@ function stepNode(index,step,nested=false) {
  if(index===0&&step.id==='subject'&&data.sections[0]&&data.sections[0].states?.subject===undefined)return '';
  const status=observedDisplayStatus(index,step.status,step.id);
  if(step.status==='skipped')return `<section class="step-node nested skipped-node" data-node="${index}:${step.id}"><div class="skipped-heading"><span class="phase-mark">${icon('arrow')}</span><h3>${esc(step.title)}</h3><small>无需执行</small></div></section>`;
- if(stages[index].id==='nine-axis')return nineAxisStepCard(step,{index,esc,icon,statusMark,statusLabel,content:nineAxisContent,
+ if(stages[index].id==='nine-axis')return nineAxisStepCard(step,{index,esc,icon,statusMark,statusLabel,activity:stepActivity,content:nineAxisContent,
   collapsed:state.collapsedSteps,selected:state.inspect&&state.stage===index?state.selectedStep:null});
- if(stages[index].id==='body-nine-axis')return nineAxisStepCard(step,{index,esc,icon,statusMark,statusLabel,content:bodyNineAxisContent,
+ if(stages[index].id==='body-nine-axis')return nineAxisStepCard(step,{index,esc,icon,statusMark,statusLabel,activity:stepActivity,content:bodyNineAxisContent,
   collapsed:state.collapsedSteps,selected:state.inspect&&state.stage===index?state.selectedStep:null});
  const selected=state.inspect&&state.stage===index&&state.selectedStep===step.id;
  const key=`${index}:${step.id}`, closed=state.collapsedSteps.has(key);
  const parallel=step.childrenMode==='parallel';
- const context=step.id==='layers'?groupCycle(index):step.children.length?`<div class="step-children ${parallel?'step-parallel':''}" ${parallel?'role="group" aria-label="并发制作任务"':''}>${isRasterSection(index)&&step.id==='step01'?reviewNodes(index,step.children):step.children.map(child=>stepNode(index,child,true)).join('')}</div>`:'';
- return `<section class="step-node ${nested?'nested':''} ${step.children.length?'step-container':''} ${isRasterSection(index)&&step.id==='step01'?'raster-review':''} ${closed?'node-collapsed':''} ${step.status} ${selected?'selected':''}" data-node="${index}:${step.id}">
+ const review=isRasterSection(index)&&step.id==='step01';
+ const context=step.id==='layers'?groupCycle(index):!review&&step.children.length?`<div class="step-children ${parallel?'step-parallel':''}" ${parallel?'role="group" aria-label="并发制作任务"':''}>${step.children.map(child=>stepNode(index,child,true)).join('')}</div>`:'';
+ return `<section class="step-node ${nested?'nested':''} ${context?'step-container':''} ${closed?'node-collapsed':''} ${step.status} ${selected?'selected':''}" data-node="${index}:${step.id}">
  ${flowStepHeading(step,{index,status,closed,esc,icon,statusMark,statusLabel})}
  ${closed?'':`<div class="step-content">
  ${step.id!=='layers'&&(step.note||['standard','simplified','base','clothing'].includes(step.id))?`<p class="step-summary" ${step.note?`title="${esc(step.note)}"`:'aria-hidden="true"'}>${esc(step.note)}</p>`:''}
  ${step.id==='standard'&&!available(stepArtifacts[index][step.id]).some(item=>item.kind==='image')?'<p class="archive-gap" title="人物准备阶段执行后展示标准参考图">尚无标准参考图</p>':''}
+ ${step.id==='layers'?layerRecords(index,step):''}
  ${context}
  ${index===5&&step.id==='step01'?'<div class="shadow-references"><a href="./shadow-reference/skirt.png" target="_blank" rel="noopener">裙影参考 ↗</a><a href="./shadow-reference/hair.png" target="_blank" rel="noopener">发影参考 ↗</a></div>':''}
  ${index===0&&step.id==='subject'?subjectPanel():''}
- ${step.id==='layers'?['outline','children'].map(id=>stepReplies(index,{id})+processArtifacts(index,{id})).join(''):stepReplies(index,step)}
+ ${step.id==='layers'?'':stepActivity(index,step)}
  ${artifacts(intermediatePreviews(index,step.id),index,step.id,'facial-intermediate-previews')}
  ${artifacts(rasterItems(index,step.id),index,step.id)}
  ${data.sections[index]?.products?.[step.id]?'<p class="step-activity">已有产物</p>':''}
  ${!(index===0&&step.id==='subject'&&data.subjectSelection?.mode==='blocked')&&data.sections[index]?.messages[step.id]?(step.status==='throttled'?waitBox(data.sections[index].messages[step.id]):['failed','blocked','interrupted'].includes(step.status)?errorBox(data.sections[index].messages[step.id]):`<p class="step-activity">${esc(data.sections[index].messages[step.id])}</p>`):''}
- ${processArtifacts(index,step)}
  </div>
  `}
  </section>`;
+}
+function layerRecords(index, step) {
+ const records=step.children.map(child=>{
+  const content=stepActivity(index,child);
+  return content?`<div class="layer-activity"><h4>${esc(child.title)}</h4>${content}</div>`:'';
+ }).join('');
+ if(!records)return '';
+ const count=step.children.reduce((n,child)=>n+(data.sections[index]?.units?.[child.id]?.length??0),0);
+ return `<details class="layer-records" data-details="layers:${index}"><summary>制作记录与过程文件${count?' · '+count+' 项':''}</summary><div>${records}</div></details>`;
+}
+function stepActivity(index, step) {
+ return processArtifacts(index,step)+unitProgress(step,{index,section:data.sections[index],esc,icon,statusMark,statusLabel,
+  evidence:paths=>paths.length?artifacts(paths.map(path=>({path,label:path.split('/').at(-1),kind:/\.(png|jpe?g|webp|svg|kra)$/i.test(path)?'image':'file'})),index,step.id,'report-evidence'):''});
 }
 function nineAxisContent(step) {return modelContent(6,step);}
 function bodyNineAxisContent(step) {return modelContent(7,step);}
@@ -445,15 +467,7 @@ function modelContent(index,step) {
  const items=step.status==='pending'?[]:available(stepArtifacts[index]?.[step.id]);
  const message=section?.messages?.[step.id];
  const notice=!message?'':step.status==='throttled'?waitBox(message):['failed','blocked','interrupted'].includes(step.status)?errorBox(message):`<p class="step-activity">${esc(message)}</p>`;
- return stepReplies(index,step)+artifacts(items,index,step.id,'nine-artifacts')+(section?.products?.[step.id]?'<p class="step-activity">已有产物</p>':'')+notice+processArtifacts(index,step);
-}
-function stepReplies(index, step) {
- const replies=data.sections[index]?.replies?.[step.id]||[];
- return replies.map(reply=>{
-  const title=replies.length>1?`<strong>${esc(reply.title)}</strong>\n`:'';
-  const evidence=reply.evidence.map(path=>({path,label:path.split('/').at(-1),kind:/\.(png|jpe?g|webp|svg|kra)$/i.test(path)?'image':'file'}));
-  return `<p class="review-feedback agent-reply">${title}${esc(reply.text)}</p>`+(evidence.length?artifacts(evidence,index,step.id,'report-evidence'):'');
- }).join('');
+ return artifacts(items,index,step.id,'nine-artifacts')+(section?.products?.[step.id]?'<p class="step-activity">已有产物</p>':'')+notice;
 }
 function processArtifacts(index, step) {
  const section=data.sections[index];
@@ -461,10 +475,13 @@ function processArtifacts(index, step) {
  if(!workspace)return '';
  const shown=new Set();
  if(stages[index].id==='facial-rig')for(const item of intermediatePreviews(index,step.id))shown.add(item.path);
- const items=data.files.filter(path=>path.startsWith(workspace+'/')&&!shown.has(path));
+ const items=data.files.filter(path=>path.startsWith(workspace+'/'));
  const listing=processFileList(items,[workspace],data.fileVersions);
+ const pictures=listing.folders.flatMap(group=>group.files).filter(path=>!shown.has(path)&&/\.(png|jpe?g|webp)$/i.test(path))
+  .sort((a,b)=>Number(data.fileVersions?.[b]?.split(':')[0]??0)-Number(data.fileVersions?.[a]?.split(':')[0]??0)).slice(0,3);
+ const strip=pictures.length?`<span class="process-strip" aria-hidden="true">${pictures.map(path=>`<img alt="" loading="lazy" src="${esc(artifact(path,true))}">`).join('')}</span>`:'';
  const render=paths=>artifacts(paths.map(path=>({path,label:path.split('/').at(-1),kind:/\.(png|jpe?g|webp|svg|kra)$/i.test(path)?'image':/\.mp4$/i.test(path)?'video':'file'})),index,step.id,'process-artifacts');
- return (items.length?`<details class="process-files" data-details="process:${index}:${step.id}"><summary>${listing.total} 个过程文件${listing.shown<listing.total?` · 显示 ${listing.shown} 个（按目录平分）`:''}</summary>${listing.folders.map(({folder,total,files})=>`<details class="process-group" data-details="process-folder:${index}:${step.id}:${esc(folder)}"><summary>${esc(folder||'workspace 根目录')} <small>${total} 个${files.length<total?` · 显示最新 ${files.length} 个`:''}</small></summary>${render(files)}</details>`).join('')}</details>`:'');
+ return (items.length?`<details class="process-files" data-details="process:${index}:${step.id}"><summary><span>${listing.total} 个过程文件${listing.shown<listing.total?` · 显示 ${listing.shown} 个（按目录平分）`:''}</span>${strip}</summary>${listing.folders.map(({folder,total,files})=>`<details class="process-group" data-details="process-folder:${index}:${step.id}:${esc(folder)}"><summary>${esc(folder.replace(/^(\d{3,})(?:\/|$)/,(_,no)=>'Agent #'+no+(folder===no?'':' · '))||'workspace 根目录')} <small>${total} 个${files.length<total?` · 显示最新 ${files.length} 个`:''}</small></summary>${render(files)}</details>`).join('')}</details>`:'');
 }
 // A skipped lane (no dress-up, nothing to make) counts as complete.
 const finished=stage=>stage.status==='done'||stage.status==='skipped';
@@ -489,8 +506,8 @@ function rigThumbnail(index) {
  </section>`;
 }
 function flowCard(index) {
- const stage=stages[index],status=observedDisplayStatus(index,stage.status),closed=state.collapsedSections.has(index),wide=!closed&&groupViews[index]?.open&&!state.collapsedSteps.has(`${index}:layers`);
- return `<section class="section-lane ${stage.status} ${closed?'collapsed':''} ${wide?'group-expanded':''} ${stage.id==='shadow'?'shadow-lane':''}" data-section="${index}"><div class="section-heading"><button data-stage="${index}" aria-label="查看${stage.name}交付"><span class="node-number">${String(index+1).padStart(2,'0')}</span><h2>${stage.name}</h2>${statusMark(status)}${kritaBadge(index)}</button>${data.sections[index]?.threadId?`<small class="thread-id" title="${esc(data.sections[index].threadId)}">thread · ${esc(data.sections[index].threadId)}</small>`:''}<button class="icon-button" data-section-toggle="${index}" aria-label="${closed?'展开':'收起'}${stage.name}栏目" aria-expanded="${!closed}">${icon(closed?'chevron':'down')}</button></div>${!closed&&stage.status==='skipped'?`<p class="lane-summary skipped-lane">${esc(data.sections[index]?.summary||'无需执行')}</p>`:''}${!closed&&['failed','blocked'].includes(stage.status)&&laneFailure(data.sections[index])?errorBox(laneFailure(data.sections[index]),'lane-error'):''}${closed?`<div class="lane-collapsed-body"><span>${stage.status==='skipped'?'无需执行':esc(statusLabel(status))}</span>${stage.status==='skipped'?'':`<small>${sectionSteps[index].filter(finished).length} / ${sectionSteps[index].length} 步</small>`}${(()=>{const note=stage.status==='skipped'?data.sections[index]?.summary||'无需执行':['failed','blocked'].includes(stage.status)?laneFailure(data.sections[index]):'';return note?`<p class="${['failed','blocked'].includes(stage.status)?'status-error':''}" title="${esc(note)}">${esc(note)}</p>`:'';})()}</div>`:`<div class="section-steps">${rigPanels[index]?rigThumbnail(index):kraPreviewPanel(index)}${sectionSteps[index].map(step=>stepNode(index,step)).join('')}</div>`}</section>`;
+ const stage=stages[index],status=observedDisplayStatus(index,stage.status),closed=state.collapsedSections.has(index);
+ return `<section class="section-lane ${stage.status} ${closed?'collapsed':''} ${stage.id==='shadow'?'shadow-lane':''}" data-section="${index}"><div class="section-heading"><button data-stage="${index}" aria-label="查看${stage.name}交付"><span class="node-number">${String(index+1).padStart(2,'0')}</span><h2>${stage.name}</h2>${statusMark(status)}${kritaBadge(index)}</button>${data.sections[index]?.threadId?`<small class="thread-id" title="${esc(data.sections[index].threadId)}">thread · ${esc(data.sections[index].threadId)}</small>`:''}<button class="icon-button" data-section-toggle="${index}" aria-label="${closed?'展开':'收起'}${stage.name}栏目" aria-expanded="${!closed}">${icon(closed?'chevron':'down')}</button></div>${!closed&&stage.status==='skipped'?`<p class="lane-summary skipped-lane">${esc(data.sections[index]?.summary||'无需执行')}</p>`:''}${!closed&&['failed','blocked'].includes(stage.status)&&laneFailure(data.sections[index])?errorBox(laneFailure(data.sections[index]),'lane-error'):''}${closed?`<div class="lane-collapsed-body"><span>${stage.status==='skipped'?'无需执行':esc(statusLabel(status))}</span>${stage.status==='skipped'?'':`<small>${sectionSteps[index].filter(finished).length} / ${sectionSteps[index].length} 步</small>`}${(()=>{const note=stage.status==='skipped'?data.sections[index]?.summary||'无需执行':['failed','blocked'].includes(stage.status)?laneFailure(data.sections[index]):'';return note?`<p class="${['failed','blocked'].includes(stage.status)?'status-error':''}" title="${esc(note)}">${esc(note)}</p>`:'';})()}</div>`:`<div class="section-steps">${rigPanels[index]?rigThumbnail(index):kraPreviewPanel(index)}${sectionSteps[index].map(step=>stepNode(index,step)).join('')}</div>`}</section>`;
 }
 function inspector() {
  const stage=stages[state.stage],step=selectedStep(),item=state.asset;
@@ -570,7 +587,7 @@ function graph() {
  const lanes=flowLanes.map((lane,i)=>({...lane,html:cards(lane.stages),i})).filter(lane=>lane.html);
  const merge=cards([assemblyStage])+`<div class="flow-shadow-branches">${cards([shadowStage,lightingStage])}</div>`+cards(modelStages);
  const switcher=lanes.length>1?`<nav class="lane-switch" aria-label="切换关注的管线">${lanes.map(lane=>`<button data-lane="${lane.i}" class="${state.lane===lane.i?'active':''}" aria-label="查看${lane.name}" aria-pressed="${state.lane===lane.i}" title="${lane.name}"><span></span><small>${lane.name}</small></button>`).join('')}</nav>`:'';
- const taskLabel=esc(state.name)+' · '+(data.run?esc(stages.find(stage=>stage.id===data.run.from)?.name)+' → '+esc(stages.find(stage=>stage.id===data.run.to)?.name):'已有产物');
+ const taskLabel=esc(data.displayName||state.name)+' · '+(data.run?esc(stages.find(stage=>stage.id===data.run.from)?.name)+' → '+esc(stages.find(stage=>stage.id===data.run.to)?.name):'已有产物');
  return `<section class="workflow-shell"><div class="flow-area"><div class="flow-toolbar"><button class="button preview-back" data-page="project">${icon('branch')}执行控制</button><span title="${taskLabel}">${taskLabel}</span><div class="flow-legend">${Object.keys(statusNames).map(status=>`<span>${statusMark(status)}${statusNames[status]}</span>`).join('')}</div><div class="canvas-tools"><button data-action="zoom-out" aria-label="缩小画布">−</button><button data-action="zoom-reset" id="zoom-label">100%</button><button data-action="zoom-in" aria-label="放大画布">＋</button><button data-action="zoom-fit">适合高度</button></div>${!data.runnerAlive&&!data.lockHeld?'<button class="button" data-action="run-options">执行参数</button>':''}${stepToolbar()}</div>
  ${preparationPanel()}<div class="flow-scroll" tabindex="0" aria-label="完整流程画布"><div class="flow-size" data-flow-layout><div class="flow-world preview-world" data-flow-layout><svg class="flow-connectors" aria-hidden="true"></svg><div class="flow-input">${data.original?`<a href="${artifact(data.original)}" target="_blank" rel="noopener"><img src="${artifact(data.original)}" alt="原始输入图"></a>`:icon('image')}<b>输入角色图</b></div><div class="flow-grid"><div class="flow-lanes">${lanes.map(lane=>`<div class="flow-lane" data-lane-row="${lane.i}">${lane.html}</div>`).join('')}</div>${merge?`<div class="flow-merge" style="margin-top:${state.mergeShift}px">${merge}</div>`:''}</div></div></div></div>${switcher}
  <footer class="flow-footnote">滚轮或左右拖动横向浏览${lanes.length>1?' · 上下拖动或 Ctrl/⌘ + 滚轮切换人物线与衣服线':''} · 点击产物放大查看</footer></div>${state.inspect?inspector():''}</section>`;
@@ -1097,9 +1114,7 @@ function bind() {
  const toggle=(set,key)=>{set.has(key)?set.delete(key):set.add(key);render();};
  document.querySelectorAll('[data-section-toggle]').forEach(b=>b.onclick=()=>toggle(state.collapsedSections,Number(b.dataset.sectionToggle)));
  document.querySelectorAll('[data-step-toggle]').forEach(b=>b.onclick=()=>toggle(state.collapsedSteps,b.dataset.stepToggle));
- document.querySelectorAll('[data-phase-toggle]').forEach(b=>b.onclick=()=>toggle(state.collapsedPhases,b.dataset.phaseToggle));
  document.querySelectorAll('[data-tree-group]').forEach(b=>b.onclick=()=>{const index=b.dataset.treeStage;groupViews[index].selected=b.dataset.treeGroup;state.inspect=false;render();});
- document.querySelectorAll('[data-group-toggle]').forEach(b=>b.onclick=()=>{const index=b.dataset.groupToggle;groupViews[index].open=!groupViews[index].open;render();});
  document.querySelectorAll('[data-tree-expand]').forEach(b=>b.onclick=()=>{const view=groupViews[b.dataset.treeStage],id=b.dataset.treeExpand;view.expanded.has(id)?view.expanded.delete(id):view.expanded.add(id);render();});
  document.querySelectorAll('[data-expand-all]').forEach(b=>b.onclick=()=>{const i=Number(b.dataset.expandAll),view=groupViews[i];view.depth=-1;view.search='';view.expanded=new Set(flat(sectionTree(i)).filter(node=>node.groups?.length).map(node=>node.id));render();});
  document.querySelectorAll('[data-tree-depth]').forEach(select=>select.onchange=()=>{groupViews[select.dataset.treeDepth].depth=Number(select.value);render();});
