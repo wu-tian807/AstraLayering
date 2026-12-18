@@ -107,6 +107,7 @@ struct Morph {
     keys: Vec<f32>,
     base_index: usize,
     positions: Vec<Vec<[f32; 2]>>,
+    opacity_deltas: Option<Vec<f32>>,
 }
 
 fn id() -> String {
@@ -241,6 +242,9 @@ fn build(model: Model) -> Result<DocumentState, Status> {
             })?;
         }
         for morph in item.morphs {
+            if morph.opacity_deltas.as_ref().is_some_and(|d| d.len() != morph.positions.len()) {
+                return Err(Status::error("INVALID_MORPH_OPACITY_COUNT", &item.id));
+            }
             let table = id();
             builder.create_blend_key_table(BlendShapeKeyTable {
                 id: table.clone(), parameter_id: morph.parameter, keys: morph.keys, base_key_idx: morph.base_index,
@@ -249,8 +253,10 @@ fn build(model: Model) -> Result<DocumentState, Status> {
             builder.create_blend_binding(BlendShapeBinding {
                 id: id(), target_id: item.id.clone(), key_table_id: table,
                 target_kind: BlendShapeTargetKind::Mesh, constraint_ids: Vec::new(),
-                keyforms: DeltaKeyforms::Mesh(morph.positions.iter().map(|sample| DeltaMeshKeyform {
-                    positions: points(sample), ..Default::default()
+                keyforms: DeltaKeyforms::Mesh(morph.positions.iter().enumerate().map(|(i, sample)| DeltaMeshKeyform {
+                    positions: points(sample),
+                    opacity: morph.opacity_deltas.as_ref().map(|d| d[i]),
+                    ..Default::default()
                 }).collect()),
             })?;
         }

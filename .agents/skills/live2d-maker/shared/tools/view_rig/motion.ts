@@ -3,7 +3,6 @@ import { createExpressionPlayer } from '../../deformer/expression.js';
 import { createMotionPlayer } from '../../deformer/motion.js';
 import { createPhysicsRuntime } from '../../deformer/physics.js';
 import { createVTubeMapper } from '../../deformer/vtube.js';
-import { trackingMap, movementModes, type BodyDirections } from '../../deformer/tracking.ts';
 import type { StepSnapshot, Vec2 } from '../../deformer/types.js';
 import type { RenderFrame } from '../rig-preview.ts';
 import { outputMeter, summarizePhysics } from './observations.ts';
@@ -11,9 +10,8 @@ import { isPoseDriveGroup } from '../rig-scope.ts';
 
 type Values = Record<string, number>;
 export type Key = { label?: string; time?: number; params?: Values; signals?: Values; expressions?: string[] };
-export type PreviewScope = { lockedIds?: readonly string[]; bodyMapping?: boolean; editablePhysics?: boolean | string };
+export type PreviewScope = { lockedIds?: readonly string[]; editablePhysics?: boolean | string };
 export type PreviewOptions = {
-  candidate?: BodyDirections;
   isolate?: boolean;
   physicsStats?: { params: string[]; window?: Vec2 };
 };
@@ -42,7 +40,7 @@ function trajectory(ticks: number[], values: number[]) {
 }
 
 export function planPreview(snapshot: StepSnapshot, keys: Key[], scope: PreviewScope = {}, options: PreviewOptions = {}) {
-  const { candidate, isolate, physicsStats } = options;
+  const { isolate, physicsStats } = options;
   if (!Array.isArray(keys) || !keys.length || keys.length > 16 || !keys[0]) throw Error('Expected 1–16 frames');
   const timed = keys[0].time !== undefined;
   const tracking = keys[0].signals !== undefined;
@@ -57,12 +55,7 @@ export function planPreview(snapshot: StepSnapshot, keys: Key[], scope: PreviewS
   if (isolate && (!scope.editablePhysics || timed || tracking)) {
     throw Error('Isolate requires static params and an editable physics source');
   }
-  if (candidate !== undefined && (!scope.bodyMapping || !tracking || !candidate ||
-    typeof candidate.reverseX !== 'boolean' || typeof candidate.reverseZ !== 'boolean' || !movementModes.includes(candidate.movement))) {
-    throw Error('Candidate mapping requires tracking signals and a body mapping preview');
-  }
-  const vtube = candidate ? trackingMap(snapshot.parameters, candidate) : snapshot.vtube;
-  const catalog = buildParameterCatalog({ ...snapshot, vtube }, scope.lockedIds);
+  const catalog = buildParameterCatalog(snapshot, scope.lockedIds);
   const specs = new Map((physicsStats?.params ?? []).map(id => {
     if (!catalog.outputs.has(id)) throw Error('Expected a physics output ID: ' + id + ' (inspect_paramaters)');
     return [id, catalog.byId.get(id)!.spec] as const;

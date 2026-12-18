@@ -183,32 +183,6 @@
     "isolate": {
       "description": "静态关键形对照。暂停求解，允许用 params 指定本地物理输出。仅用于无 time 的独立姿势。",
       "type": "boolean"
-    },
-    "candidate": {
-      "description": "仅与 signals 搭配，在内存中试调头身映射。reverseX、reverseZ 分别反转身体转向和侧倾，movement 选择横移来源，model 使用模型，host 使用宿主，off 关闭。省略时使用已保存的映射。",
-      "type": "object",
-      "additionalProperties": false,
-      "properties": {
-        "reverseX": {
-          "type": "boolean"
-        },
-        "reverseZ": {
-          "type": "boolean"
-        },
-        "movement": {
-          "type": "string",
-          "enum": [
-            "off",
-            "model",
-            "host"
-          ]
-        }
-      },
-      "required": [
-        "reverseX",
-        "reverseZ",
-        "movement"
-      ]
     }
   },
   "required": [

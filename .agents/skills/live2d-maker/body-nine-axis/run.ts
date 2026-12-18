@@ -20,9 +20,10 @@ import { createFitFormTool, createInspectPhysicsTool, type RigToolContext } from
 import { prepareFinishingStep, withArtwork } from '../nine-axis/finishing-step.ts';
 import { createBitmapTool } from '../shared/tools/view_bitmap/index.ts';
 import {
-  bodyShadingStep, bodyPhysicsStep, bodyVerticalStep, bodyTurnStep, bodyTiltStep, bodyZposStep, bodyXposStep,
+  bodyVtubeStep, bodyShadingStep, bodyPhysicsStep, bodyVerticalStep, bodyTurnStep, bodyTiltStep, bodyZposStep, bodyXposStep,
   isNativeBodyStep, type NativeBodyStep,
 } from '../shared/body-nine-axis.ts';
+import { createEditVTubeTool } from '../shared/tools/edit_vtube/index.ts';
 import { createEditPhysicsTool } from '../shared/tools/edit_physics/index.ts';
 import { createEditParameterTool } from '../shared/tools/edit_parameter/index.ts';
 import { createEditFormTool } from '../shared/tools/edit_form/index.ts';
@@ -46,6 +47,7 @@ step04_zpos：日常靠近与退远，兼顾衣物遮挡和原有支撑。
 step05_xpos：按姿势条件选择是否让角色整体横移，复查转身和侧倾组合。
 step06_body-physics：头身联动与末梢惯性。
 step07_body-shading：先处理已有投影挂载与修形，再完成姿态明暗与画稿修补。
+step08_body-vtube：校准头身面捕与位置响应，交付 vtube.json。
 `;
 
 export type BodyNineAxisOptions = {
@@ -118,6 +120,7 @@ export async function runWorkflow(options: BodyNineAxisOptions, dependencies: Bo
       [bodyXposStep]: ['body_nine_axis_xpos', '角色横移'],
       [bodyPhysicsStep]: ['body_nine_axis_physics', '身体物理'],
       [bodyShadingStep]: ['body_nine_axis_shading', '身体明暗'],
+      [bodyVtubeStep]: ['body_nine_axis_vtube', '头身面捕'],
     } as const)[id];
     const done = 'body-nine-axis/' + id + ' 已完成：' + name;
     const pending = plan.completed.length < plan.rounds.length;
@@ -129,11 +132,12 @@ export async function runWorkflow(options: BodyNineAxisOptions, dependencies: Bo
       }
       output = await modelWorkspace(output);
       context.previewDir = output;
-      const guides = id === bodyTurnStep || id === bodyTiltStep ? [createBodyGuideTool(context, 'draw_body_axis')]
+      const guides = id === bodyTurnStep || id === bodyTiltStep ? [createBodyGuideTool(context)]
         : id === bodyXposStep ? [createStepGuideTool(context)] : [];
       const tools = knowledge.tools('main', [...specific, ...guides, createInspectRigTool(context),
         createInspectParametersTool(context), createViewRigTool(context, { editablePhysics: id === bodyPhysicsStep || id === bodyShadingStep }),
-        createEditParameterTool(context), createEditFormTool(context), createEditDeformerTool(context),
+        ...(id === bodyVtubeStep ? [createEditVTubeTool(context), createInspectPhysicsTool(context)]
+          : [createEditParameterTool(context), createEditFormTool(context), createEditDeformerTool(context)]),
         ...(knowledge.toolNames('main').includes('view_bitmap') ? [createBitmapTool(directory, join(output, 'observations'))] : [])]);
       const runner = agents();
       await runContinuation({

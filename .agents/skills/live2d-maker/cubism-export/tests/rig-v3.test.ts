@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { strToU8, unzipSync, zipSync } from 'fflate';
 import sharp from 'sharp';
-import { trackingMap } from '../../shared/deformer/tracking.ts';
+import { fixtureTracking } from '../../shared/tests/tracking-fixture.ts';
 import { seedBodyDrives } from '../../body-nine-axis/body-drives.ts';
 import { parseRigCatalog } from '../../shared/deformer/kra-catalog.ts';
 import { initialAngleSnapshot } from '../../nine-axis/tests/head-fixture.ts';
@@ -73,11 +73,11 @@ test('completed v3 KRA, group masking, native parameters and physics reach the C
     },
   };
   for (const id of ['ParamAngleY', 'ParamAngleZ', 'ParamBodyAngleX', 'ParamBodyAngleY', 'ParamBodyAngleZ',
-    'ParamBodyPosX', 'ParamBreath']) {
+    'ParamBodyPosX', 'ParamBodyPosZ', 'ParamBreath']) {
     snapshot.parameters.parameters.push({ id, min: -10, max: 10, default: 0 });
   }
   const driven = seedBodyDrives(snapshot);
-  driven.vtube = trackingMap(driven.parameters, { reverseX: false, reverseZ: true, movement: 'model' });
+  driven.vtube = fixtureTracking(driven.parameters, { reverseX: false, reverseZ: true, movement: 'model' });
   await mkdir(join(root, step), { recursive: true });
   const png = await sharp({ create: { width: 64, height: 64, channels: 4, background: '#f8c3aa' } }).png().toBuffer();
   const document = join(root, step, 'character.kra');
@@ -114,7 +114,7 @@ test('completed v3 KRA, group masking, native parameters and physics reach the C
   assert.deepEqual(ir.vtube?.ModelPositionMovement, {
     Use: false, X: 0, Y: 0, Z: 0, SmoothingX: 18, SmoothingY: 18, SmoothingZ: 20,
   });
-  for (const id of ['ParamBodyPosX', 'ParamBodyPosInputX']) {
+  for (const id of ['ParamBodyPosX', 'ParamBodyPosInputX', 'ParamBodyPosZ']) {
     assert.ok(ir.model.parameters.some(p => p.runtime_id === id), id);
   }
   const hairMesh = ir.model.meshes.find(mesh => mesh.name === 'Hair')!;
@@ -178,6 +178,8 @@ test('completed v3 KRA, group masking, native parameters and physics reach the C
     { Name: 'Angry', File: angryFile },
   ]);
   const vts = json('physics.vtube.json');
+  const depth = driven.vtube.ParameterSettings.findIndex(s => s.Input === 'FacePositionZ');
+  assert.equal(vts.ParameterSettings[depth]?.OutputLive2D, 'ParamBodyPosZ');
   assert.equal(vts.FileReferences.IdleAnimation, 'idle.motion3.json');
   assert.deepEqual(vts.Hotkeys[0], existing);
   assert.equal(vts.Hotkeys[1].Action, 'TriggerAnimation');
@@ -192,7 +194,7 @@ test('completed v3 KRA, group masking, native parameters and physics reach the C
   assert.equal(previous.File, waveFile);
   assert.equal(vts.Hotkeys[1].Name, 'Wave');
   assert.deepEqual(driven.vtube.Hotkeys, [existing]);
-  for (const id of ['ParamBodyPosX', 'ParamBodyPosInputX']) {
+  for (const id of ['ParamBodyPosX', 'ParamBodyPosInputX', 'ParamBodyPosZ']) {
     assert.ok(moc.bytes.includes(Buffer.from(id + '\0')), id);
   }
 
@@ -228,6 +230,27 @@ test('completed v3 KRA, group masking, native parameters and physics reach the C
   assert.equal(native.bytes[4], 5);
   assert.ok(native.bytes.includes(Buffer.from(roll.runtimeId + '\0')));
 
+  // Multiple independent fades must not turn into a product of opacity and motion keys.
+  const fading = structuredClone(snapshot);
+  fading.parameters.bindings = fading.parameters.bindings.slice(0, 1);
+  const shade = fading.forms.get('motion')!.poses;
+  for (let i = 0; i < 12; i++) {
+    const id = 'Fade' + i;
+    fading.parameters.parameters.push({ id, min: -1, max: 1, default: 0 });
+    shade[id] = { [hair]: { opacity: 0.98, ...(i ? {} : shift(1)) } };
+    fading.parameters.bindings.push({ id, source: 'motion', mode: 'blend',
+      axes: [{ parameterId: id, keys: [-1, 0, 1] }], keyforms: { '0': 'rest', '1': 'rest', '2': id } });
+  }
+  const opacityPose = prepareRigPoses(fading, [], 'hybrid');
+  const translucent: typeof hairMesh = { ...hairMesh, parentId: '', axes: [], forms: [], morphs: [] };
+  opacityPose.bake(new Map([[hair, { mesh: translucent, bounds: [...target.bounds], paintBounds: [...target.paintBounds],
+    hidden: false, groupMask: false }]]), true);
+  assert.equal(translucent.forms.length, 3);
+  assert.equal(translucent.morphs.length, 12);
+  assert.ok(translucent.morphs.every(m => m.opacityDeltas?.[1] === 0 && Math.abs(m.opacityDeltas[2] + 0.02) < 1e-6));
+  assert.equal(translucent.morphs[0].positions[2][0][0], 1);
+  assert.equal(translucent.morphs[1].positions[2][0][0], 0);
+
   const corrected = structuredClone(snapshot);
   corrected.parameters.bindings.push({ id: 'cheek-correction', mode: 'blend', source: 'motion',
           axes: [{ parameterId: 'ParamAngleX', keys: [0, 12.5, 25] }],
@@ -255,6 +278,27 @@ test('completed v3 KRA, group masking, native parameters and physics reach the C
     keyforms: Object.fromEntries(values.flatMap((x, i) => values.map((y, j) =>
       [i + ',' + j, x && y ? 'right' : 'rest']))),
   }];
+  // Two independent offsets each depend on turn. Holding both at rest must
+  // leave one turn, even if the offsets share the same view key.
+  const conditioned = structuredClone(layered);
+  conditioned.parameters.bindings = [structuredClone(turn), ...['ParamHairSway', 'ParamHairLift'].map(parameterId => ({
+    id: parameterId, mode: 'blend' as const, source: 'motion',
+    axes: [{ parameterId, keys: [-2, 0, 6] }, { parameterId: 'ParamAngleX', keys: [0, 25] }],
+    keyforms: { '0,0': 'left', '1,0': 'rest', '2,0': 'middle', '0,1': 'left', '1,1': 'rest', '2,1': 'right' },
+  }))];
+  const fan = prepareRigPoses(conditioned, [], 'hybrid');
+  const ribbon: typeof hairMesh = { ...hairMesh, parentId: '', axes: [], forms: [], morphs: [] };
+  fan.bake(new Map([[hair, { mesh: ribbon, bounds: [...target.bounds], paintBounds: [...target.paintBounds],
+    hidden: false, groupMask: false }]]), true);
+  assert.equal(ribbon.forms.length, 66);
+  assert.equal(fan.deformers.length, 2);
+  for (const warp of fan.deformers) {
+    assert.ok(warp.kind === 'warp');
+    const dx = (key: number) => warp.forms.find(f => f.keys[0] === key && f.keys[1] === 25)!.positions[0][0];
+    const scale = warp.parentId ? 64 : 1;
+    assert.equal(dx(0), warp.parentId ? 0 : -32);
+    assert.equal((dx(6) - dx(0)) * scale, 5);
+  }
   const grouped = prepareRigPoses(layered, [], 'hybrid');
   const child = { ...hairMesh, parentId: '', morphs: [] };
   grouped.bake(new Map([[hair, { mesh: child, bounds: [0, 0, 64, 64], paintBounds: [0, 0, 64, 64],

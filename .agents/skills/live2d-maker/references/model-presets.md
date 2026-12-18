@@ -26,13 +26,18 @@
 | raster step03（仅人物） | `gpt-6.3-astra-medium` | `raster_step03_agent_model` |
 | 穿戴组装 | `gpt-6.3-astra-high` | `assembly_agent_model` |
 | 阴影 | `gpt-6.3-astra-medium` | `shadow_agent_model` |
-| 头部九轴（脸部、头发、头饰、上下与斜角共用） | `gpt-6.2-sol-xhigh` | `nine_axis_head_agent_model` |
-| 头部物理（`step07_head-physics`，可单独设为 `gpt-6.3-astra-medium`） | `gpt-6.2-sol-medium` | `nine_axis_head_physics_agent_model` |
+| 头部参考选帧（`step02_frames`） | `gpt-6.3-astra-medium` | `nine_axis_view_frames_agent_model` |
+| 头部脸部九轴（`step03_angles`） | `gpt-6.3-astra-high` | `nine_axis_head_agent_model` |
+| 头部头发九轴（`step04_hair`） | `gpt-6.3-astra-high` | `nine_axis_head_hair_agent_model` |
+| 头部饰品九轴（`step05_head-accessories`） | `gpt-6.3-astra-medium` | `nine_axis_head_accessories_agent_model` |
+| 头部物理（`step07_head-physics`） | `gpt-6.3-astra-high` | `nine_axis_head_physics_agent_model` |
+| 头部投影与下颌线（`step08_jaw-line`） | `gpt-6.3-astra-high` | `nine_axis_head_jaw_agent_model` |
 | 身体几何 X/Y/Z | `gpt-6.3-astra-high` | `body_nine_axis_xyz_agent_model` |
 | 日常远近 | `gpt-6.3-astra-high` | `body_nine_axis_zpos_agent_model` |
-| 角色横移 | `gpt-6.2-sol-medium` | `body_nine_axis_xpos_agent_model` |
-| 身体阴影 | `gpt-6.2-sol-medium` | `body_nine_axis_shading_agent_model` |
-| 身体物理 | `gpt-6.2-sol-medium` | `body_nine_axis_physics_agent_model` |
+| 角色横移 | `gpt-6.3-astra-high` | `body_nine_axis_xpos_agent_model` |
+| 身体阴影 | `gpt-6.3-astra-medium` | `body_nine_axis_shading_agent_model` |
+| 身体物理 | `gpt-6.3-astra-high` | `body_nine_axis_physics_agent_model` |
+| 头身面捕 | `gpt-6.3-astra-medium` | `body_nine_axis_vtube_agent_model` |
 
 模板设置 `default_image_model=codex-native`，步骤覆盖键默认留空。支持原生生图的步骤可继承宿主 Codex 内置工具，但必须实际走 ChatGPT 订阅路线。人物和服装的 `step09_outline` 同样可以继承全局配置或为步骤单独配置。逐步骤键与服务配置见下方[生图表](#生图模型与配置键)。图片数 compact 留空时关闭。
 

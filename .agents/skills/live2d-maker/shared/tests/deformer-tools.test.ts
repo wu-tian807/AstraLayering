@@ -12,7 +12,7 @@ type RigToolContext
 } from '../tools/rig.ts';
 import { prepareRigPoses, type BakeTarget } from '../../cubism-export/rig-poses.ts';
 import { seedBodyDrives } from '../../body-nine-axis/body-drives.ts';
-import { trackingMap } from '../deformer/tracking.ts';
+import { fixtureTracking } from './tracking-fixture.ts';
 import { editRig, readRig } from '../tools/rig-context.ts';
 import { createPhysicsRuntime } from '../deformer/physics.js';
 import { createEditPhysicsTool } from '../tools/edit_physics/index.ts';
@@ -197,7 +197,7 @@ test('inspect_paramaters reads current files after edits and distinguishes direc
   assert.equal(pending.head[0].id, 'ParamHeadInputX');
   assert.equal(pending.head[0].physicsInput, true);
   assert.equal(pending.head.length, 3);
-  driven.vtube = trackingMap(driven.parameters, { reverseX: true, reverseZ: false, movement: 'model' });
+  driven.vtube = fixtureTracking(driven.parameters, { reverseX: true, reverseZ: false, movement: 'model' });
   await saveStepSnapshot(taskRoot, step, driven);
   const final = await call(inspect, {});
   assert.deepEqual(final.vtube.FaceAngleX, ['ParamHeadInputX', 'ParamBodyInputX']);

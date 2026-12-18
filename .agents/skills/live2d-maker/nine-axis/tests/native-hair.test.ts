@@ -35,7 +35,7 @@ import { initialAngleSnapshot, xyBinding, writeFrameSelection } from './head-fix
 import { hairRounds } from '../hair-progress.ts';
 import { runWorkflow as startHead } from '../run.ts';
 import { runWorkflow as startBody } from '../../body-nine-axis/run.ts';
-import { bodyZposStep, bodyXposStep, nativeBodyFiles, bodyShadingStep, bodyPhysicsStep, bodyVerticalStep, bodyTurnStep, bodyTiltStep } from '../../shared/body-nine-axis.ts';
+import { bodyZposStep, bodyXposStep, nativeBodyFiles, bodyVtubeStep, bodyShadingStep, bodyPhysicsStep, bodyVerticalStep, bodyTurnStep, bodyTiltStep } from '../../shared/body-nine-axis.ts';
 
 test('native hair continues the same seven-round snapshot after interruption without requiring legacy jaw or rewriting Step03', async t => {
   const root = await realpath(await mkdtemp(join(tmpdir(), 'astra-native-hair-')));
@@ -800,9 +800,49 @@ test('native hair continues the same seven-round snapshot after interruption wit
       assert.ok(archive.entries.has('forms/cloth-sway.json'));
       for (const file of nativeBodyFiles[bodyShadingStep]) assert.ok(archive.entries.has(file));
       assert.ok(![...archive.entries.keys()].some(path => path === 'vtube.json'));
+      const bind = async (task: AgentTask) => {
+        assert.equal(task.step, 'body_nine_axis_vtube');
+        const tools = new Map(task.tools!.map(tool => [tool.name, tool]));
+        assert.ok(tools.has('view_rig') && tools.has('inspect_paramaters') && tools.has('inspect_physics'));
+        assert.deepEqual([...tools.keys()].filter(k => k.startsWith('edit_')), ['edit_vtube']);
+        const edit = tools.get('edit_vtube')!;
+        const signal = new AbortController().signal;
+        const [item] = (await edit.execute({ action: 'list_mappings' }, signal)).contentItems;
+        assert.ok(item.type === 'inputText');
+        const { revision, mappings: previous } = JSON.parse(item.text);
+        const mappings = ['X', 'Y', 'Z'].flatMap(axis => ['Head', 'Body'].map(part => {
+          const angle = part === 'Head' ? 18 : 28;
+          const extent = part === 'Head' ? 10 : axis === 'Z' ? -5 : 6;
+          return { Input: 'FaceAngle' + axis, OutputLive2D: 'Param' + part + 'Input' + axis,
+            InputRangeLower: -angle, InputRangeUpper: angle, OutputRangeLower: -extent, OutputRangeUpper: extent, Smoothing: 12 };
+        }));
+        const interrupted = interruptMapping;
+        const result = await edit.execute({ action: 'set_mappings', revision,
+          mappings: interrupted ? mappings.slice(0, 2) : mappings.slice(previous.length) }, signal);
+        assert.ok(result.success);
+        if (interrupted) {
+          interruptMapping = false;
+          throw Error('interrupt mapping');
+        }
+        return { text: '面捕完成', threadId: task.step, images: [], harness: 'codex' as const };
+      };
+      let interruptMapping = true;
+      const mapping = { rig: { exporter: bodyExporter }, agents: { run: bind } };
+      const mappingInput = { ...input, step: bodyVtubeStep };
+      await assert.rejects(runBody(mappingInput, mapping), /interrupt mapping/);
+      assert.equal(JSON.parse(await readFile(join(taskRoot, 'vtube.json'), 'utf8')).ParameterSettings.length, 2);
+      const partial = await exportFiles(run.root, { ...run.run, to: 'nine-axis' });
+      assert.ok(!partial.entries.has('vtube.json'));
+      await continueBody(bodyVtubeStep);
+      await runBody(mappingInput, mapping);
       await runBody({ ...input, step: undefined }, deps);
+      assert.equal(await discoverFacialUpstream(taskRoot), 'body-nine-axis/' + bodyVtubeStep);
+      assert.ok((await exportFiles(run.root, { ...run.run, to: 'nine-axis' })).entries.has('vtube.json'));
       const final = await readCubismSources(taskRoot, { ...run.run, to: 'nine-axis' });
       assert.deepEqual(final.rig?.physics, rig.snapshot.physics);
+      assert.equal(final.rig?.vtube?.ParameterSettings.length, 6);
+      assert.equal(final.rig?.vtube?.ParameterSettings.at(-1)?.OutputRangeUpper, -5);
+      assert.deepEqual(final.rig?.parameters, rig.snapshot.parameters);
       assert.ok(final.rig?.animations?.has(animation));
       assert.ok(archive.entries.has('animations/nod.motion3.json'));
       assert.ok(final.rig?.forms.has('depth'));
@@ -821,6 +861,7 @@ test('native hair continues the same seven-round snapshot after interruption wit
       const fixed = { rig: { exporter }, agents: { async run(task: AgentTask) {
         assert.ok(task.step);
         steps.push(task.step);
+        if (task.step === 'body_nine_axis_vtube') return bind(task);
         return { text: JSON.stringify({ error: null }), threadId: task.step, images: [], harness: 'codex' as const };
       } } };
       await runBody({ ...input, step: 'step05', recovery: 'retry' }, fixed);
@@ -830,12 +871,12 @@ test('native hair continues the same seven-round snapshot after interruption wit
       assert.equal(await statusOf(bodyPhysicsStep), 'absent');
       await runBody({ ...input, step: undefined }, fixed);
       assert.deepEqual(steps, ['body_nine_axis_xpos', 'body_nine_axis_xpos',
-        ...Array(3).fill('body_nine_axis_physics'), 'body_nine_axis_shading', 'body_nine_axis_shading']);
+        ...Array(3).fill('body_nine_axis_physics'), 'body_nine_axis_shading', 'body_nine_axis_shading', 'body_nine_axis_vtube']);
       assert.deepEqual(await progressOf(bodyPhysicsStep),
         ['initial', 'garments', 'combined']);
       const fixedSources = await readCubismSources(taskRoot, { ...run.run, to: 'nine-axis' });
       assert.ok(fixedSources.rig);
-      assert.equal(fixedSources.rig.vtube, undefined);
+      assert.equal(fixedSources.rig.vtube?.ParameterSettings.length, 6);
       assert.deepEqual(fixedSources.rig.parameters.parameters.filter(p => p.id.startsWith('ParamBodyPos')).map(p => p.id),
         ['ParamBodyPosZ']);
       assert.ok(fixedSources.rig.forms.has('depth'));

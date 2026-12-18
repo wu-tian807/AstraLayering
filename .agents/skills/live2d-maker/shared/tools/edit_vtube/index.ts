@@ -87,7 +87,9 @@ export function createEditVTubeTool(context: RigToolContext): FunctionTool {
       }
 
       const nextDoc: VTubeDocument = validateVTube({
-        ...(snapshot.vtube ?? {}),
+        ...(snapshot.vtube ?? { ModelPositionMovement: {
+          Use: false, X: 0, Y: 0, Z: 0, SmoothingX: 0, SmoothingY: 0, SmoothingZ: 0,
+        } }),
         ParameterSettings: currentSettings,
       }, snapshot.parameters);
 

@@ -1,12 +1,12 @@
-import { POSE_AXES } from './parameter-catalog.js';
-import type { ParameterDocument, VTubeParameterSetting } from './types.js';
-import { validateVTube } from './validate.js';
+import { POSE_AXES } from '../deformer/parameter-catalog.js';
+import type { ParameterDocument, VTubeParameterSetting } from '../deformer/types.js';
+import { validateVTube } from '../deformer/validate.js';
 
-export const movementModes = ['off', 'model', 'host'] as const;
-export type BodyDirections = { reverseX: boolean; reverseZ: boolean; movement: typeof movementModes[number] };
+const movementModes = ['off', 'model', 'host'] as const;
+type BodyDirections = { reverseX: boolean; reverseZ: boolean; movement: typeof movementModes[number] };
 const angles = { X: [-25, 25], Y: [-18, 20], Z: [-25, 25] } as const;
 
-export function trackingMap(parameters: ParameterDocument, body: BodyDirections) {
+export function fixtureTracking(parameters: ParameterDocument, body: BodyDirections) {
   const ParameterSettings: VTubeParameterSetting[] = [];
   function map(Input: string, OutputLive2D: string, [InputRangeLower, InputRangeUpper]: readonly number[],
     Smoothing: number, reverse = false) {
@@ -29,6 +29,8 @@ export function trackingMap(parameters: ParameterDocument, body: BodyDirections)
       axis === 'X' ? body.reverseX : axis === 'Z' && body.reverseZ);
   }
   if (body.movement === 'model') map('FacePositionX', POSE_AXES.position.PosX.driver, [-3.5, 3.5], 18);
+  const depth = POSE_AXES.position.PosZ.id;
+  if (parameters.parameters.some(p => p.id === depth)) map('FacePositionZ', depth, [-2, 8], 20);
   const host = body.movement === 'host';
   return validateVTube({ ParameterSettings, ModelPositionMovement: {
     Use: host, X: host ? 2 : 0, Y: 0, Z: 0, SmoothingX: 18, SmoothingY: 18, SmoothingZ: 20,

@@ -1,5 +1,5 @@
 import { headPhysicsStep, headJawStep } from './nine-axis.ts';
-import { bodyTurnStep, bodyVerticalStep, bodyTiltStep, bodyZposStep, bodyXposStep, bodyPhysicsStep, bodyShadingStep } from './body-nine-axis.ts';
+import { bodyVtubeStep, bodyTurnStep, bodyVerticalStep, bodyTiltStep, bodyZposStep, bodyXposStep, bodyPhysicsStep, bodyShadingStep } from './body-nine-axis.ts';
 import { stepKnowledge, type KnowledgeRole } from './knowledge.ts';
 import type { AgentStep } from './agents/models.ts';
 
@@ -45,6 +45,7 @@ const agents: Record<AgentStep, { section: string; step: string; role?: Knowledg
   body_nine_axis_zpos: { section: 'body-nine-axis', step: bodyZposStep },
   body_nine_axis_xpos: { section: 'body-nine-axis', step: bodyXposStep },
   body_nine_axis_shading: { section: 'body-nine-axis', step: bodyShadingStep },
+  body_nine_axis_vtube: { section: 'body-nine-axis', step: bodyVtubeStep },
   body_nine_axis_physics: { section: 'body-nine-axis', step: bodyPhysicsStep },
   facial_rig_artwork: { section: 'facial-rig', step: 'step01_artwork' },
   facial_rig_clean_overlays: { section: 'facial-rig', step: 'step02_clean-overlays' },

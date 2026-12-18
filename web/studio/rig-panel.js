@@ -1,9 +1,9 @@
 import { buildParameterCatalog, clampParameter, POSE_AXES } from '../parameter-catalog.js';
 import {
   DEFAULT_MOUSE_SMOOTHING, controllable, directMouseTarget, isTrackingPointer, mouseDeltaSeconds,
-  nineAxisPresetEntries, pointerSignal, poseInput, smoothMouseValue,
+  nineAxisPresetEntries, pointerSignal, smoothMouseValue,
 } from './nine-axis-follow.js';
-import { vtuberEditor } from './vtuber-panel.js';
+import { reversedMapping, vtuberEditor } from './vtuber-panel.js';
 import { createExpressionPlayer, resolveExpressionFade, createMotionPlayer, validateExpression3Document, validateMotion3Document, createVTubeMapper, evaluateVTubeMapping, createPaintEvaluator, validateDeformerTree, validateFormGroup, validateParameters } from './deformer/index.js';
 import { createShadowVisibility } from './deformer/shadow-visibility.js';
 import { RigRenderer, createRigBitmap } from './rig-renderer.js';
@@ -141,7 +141,6 @@ export class RigPanel {
     this.groupOpen = new Map();
     this.linkedPairs = loadLinkedPairs();
     this.linkedPads = [];
-    this.bodyFlips = new Set();
     this.uiAbort = new AbortController();
 
     this.bindUI();
@@ -187,8 +186,6 @@ export class RigPanel {
     $('#vtube-restore').addEventListener('click', () => this.restoreVTube(), { signal });
     $('#rig-mouse-preset-nine-axis')?.addEventListener('click', () => this.applyNineAxisMousePreset(), { signal });
     $('#rig-mouse-clear')?.addEventListener('click', () => this.clearMouseMap(), { signal });
-    $('#rig-body-x-flip')?.addEventListener('click', () => this.toggleBodyFlip('X'), { signal });
-    $('#rig-body-z-flip')?.addEventListener('click', () => this.toggleBodyFlip('Z'), { signal });
     $('#rig-mouse-smoothing')?.addEventListener('input', event => {
       const value = event.target.valueAsNumber;
       this.customMouseSmoothing = Number.isFinite(value) ? value : DEFAULT_MOUSE_SMOOTHING;
@@ -247,7 +244,6 @@ export class RigPanel {
     this.evaluatorHiddenByEffect = null;
     this.baseByUuid = null;
     this.linkedPads = [];
-    this.bodyFlips.clear();
     this.selectedDeformer = null;
     this.paramControls.clear();
     this.paramFilter = 'inputs';
@@ -1026,51 +1022,6 @@ export class RigPanel {
     if (this.customMouseFollow && this.mousePoint) this.updateMouseTarget(this.mousePoint);
   }
 
-  bodyParamId(axis) {
-    return poseInput(this.catalog, POSE_AXES.body[axis]);
-  }
-
-  mouseInverted(id, entry) {
-    const axis = id && ['X', 'Z'].find(key => this.bodyParamId(key) === id);
-    return !!entry?.reverse !== this.bodyFlips.has(axis);
-  }
-
-  reverseDirection(id, entry) {
-    const s = entry?.setting;
-    const reversed = !!s && ((s.InputRangeLower > s.InputRangeUpper) !== (s.OutputRangeLower > s.OutputRangeUpper));
-    return reversed !== this.mouseInverted(id, entry);
-  }
-
-  toggleBodyFlip(axis) {
-    if (!this.bodyParamId(axis)) return;
-    if (this.bodyFlips.has(axis)) this.bodyFlips.delete(axis);
-    else this.bodyFlips.add(axis);
-    this.syncMouseMapUI();
-    this.syncControlValues();
-    this.requestDraw?.();
-  }
-
-  syncBodyFlipUI() {
-    const bar = $('#rig-body-flips');
-    const idX = this.bodyParamId('X');
-    const idZ = this.bodyParamId('Z');
-    if (bar) bar.hidden = !(idX || idZ);
-    const btnX = $('#rig-body-x-flip');
-    if (btnX) {
-      btnX.hidden = !idX;
-      const inv = this.reverseDirection(idX, this.mouseMap.get(idX));
-      btnX.setAttribute('aria-pressed', String(inv));
-      btnX.textContent = inv ? '身体 X 反绑' : '身体 X 正绑';
-    }
-    const btnZ = $('#rig-body-z-flip');
-    if (btnZ) {
-      btnZ.hidden = !idZ;
-      const inv = this.reverseDirection(idZ, this.mouseMap.get(idZ));
-      btnZ.setAttribute('aria-pressed', String(inv));
-      btnZ.textContent = inv ? '身体 Z 反绑' : '身体 Z 正绑';
-    }
-  }
-
   toggleMouseAxis(kind, id, axis) {
     const bindings = kind === 'signal' ? this.signalBindings : this.paramBindings;
     const current = bindings.get(id);
@@ -1125,7 +1076,6 @@ export class RigPanel {
   clearMouseMap() {
     this.paramBindings.clear();
     this.signalBindings.clear();
-    this.bodyFlips.clear();
     this.rebuildMouseMap();
     this.syncMouseMapUI();
     this.syncControlValues();
@@ -1159,7 +1109,7 @@ export class RigPanel {
     for (const [id, { mouseButtons }] of this.paramControls) {
       if (!mouseButtons) continue;
       const entry = this.mouseMap.get(id);
-      const reverse = this.reverseDirection(id, entry);
+      const reverse = reversedMapping(entry?.setting) !== !!entry?.reverse;
       this.syncMouseButtons(mouseButtons, entry?.signal ? null : entry, reverse);
       const badge = mouseButtons.badge;
       if (badge) {
@@ -1171,11 +1121,10 @@ export class RigPanel {
           : mappings.map(m => m.Input).join(' / ');
       }
     }
-    this.syncBodyFlipUI();
     const preset = $('#rig-mouse-preset-nine-axis');
     if (preset) preset.disabled = !this.hasNineAxisPreset;
     const clear = $('#rig-mouse-clear');
-    if (clear) clear.disabled = !this.mouseMap.size && !this.bodyFlips.size;
+    if (clear) clear.disabled = !this.mouseMap.size;
     const summary = $('#rig-mouse-summary');
     if (summary) {
       const mode = this.customMouseFollow ? '随动中' : '已暂停';
@@ -1211,7 +1160,7 @@ export class RigPanel {
         target[id] = this.liveSignals.get(signal);
       } else {
         const { spec } = this.catalog.byId.get(id);
-        const t = point[axis] * (this.mouseInverted(id, binding) ? -1 : 1);
+        const t = point[axis] * (binding.reverse ? -1 : 1);
         target[id] = directMouseTarget(spec, t);
       }
     }
@@ -1238,10 +1187,6 @@ export class RigPanel {
         value = this.mouseMappers.get(setting).map({ [setting.Input]: target }, { dt })[id];
       } else {
         value = smoothMouseValue(spec, current, target, dt, this.customMouseSmoothing);
-      }
-      // Signal reversal has already happened before mapping. Body flips are per target.
-      if (setting && this.mouseInverted(id)) {
-        value = setting.OutputRangeLower + setting.OutputRangeUpper - value;
       }
       value = clampParameter(spec, value);
       next[id] = value;

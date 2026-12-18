@@ -6,10 +6,10 @@
 
 ```sh
 pnpm nine-axis --name <任务名> --dir <绝对运行根目录> --step step08_jaw-line
-pnpm body-nine-axis --name <任务名> --dir <绝对运行根目录> --krita <可执行文件> --from-step step01 --to-step step07
+pnpm body-nine-axis --name <任务名> --dir <绝对运行根目录> --krita <可执行文件> --from-step step01 --to-step step08
 ```
 
-用 `--step` 选择一步，`--dry-run` 查看实际提示。身体 X、Y、Z 共用 `body_nine_axis_xyz_agent_model`。日常远近、角色横移、阴影和物理各用一个[独立模型配置](../references/model-presets.md#默认配置)。
+用 `--step` 选择一步，`--dry-run` 查看实际提示。身体 X、Y、Z 共用 `body_nine_axis_xyz_agent_model`。日常远近、角色横移、阴影、物理和头身面捕各用一个[独立模型配置](../references/model-presets.md#默认配置)。
 
 步骤状态、Agent 请求和过程图见[运行目录与恢复](../workflow/README.md#输入产物与续跑)。继续保留原会话，恢复从当前进度换会话，重试只撤回目标及受影响的交付。
 
@@ -24,8 +24,9 @@ pnpm body-nine-axis --name <任务名> --dir <绝对运行根目录> --krita <�
 | `step05_xpos` | bodyPosX | 固定画幅看角色整体移位，站姿向移动侧迈开一步。依托固定支撑、无法挪位时可留空 |
 | `step06_body-physics` | physics、physics.json 与内部输入 | 躯干与四肢联动、衣裙与垂饰物理、联合运动 |
 | `step07_body-shading` | 沿用当前画稿与投影，按需修画、调整投影关系或补充关键形 | 按遮挡修正袖影与裙下投影，另据站姿、服装和下沉幅度判断是否需要从脚底向上渐隐的下蹲暗部 |
+| `step08_body-vtube` | `vtube.json` | 日常面捕行程、头身转向与侧倾的独立正反向、回正与位置响应 |
 
-Step04 在 Step03 的姿势上制作日常远近，Step05 继承这份快照。前倾的制作资料保存在 [step94_body-distance](../knowledge/body-nine-axis/step94_body-distance)，留给后续独立快捷键动作设计。它不参加调度、快照继承或导出。
+Step04 在 Step03 的姿势上制作日常远近，Step05 继承这份快照。
 
 身体 X 先组织可以独立随动的部位。Y 和 Z 沿用已有层级，各自在本步叠加姿势。各步按实际姿势选择范围、默认值与键位，联合修形按需建立，只记录组合时需要的差异。
 
@@ -47,4 +48,4 @@ Step06 用 `ParamHeadInputX/Y/Z`、`ParamBodyInputX/Y/Z` 和已有横移对应�
 
 Step07 在同一会话分两轮。先核对已有衣物、手臂与挂饰的投影关系、父级随动和受影裁切，修正局部偏差。再补齐动作露底与姿态明暗，按衣着和屈膝表现决定是否增加由脚底向上渐隐的暗部。两轮共用画稿与关键形，接续时从未完成的轮次开始。
 
-位置 Y 暂不制作。位置 Z 保留为直接可调的日常远近姿势，可作为身体物理的输入，暂不接入面捕映射或宿主缩放。工作台可直接绑定模型参数，面捕信号则经已有映射驱动参数。固定画幅预览不模拟宿主移动。
+Step08 在同一会话制作并自查头身映射，只交付 `vtube.json`。转头、俯仰和歪头分别驱动头身输入，横移按已有姿势选用。位置 Y 暂不制作。日常远近由 `FacePositionZ` 直接驱动 `ParamBodyPosZ`，自然坐距对应角色原位，靠近与退远带动已有的身体物理。五官面捕可在这份表上继续添加映射。工作台可直接绑定模型参数，面捕信号则经已有映射驱动参数。固定画幅预览不模拟宿主移动。
