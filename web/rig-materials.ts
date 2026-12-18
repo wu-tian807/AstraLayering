@@ -96,7 +96,8 @@ export class RigMaterials {
     const kraRel = await resolveStepKraPath(versionRoot, '.');
     const kraAbs = await safePath(versionRoot, kraRel);
     const version = await computeRigVersion(versionRoot, '.', kraRel);
-    const { kraHash, canvas, layers, textures } = await loadRigMaterials(versionRoot, '.', {
+    // Keep step-local layers tied to this version, but reuse textures for identical KRA bytes across steps.
+    const { kraHash, canvas, layers, textures } = await loadRigMaterials(root, versionRoot, {
       kraPath: kraAbs,
       exporter: this.customExporter ?? createKritaRigExporter(root, this.executable, instance => { this.active = instance; }),
     });

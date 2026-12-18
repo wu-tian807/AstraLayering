@@ -2,7 +2,7 @@ import { reserveWork } from '../agents/work.ts';
 import { runLayout } from '../run-layout.ts';
 import { type ReviewSource } from '../agents/system-tools.ts';
 import { asCheck, CheckFailure } from '../harness/checked-turn.ts';
-import { runtimePrompt, stepKnowledge } from '../knowledge.ts';
+import { stepKnowledge } from '../knowledge.ts';
 import { loadWorkflowEnvironment, type WorkflowEnvironment } from '../harness/environment.ts';
 import { retryDelays } from '../agents/runtime.ts';
 import { sectionDirectory, resolveInput, resolveRunsDirectory } from '../paths.ts';
@@ -189,7 +189,7 @@ export async function runWorkflow<Input>(section: KritaSection<Input>, options: 
         const work = await reserveWork(owner);
         const key = reviewer ? step.review!.modelStep : feedback ? step.review!.repairModelStep : step.modelStep;
         const selected = key ? environment.stepModels[key] : reviewer ? step.review! : step;
-        const recovery = feedback ? await prompt() + '\n\n' + runtimePrompt('raster-repair-resume') + text : undefined;
+        const resumeContext = feedback ? await prompt() : undefined;
         if (unit === 'draw') {
           const session = work ? await runLayout(taskRoot).session(work.assignment.sessionId) : taskRoot;
           await section.prepareStep?.(session, reference, step, krita);
@@ -197,9 +197,9 @@ export async function runWorkflow<Input>(section: KritaSection<Input>, options: 
         }
         options.progress?.(step.id + ' ' + unit + ' (' + selected.model + ' / ' + selected.effort + ')');
         return runAgent({
-          role: reviewer ? 'review' : step.review ? 'painter' : undefined, feedback,
+          role: reviewer ? 'review' : step.review ? 'reviewed' : undefined, feedback,
           assignment: work?.assignment, work: { owner, unit, revision },
-          prompt: recovery && !work?.session?.threadId ? recovery : text, recoveryPrompt: recovery,
+          prompt: text, resumeContext,
           directory, outputDirectory: taskRoot, model: selected.model, effort: selected.effort, environment, step: key,
           tools: knowledge.tools(role, [
             ...section.tools?.(taskRoot, reference, step, unit, instance) ?? [],

@@ -29,12 +29,12 @@ export declare const HEAD_VISIBILITY_COMPONENTS: readonly HeadVisibilityComponen
 export declare const HEAD_COMPONENT_LABELS: Record<HeadVisibilityComponent, string>;
 export declare const HEAD_VISIBILITY_PRESETS: readonly HeadVisibilityPresetSpec[];
 
-export declare function headVisibilityButtons(): string;
+export declare function headVisibilityButtons(compact?: boolean): string;
 export declare class HeadVisibility {
   readonly presets: HeadVisibilityPresetState[];
   readonly activeId: HeadVisibilityPresetSpec['id'] | null;
   reset(): void;
-  update(layers: readonly StudioLayerLike[], stepDir?: string | null, snapshot?: StepSnapshot | null): void;
+  update(layers: readonly StudioLayerLike[], stepDir?: string | null, snapshot?: StepSnapshot | null, focusHead?: boolean): void;
   select(id: string | null): boolean;
   toggle(id: string): boolean;
   locksParameter(id: string): boolean;

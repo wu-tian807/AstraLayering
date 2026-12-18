@@ -1,6 +1,7 @@
 import { readSubjectChoice } from '../.agents/skills/live2d-maker/part-layering/subject.ts';
 import { lstat } from 'node:fs/promises';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
+import { stepKnowledge } from '../.agents/skills/live2d-maker/shared/knowledge.ts';
 import { mapSteps, maskSteps } from '../.agents/skills/live2d-maker/shadow/steps.ts';
 import { partFiles, shadowStep } from '../.agents/skills/live2d-maker/shared/step-paths.js';
 import { clothingModeLocked, readClothingDecision } from '../.agents/skills/live2d-maker/shared/part/dressup.ts';
@@ -50,7 +51,24 @@ export async function summary(directory: string, name: string) {
   if (!run) return { name, displayName, status: 'untracked', directory, run: undefined, runnerAlive: false, lockHeld: false };
   return { name, displayName, directory, run, ...await observeRun(directory, run) };
 }
-export async function snapshot(directory: string, name: string, dir: string) {
+// Only these runners use main.rounds verbatim. A conditional loop or a
+// parallel dispatch reports its actual members instead of a guessed plan.
+function plannedRounds(section: string, steps: string[], knowledge?: string) {
+  const plans: Record<string, { id: string; title: string }[]> = {};
+  if (!['body-nine-axis', 'facial-rig', 'default-motion'].includes(section)) return plans;
+  for (const step of steps) {
+    try {
+      const rounds = stepKnowledge(section, step, knowledge).rounds('main');
+      if (rounds.length < 2 || rounds.some(round => round.repeat)) continue;
+      plans[step] = rounds.map(({ id, prompts }) => ({ id, title: basename(prompts[0], '.md') }));
+    } catch {
+      // An unavailable knowledge directory must not hide saved executions.
+    }
+  }
+  return plans;
+}
+
+export async function snapshot(directory: string, name: string, dir: string, knowledge?: string) {
   const errors: string[] = [];
   const record = await summary(directory, name).catch(error => {
     errors.push(String(error)); return { name, status: 'failed', directory, run: undefined as TaskRun | undefined, runnerAlive: false, lockHeld: false };
@@ -89,7 +107,6 @@ export async function snapshot(directory: string, name: string, dir: string) {
     const states: Record<string, Status> = {};
     const messages: Record<string, string> = {};
     const products: Record<string, boolean> = {};
-    const previews: Record<string, { path: string; savedAt: string }> = {};
     const observed = (value?: string): Status => value === 'running' ? (active ? 'running' : failed ? 'failed' : 'interrupted') : statusOf(value);
     // Why the lane failed, for the step it left mid-way.
     const reason = !active && failed && saved?.summary ? saved.summary : undefined;
@@ -118,13 +135,6 @@ export async function snapshot(directory: string, name: string, dir: string) {
         const prefix = entry?.workspaces[step.id] ?? 'workspace/' + id + '/' + step.id;
         const hasProducts = running && (step.requiredFiles.some(path => fileSet.has(path))
           || files.some(path => path.startsWith(prefix + '/')));
-        if (completed || running) {
-          const names = [...step.requiredFiles, ...files.filter(path => path.startsWith(prefix + '/'))];
-          const candidates = await Promise.all(names.filter(path => fileSet.has(path) && /\.kra$/i.test(path)
-            && !/-autosave\.kra$/i.test(path)).map(async path => ({ path, info: await lstat(await safePath(directory, path)) })));
-          candidates.sort((a, b) => b.info.mtimeMs - a.info.mtimeMs);
-          if (candidates.length) previews[step.id] = { path: candidates[0].path, savedAt: candidates[0].info.mtime.toISOString() };
-        }
         const call = running ? stepCalls.findLast(item => execution.units.some(unit =>
           unit.requestId && item.request.endsWith('/' + unit.requestId + '/request.json'))) : undefined;
         const settling = active && running && !completed && call?.finished && call === stepCalls.at(-1);
@@ -152,7 +162,7 @@ export async function snapshot(directory: string, name: string, dir: string) {
     }
     if (shadowMode) {
       const step = shadowStep(shadowMode);
-      for (const entries of [states, products, messages, previews] as Record<string, unknown>[]) {
+      for (const entries of [states, products, messages] as Record<string, unknown>[]) {
         if (step in entries) { entries.step01 = entries[step]; delete entries[step]; }
       }
     }
@@ -179,7 +189,7 @@ export async function snapshot(directory: string, name: string, dir: string) {
     const threadId = steps.find(step => step.status === 'running' && step.threadId)?.threadId
       ?? steps.findLast(step => step.threadId)?.threadId ?? null;
     // The section's machine-wide Krita slot: queued for, held, or held with Krita running.
-    sections.push({ id, ...(id === 'shadow' ? { mode: 'mask' } : {}), status, states, messages, products, previews, groups, steps,
+    sections.push({ id, ...(id === 'shadow' ? { mode: 'mask' } : {}), status, states, messages, products, groups, steps,
       threadId, summary: skipped ? clothing?.reason ?? saved?.summary : saved?.summary, ...(skipped ? { skipped: true } : {}) });
   }
   const nineSaved = record.run?.sections['nine-axis'];
@@ -202,7 +212,8 @@ export async function snapshot(directory: string, name: string, dir: string) {
     const krita = !record ? null : { state: record.state, since: record.since, limit: record.limit,
       ...(record.state === 'running' ? { pid: record.pid, version: record.version, startedAt: record.startedAt } : {}) };
     const observed = indexed.get(section.id);
-    const view = { ...section, krita, ...(observed && { versions: observed.versions, replies: observed.replies, workspaces: observed.workspaces, latest: observed.latest,
+    const unitPlans = plannedRounds(section.id, Object.keys(section.states), knowledge);
+    const view = { ...section, krita, unitPlans, ...(observed && { versions: observed.versions, units: observed.units, replies: observed.replies, workspaces: observed.workspaces, latest: observed.latest,
       ...(observed.threadId && { threadId: observed.threadId }) }) };
     // A stopped publisher can finish the same commit without another agent turn.
     if (observed?.saving && stopped) {

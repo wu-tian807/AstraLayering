@@ -7,9 +7,10 @@ export function reportSummary(text) {
   return (lines.find(line => /^结论\s*[：:]|^-?\s*状态\s*[：:]/.test(line)) ?? lines[0] ?? '').slice(0, 160);
 }
 
+export const reportInline = value => escape(value).replace(/`([^`]+)`/g, '<code>$1</code>').replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+
 export function renderReport(text, images = [], urlFor = () => '') {
   const refs = reportReferences(text), byTarget = new Map(images.map(image => [image.target, image]));
-  const inline = value => escape(value).replace(/`([^`]+)`/g, '<code>$1</code>').replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
   let offset = 0, code = false, list = '', html = '';
   const closeList = () => { if (list) { html += `</${list}>`; list = ''; } };
   for (const line of text.split('\n')) {
@@ -21,12 +22,12 @@ export function renderReport(text, images = [], urlFor = () => '') {
     for (const ref of refs.filter(ref => ref.start >= start && ref.end <= start + line.length)) {
       const image = byTarget.get(ref.target);
       if (!image) continue;
-      content += inline(line.slice(cursor, ref.start - start));
+      content += reportInline(line.slice(cursor, ref.start - start));
       const label = image.label || image.path.split('/').at(-1), url = escape(urlFor(image.path));
       content += `<a class="report-image" href="${url}" target="_blank" rel="noopener"><img loading="lazy" src="${url}" alt="${escape(label)}"><span>${escape(label)}</span></a>`;
       cursor = ref.end - start;
     }
-    content += inline(line.slice(cursor));
+    content += reportInline(line.slice(cursor));
     const heading = line.match(/^(#{1,6})\s+/), bullet = line.match(/^\s*(?:[-*]|\d+\.)\s+/);
     if (heading) { closeList(); const level = Math.min(6, heading[1].length + 1); html += `<h${level}>${content.slice(heading[0].length)}</h${level}>`; }
     else if (bullet) {

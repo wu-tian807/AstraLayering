@@ -1,5 +1,4 @@
-import { lstat } from 'node:fs/promises';
-import { jsonFile, safePath } from './files.ts';
+import { jsonFile } from './files.ts';
 import { executionIndex, type Observation } from './execution-index.ts';
 import { aggregateStatus } from './execution-state.js';
 import { currentAgentCalls, throttled } from './agent-progress.ts';
@@ -15,7 +14,6 @@ export async function modelProgress(directory: string, files: Set<string>, error
     ? (await executionIndex(directory, (await requireCurrentLayout(directory))?.executions ?? {}, files, errors)).get(section) : activity.index;
   const calls = await currentAgentCalls(directory, section, files, errors, activity.since, true, index?.requests);
   const states: Record<string, Status> = {}, messages: Record<string, string> = {}, products: Record<string, boolean> = {};
-  const previews: Record<string, { path: string; savedAt: string }> = {};
   const steps: StepEntry[] = [];
   const orchestrator = section === 'nine-axis';
   for (const id of ids) {
@@ -38,11 +36,6 @@ export async function modelProgress(directory: string, files: Set<string>, error
       const missing = state === 'completed' ? entry.outputs?.filter(path => !files.has(path)) : undefined;
       steps.push({ id, status: state === 'completed' ? 'completed' : 'running', session: !!threadId,
         ...(threadId && {threadId}), ...(missing?.length && {missing}) });
-    }
-    const path = 'character.kra';
-    if (files.has(path) && (entry.outputs?.includes('deformers.json') || entry.delivery?.files.includes('deformers.json'))) {
-      try { previews[id] = { path, savedAt: (await lstat(await safePath(directory, path))).mtime.toISOString() }; }
-      catch (error) { errors.push(path + ': ' + String(error)); }
     }
     const workspace = index?.latest[id];
     if (workspace) {
@@ -72,7 +65,7 @@ export async function modelProgress(directory: string, files: Set<string>, error
       round === next && entry.units.some(unit => unit.id === round && unit.state !== 'pending') ? states[id] : 'pending'])) as Record<T, Status>;
     return { rounds, next, awaitingContinue: next !== 'done' && done.size > 0 && states[id] === 'interrupted' && rounds[next] === 'pending' };
   }
-  return { progress, section: { id: section, status, states, messages, products, steps, groups: [], previews, orchestrator,
+  return { progress, section: { id: section, status, states, messages, products, steps, groups: [], orchestrator,
     threadId: index?.threadId ?? null,
     summary: undefined as string | undefined, skipped: undefined as boolean | undefined } };
 }

@@ -1,4 +1,4 @@
-import { deliveredFile } from '../.agents/skills/live2d-maker/workflow/model-files.ts';
+import { readDeliveredFile } from '../.agents/skills/live2d-maker/workflow/model-files.ts';
 import { createServer, type IncomingMessage } from 'node:http';
 import { open, readFile, readdir, mkdir, mkdtemp, lstat, rm, writeFile, realpath } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -411,7 +411,7 @@ export async function createWorkbench({ settingsPath = join(root, '.web/settings
       if (taskSnapshot || cubismExport || path === '/artifact' || path === '/api/export') {
         if (url.searchParams.get('dir') !== requestDir) { json({ error: '追踪目录已改变' }, 409); return; }
         const name = url.searchParams.get('name') ?? '', directory = await task(name, requestDir);
-        if (taskSnapshot) { json(await snapshot(directory, name, requestDir)); return; }
+        if (taskSnapshot) { json(await snapshot(directory, name, requestDir, settings.knowledge)); return; }
         if (path === '/api/export/cmo3' || path === '/api/export/cmo3/inspect') {
           const query = url.searchParams;
           const options = { name, dir: requestDir, krita: settings.krita,
@@ -445,19 +445,25 @@ export async function createWorkbench({ settingsPath = join(root, '.web/settings
         const selected = url.searchParams.get('path') ?? '';
         if (!artifactExtensions.test(selected) || !visibleTaskFile(selected)) throw new Error('不支持该产物类型');
         const execution = url.searchParams.get('execution');
-        const file = execution === null ? await safePath(directory, selected) : await deliveredFile(directory, execution, selected);
-        const info = await lstat(file);
-        if (!info.isFile()) throw new Error('产物不是文件');
-        if (extname(file).toLowerCase() === '.mp4') {
+        // Step files come straight from Git. Only live files have a filesystem path and a mutable version.
+        const file = execution === null ? await safePath(directory, selected) : await readDeliveredFile(directory, execution, selected);
+        const ext = extname(selected).toLowerCase();
+        let version = '';
+        if (typeof file === 'string') {
+          const info = await lstat(file);
+          if (!info.isFile()) throw new Error('产物不是文件');
+          version = `${info.mtimeMs}:${info.ctimeMs}:${info.size}:${info.ino}`;
+        }
+        if (ext === '.mp4') {
           await streamMediaFile(file, 'video/mp4', request, response); return;
         }
-        if (url.searchParams.get('preview') === 'kra' && extname(file).toLowerCase() === '.kra') {
-          const image = await kraPreviews.get(file, `${info.mtimeMs}:${info.ctimeMs}:${info.size}:${info.ino}`, url.searchParams.get('fit') === 'content');
+        if (url.searchParams.get('preview') === 'kra' && ext === '.kra') {
+          const image = await kraPreviews.get(file, version, url.searchParams.get('fit') === 'content');
           response.writeHead(200, { 'Content-Type': 'image/png', 'Cache-Control': 'no-cache' });
           response.end(image); return;
         }
-        if (url.searchParams.get('preview') === 'content' && extname(file).toLowerCase() === '.svg') {
-          const image = await thumbnails.get(file, `${info.mtimeMs}:${info.ctimeMs}:${info.size}:${info.ino}`);
+        if (url.searchParams.get('preview') === 'content' && ext === '.svg') {
+          const image = await thumbnails.get(file, version);
           if (image) {
             response.writeHead(200, { 'Content-Type': 'image/png' });
             response.end(image); return;
@@ -466,9 +472,11 @@ export async function createWorkbench({ settingsPath = join(root, '.web/settings
         const types: Record<string, string> = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.svg': 'image/svg+xml', '.json': 'application/json', '.md': 'text/plain; charset=utf-8', '.kra': 'application/octet-stream', '.psd': 'application/octet-stream' };
         // SVG may be authored by an agent. Keep it inert even when opened in a new tab.
         response.setHeader('Content-Security-Policy', "sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src data:");
-        response.writeHead(200, { 'Content-Type': types[selected.endsWith('.md.tmp') ? '.md' : extname(file).toLowerCase()]
-          || (/\.(py|[cm]?js|ts|txt)$/i.test(file) ? 'text/plain; charset=utf-8' : 'application/octet-stream') });
-        createReadStream(file).on('error', () => response.destroy()).pipe(response); return;
+        response.writeHead(200, { 'Content-Type': types[selected.endsWith('.md.tmp') ? '.md' : ext]
+          || (/\.(py|[cm]?js|ts|txt)$/i.test(selected) ? 'text/plain; charset=utf-8' : 'application/octet-stream') });
+        if (Buffer.isBuffer(file)) response.end(file);
+        else createReadStream(file).on('error', () => response.destroy()).pipe(response);
+        return;
       }
       if (path === '/api/studio/layers') { json({ available: compositor.available, engine: 'Krita' }); return; }
       if (path === '/studio-surface-asset') {
@@ -555,7 +563,7 @@ export async function createWorkbench({ settingsPath = join(root, '.web/settings
           throw error;
         }
         if (extname(file).toLowerCase() === '.mp4') {
-          await streamMediaFile(file, 'video/mp4', request, response, bytes); return;
+          await streamMediaFile(bytes ?? file, 'video/mp4', request, response); return;
         }
         response.writeHead(200, { 'Content-Type': extname(file).toLowerCase() === '.png' ? 'image/png' : extname(file).toLowerCase() === '.json' ? 'application/json' : 'application/octet-stream' });
         if (bytes) response.end(bytes);
@@ -598,6 +606,7 @@ export async function createWorkbench({ settingsPath = join(root, '.web/settings
       staticFiles['/execution-state.js'] = 'execution-state.js';
       staticFiles['/nine-axis-flow.js'] = 'nine-axis-flow.js';
       staticFiles['/flow-step-ui.js'] = 'flow-step-ui.js';
+      staticFiles['/unit-progress.js'] = 'unit-progress.js';
       staticFiles['/cubism-export-dialog.js'] = 'cubism-export-dialog.js';
       staticFiles['/video-preview.js'] = 'video-preview.js';
       staticFiles['/parameter-catalog.js'] = '../.agents/skills/live2d-maker/shared/deformer/parameter-catalog.js';

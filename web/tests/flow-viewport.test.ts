@@ -28,6 +28,14 @@ test('flow preview retains the right edge, manual zoom and a middle position acr
     await viewport.waitFor();
     const position = () => viewport.evaluate(element => ({ left: element.scrollLeft, max: element.scrollWidth - element.clientWidth }));
     const atEnd = async () => { const { left, max } = await position(); assert.ok(Math.abs(max - left) < 2, JSON.stringify({ left, max })); };
+    // A temporarily collapsed side pane must not reset a focused preview to the first section.
+    await viewport.evaluate(element => { element.scrollLeft = 2500; });
+    const focused = await position();
+    await page.setViewportSize({ width: 1708, height: 120 });
+    await page.waitForTimeout(150);
+    await page.setViewportSize({ width: 1708, height: 1418 });
+    await page.waitForTimeout(150);
+    assert.ok(Math.abs((await position()).left - focused.left) < 2, JSON.stringify(await position()));
     await viewport.evaluate(element => { element.scrollLeft = element.scrollWidth; });
     await page.setViewportSize({ width: 1708, height: 1050 });
     await page.waitForTimeout(150);
@@ -53,7 +61,7 @@ test('flow preview retains the right edge, manual zoom and a middle position acr
     assert.deepEqual(errors, []);
   });
 
-test('selecting a part and expanding its group details preserve the flow viewport', { timeout: 20_000 }, async t => {
+test('selecting groups and leaf parts keeps both phases in one fixed-width card', { timeout: 20_000 }, async t => {
   const root = await mkdtemp(join(tmpdir(), 'part-viewport-'));
   t.after(() => rm(root, { recursive: true, force: true }));
   const section = join(root, 'case');
@@ -81,13 +89,70 @@ test('selecting a part and expanding its group details preserve the flow viewpor
   await expandTree.click();
   assert.equal(await expandTree.getAttribute('aria-expanded'), 'true');
   await assertPosition();
+  const width = await card.evaluate(el => el.clientWidth);
+  const phases = card.locator('[data-phase] .phase-info');
+  assert.equal(await phases.count(), 2);
+  assert.equal(await card.locator('[data-group-toggle]').count(), 0);
+  assert.ok(await phases.last().isVisible());
+  const parent = await phases.last().innerText();
   await card.locator('[data-tree-group="face/upper_lip"]').click();
   assert.equal(await card.locator('.cycle-context b').textContent(), 'face/upper_lip');
   await assertPosition();
-  const toggleDetails = card.locator('.cycle-context [data-group-toggle]');
-  await toggleDetails.click();
-  assert.equal(await toggleDetails.getAttribute('aria-expanded'), 'true');
+  assert.notEqual(await phases.last().innerText(), parent);
+  assert.equal(await card.evaluate(el => el.clientWidth), width);
+  assert.ok(await card.locator('[data-svg-preview]').isVisible());
+  await card.locator('[data-tree-group="face"]').click();
+  assert.equal(await phases.last().innerText(), parent);
+  assert.equal(await card.evaluate(el => el.clientWidth), width);
   await assertPosition();
+});
+
+test('the shadow and lighting branches share one card width while model stages run left to right', { timeout: 20_000 }, async t => {
+  const root = await mkdtemp(join(tmpdir(), 'flow-columns-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const task = join(root, 'case');
+  for (const step of ['normal-depth/step01_normal-depth', 'nine-axis/step03_angles',
+    'body-nine-axis/step01_body-x', 'facial-rig/step06_eyes', 'default-motion/step01_plan']) {
+    await recordStep(task, step, 'interrupted');
+  }
+  const { url } = await startWorkbench(t, { defaultDir: root, settingsPath: join(root, 'settings.json') });
+  const page = await openPage(t, { viewport: { width: 809, height: 764 } });
+  if (!page) return;
+  page.setDefaultTimeout(5000);
+  await page.route('**/api/version', route => route.fulfill({ json: { label: 'test' } }));
+  await page.route('**/api/studio/project?*', route => route.fulfill({ json: { rig: { available: false }, rigSteps: [] } }));
+  await page.goto(`${url}/?name=case&page=preview&stage=8`);
+  await page.locator('[data-facial-preview]').waitFor();
+  for (const id of ['assembly-normal-depth', 'shadow-nine-axis', 'head-body-nine-axis', 'body-facial-rig', 'facial-default-motion']) {
+    await page.locator(`[data-connection="${id}"]`).waitFor({ state: 'attached' });
+  }
+  assert.equal(await page.locator('[data-node="5:step01"] .shadow-references a').count(), 2);
+  assert.equal(await page.locator('[data-step="7:step06_body-shading"] .step-ordinal').textContent(), '06');
+  for (const size of [{width: 809, height: 764}, {width: 1440, height: 960}]) {
+    await page.setViewportSize(size);
+    const boxes = await page.evaluate(() => {
+      const box = (selector: string) => {
+        const {left, right, top, bottom, width, height} = document.querySelector(selector)!.getBoundingClientRect();
+        return {left, right, top, bottom, width, height};
+      };
+      return {
+        stages: [4,5,6,7,8,10].map(index => box(`[data-section="${index}"]`)),
+        map: box('[data-section="9"]'), mask: box('[data-node="5:step01"]'),
+        pending: box('[data-node="8:step01_artwork"]'), panel: box('[data-facial-preview]'),
+        tree: box('[data-node="0:layers"]'), artwork: box('[data-kra-preview="1"]'),
+        viewport: box('.flow-scroll'),
+      };
+    });
+    const { stages, map, mask, pending, panel, viewport } = boxes;
+    for (const [index, stage] of stages.entries()) {
+      assert.ok(Math.abs(stage.top - stages[0].top) < 1);
+      if (index) assert.ok(stage.left > stages[index - 1].right);
+    }
+    assert.ok(Math.abs(stages[1].width - mask.width) < 1 && Math.abs(map.left - mask.left) < 1);
+    assert.ok(map.top > mask.bottom && map.bottom <= panel.bottom + 1);
+    assert.ok([mask, pending, boxes.tree, boxes.artwork].every(card => card.height < viewport.height / 2));
+    assert.ok(panel.width >= 240 && panel.bottom <= viewport.bottom + 1);
+  }
 });
 
 test('Step03 shows one card with four progress rows and direct outputs', { timeout: 35_000 }, async t => {

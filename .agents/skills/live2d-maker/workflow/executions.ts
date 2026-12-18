@@ -10,7 +10,7 @@ import type { TaskRun } from './state.ts';
 import type { FileVersions, TaskHistory } from './task-history.ts';
 
 export type Member = {
-  id: string; owner?: string; role?: 'review' | 'painter'; assignment?: string; requestId?: string; revision?: string; repairsUsed?: number; replace?: 'resume' | 'retry'; targets?: string[];
+  id: string; owner?: string; role?: 'review' | 'reviewed'; assignment?: string; requestId?: string; revision?: string; repairsUsed?: number; replace?: 'resume' | 'retry'; targets?: string[];
   state: 'pending' | 'running' | 'interrupted' | 'completed' | 'skipped' | 'failed' | 'blocked';
 };
 export type Execution = {

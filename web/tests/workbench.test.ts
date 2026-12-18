@@ -548,7 +548,6 @@ test('a completed outline requires its formal SVG and shows the published PNG wh
   if (!page) return;
   await page.route('**/api/version', route => route.fulfill({ json: { label: 'test' } }));
   await page.goto(f.url + '/?name=case&page=preview&stage=0');
-  await page.locator('[data-cycle="0"] .cycle-context [data-group-toggle]').evaluate(button => (button as HTMLButtonElement).click());
   const phase = page.locator('[data-phase="0:outline"]'), retry = page.locator('[data-step-toolbar="retry"]');
   await phase.getByAltText('已发布部件 PNG').waitFor();
   assert.equal(await retry.isEnabled(), false);
@@ -599,7 +598,6 @@ for (const [section, index] of [['part-layering', 0], ['clothing-part-layering',
     await page.goto(`${f.url}/?name=case&page=preview&stage=${index}`);
     const cycle = page.locator(`[data-cycle="${index}"]`);
     await page.locator(`[data-section="${index}"] .thread-id`).getByText(`thread · thread-${section}`, { exact: true }).waitFor();
-    await cycle.locator('.cycle-context [data-group-toggle]').evaluate(button => (button as HTMLButtonElement).click());
     assert.deepEqual(await cycle.locator('[data-phase]').evaluateAll(nodes => nodes.map(node => node.getAttribute('data-phase'))),
       [`${index}:outline`, `${index}:children`]);
     const panel = cycle.locator(`[data-svg-preview="${index}:outline"]`);

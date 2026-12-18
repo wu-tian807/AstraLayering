@@ -67,7 +67,6 @@ test('part tree updates the active batch and selected phases during polling', { 
   assert.equal(await row('face').locator('small').textContent(), '进行中');
   assert.equal(await row('hair').locator('small').textContent(), '已有产物');
   await row('face/piece').evaluate(button => (button as HTMLButtonElement).click());
-  await cycle.locator('.cycle-context [data-group-toggle]').evaluate(button => (button as HTMLButtonElement).click());
   const phase = cycle.locator('[data-phase="0:outline"] .phase-state');
   await phase.filter({ hasText: '进行中' }).waitFor();
 

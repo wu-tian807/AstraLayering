@@ -10,7 +10,7 @@ import type { AgentResult, AgentSession, AgentTask, AgentDispatcher } from '../a
 // fix throws CheckFailure; the same thread then gets the problem as its next turn
 // (at most `maxRepairs` times) before the step fails. The wording the agent sees is
 // knowledge/shared/prompts/runtime/checks/<code>.md; the code passes values only.
-export type CheckCode = 'missing-submit' | 'invalid-output' | 'missing-file' | 'bad-result';
+export type CheckCode = 'missing-submit' | 'invalid-output' | 'missing-file';
 export const maxRepairs = 2;
 
 export class CheckFailure extends Error {

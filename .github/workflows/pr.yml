@@ -10,13 +10,36 @@ permissions:
   contents: read
 
 concurrency:
-  group: pr-quick-${{ github.event.pull_request.number || github.run_id }}-${{ github.event.label.name || 'release' }}
+  group: pr-quick-${{ github.event.pull_request.number || github.run_id }}-${{ (github.event.label.name == 'release' || github.event.label.name == 'cross-platform' || github.event.label.name == '') && 'active' || github.event.label.name }}
   cancel-in-progress: true
 
 jobs:
+  scope:
+    name: Detect CI scope
+    if: &run-quick github.event.action != 'labeled' || github.event.label.name == 'release' || github.event.label.name == 'cross-platform'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      cross_platform: ${{ steps.detect.outputs.cross_platform }}
+      reason: ${{ steps.detect.outputs.reason }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+          sparse-checkout: .github
+      - name: Decide whether Windows and macOS Quick checks are needed
+        id: detect
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          HEAD_REF: ${{ github.head_ref }}
+          LABELS: ${{ toJson(github.event.pull_request.labels.*.name) }}
+        run: node .github/ci-scope.mjs >> "$GITHUB_OUTPUT"
+
   linux:
     name: Linux ${{ matrix.suite }}
-    if: &run-quick github.event.action != 'labeled' || github.event.label.name == 'release'
+    if: *run-quick
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     strategy:
@@ -91,7 +114,9 @@ jobs:
   linux-result:
     name: Quick (Linux)
     needs: linux
-    if: always() && (github.event.action != 'labeled' || github.event.label.name == 'release')
+    if: >-
+      !cancelled() &&
+      (github.event.action != 'labeled' || github.event.label.name == 'release' || github.event.label.name == 'cross-platform')
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -110,32 +135,30 @@ jobs:
         with:
           platform: Linux
 
-  quick:
-    name: Quick (${{ matrix.platform }})
-    if: *run-quick
-    runs-on: ${{ matrix.os }}
+  windows:
+    name: Windows quick
+    needs: scope
+    if: needs.scope.outputs.cross_platform == 'true'
+    runs-on: windows-2025
     timeout-minutes: 20
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { platform: Windows, os: windows-2025 }
-          - { platform: macOS, os: macos-15 }
     env:
       ASTRA_TEST_REQUIRE_FILE_SYMLINK: '1'
     steps:
       - *checkout
       - uses: ./.github/actions/ci-environment
         with:
-          runner-image: ${{ matrix.os }}
+          runner-image: windows-2025
           full: 'false'
           chromium: 'false'
-      - name: Check workflow types
+      - &check-workflow-types
+        name: Check workflow types
         run: pnpm --dir .agents/skills/live2d-maker check
-      - name: Check workbench types
+      - &check-workbench-types
+        name: Check workbench types
         run: pnpm check:web
       - *python
-      - name: Test paths, launch, Git history and recovery
+      - &test-platform-workflows
+        name: Test paths, launch, Git history and recovery
         working-directory: .agents/skills/live2d-maker
         env:
           ASTRA_TEST_KRITA: ''
@@ -147,14 +170,82 @@ jobs:
           workflow/tests/task-history.test.ts workflow/tests/executions.test.ts
           workflow/tests/step-actions.test.ts workflow/tests/nine-axis-recovery.test.ts
           workflow/tests/runner.test.ts
-      - name: Test workbench paths, discovery and execution state
+      - &test-platform-workbench
+        name: Test workbench paths, discovery and execution state
         run: >-
           node --test --test-timeout=120000
           web/tests/file-paths.test.ts web/tests/software-scan.test.ts
           web/tests/project-metadata.test.ts web/tests/execution-state.test.ts
-      - name: Test launcher and packaging fixtures
+      - &test-launcher
+        name: Test launcher and packaging fixtures
         run: node --test scripts/start-workbench.test.mjs scripts/tests/*.test.mjs
       - uses: ./.github/actions/record-verified-tree
         if: *release-pr
         with:
-          platform: ${{ matrix.platform }}
+          platform: Windows
+
+  windows-result:
+    name: Quick (Windows)
+    needs: [scope, windows]
+    if: >-
+      !cancelled() &&
+      (github.event.action != 'labeled' || github.event.label.name == 'release' || github.event.label.name == 'cross-platform')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Check Windows Quick status
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "${{ needs.scope.result }}" = success
+          if [ "${{ needs.scope.outputs.cross_platform }}" = true ]; then
+            test "${{ needs.windows.result }}" = success
+          else
+            echo "Skipped Windows Quick checks (${{ needs.scope.outputs.reason }})"
+          fi
+
+  macos:
+    name: macOS quick
+    needs: scope
+    if: needs.scope.outputs.cross_platform == 'true'
+    runs-on: macos-15
+    timeout-minutes: 20
+    env:
+      ASTRA_TEST_REQUIRE_FILE_SYMLINK: '1'
+    steps:
+      - *checkout
+      - uses: ./.github/actions/ci-environment
+        with:
+          runner-image: macos-15
+          full: 'false'
+          chromium: 'false'
+      - *check-workflow-types
+      - *check-workbench-types
+      - *python
+      - *test-platform-workflows
+      - *test-platform-workbench
+      - *test-launcher
+      - uses: ./.github/actions/record-verified-tree
+        if: *release-pr
+        with:
+          platform: macOS
+
+  macos-result:
+    name: Quick (macOS)
+    needs: [scope, macos]
+    if: >-
+      !cancelled() &&
+      (github.event.action != 'labeled' || github.event.label.name == 'release' || github.event.label.name == 'cross-platform')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Check macOS Quick status
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "${{ needs.scope.result }}" = success
+          if [ "${{ needs.scope.outputs.cross_platform }}" = true ]; then
+            test "${{ needs.macos.result }}" = success
+          else
+            echo "Skipped macOS Quick checks (${{ needs.scope.outputs.reason }})"
+          fi

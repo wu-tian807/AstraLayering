@@ -74,6 +74,14 @@ test('head visibility matches top-level components and excludes the neck from ev
   assert.equal(visibility.visibilityMap(), null);
   visibility.update(layers, 'nine-axis/step06_head-roll');
   assert.equal(visibility.visibilityMap(), null);
+  for (const step of ['step06_head-roll', 'step07_head-physics', 'step08_jaw-line']) {
+    const flow = new HeadVisibility();
+    flow.update(layers, 'nine-axis/' + step, null, true);
+    assert.equal(flow.activeId, 'face-hair-accessories', step);
+    assert.equal(flow.visibilityMap()?.get('clip'), true);
+    assert.equal(flow.visibilityMap()?.get('body'), false);
+    assert.equal(flow.visibilityMap()?.get('neck'), false);
+  }
 });
 
 test('hair preview unlocks Y when a bound pitch key has geometry, independent of pose names and key count', () => {
@@ -302,17 +310,21 @@ test('Studio shares layer visibility across workspaces and hosts the adjacent-pa
   assert.equal(await btn1.getAttribute('aria-pressed'), 'false');
 });
 
-test('workflow and Studio use the same automatic head visibility as new rig steps become available', async t => {
-  const page = await openPage(t);
-  if (!page) return;
-  page.setDefaultTimeout(20_000);
-  const f = await makeStudioHeadFixture(t, { includeAccessories: true });
-  const { url } = await startWorkbench(t, { defaultDir: f.dir,
+function startRigFlow(t: test.TestContext, f: Awaited<ReturnType<typeof makeStudioHeadFixture>>) {
+  return startWorkbench(t, { defaultDir: f.dir,
     rigExporter: async (_, cache, layers) => Promise.all(layers.map(async ({ uuid }) => {
       const file = join(cache, uuid + '.png');
       await writeFile(file, await readFile(join(f.project, 'layers', uuid + '.png')));
       return { uuid, file, bbox: [0, 0, 32, 32] };
     })), settingsPath: join(f.root, 'settings.json') });
+}
+
+test('workflow and Studio use the same automatic head visibility as new rig steps become available', async t => {
+  const page = await openPage(t);
+  if (!page) return;
+  page.setDefaultTimeout(20_000);
+  const f = await makeStudioHeadFixture(t, { includeAccessories: true });
+  const { url } = await startRigFlow(t, f);
   const studioPage = await openPage(t);
   if (!studioPage) return;
   studioPage.setDefaultTimeout(20_000);
@@ -405,14 +417,11 @@ test('flow follows the mouse without vtube and opens the displayed head snapshot
     await f.manager.seed(section, ['character.kra', 'parameters.json', 'deformers.json', 'forms/head-xy.json'], step);
   }
 
-  const { url } = await startWorkbench(t, { defaultDir: f.dir,
-    rigExporter: async (_, cache, layers) => Promise.all(layers.map(async ({ uuid }) => {
-      const file = join(cache, uuid + '.png');
-      await writeFile(file, await readFile(join(f.project, 'layers', uuid + '.png')));
-      return { uuid, file, bbox: [0, 0, 32, 32] };
-    })), settingsPath: join(f.root, 'settings.json') });
+  const { url } = await startRigFlow(t, f);
   await page.goto(url + '/?name=head-demo&page=preview&stage=6');
   const flow = page.locator('[data-head-preview][data-model="available"]');
+  assert.equal(await flow.locator('[data-head-visibility="face-hair"]').getAttribute('aria-pressed'), 'true',
+    'the first frame of head physics isolates the available head layers before any click');
   await flow.locator('[data-head-visibility="face"]').click();
   const canvas = flow.locator('canvas');
   // Check the rendered face in opposite quadrants, even when the flow diagram is zoomed.
@@ -442,4 +451,67 @@ test('flow follows the mouse without vtube and opens the displayed head snapshot
   assert.equal(state.vtube.loaded, false);
   assert.equal(state.effects.follow, false, 'opening Studio does not enable its mouse bindings');
   assert.equal(await page.locator('[data-head-visibility="face"]').getAttribute('aria-pressed'), 'true');
+});
+
+test('body and eye previews enable only saved inputs and retain independent switches', async t => {
+  const page = await openPage(t);
+  if (!page) return;
+  page.setDefaultTimeout(12_000);
+  const f = await makeStudioHeadFixture(t, { includeAccessories: false });
+  const file = join(f.project, 'parameters.json');
+  const parameters = JSON.parse(await readFile(file, 'utf8'));
+  const files = ['character.kra', 'parameters.json', 'deformers.json', 'forms/head-xy.json'];
+  const add = async (id: string, target: string, blink = false) => {
+    const source = id.toLowerCase();
+    parameters.parameters.push({ id, name: id, min: blink ? 0 : -1, default: blink ? 1 : 0, max: 1 });
+    parameters.bindings.push({ id, mode: 'primary', source,
+      axes: [{ ...parameters.bindings[0].axes[0], parameterId: id, keys: blink ? [0, 1] : [-1, 0, 1] }],
+      keyforms: blink ? { '0': 'move', '1': 'rest' } : { '0': 'move', '1': 'rest', '2': 'right' } });
+    const form = { cols: 1, rows: 1, points: [[1, 0], [33, 0], [1, 32], [33, 32]] };
+    const path = 'forms/' + source + '.json';
+    files.push(path);
+    await writeFile(join(f.project, path), JSON.stringify({ version: 1, kind: 'form-group', id: source,
+      poses: { move: { [target]: form }, ...(!blink && { right: { [target]: form } }) } }));
+    await writeFile(file, JSON.stringify(parameters));
+  };
+  await add('ParamBodyAngleX', 'body-1');
+  await f.manager.seed('body-nine-axis', files.filter(path => path !== 'character.kra'), 'step01_body-x');
+  await add('ParamEyeBallX', 'hair-1');
+  await add('ParamEyeLOpen', 'neck-1', true);
+  await f.manager.seed('facial-rig', files, 'step06_eyes');
+
+  const { url } = await startRigFlow(t, f);
+  await page.goto(url + '/?name=head-demo&page=preview&stage=8');
+  const body = page.locator('[data-body-preview][data-model="available"]');
+  const eyes = page.locator('[data-facial-preview][data-model="available"]');
+  const plan = eyes.locator('.preview-step-plan');
+  const current = plan.locator('[aria-current="step"]');
+  assert.equal(await current.getAttribute('data-step'), '8:step06_eyes');
+  assert.ok(await current.evaluate(row => {
+    const area = row.closest('.preview-step-plan')!.getBoundingClientRect(), box = row.getBoundingClientRect();
+    return box.top >= area.top && box.bottom <= area.bottom + 1;
+  }));
+  await plan.evaluate(node => { node.scrollTop = 0; });
+  const gaze = eyes.locator('[data-preview-input="gaze"]');
+  const blink = eyes.locator('[data-preview-input="blink"]');
+  const turn = body.locator('[data-preview-input="X"]');
+  assert.equal(await gaze.getAttribute('aria-pressed'), 'true');
+  const turnCard = page.locator('[data-node="7:step01_body-x"]');
+  assert.equal(await turnCard.locator('img[src*="character.kra"], a[href*="character.kra"]').count(), 0);
+  assert.equal(await turnCard.locator('[data-asset$="deformers.json"]').count(), 1);
+  const execution = f.manager.state.executions!['body-nine-axis/step01_body-x'];
+  const response = await page.request.get(url + '/artifact?' + new URLSearchParams({
+    name: 'head-demo', dir: f.dir, execution, path: 'character.kra',
+  }));
+  assert.equal(response.ok(), false, 'a model step cannot claim an inherited drawing as its own output');
+  await gaze.click();
+  assert.equal(await blink.getAttribute('aria-pressed'), 'true');
+  assert.equal(await turn.getAttribute('aria-pressed'), 'true');
+  assert.equal(await body.locator('[data-preview-input]:disabled').count(), 2);
+  await turn.click();
+  await page.waitForResponse(response => response.url().includes('/api/studio/project?') && response.ok());
+  assert.equal(await plan.evaluate(node => node.scrollTop), 0);
+  assert.equal(await turn.getAttribute('aria-pressed'), 'false');
+  assert.equal(await gaze.getAttribute('aria-pressed'), 'false');
+  assert.equal(await blink.getAttribute('aria-pressed'), 'true');
 });

@@ -29,6 +29,31 @@ export function nineAxisPresetEntries(catalog) {
   return entries;
 }
 
+// A cumulative model can already have head physics and unbound eye parameters.
+// Only offer controls that drive this section's saved geometry or physics.
+export function previewInputs(section, catalog) {
+  if (section !== 'body-nine-axis' && section !== 'facial-rig') return nineAxisPresetEntries(catalog);
+  const entries = new Map();
+  const usable = id => {
+    const entry = catalog?.byId.get(id);
+    return entry && !entry.reason && (entry.bindings.length || entry.physicsInput);
+  };
+  const add = (id, control, axis) => {
+    if (usable(id)) entries.set(id, { control, axis });
+  };
+  if (section === 'body-nine-axis') {
+    for (const [axis, { driver, id }] of Object.entries(POSE_AXES.body)) {
+      add(usable(driver) ? driver : id, axis, axis === 'Y' ? 'y' : 'x');
+    }
+  } else {
+    add('ParamEyeBallX', 'gaze', 'x');
+    add('ParamEyeBallY', 'gaze', 'y');
+    add('ParamEyeLOpen', 'blink', null);
+    add('ParamEyeROpen', 'blink', null);
+  }
+  return entries;
+}
+
 export function directMouseTarget({ min, max, default: rest }, t) {
   return rest + t * (t >= 0 ? max - rest : rest - min);
 }
@@ -92,10 +117,10 @@ export class NineAxisFollow {
     this.abortController.abort();
   }
 
-  configure(catalog) {
+  configure(catalog, entries = nineAxisPresetEntries(catalog), params = {}) {
     this.stop();
-    this.params = {};
-    this.entries = nineAxisPresetEntries(catalog);
+    this.params = params;
+    this.entries = entries;
     this.catalog = catalog;
   }
 

@@ -45,9 +45,10 @@ function authoredHair(snapshot) {
   return { ids, pitch };
 }
 
-export function headVisibilityButtons() {
-  return HEAD_VISIBILITY_PRESETS.map(({ id, label }) =>
-    `<button type="button" class="head-visibility-btn" data-head-visibility="${id}" aria-pressed="false" disabled>${label}</button>`).join('');
+export function headVisibilityButtons(compact = false) {
+  const labels = ['脸 + 五官', '+ 头发', '+ 头饰'];
+  return HEAD_VISIBILITY_PRESETS.map(({ id, label }, index) =>
+    `<button type="button" class="head-visibility-btn" data-head-visibility="${id}" aria-pressed="false" disabled>${compact ? labels[index] : label}</button>`).join('');
 }
 
 // Both previews apply the same selection. The saved model step supplies the
@@ -67,7 +68,7 @@ export class HeadVisibility {
     this.readyHair = new Set();
   }
 
-  update(layers, stepDir, snapshot = null) {
+  update(layers, stepDir, snapshot = null, focusHead = false) {
     if (this.layers !== layers || this.snapshot !== snapshot) {
       this.snapshot = snapshot;
       this.hair = authoredHair(snapshot);
@@ -78,10 +79,11 @@ export class HeadVisibility {
     }
     const step = Number(/^nine-axis\/step(\d\d)_/.exec(stepDir)?.[1]);
     // Historical step05_angle-xy and step07_hair share numbers with unrelated new stages.
-    // The jaw pass needs the neck, collar and their shadows in the default view.
-    const limit = /\/(step06_head-roll|step07_head-physics|step08_jaw-line)$/.test(stepDir) ? -1 : /\/step\d{2}_hair$/.test(stepDir) ? 1
-      : /\/step\d{2}_head-accessories$/.test(stepDir) || step >= 8
-        ? 2 : step >= 3 ? 0 : -1;
+    // Studio needs the neck and collar for jaw edits. Flow thumbnails stay focused on the head.
+    let limit = step >= 3 ? 0 : -1;
+    if (/\/(step06_head-roll|step07_head-physics|step08_jaw-line)$/.test(stepDir)) limit = focusHead ? 2 : -1;
+    else if (/\/step\d{2}_hair$/.test(stepDir)) limit = 1;
+    else if (/\/step\d{2}_head-accessories$/.test(stepDir) || step >= 8) limit = 2;
     const latest = this.presets.findLast((preset, index) => preset.available && index <= limit)?.id ?? null;
     const previous = this.automaticId;
     const lostSelection = this.activeId && !this.presets.some(preset => preset.available && preset.id === this.activeId);

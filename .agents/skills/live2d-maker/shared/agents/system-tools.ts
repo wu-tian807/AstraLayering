@@ -46,7 +46,7 @@ const definitions = {
     inputSchema: schema({ reason: string, files: paths }, ['reason']),
   },
   submit_review: {
-    description: '完成对当前版本的审查后提交一次结论。pass 表示通过，revise 表示画师可修，blocked 表示上游问题令审查无法完成。summary 写明结论依据。revise 必须在 issues 逐条给出编号和可执行的修改意见。evidence 可列出当前工作区的证据图。接受后结论即保存，画师和预览台可直接读取，无需另写报告。',
+    description: '完成对当前版本的审查后提交一次结论。pass 表示通过，revise 表示制作方可修，blocked 表示上游问题令审查无法完成。summary 写明结论依据。revise 必须在 issues 逐条给出编号和可执行的修改意见。evidence 可列出当前工作区的证据图。接受后结论即保存，制作方和预览台可直接读取，无需另写报告。',
     inputSchema: schema({ verdict: { type: 'string', enum: ['pass', 'revise', 'blocked'] }, summary: string,
       issues: { type: 'array', items: schema({ id: string, description: string }, ['id', 'description']) }, evidence: paths }, ['verdict', 'summary']),
   },
@@ -163,7 +163,7 @@ export function systemTurn(task: AgentTask, context: ExecutionPaths) {
   }
   submit('report_blocker');
   if (reviewer) submit('submit_review');
-  else if (task.role === 'painter') add('read_review', async input => {
+  else if (task.role === 'reviewed') add('read_review', async input => {
     fields(input, []);
     if (!task.feedback) throw new Error('本轮没有分配审阅意见');
     const { directory, scope } = task.feedback;

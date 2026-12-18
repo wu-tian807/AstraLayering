@@ -44,9 +44,9 @@ test('all roles receive one blocker including empty business tools, only reviewe
   assert.deepEqual(tools.map(tool => tool.name), ['report_blocker']);
   const reviewer = bind({ ...task, role: 'review', tools: [...tools, ...tools] });
   assert.deepEqual(reviewer.tools.map(tool => tool.name), ['report_blocker', 'submit_review']);
-  const painter = bind({ ...task, role: 'painter', tools: reviewer.tools });
-  assert.deepEqual(painter.tools.map(tool => tool.name), ['report_blocker', 'read_review']);
-  await assert.rejects(painter.call('read_review', {}));
+  const reviewed = bind({ ...task, role: 'reviewed', tools: reviewer.tools });
+  assert.deepEqual(reviewed.tools.map(tool => tool.name), ['report_blocker', 'read_review']);
+  await assert.rejects(reviewed.call('read_review', {}));
 });
 
 test('accepted blocker wins over existing output and prevents retries and late calls', async t => {
@@ -75,7 +75,7 @@ test('accepted blocker wins over existing output and prevents retries and late c
   await assert.rejects(submit({ reason: '迟到' }));
 });
 
-test('MCP review persists once and a new painter reads the exact revision without an event log', async t => {
+test('MCP review persists once and a new reviewed turn reads the exact revision without an event log', async t => {
   const { bind, directory, workspace } = await fixture(t);
   const turn = bind({ ...task, role: 'review' });
   const bridge = await createMcpBridge(turn.tools, signal);
@@ -97,8 +97,8 @@ test('MCP review persists once and a new painter reads the exact revision withou
   assert.deepEqual(saved, { ...report, evidence: ['workspace/raster-layering/step01/001/inspection.png'] });
   await assert.rejects(readDecision(directory, true, { ...scope, revision: 'old' }));
   await writeFile(join(directory, 'events.jsonl'), '{"verdict":"pass"}\n');
-  const painter = bind({ ...task, role: 'painter', feedback: { directory, scope } });
-  const reply = (await painter.call('read_review', {})).contentItems[0];
+  const reviewed = bind({ ...task, role: 'reviewed', feedback: { directory, scope } });
+  const reply = (await reviewed.call('read_review', {})).contentItems[0];
   assert.equal(reply.type, 'inputText');
   assert.deepEqual(JSON.parse(reply.text), saved);
 });
