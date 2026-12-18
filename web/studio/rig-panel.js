@@ -83,12 +83,13 @@ function mappingText(m) {
  * All pose panels share one evaluator and WebGL2 renderer.
  */
 export class RigPanel {
-  constructor({ stage, layers, headVisibility, toolbarChanged, requestDraw }) {
+  constructor({ stage, layers, headVisibility, toolbarChanged, requestDraw, onMotionsChanged }) {
     this.stage = stage;
     this.layers = layers;
     this.headVisibility = headVisibility;
     this.toolbarChanged = toolbarChanged;
     this.requestDraw = requestDraw;
+    this.onMotionsChanged = onMotionsChanged ?? null;
 
     this.renderer = new RigRenderer(stage.canvas, stage.renderer);
     this.epoch = 0;
@@ -171,34 +172,6 @@ export class RigPanel {
 
   bindUI() {
     const { signal } = this.uiAbort;
-    $('#effect-idle').addEventListener('change', e => {
-      if (!this.player) return;
-      this.player.idleEnabled = e.target.checked;
-      this.motionTime = undefined;
-      this.renderMotionsWorkspace();
-      this.syncControlValues();
-      this.requestDraw();
-    }, { signal });
-    $('#motions-reset-idle')?.addEventListener('click', () => {
-      if (!this.player) return;
-      this.player.reset();
-      const idle = $('#effect-idle');
-      if (idle && !idle.parentElement.hidden) {
-        idle.checked = true;
-        this.player.idleEnabled = true;
-      }
-      this.motionTime = undefined;
-      this.renderMotionsWorkspace();
-      this.syncControlValues();
-      this.requestDraw();
-    }, { signal });
-    $('#motions-clear-dropped')?.addEventListener('click', () => {
-      this.droppedPlayer = null;
-      this.droppedMotionMeta = null;
-      this.renderMotionsWorkspace();
-      this.syncControlValues();
-      this.requestDraw();
-    }, { signal });
     $('#rig-pose-reset').addEventListener('click', () => this.resetPose(), { signal });
     $('#expressions-reset')?.addEventListener('click', () => this.clearExpressions(), { signal });
     for (const btn of document.querySelectorAll('#expressions-mode [data-expression-mode]')) {
@@ -1253,208 +1226,76 @@ export class RigPanel {
     if (Object.keys(patch).length) this.setManualParams(patch);
   }
 
+  get hasSnapshot() { return !!this.snapshot; }
+
+  isIdleEnabled() { return !!this.player?.idleEnabled; }
+
+  motionDescriptors() { return this.player?.descriptors?.() ?? []; }
+
+  motionState() { return this.player?.state?.() ?? []; }
+
+  droppedMotionInfo() { return this.droppedMotionMeta ?? null; }
+
+  setIdleEnabled(enabled) {
+    if (!this.player) return;
+    this.player.idleEnabled = Boolean(enabled);
+    this.motionTime = undefined;
+    this.syncControlValues();
+    this.requestDraw();
+  }
+
+  setIdleTrackEnabled(id, enabled) {
+    if (!this.player) return;
+    this.player.setIdleTrackEnabled(id, enabled);
+    if (enabled && !this.player.idleEnabled) this.player.idleEnabled = true;
+    this.motionTime = undefined;
+    this.syncControlValues();
+    this.requestDraw();
+  }
+
+  restartIdle() {
+    if (!this.player) return;
+    this.player.restartIdle();
+    if (!this.player.idleEnabled) this.player.idleEnabled = true;
+    this.motionTime = undefined;
+    this.syncControlValues();
+    this.requestDraw();
+  }
+
+  triggerMotion(id) {
+    if (!this.player) return;
+    if (!this.animating) this.motionTime = undefined;
+    this.player.trigger(id);
+    this.requestDraw();
+  }
+
+  stopMotion(id) {
+    if (!this.player) return;
+    this.player.stop(id);
+    this.requestDraw();
+  }
+
+  replayDroppedMotion() {
+    if (!this.droppedPlayer) return;
+    if (!this.animating) this.motionTime = undefined;
+    this.droppedPlayer.trigger('preview');
+    this.requestDraw();
+  }
+
+  clearDroppedMotion() {
+    this.droppedPlayer = null;
+    this.droppedMotionMeta = null;
+    this.syncControlValues();
+    this.requestDraw();
+  }
+
   configureMotions() {
     this.motionTime = undefined;
     this.droppedPlayer = null;
     this.droppedMotionMeta = null;
     const { motions, animations } = this.snapshot ?? {};
     this.player = motions?.motions.length ? createMotionPlayer(motions, animations) : null;
-    const idle = $('#effect-idle');
-    idle.checked = !!motions?.motions.some(ref => ref.role === 'idle');
-    idle.parentElement.hidden = !idle.checked;
-    this.renderMotionsWorkspace();
-    this.physics?.refreshClassification?.();
-  }
-
-  renderMotionsWorkspace() {
-    const controls = $('#motions-controls');
-    const status = $('#motions-status');
-    const idlePanel = $('#motions-idle-panel');
-    const idleList = $('#motions-idle-list');
-    const idleCount = $('#motions-idle-count');
-    const triggerPanel = $('#rig-motions');
-    const triggerList = $('#rig-triggers');
-    const triggerCount = $('#motions-trigger-count');
-    const droppedPanel = $('#motions-dropped-panel');
-    const droppedList = $('#motions-dropped-list');
-    const empty = $('#motions-empty');
-    const hint = $('#motions-hint');
-    const resetBtn = $('#motions-reset-idle');
-    if (!controls || !status) return;
-
-    if (!this.snapshot) {
-      controls.hidden = true;
-      status.textContent = '打开含模型数据的项目后可查看待机与触发动画';
-      if (resetBtn) resetBtn.disabled = true;
-      idleList?.replaceChildren();
-      triggerList?.replaceChildren();
-      droppedList?.replaceChildren();
-      return;
-    }
-
-    controls.hidden = false;
-    const tracks = this.player?.tracks?.() ?? [];
-    const idleTracks = tracks.filter(t => t.role === 'idle');
-    const triggerTracks = tracks.filter(t => t.role === 'trigger');
-    const physicsGroups = this.physics?.config?.groups ?? [];
-    const linkedPhysics = params => {
-      const set = new Set(params);
-      return physicsGroups.filter(g => g.inputs.some(inp => set.has(inp.param)));
-    };
-    const makeChip = (text, cls = '') => {
-      const span = document.createElement('span');
-      span.className = cls ? `param-chip ${cls}` : 'param-chip';
-      span.textContent = text;
-      return span;
-    };
-    const formatDuration = d => `${+(d || 0).toFixed(2)}s`;
-
-    if (resetBtn) resetBtn.disabled = idleTracks.length === 0;
-    const parts = [];
-    if (idleTracks.length) parts.push(`待机循环 (idle) ${idleTracks.length} 条`);
-    if (triggerTracks.length) parts.push(`触发动画 (trigger) ${triggerTracks.length} 条`);
-    if (this.droppedMotionMeta) parts.push(`临时试播 1 条`);
-    status.textContent = parts.length ? parts.join(' · ') : '当前模型尚未配置动画轨（motions.json）';
-
-    idleList.replaceChildren();
-    idlePanel.hidden = idleTracks.length === 0;
-    if (idleCount) {
-      const activeIdle = this.player?.idleEnabled ? idleTracks.filter(t => t.enabled).length : 0;
-      idleCount.textContent = `${activeIdle}/${idleTracks.length} 启用`;
-    }
-    for (const track of idleTracks) {
-      const card = document.createElement('div');
-      const effectivelyOn = !!this.player?.idleEnabled && track.enabled;
-      card.className = 'motion-card' + (effectivelyOn ? '' : ' is-muted');
-      card.dataset.motionId = track.id;
-      card.dataset.motionRole = 'idle';
-
-      const head = document.createElement('div');
-      head.className = 'motion-card-head';
-      const label = document.createElement('label');
-      label.className = 'motion-card-title';
-      const box = document.createElement('input');
-      box.type = 'checkbox';
-      box.checked = track.enabled;
-      box.setAttribute('aria-label', `启用待机动画 ${track.name}`);
-      box.onchange = () => {
-        if (!this.player) return;
-        this.player.setIdleTrackEnabled(track.id, box.checked);
-        const globalIdle = $('#effect-idle');
-        if (box.checked && globalIdle && !globalIdle.checked) {
-          globalIdle.checked = true;
-          this.player.idleEnabled = true;
-        }
-        this.motionTime = undefined;
-        this.renderMotionsWorkspace();
-        this.syncControlValues();
-        this.requestDraw();
-      };
-      const titleSpan = document.createElement('span');
-      titleSpan.textContent = track.name;
-      label.append(box, titleSpan);
-      const badge = makeChip('idle · 待机循环', 'chip-idle');
-      head.append(label, badge);
-
-      const meta = document.createElement('div');
-      meta.className = 'motion-card-meta';
-      meta.append(
-        makeChip(`周期 ${formatDuration(track.duration)}`),
-        makeChip(track.blend === 'add' ? '叠加 (add)' : '覆盖 (overwrite)'),
-      );
-      for (const paramId of track.params.slice(0, 6)) meta.append(makeChip(paramId));
-      if (track.params.length > 6) meta.append(makeChip(`+${track.params.length - 6} 参`));
-
-      const fed = linkedPhysics(track.params);
-      if (fed.length) {
-        const names = fed.slice(0, 2).map(g => g.name || g.id).join('、');
-        meta.append(makeChip(
-          `驱动物理：${names}${fed.length > 2 ? ` 等 ${fed.length} 组` : ''}`,
-          'chip-active',
-        ));
-      }
-
-      card.append(head, meta);
-      idleList.append(card);
-    }
-
-    triggerList.replaceChildren();
-    triggerPanel.hidden = triggerTracks.length === 0;
-    if (triggerCount) triggerCount.textContent = `${triggerTracks.length} 条`;
-    for (const track of triggerTracks) {
-      const card = document.createElement('div');
-      card.className = 'motion-card';
-      card.dataset.motionId = track.id;
-      card.dataset.motionRole = 'trigger';
-
-      const head = document.createElement('div');
-      head.className = 'motion-card-head';
-      const title = document.createElement('strong');
-      title.textContent = track.name;
-      head.append(title, makeChip('trigger · 触发', 'chip-trigger'));
-
-      const meta = document.createElement('div');
-      meta.className = 'motion-card-meta';
-      meta.append(makeChip(`时长 ${formatDuration(track.duration)}`));
-      for (const paramId of track.params.slice(0, 6)) meta.append(makeChip(paramId));
-
-      const actions = document.createElement('div');
-      actions.className = 'motion-card-actions';
-      const playBtn = document.createElement('button');
-      playBtn.type = 'button';
-      playBtn.textContent = track.name;
-      playBtn.title = `触发播放 ${track.name}`;
-      playBtn.onclick = () => {
-        if (!this.animating) this.motionTime = undefined;
-        this.player.trigger(track.id);
-        this.requestDraw();
-      };
-      const stopBtn = document.createElement('button');
-      stopBtn.type = 'button';
-      stopBtn.textContent = '停止';
-      stopBtn.onclick = () => {
-        this.player.stop(track.id);
-        this.requestDraw();
-      };
-      actions.append(playBtn, stopBtn);
-
-      card.append(head, meta, actions);
-      triggerList.append(card);
-    }
-
-    droppedList.replaceChildren();
-    droppedPanel.hidden = !this.droppedMotionMeta;
-    if (this.droppedMotionMeta) {
-      const { name, duration, params } = this.droppedMotionMeta;
-      const card = document.createElement('div');
-      card.className = 'motion-card';
-      const head = document.createElement('div');
-      head.className = 'motion-card-head';
-      const title = document.createElement('strong');
-      title.textContent = name;
-      head.append(title, makeChip('外部试播', 'chip-trigger'));
-      const meta = document.createElement('div');
-      meta.className = 'motion-card-meta';
-      meta.append(makeChip(`时长 ${formatDuration(duration)}`), makeChip(`匹配 ${params.length} 参`));
-      const actions = document.createElement('div');
-      actions.className = 'motion-card-actions';
-      const replayBtn = document.createElement('button');
-      replayBtn.id = 'rig-drop-trigger';
-      replayBtn.type = 'button';
-      replayBtn.textContent = name;
-      replayBtn.onclick = () => {
-        if (!this.animating) this.motionTime = undefined;
-        this.droppedPlayer?.trigger('preview');
-        this.requestDraw();
-      };
-      actions.append(replayBtn);
-      card.append(head, meta, actions);
-      droppedList.append(card);
-    }
-
-    const hasAny = idleTracks.length > 0 || triggerTracks.length > 0 || !!this.droppedMotionMeta;
-    if (empty) empty.hidden = hasAny;
-    if (hint) hint.hidden = !hasAny;
+    this.onMotionsChanged?.();
   }
 
   previewMotion(name, raw) {
@@ -1469,9 +1310,9 @@ export class RigPanel {
       duration: doc.Meta.Duration,
       params: [...new Set(tracks.map(c => c.Id))],
     };
-    this.renderMotionsWorkspace();
     if (!this.animating) this.motionTime = undefined;
     this.droppedPlayer.trigger(ref.id);
+    this.onMotionsChanged?.();
     this.requestDraw();
     return tracks.length;
   }

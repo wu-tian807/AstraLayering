@@ -1,5 +1,6 @@
 import { createPhysicsRuntime, validatePhysics } from './deformer/index.js';
 import { artifactResponse } from './project-discovery.js';
+import { buildDriveGraph, PHYSICS_KIND_META } from './drive-graph.js';
 
 const $ = (selector) => document.querySelector(selector);
 const svg = (tag, attributes) => {
@@ -9,79 +10,6 @@ const svg = (tag, attributes) => {
 };
 
 const axes = { x: '左键 X', y: '左键 Y', z: '右键 X', vertical: '右键 Y', off: '未设置' };
-const PHYSICS_KIND_META = {
-  passive: { short: '无源', label: '无源物理（头身/五官驱动）', chip: 'chip-passive' },
-  active: { short: '有源', label: '有源物理（呼吸/动画驱动）', chip: 'chip-active' },
-  mixed: { short: '混合', label: '无源 + 有源混合', chip: 'chip-mixed' },
-};
-
-function classifyPhysicsGroups(config, snapshot) {
-  const activeParams = new Set(['ParamBreath']);
-  const paramSources = new Map([['ParamBreath', ['呼吸']]]);
-  const motions = snapshot?.motions?.motions ?? [];
-  const animations = snapshot?.animations;
-  if (animations instanceof Map) {
-    for (const ref of motions) {
-      const doc = animations.get(ref.source);
-      if (!doc?.Curves) continue;
-      const tag = `${ref.name || ref.id}(${ref.role === 'idle' ? 'idle' : 'trigger'})`;
-      for (const curve of doc.Curves) {
-        if (curve.Target !== 'Parameter') continue;
-        activeParams.add(curve.Id);
-        const list = paramSources.get(curve.Id) ?? [];
-        if (!list.includes(tag)) list.push(tag);
-        paramSources.set(curve.Id, list);
-      }
-    }
-  }
-  const groupKinds = new Map();
-  const groupInputsKind = new Map();
-  const outputOwner = new Map();
-  const groups = config?.groups ?? [];
-  for (const g of groups) {
-    for (const out of g.outputs ?? []) outputOwner.set(out.param, g.id);
-  }
-  const state = new Map(groups.map(g => [g.id, { passive: false, active: false }]));
-  for (let pass = 0; pass <= groups.length; pass++) {
-    let changed = false;
-    for (const g of groups) {
-      const flags = state.get(g.id);
-      const prevP = flags.passive, prevA = flags.active;
-      for (const inp of g.inputs ?? []) {
-        const owner = outputOwner.get(inp.param);
-        if (owner && owner !== g.id) {
-          const upstream = state.get(owner);
-          if (upstream?.passive) flags.passive = true;
-          if (upstream?.active) flags.active = true;
-        } else if (activeParams.has(inp.param)) {
-          flags.active = true;
-        } else {
-          flags.passive = true;
-        }
-      }
-      if (flags.passive !== prevP || flags.active !== prevA) changed = true;
-    }
-    if (!changed) break;
-  }
-  for (const g of groups) {
-    const flags = state.get(g.id);
-    const kind = flags.active && flags.passive ? 'mixed' : flags.active ? 'active' : 'passive';
-    groupKinds.set(g.id, kind);
-    groupInputsKind.set(g.id, (g.inputs ?? []).map(inp => {
-      const owner = outputOwner.get(inp.param);
-      if (owner && owner !== g.id) {
-        const up = state.get(owner);
-        const upKind = up?.active && up?.passive ? 'mixed' : up?.active ? 'active' : 'passive';
-        return { param: inp.param, kind: upKind, sources: [`上游 ${owner}`] };
-      }
-      if (activeParams.has(inp.param)) {
-        return { param: inp.param, kind: 'active', sources: paramSources.get(inp.param) ?? ['动画'] };
-      }
-      return { param: inp.param, kind: 'passive', sources: [] };
-    }));
-  }
-  return { groupKinds, groupInputsKind };
-}
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 const fillTrack = input => input.style.setProperty('--fill',
   (input.valueAsNumber - Number(input.min)) / (Number(input.max) - Number(input.min)) * 100 + '%');
@@ -284,8 +212,7 @@ export class PhysicsPanel {
     this.trace = [];
     this.peaks = new Map();
     this.kindFilter = 'all';
-    this.groupKinds = new Map();
-    this.groupInputsKind = new Map();
+    this.graph = null;
     this.preview = new PhysicsPreview(this);
 
     this.groupSelect = $('#physics-group');
@@ -356,11 +283,11 @@ export class PhysicsPanel {
     this.time = undefined;
     this.lastOutput = null;
     this.lastRenderedOutput = null;
+    const hadConfig = !!this.config;
     this.trace = [];
     this.peaks.clear();
     this.kindFilter = 'all';
-    this.groupKinds.clear();
-    this.groupInputsKind.clear();
+    this.graph = null;
     $('#physics-kind-filter')?.replaceChildren();
     const kindBadge = $('#physics-group-kind');
     if (kindBadge) kindBadge.hidden = true;
@@ -369,6 +296,7 @@ export class PhysicsPanel {
     $('#physics-controls').hidden = true;
     $('#physics-fps').textContent = '';
     $('#physics-status').textContent = '当前项目尚未生成物理数据（physics.json v2 / physics3）。';
+    if (hadConfig) this.changed();
   }
 
   async load(project, snapshot, entry = project?.physics) {
@@ -409,30 +337,27 @@ export class PhysicsPanel {
     this.preview.configure();
     this.preview.clearForces();
     this.rebuildRuntime();
-    this.refreshClassification();
+    this.setDriveGraph(buildDriveGraph({
+      motions: this.rig?.snapshot?.motions,
+      animations: this.rig?.snapshot?.animations,
+      physics: config,
+    }));
     $('#physics-controls').hidden = !config.groups.length;
     $('#physics-fps').textContent = config.fps === 0 ? '随帧步长' : `${config.fps} FPS`;
     $('#physics-status').textContent = config.groups.length ? '只读预览 · Cubism physics3' : '物理文件尚未配置分组。';
-    this.rig?.renderMotionsWorkspace?.();
     this.changed();
   }
 
-  refreshClassification() {
-    if (!this.config) return;
-    const { groupKinds, groupInputsKind } = classifyPhysicsGroups(this.config, this.rig?.snapshot);
-    this.groupKinds = groupKinds;
-    this.groupInputsKind = groupInputsKind;
-    this.renderGroupFilterAndOptions();
+  setDriveGraph(graph) {
+    this.graph = graph;
+    if (this.config) this.renderGroupFilterAndOptions();
   }
 
   renderGroupFilterAndOptions() {
     if (!this.config) return;
     const groups = this.config.groups ?? [];
-    const counts = { all: groups.length, passive: 0, active: 0, mixed: 0 };
-    for (const g of groups) {
-      const kind = this.groupKinds.get(g.id) ?? 'passive';
-      counts[kind]++;
-    }
+    const graph = this.graph ?? buildDriveGraph({ physics: this.config });
+    const counts = graph.counts();
     const filterEl = $('#physics-kind-filter');
     if (filterEl) {
       const defs = [
@@ -459,9 +384,9 @@ export class PhysicsPanel {
     const selected = this.groupSelect.value;
     const visible = this.kindFilter === 'all'
       ? groups
-      : groups.filter(g => (this.groupKinds.get(g.id) ?? 'passive') === this.kindFilter);
+      : groups.filter(g => graph.kindOfGroup(g.id) === this.kindFilter);
     this.groupSelect.replaceChildren(...visible.map(g => {
-      const kind = this.groupKinds.get(g.id) ?? 'passive';
+      const kind = graph.kindOfGroup(g.id);
       const prefix = `[${PHYSICS_KIND_META[kind].short}] `;
       return new Option(prefix + (g.name || g.id), g.id);
     }));
@@ -496,7 +421,8 @@ export class PhysicsPanel {
     $('#physics-diagnostics').hidden = $('#physics-tuning').hidden = !group;
     if (!group) return;
 
-    const kind = this.groupKinds.get(group.id) ?? 'passive';
+    const graph = this.graph ?? buildDriveGraph({ physics: this.config });
+    const kind = graph.kindOfGroup(group.id);
     const meta = PHYSICS_KIND_META[kind];
     const kindBadge = $('#physics-group-kind');
     if (kindBadge) {
@@ -506,14 +432,16 @@ export class PhysicsPanel {
     }
 
     const labels = { x: '位置 X', y: '位置 Y', angle: '倾角' };
-    const inputKinds = this.groupInputsKind.get(group.id) ?? [];
+    const inputKinds = graph.inputsOfGroup(group.id);
     $('#physics-inputs').textContent = group.inputs.map((input, idx) => {
       const info = inputKinds[idx];
       const tag = info?.kind === 'active'
         ? `（有源·${info.sources.join('/')}）`
         : info?.kind === 'mixed'
           ? '（混合上游）'
-          : '（无源）';
+          : info?.triggerSources?.length
+            ? `（无源·可由触发动画 ${info.triggerSources.join('/')} 驱动）`
+            : '（无源）';
       return `${input.param}${tag} ${labels[input.type] ?? input.type} ${Math.round(input.weight)}%${input.reflect ? ' 反转' : ''}`;
     }).join(' · ') || '无输入参数';
 
@@ -670,7 +598,7 @@ export class PhysicsPanel {
       requested: this.requested,
       fps: this.config?.fps ?? null,
       groups: this.config?.groups?.map(g => g.id) ?? [],
-      groupKinds: Object.fromEntries(this.groupKinds),
+      groupKinds: Object.fromEntries(this.graph?.groupKinds ?? []),
       output: this.lastOutput ? { ...this.lastOutput } : null,
     };
   }

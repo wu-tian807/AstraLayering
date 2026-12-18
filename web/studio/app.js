@@ -12,6 +12,8 @@ import { createShadowVisibility, includeVisibleShadows } from './deformer/shadow
 import { projectionLayers, projectionOnlyEdit } from './projection-model.js';
 import { RigPanel } from './rig-panel.js';
 import { PhysicsPanel } from './physics-panel.js';
+import { MotionPanel } from './motion-panel.js';
+import { buildDriveGraph } from './drive-graph.js';
 import { CameraFocus, artworkFullBodyRect, artworkHalfBodyRect } from './camera-focus.js';
 import { validateVTube } from './deformer/index.js';
 import { pickServerPath } from '../server-picker.js';
@@ -31,7 +33,16 @@ const esc = (s) =>
       ],
   );
 const requested = new URLSearchParams(location.search);
-const workspaces = ['mask', 'lighting', 'physics', 'rig', 'expressions', 'motions', 'vtube'];
+const WORKSPACE_SPECS = Object.freeze({
+  mask: { panel: '#projection-workspace', requiresRig: false, syncsRigControls: false },
+  lighting: { panel: '#lighting-workspace', requiresRig: false, syncsRigControls: false },
+  physics: { panel: '#physics-workspace', requiresRig: true, syncsRigControls: false, activatesRig: false },
+  rig: { panel: '#rig-workspace', requiresRig: true, syncsRigControls: true, activatesRig: true },
+  expressions: { panel: '#expressions-workspace', requiresRig: true, syncsRigControls: true, activatesRig: true },
+  motions: { panel: '#motions-workspace', requiresRig: true, syncsRigControls: false, activatesRig: true },
+  vtube: { panel: '#vtube-workspace', requiresRig: true, syncsRigControls: false, activatesRig: true },
+});
+const workspaces = Object.keys(WORKSPACE_SPECS);
 const requestedWorkspace = requested.get('workspace');
 const normalizeWorkspace = (value) =>
   ['nine-axis', 'head-nine-axis', 'body-nine-axis'].includes(value) ? 'rig' : value;
@@ -296,7 +307,9 @@ function updateStudio(time) {
   const animated = rig.tickMotions(time);
   const simulated = physics.tick(time);
   // Show the mapped inputs and this frame's solved outputs together.
-  if (posed || ((animated || simulated) && rig.inspecting && (!$('#rig-workspace').hidden || !$('#expressions-workspace').hidden || !$('#motions-workspace').hidden))) rig.syncControlValues();
+  const spec = WORKSPACE_SPECS[state.workspace];
+  if (posed || ((animated || simulated) && rig.inspecting && spec?.syncsRigControls)) rig.syncControlValues();
+  if ((animated || simulated) && state.workspace === 'motions') motionsPanel?.sync();
   if (studioDirty || posed || moved || animated || simulated) stage.render();
   studioDirty = false;
   if (rig.customMousePending || cameraFocus.moving || physics.ticking || animated) wakeStudio();
@@ -390,13 +403,10 @@ function sync() {
   $("#interaction-divider").hidden = !lighting;
   $('#views').hidden = false;
   $('#show-shading').disabled = !hasNormal || !state.lightingEnabled || state.busy;
-  $('#projection-workspace').hidden = state.workspace !== 'mask';
-  $('#lighting-workspace').hidden = !lighting;
-  $('#physics-workspace').hidden = state.workspace !== 'physics';
-  $('#rig-workspace').hidden = state.workspace !== 'rig';
-  $('#expressions-workspace').hidden = state.workspace !== 'expressions';
-  $('#motions-workspace').hidden = state.workspace !== 'motions';
-  $('#vtube-workspace').hidden = state.workspace !== 'vtube';
+  for (const [id, spec] of Object.entries(WORKSPACE_SPECS)) {
+    const panel = $(spec.panel);
+    if (panel) panel.hidden = state.workspace !== id;
+  }
   syncHeadVisibility();
   syncPreviewEffects();
   const backendLabel = { rig: '模型网格', static: '原生合成', surface: '部件试验' };
@@ -684,8 +694,8 @@ function rigReady() {
 // Select the pixels from installed geometry, the active workspace/pose, and explicit view intent.
 function meshCandidate() {
   if (!rigReady()) return null;
-  if (['rig', 'expressions', 'motions', 'vtube'].includes(state.workspace)
-    || state.workspace === 'physics' || rig.customMouseFollow || rig.animating || rig.hasPose || physics.wantsMesh) {
+  if (WORKSPACE_SPECS[state.workspace]?.requiresRig
+    || rig.customMouseFollow || rig.animating || rig.hasPose || physics.wantsMesh) {
     return 'rig';
   }
   return null;
@@ -713,7 +723,7 @@ function syncMotionPreview() {
   $('#split-line').hidden = plan.channel !== 'split';
 
   const inPhysics = state.workspace === 'physics';
-  rig.activate(['rig', 'expressions', 'motions', 'vtube'].includes(state.workspace), !!motionPreview);
+  rig.activate(!!WORKSPACE_SPECS[state.workspace]?.activatesRig, !!motionPreview);
   physics.setPresentation(
     plan.backend === 'rig',
     inPhysics,
@@ -841,15 +851,36 @@ surfaces = new SurfacePreview({ stage, source: () => state.source,
   },
   restore() { if (baseImages) redrawStatic(shadowPreview ? { ...baseImages, color: shadowPreview.color } : baseImages); },
   error: toast, changed: () => sync() });
+let physics = null;
+let motionsPanel = null;
+let lastDriveKey = null;
+const syncDriveGraph = (force = false) => {
+  const dropped = rig?.droppedMotionInfo();
+  const groupSig = physics?.config ? physics.config.groups.map(g => `${g.id}:${(g.inputs ?? []).map(i => i.param).join(',')}`).join(';') : '';
+  const motionSig = rig?.motionDescriptors?.().map(d => `${d.id}:${d.role}:${d.params.join(',')}`).join(';') ?? '';
+  const key = `${rig?.hasSnapshot ? 1 : 0}|${motionSig}|${dropped ? dropped.name + ':' + dropped.params.join(',') : ''}|${groupSig}`;
+  if (!force && key === lastDriveKey) return;
+  lastDriveKey = key;
+  const graph = buildDriveGraph({
+    motions: rig?.snapshot?.motions,
+    animations: rig?.snapshot?.animations,
+    physics: physics?.config,
+  });
+  physics?.setDriveGraph(graph);
+  motionsPanel?.setDriveGraph(graph);
+};
 rig = new RigPanel({
   stage,
   layers,
   headVisibility,
   toolbarChanged: () => sync(),
   requestDraw: requestStudioDraw,
+  onMotionsChanged: () => syncDriveGraph(true),
 });
-const physics = new PhysicsPanel(rig, () => { sync(); requestStudioDraw(); });
+physics = new PhysicsPanel(rig, () => { syncDriveGraph(); sync(); requestStudioDraw(); });
 rig.physics = physics;
+motionsPanel = new MotionPanel(rig);
+syncDriveGraph(true);
 $('#rig-open-physics').onclick = () => $('#physics-tab').click();
 const presentRig = () => rig.present();
 $('#effect-shadows').onchange = e => {
