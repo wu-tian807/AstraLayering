@@ -31,7 +31,7 @@ const esc = (s) =>
       ],
   );
 const requested = new URLSearchParams(location.search);
-const workspaces = ['mask', 'lighting', 'physics', 'rig', 'expressions', 'vtube'];
+const workspaces = ['mask', 'lighting', 'physics', 'rig', 'expressions', 'motions', 'vtube'];
 const requestedWorkspace = requested.get('workspace');
 const normalizeWorkspace = (value) =>
   ['nine-axis', 'head-nine-axis', 'body-nine-axis'].includes(value) ? 'rig' : value;
@@ -296,7 +296,7 @@ function updateStudio(time) {
   const animated = rig.tickMotions(time);
   const simulated = physics.tick(time);
   // Show the mapped inputs and this frame's solved outputs together.
-  if (posed || ((animated || simulated) && rig.inspecting && (!$('#rig-workspace').hidden || !$('#expressions-workspace').hidden))) rig.syncControlValues();
+  if (posed || ((animated || simulated) && rig.inspecting && (!$('#rig-workspace').hidden || !$('#expressions-workspace').hidden || !$('#motions-workspace').hidden))) rig.syncControlValues();
   if (studioDirty || posed || moved || animated || simulated) stage.render();
   studioDirty = false;
   if (rig.customMousePending || cameraFocus.moving || physics.ticking || animated) wakeStudio();
@@ -395,6 +395,7 @@ function sync() {
   $('#physics-workspace').hidden = state.workspace !== 'physics';
   $('#rig-workspace').hidden = state.workspace !== 'rig';
   $('#expressions-workspace').hidden = state.workspace !== 'expressions';
+  $('#motions-workspace').hidden = state.workspace !== 'motions';
   $('#vtube-workspace').hidden = state.workspace !== 'vtube';
   syncHeadVisibility();
   syncPreviewEffects();
@@ -683,7 +684,7 @@ function rigReady() {
 // Select the pixels from installed geometry, the active workspace/pose, and explicit view intent.
 function meshCandidate() {
   if (!rigReady()) return null;
-  if (['rig', 'expressions', 'vtube'].includes(state.workspace)
+  if (['rig', 'expressions', 'motions', 'vtube'].includes(state.workspace)
     || state.workspace === 'physics' || rig.customMouseFollow || rig.animating || rig.hasPose || physics.wantsMesh) {
     return 'rig';
   }
@@ -712,7 +713,7 @@ function syncMotionPreview() {
   $('#split-line').hidden = plan.channel !== 'split';
 
   const inPhysics = state.workspace === 'physics';
-  rig.activate(['rig', 'expressions', 'vtube'].includes(state.workspace), !!motionPreview);
+  rig.activate(['rig', 'expressions', 'motions', 'vtube'].includes(state.workspace), !!motionPreview);
   physics.setPresentation(
     plan.backend === 'rig',
     inPhysics,

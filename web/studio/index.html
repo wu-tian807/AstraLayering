@@ -61,6 +61,7 @@
             <button id="physics-tab" data-workspace="physics" role="tab" aria-controls="physics-workspace">物理</button>
             <button id="rig-tab" data-workspace="rig" role="tab" aria-controls="rig-workspace">模型参数</button>
             <button id="expressions-tab" data-workspace="expressions" role="tab" aria-controls="expressions-workspace">表情</button>
+            <button id="motions-tab" data-workspace="motions" role="tab" aria-controls="motions-workspace">动画</button>
             <button id="vtube-tab" data-workspace="vtube" role="tab" aria-controls="vtube-workspace">VTuber 参数</button>
           </div>
           <div class="preview-effects" aria-label="预览效果">
@@ -260,9 +261,10 @@
               </fieldset>
             </section>
             <section class="panel">
-              <h3>物理分组</h3>
+              <div class="panel-heading"><h3>物理分组</h3><span id="physics-group-kind" class="param-chip" hidden></span></div>
+              <div id="physics-kind-filter" class="physics-kind-filter" role="group" aria-label="按驱动方式筛选物理分组"></div>
               <select id="physics-group" aria-label="物理分组"></select>
-              <details class="physics-info">
+              <details class="physics-info" open>
                 <summary>输入与输出绑定</summary>
                 <p id="physics-inputs" class="muted"></p>
                 <ul id="physics-bindings" class="muted"></ul>
@@ -292,10 +294,6 @@
             <p id="rig-meta" class="muted"></p>
           </section>
           <div id="rig-controls" hidden>
-            <section id="rig-motions" class="panel" hidden>
-              <div class="section-heading"><h2>触发动画</h2></div>
-              <div class="rig-mouse-actions" id="rig-triggers"></div>
-            </section>
             <section class="panel">
               <div class="rig-mouse-actions">
                 <button id="rig-mouse-preset-nine-axis" type="button" title="替换当前绑定，启用头部、身体和视线的 X/Y 以及可用的身体横移 随动">应用九轴预设</button>
@@ -350,6 +348,42 @@
             </section>
             <section class="panel">
               <p class="muted">表情按淡入淡出叠加在当前「模型参数」基线与鼠标随动之上；可拖入外部 <code>.exp3.json</code> 临时试演（不修改任务文件）。</p>
+            </section>
+          </div>
+        </div>
+        <div id="motions-workspace" role="tabpanel" aria-labelledby="motions-tab" hidden>
+          <div class="panel-heading">
+            <h2>动画</h2>
+            <button id="motions-reset-idle" class="text-button" type="button" title="重置所有待机循环动画并从头播放" disabled>重播待机</button>
+          </div>
+          <section class="panel">
+            <p id="motions-status" class="muted" role="status">打开含模型数据的项目后可查看待机与触发动画</p>
+          </section>
+          <div id="motions-controls" hidden>
+            <section id="motions-idle-panel" class="panel" hidden>
+              <div class="section-heading">
+                <h3>待机循环（idle）</h3>
+                <span id="motions-idle-count" class="muted"></span>
+              </div>
+              <div id="motions-idle-list" class="motions-list"></div>
+            </section>
+            <section id="rig-motions" class="panel" hidden>
+              <div class="section-heading">
+                <h3>触发动画（trigger）</h3>
+                <span id="motions-trigger-count" class="muted"></span>
+              </div>
+              <div class="motions-list" id="rig-triggers"></div>
+            </section>
+            <section id="motions-dropped-panel" class="panel" hidden>
+              <div class="section-heading">
+                <h3>临时试播</h3>
+                <button id="motions-clear-dropped" class="text-button" type="button">清除</button>
+              </div>
+              <div class="motions-list" id="motions-dropped-list"></div>
+            </section>
+            <section class="panel">
+              <p id="motions-empty" class="muted">当前模型暂无预设动画，可直接拖入 <code>.motion3.json</code> 临时试播（不修改任务文件）。</p>
+              <p id="motions-hint" class="muted" hidden>勾选或取消单条待机动画可单独验收对应轨道；在「物理」页可按无源 / 有源 / 混合查看被动画驱动的物理分组。</p>
             </section>
           </div>
         </div>

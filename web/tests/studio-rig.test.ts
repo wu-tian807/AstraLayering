@@ -1178,6 +1178,15 @@ test('Studio plays inherited idle, toggles it independently and triggers and aud
   await page.goto(url + '/studio?folder=' + encodeURIComponent(f.project) + '&workspace=rig');
   await page.waitForFunction(() => (window as any).studioDiagnostics?.().rig.params.ParamBlush === 0.5);
   assert.ok(await page.isChecked('#effect-idle'));
+  await page.click('#motions-tab');
+  await page.waitForSelector('#motions-idle-list [data-motion-id="rest"]');
+  // Individual idle track toggle can pause and resume a single idle track.
+  const idleBox = page.locator('#motions-idle-list [data-motion-id="rest"] input[type="checkbox"]');
+  assert.ok(await idleBox.isChecked());
+  await idleBox.uncheck();
+  await page.waitForFunction(() => (window as any).studioDiagnostics().rig.params.ParamBlush === 0);
+  await idleBox.check();
+  await page.waitForFunction(() => (window as any).studioDiagnostics().rig.params.ParamBlush === 0.5);
   await page.uncheck('#effect-idle');
   await page.waitForFunction(() => (window as any).studioDiagnostics().rig.params.ParamBlush === 0);
   await page.getByRole('button', { name: '隐藏徽章' }).click();
@@ -1189,6 +1198,9 @@ test('Studio plays inherited idle, toggles it independently and triggers and aud
   // while the physics tab also supplies its manual inputs.
   await page.click('#physics-tab');
   await page.waitForFunction(() => (window as any).studioDiagnostics().physics.output.ParamHairSway === 0);
+  assert.equal(await page.evaluate(() => (window as any).studioDiagnostics().physics.groupKinds.hair), 'passive');
+  assert.match(await page.locator('#physics-group-kind').textContent() ?? '', /无源/);
+  assert.ok(await page.locator('#physics-kind-filter [data-physics-kind="passive"]').isVisible());
   await page.evaluate(doc => {
     const dataTransfer = new DataTransfer();
     dataTransfer.items.add(new File([JSON.stringify(doc)], 'external.motion3.json'));
@@ -1199,6 +1211,7 @@ test('Studio plays inherited idle, toggles it independently and triggers and aud
     return d.rig.params.ParamAngleX === 15 && Math.abs(d.physics.output.ParamHairSway) > .01;
   });
   assert.equal(await page.evaluate(() => 'UnrelatedParameter' in (window as any).studioDiagnostics().rig.params), false);
+  await page.click('#motions-tab');
   assert.equal(await page.locator('#rig-drop-trigger').textContent(), 'external.motion3.json');
   assert.deepEqual(JSON.parse(await readFile(join(f.project, f.stepDir, 'motions.json'), 'utf8')), f.snapshot.motions);
 });

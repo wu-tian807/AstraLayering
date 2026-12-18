@@ -82,6 +82,30 @@ export function createMotionPlayer(motionsDoc, animationsMap) {
         e.playing = e.ref.role === 'idle';
       }
     },
+    setIdleTrackEnabled(id, enabled) {
+      const e = entries.find(item => item.ref.id === id && item.ref.role === 'idle');
+      if (!e) return;
+      if (enabled) start(e);
+      else Object.assign(e, { playing: false, stoppedAt: undefined, time: 0 });
+    },
+    isIdleTrackEnabled(id) {
+      return !!entries.find(item => item.ref.id === id && item.ref.role === 'idle')?.playing;
+    },
+    tracks() {
+      return entries.map(e => ({
+        id: e.ref.id,
+        name: e.ref.name || e.ref.id,
+        role: e.ref.role,
+        source: e.ref.source,
+        blend: e.ref.blend ?? 'overwrite',
+        loop: e.loop,
+        duration: e.meta.Duration,
+        playing: active(e),
+        enabled: e.playing,
+        time: e.time,
+        params: [...new Set(e.tracks.map(track => track.curve.Id))],
+      }));
+    },
     trigger(id) {
       const e = entries.find(e => e.ref.id === id && e.ref.role === 'trigger');
       if (!e) throw Error('Unknown trigger: ' + id);
