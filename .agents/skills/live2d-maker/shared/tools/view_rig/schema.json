@@ -53,15 +53,26 @@
       "minItems": 1,
       "maxItems": 16
     },
-    "window": {
-      "description": "物理摘要的时间范围 [开始秒, 结束秒]，视频始终包含完整运动。",
-      "type": "array",
-      "items": {
-        "type": "number",
-        "minimum": 0
+    "physicsStats": {
+      "description": "连续运动可选。只统计 params 点名的物理输出，省略时仅返回视频和定位信息。",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "params": {
+          "description": "要查看的物理输出参数 ID。",
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 },
+          "minItems": 1
+        },
+        "window": {
+          "description": "可选统计区间 [开始秒, 结束秒]。默认整段，视频始终完整。",
+          "type": "array",
+          "items": { "type": "number", "minimum": 0 },
+          "minItems": 2,
+          "maxItems": 2
+        }
       },
-      "minItems": 2,
-      "maxItems": 2
+      "required": ["params"]
     },
     "only": {
       "type": "array",
