@@ -134,7 +134,7 @@ test('蒙版与贴图的过程文件分别读取各自目录，排除已展示�
   const component = source.slice(source.indexOf('function processArtifacts('), source.indexOf('function flowCard('));
   const mask = sectionSteps[5][0], maps = sectionSteps[9][0];
   const render = (section: string, step: object, files: string[], known: typeof stepArtifacts[number]) => runInNewContext(component + '\nprocessArtifacts(0, step);', {
-    processFileList, stages: [{ id: section }], step, data: { files, sections: [{workspaces:{step01:'workspace/'+section+'/'+(section==='shadow'?'step01_mask':section==='normal-depth'?'step01_normal-depth':'step01')}}] }, stepArtifacts: [known],
+    processFileList, artifact: String, stages: [{ id: section }], step, data: { files, sections: [{workspaces:{step01:'workspace/'+section+'/'+(section==='shadow'?'step01_mask':section==='normal-depth'?'step01_normal-depth':'step01')}}] }, stepArtifacts: [known],
     esc: String, artifacts: (items: { path: string; label: string }[]) => JSON.stringify(items),
   }) as string;
   const files = ['shadow/step01_mask/character-shadowed.kra', 'shadow/step01_mask/face-review.png',

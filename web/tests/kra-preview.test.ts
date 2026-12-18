@@ -15,7 +15,7 @@ import { sectionSteps } from '../progress.js';
 test('当前画稿仅取三个根目录文件，不跟随步骤提交或工作区草稿', async () => {
   const source = await readFile(new URL('../app.js', import.meta.url), 'utf8');
   const helpers = source.slice(source.indexOf('const currentArtwork ='), source.indexOf('async function post('));
-  const renderer = source.slice(source.indexOf('function kraPreviewPanel('), source.indexOf('function reviewNodes('));
+  const renderer = source.slice(source.indexOf('function kraPreviewPanel('), source.indexOf('function subjectPanel('));
   const ids = ['raster-layering', 'clothing-raster-layering', 'character-assembly', 'shadow', 'facial-rig', 'normal-depth'];
   const files = ['base-character.kra', 'clothing.kra', 'character.kra'];
   const context = {

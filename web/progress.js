@@ -176,6 +176,7 @@ stepArtifacts.push({
 stepArtifacts.push(Object.fromEntries(nativeBodySteps.map(({ id, source }) => [id, modelArtifacts(source, [
   ...source === 'bodyShading' ? artwork : [], file('physics.json', '累计物理'),
 ])])));
+stepArtifacts[7].step04_zpos = modelArtifacts('bodyPosZ');
 export function groupArtifacts(section, group, files = new Set()) {
   const svg = (path, label, draft) => [
     image(path.replace(/\.svg$/, '.draft.svg'), `${label} · 中间产物`),
