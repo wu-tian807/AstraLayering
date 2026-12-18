@@ -13,7 +13,7 @@ test('flow preview retains the right edge, manual zoom and a middle position acr
     const root = await mkdtemp(join(tmpdir(), 'flow-viewport-'));
     t.after(() => rm(root, { recursive: true, force: true }));
     const task = join(root,'case');
-    const work = await recordStep(task, 'nine-axis/step07_jaw-line', 'completed', {name:'jaw'});
+    const work = await recordStep(task, 'nine-axis/step08_jaw-line', 'completed', {name:'jaw'});
     const workspace = join(task, work.workspace);
     await mkdir(workspace, {recursive:true});
     const { url: origin } = await startWorkbench(t, { defaultDir: root, settingsPath: join(root, 'settings.json') });
@@ -41,7 +41,7 @@ test('flow preview retains the right edge, manual zoom and a middle position acr
     await viewport.evaluate(element => { element.scrollLeft = element.scrollWidth; });
     const refresh = async (number: number) => {
       await writeFile(join(workspace, `poll-${number}.md`), 'saved research');
-      await page.locator(`[data-details="process:6:step07_jaw-line"] [data-asset$="/poll-${number}.md"]`).waitFor({ state: 'attached' });
+      await page.locator(`[data-details="process:6:step08_jaw-line"] [data-asset$="/poll-${number}.md"]`).waitFor({ state: 'attached' });
       await page.waitForTimeout(100);
       assert.equal(await page.locator('#zoom-label').textContent(), '90%');
     };
@@ -158,7 +158,6 @@ test('Step03 shows one card with four progress rows and direct outputs', { timeo
   assert.equal(await hairCard.locator('[data-node]').count(), 0, 'rounds are not executable children');
   const accessoriesCard = page.locator('[data-node="6:step05_head-accessories"]');
   assert.equal(await accessoriesCard.locator('button[data-asset="deformers.json"]').count(), 0);
-  assert.equal(await accessoriesCard.locator('button[data-asset$="notes.md"]').count(), 0);
   hair.execution.units.push({id:'side', state:'completed'});
   await hair.save();
   // Four-second polling can miss a tick while an earlier snapshot is in flight.

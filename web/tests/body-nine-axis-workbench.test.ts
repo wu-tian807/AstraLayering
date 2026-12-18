@@ -22,7 +22,7 @@ test('native body X shows the inherited artwork and only its own progress', asyn
   for (const path of outputs) await putFile(root, path);
   const errors: string[] = [];
   assert.deepEqual(nativeBodySteps.map(step => step.id), bodyModels.ids);
-  assert.equal(firstBodyStage.previous?.path, 'nine-axis/step08_head-physics');
+  assert.equal(firstBodyStage.previous?.path, 'nine-axis/step08_jaw-line');
   for (const [i,id] of bodyModels.ids.entries()) {
     assert.ok(stepArtifacts[7][id].some(item => item.path === 'deformers.json'));
     await recordStep(root, 'body-nine-axis/' + id, 'completed', {outputs});

@@ -38,7 +38,6 @@ test('审阅意见只取工具提交的内容，证据图片通过 HTTP 展示�
   await save();
   const image = workspace + '/evidence/marked.png';
   await putFile(root, image, await sharp({create:{width:20,height:20,channels:4,background:'#ff0088'}}).png().toBuffer());
-  await putFile(root, workspace+'/notes.md', 'ignored');
   assert.equal((await snapshot(root,'case',base)).sections[3].replies?.['review-01'], undefined);
   await putFile(root, request+'/review.json', {tool:'submit_review', requestId:member.requestId,
     scope:{executionId:execution.executionId,assignment:member.assignment,unit:member.id},

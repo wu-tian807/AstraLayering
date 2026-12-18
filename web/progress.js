@@ -75,8 +75,8 @@ export const nativeBodySteps = [
   bodyStage('step03_body-z', '身体 Z', 'bodyZ', '侧倾、承重与肩颈衔接。'),
   bodyStage('step04_zpos', '日常远近', null, '靠近时头肩略放大下沉，退远时轻收，保持原姿势的支撑。'),
   bodyStage('step05_xpos', '角色横移', 'bodyPosX', '按姿势条件选择是否让角色整体横移，复查转身和侧倾组合。'),
-  bodyStage('step06_body-shading', '身体明暗', 'bodyShading', '姿态明暗和必要的画稿修补。'),
-  bodyStage('step07_body-physics', '身体物理', 'body-physics', '头身联动与末梢惯性。'),
+  bodyStage('step06_body-physics', '身体物理', 'body-physics', '头身联动与末梢惯性。'),
+  bodyStage('step07_body-shading', '身体明暗', 'bodyShading', '先处理已有投影挂载与修形，再修补露底并按需制作下蹲明暗。'),
 ];
 export const sectionSteps = [
   partSteps(false), rasterSteps(false), partSteps(true), rasterSteps(true),
@@ -91,10 +91,10 @@ export const sectionSteps = [
     { ...step('step04_hair', '头发制作', 'pending', [], '同一会话完成四轮左右转头、整头发抬头、低头与二维斜角。'),
       rounds: Object.entries({ front: '前发', side: '侧发', back: '后发', remaining: '其余头发',
         up: '头发抬头', down: '头发低头', xy: '头发二维斜角' }).map(([id, title]) => ({ id, title, status: 'pending' })) },
-    step('step05_head-accessories', '头部饰品', 'pending', [], '跟随脸和发束，检查各角度的佩戴位置、遮挡和投影。'),
+    step('step05_head-accessories', '头部饰品', 'pending', [], '跟随脸和发束，检查各角度的佩戴位置和遮挡。'),
     step('step06_head-roll', '头部 Z 轴', 'pending', [], '根据已完成的头部模型生成有限幅度的歪头。'),
-    step('step07_jaw-line', '头颈衔接与转面明暗', 'pending', [], '检查头部 XYZ 联动，修正颈部露空和下颌外凸，调整下颌线、侧脸与下巴阴影。'),
-    step('step08_head-physics', '头部物理', 'pending', [], '制作头发和悬垂挂饰的惯性随动。')],
+    step('step07_head-physics', '头部物理', 'pending', [], '制作头发和悬垂挂饰的惯性随动。'),
+    step('step08_jaw-line', '下颌线与头部阴影', 'pending', [], '先处理已有投影挂载与修形，再完成下颌线、头颈衔接和转面明暗。')],
   nativeBodySteps,
   [step('step01_artwork', '五官画稿补全', 'pending', [], '复制上游 KRA 与 shadows.json，由 Krita agent 审计眼/眉/嘴基础部件、嘴唇构型与睫毛投影并按需补绘。'),
     step('step02_clean-overlays', '隐藏非基础图案', 'pending', [], '由 Krita agent 关掉非基础特殊表情图案（星星眼、流汗、脸红等）的默认可见开关。'),
@@ -167,17 +167,18 @@ const modelArtifacts = (source, extra = []) => [
   ...extra, ...source ? [file('forms/' + source + '.json', '关键形')] : [],
   file('parameters.json', '参数与绑定'), file('deformers.json', '累计模型'),
 ];
-const artwork = [file('character.kra', '分层画稿'), file('shadows.json', '投影关系')];
+const drawing = file('character.kra', '分层画稿');
+const artwork = [drawing, file('shadows.json', '投影关系')];
 const directions = ['left', 'up', 'down'];
 stepArtifacts.push({
   step01_video: directions.map(name => video('videos/' + name + '.mp4', viewName(name) + '视频')),
   step02_frames: [...directions.map(name => image('frames/' + name + '.png', viewName(name) + '参考帧')), file('frames/selected-frames.json', '选帧记录')],
   step03_angles: modelArtifacts('head-xy'),
-  step04_hair: modelArtifacts('hair-xy', artwork),
-  'step05_head-accessories': modelArtifacts('accessories-xy', artwork),
+  step04_hair: modelArtifacts('hair-xy', [drawing]),
+  'step05_head-accessories': modelArtifacts('accessories-xy', [drawing]),
   'step06_head-roll': modelArtifacts('head-z'),
-  'step07_jaw-line': modelArtifacts('jaw-xy', artwork),
-  'step08_head-physics': modelArtifacts('head-physics', [file('physics.json', '头部物理')]),
+  'step07_head-physics': modelArtifacts('head-physics', [file('physics.json', '头部物理')]),
+  'step08_jaw-line': modelArtifacts('jaw-xy', [...artwork, file('physics.json', '累计物理')]),
 });
 stepArtifacts.push(Object.fromEntries(nativeBodySteps.map(({ id, source }) => [id, modelArtifacts(source, [
   ...source === 'bodyShading' ? artwork : [], file('physics.json', '累计物理'),

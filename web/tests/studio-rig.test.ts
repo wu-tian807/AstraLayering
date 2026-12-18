@@ -210,7 +210,7 @@ test('Studio only treats a registered model step as a revision selector', () => 
 
 test('Studio and rig tools select the same local shadows and refresh when only the bindings change', async t => {
   const f = await createCubismFixture(t);
-  for (const id of ['step05_head-accessories', 'step07_jaw-line']) {
+  for (const id of ['step05_head-accessories', 'step08_jaw-line']) {
     const step = '.', local = 'shadows.json';
     await saveStepSnapshot(f.project, step, initialAngleSnapshot([24, 20], []));
     await copyFile(contourKra, join(f.project, 'character.kra'));
