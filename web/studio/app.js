@@ -409,6 +409,7 @@ function sync() {
   }
   syncHeadVisibility();
   syncPreviewEffects();
+  if (state.workspace === 'motions') motionsPanel?.sync();
   const backendLabel = { rig: '模型网格', static: '原生合成', surface: '部件试验' };
   $('#engine').textContent = backendLabel[plan.backend] + (plan.lit ? ' · 光照' : '');
   for (const button of document.querySelectorAll('[data-workspace]')) {

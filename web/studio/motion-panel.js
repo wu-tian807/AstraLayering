@@ -63,10 +63,15 @@ export class MotionPanel {
     this.idleCards.clear();
     this.triggerCards.clear();
 
+    const idleToggle = $('#effect-idle');
     if (!this.runtime.hasSnapshot) {
       controls.hidden = true;
       status.textContent = '打开含模型数据的项目后可查看待机与触发动画';
       if (resetBtn) resetBtn.disabled = true;
+      if (idleToggle) {
+        idleToggle.checked = false;
+        idleToggle.parentElement.hidden = true;
+      }
       idleList?.replaceChildren();
       triggerList?.replaceChildren();
       droppedList?.replaceChildren();
@@ -79,7 +84,6 @@ export class MotionPanel {
     const triggerDescs = descriptors.filter(d => d.role === 'trigger');
     const dropped = this.runtime.droppedMotionInfo();
 
-    const idleToggle = $('#effect-idle');
     if (idleToggle) {
       idleToggle.checked = this.runtime.isIdleEnabled() && idleDescs.length > 0;
       idleToggle.parentElement.hidden = idleDescs.length === 0;

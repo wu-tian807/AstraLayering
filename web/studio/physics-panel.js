@@ -274,6 +274,7 @@ export class PhysicsPanel {
   }
 
   clear() {
+    const hadConfig = !!this.config;
     this.epoch++;
     this.preview.wasEnabled = false;
     this.preview.clearMotion();
@@ -283,7 +284,6 @@ export class PhysicsPanel {
     this.time = undefined;
     this.lastOutput = null;
     this.lastRenderedOutput = null;
-    const hadConfig = !!this.config;
     this.trace = [];
     this.peaks.clear();
     this.kindFilter = 'all';
