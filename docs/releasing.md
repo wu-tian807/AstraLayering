@@ -16,11 +16,11 @@
 
 | 检查 | 范围 |
 | --- | --- |
-| 三平台 Quick | 类型检查、路径和启动、Git 历史、会话与步骤恢复、重试、工作台文件和软件发现、启动器与打包夹具 |
-| Linux Quick | 两台机器分别运行完整常规工作流测试和工作台测试（含 Chromium 预览）。两组都成功后 `Quick (Linux)` 才通过 |
+| Linux Quick | 每个 PR 必跑。两台机器分别运行完整常规工作流测试和工作台测试（含 Chromium 预览）。两组都成功后 `Quick (Linux)` 才通过 |
+| Windows / macOS Quick | 当 PR 改动涉及跨平台路径（`.github/`、`scripts/`、`start-workbench.*`、`web/`、`workflow/`、运行时与路径适配层等，见 `.github/ci-scope.mjs`）、带 `cross-platform` / `release` 标签或属于发布分支时执行精简套件（不含 Chromium）；其余纯业务逻辑或提示词 PR 跳过 Win/Mac 机器申请并由汇总步骤直接放行 |
 | 三平台 Full | 在各平台运行完整常规工作流和工作台测试，再单独验证大型示例工程与真 Krita |
 
-新测试默认加入普通套件。涉及平台差异的核心回归也应加入 `.github/workflows/pr.yml` 的 Windows 和 macOS 测试清单，这两个 Quick 任务不安装 Chromium。需要启动真 Krita、读取大型示例工程或构建发布产物的检查放在发布阶段。
+新测试默认加入普通套件。涉及平台差异的核心回归也应加入 `.github/workflows/pr.yml` 的 Windows 和 macOS 测试清单，并在 `.github/ci-scope.mjs` 中纳入对应源码路径。需要启动真 Krita、读取大型示例工程或构建发布产物的检查放在发布阶段。
 
 ## 本地打包
 
