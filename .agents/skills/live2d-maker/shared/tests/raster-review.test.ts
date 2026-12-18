@@ -50,6 +50,7 @@ async function fixture(t: TestContext, lane: typeof character | typeof clothing,
         } else {
           const report = await mock.call('read_review', {});
           assert.ok(JSON.stringify(report).includes(unit.replace('repair', 'review')));
+          assert.ok(request.resumeContext?.includes(lane.steps[0].requiredFiles[0]));
           if (control.brokenRepair) await rm(document, { force: true });
           else await writeFile(document, unit);
         }

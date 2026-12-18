@@ -32,7 +32,7 @@ test('预览只读生效请求的回复与工具结论，同一步聚合工作�
   for (const id of ['painting', 'review']) {
     const owner = await index.allocate({ id, step: dir, executionId, work: id, dir, reason: 'start' });
     const request = 'agents/' + owner.sessionId + '/requests/';
-    units.push({ id, assignment: id, requestId: 'accepted', state: 'completed', role: id === 'review' ? 'review' : 'painter' });
+    units.push({ id, assignment: id, requestId: 'accepted', state: 'completed', role: id === 'review' ? 'review' : 'reviewed' });
     await put(request + 'accepted/result.json', { status: 'completed', finalResponse: id === 'review' ? 'not the verdict' : '最后的解释' });
     await put(request + 'unrelated/result.json', { status: 'completed', finalResponse: 'unrelated' });
     if (id === 'review') await put(request + 'accepted/review.json', {

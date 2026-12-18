@@ -19,12 +19,12 @@ export type AgentRequest = {
   work?: AgentWork;
   assignment?: AgentTask['assignment'];
   feedback?: ReviewSource;
-  role?: 'review' | 'painter';
+  role?: 'review' | 'reviewed';
   imageNormalization?: ImageProcessingOptions;
   step?: AgentStep;
   onThreadReplacement?: (oldId: string, reason: string) => Promise<void>;
   prompt: string;
-  recoveryPrompt?: string;
+  resumeContext?: string;
   verify?: (directory?: string) => Promise<void>;
   directory: string;
   outputDirectory?: string;
@@ -63,7 +63,7 @@ export async function runAgent(request: AgentRequest, runtime = new AgentRuntime
   return checkedTurn<StepResult>({
     agents: run, work: request.work, signal: request.signal,
     task: { ...task, name: request.work?.unit ?? request.step ?? 'raster', prompt: request.prompt,
-      recoveryPrompt: request.recoveryPrompt, outputDirectory: paths.outputDirectory, tools: request.tools,
+      resumeContext: request.resumeContext, outputDirectory: paths.outputDirectory, tools: request.tools,
       role: request.role, feedback: request.feedback },
     check: async result => {
       await request.verify?.(result.logDirectory);
