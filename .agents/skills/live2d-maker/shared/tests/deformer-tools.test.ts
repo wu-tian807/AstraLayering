@@ -652,6 +652,23 @@ test('edit_form applies existing geometry to a pose before local refinements', a
   ] });
   assert.deepEqual(single.nodes.map((node: { targetId: string }) => node.targetId), ['warp']);
   assert.deepEqual((await saved())['left-down'].warp, before['left-turn'].warp);
+  const scaled = await call(form, { revision: single.revision, source, pose: 'scaled', operations: [
+    { op: 'apply_deformation', sourcePose: 'left-turn', factor: .5 },
+    { op: 'apply_deformation', sourcePose: 'up-tilt', factor: -1, targetId: 'warp' },
+  ] });
+  const half = (await saved()).scaled;
+  assert.deepEqual(half.warp.points!.flat().slice(0, 4), [23, 27, 35, 27]);
+  assert.deepEqual(half.pivot.rotation?.translate, [1, 0]);
+  assert.equal(half.pivot.rotation?.angle, 5);
+  assert.ok(Math.abs(half.pivot.rotation!.scale! - Math.sqrt(1.5)) < 1e-6);
+  await call(form, { revision: scaled.revision, source, pose: 'scaled', operations: [
+    { op: 'apply_deformation', sourcePose: 'scaled', factor: 1.5, targetId: 'warp' },
+    { op: 'apply_deformation', sourcePose: 'scaled', factor: 0 },
+  ] });
+  const final = await saved();
+  assert.deepEqual(final.scaled.warp.points!.flat().slice(0, 4), [21.5, 31.5, 33.5, 31.5]);
+  assert.deepEqual(final.scaled.pivot, half.pivot);
+  assert.deepEqual(final['left-turn'], before['left-turn']);
 });
 
 test('a batch of form edits writes one revision and rolls back if a later pose fails', async t => {
