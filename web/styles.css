@@ -146,7 +146,7 @@ button:disabled{opacity:.5;cursor:wait}.phase-mark:is(.failed,.blocked),.phase-m
 .group-expanded .artifact-image img{max-height:220px}
 .group-expanded [data-node$=":preparation"] .step-summary{max-height:64px;overflow:auto}
 
-.shadow-references{display:flex;gap:16px;padding:4px 0 12px;font-size:12px}.shadow-references a{color:var(--accent,#6b72cd);text-decoration:none}.shadow-references a:hover{text-decoration:underline}
+.shadow-references{display:flex;align-items:center;gap:14px;padding:0 12px 10px;font-size:11px}.shadow-references a{color:var(--accent,#6b72cd);text-decoration:none}.shadow-references a:hover{text-decoration:underline}
 .step-children.step-alternatives{display:grid;grid-template-columns:minmax(0,1fr) 30px minmax(0,1fr);gap:8px;align-items:start}
 .step-alternatives>.step-node:before{display:none}
 .alternative-or{align-self:start;margin-top:42px;text-align:center;font-size:11px;font-weight:650;color:var(--muted)}
@@ -196,8 +196,10 @@ button:disabled{opacity:.5;cursor:wait}.phase-mark:is(.failed,.blocked),.phase-m
 .section-steps{display:flex;flex-direction:row;align-items:flex-start;gap:22px;padding-top:18px;position:relative;padding-bottom:52px}
 .section-lane.collapsed{width:max-content;min-width:224px}
 .section-heading>.thread-id{max-width:300px}
-.step-node{width:250px;flex:0 0 auto;height:var(--step-height);display:flex;flex-direction:column}
-.step-node.step-container{width:max-content}
+/* Grow to fit each step. Only an active part tree needs a fixed workspace. */
+.step-node{width:250px;flex:0 0 auto;max-height:var(--card-limit,var(--step-height));display:flex;flex-direction:column}
+.step-node:has(>.step-content>.group-cycle){height:var(--step-height)}
+.step-node.step-container:has(>.step-content>:is(.group-cycle,.step-children)){width:max-content}
 .step-node.node-collapsed{width:224px;height:auto}
 .step-node:before{content:'→';left:-19px;top:16px;transform:none}
 .section-steps>.step-node:first-child:before{display:none}
@@ -206,14 +208,16 @@ button:disabled{opacity:.5;cursor:wait}.phase-mark:is(.failed,.blocked),.phase-m
 .step-content>.step-summary{max-width:580px}
 .step-summary{min-height:32px;line-height:20px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .step-children{flex-direction:row;align-items:flex-start;gap:22px}
-.step-children>.step-node{width:224px;height:calc(var(--step-height) - 118px)}
+.step-children>.step-node{width:224px;max-height:calc(var(--step-height) - 118px)}
 .step-children.step-alternatives{grid-template-columns:224px 30px 224px}
 .step-children.step-parallel{display:grid;grid-auto-flow:column;grid-auto-columns:224px;gap:14px}
 .step-parallel>.step-node:before{display:none}
-.flow-shadow-branches{display:grid;align-items:start;gap:28px}
-.flow-shadow-branches>.section-lane[data-section]{width:auto}
-.flow-shadow-branches .section-heading>button:first-child{flex:1}
-.flow-shadow-branches+[data-section="6"]{margin-left:70px}
+/* Both optional maps and shadows use the assembly. One step per branch, one card wide. */
+.flow-shadow-branches{display:grid;align-items:start;gap:14px;flex:none;width:250px}
+.flow-shadow-branches>.section-lane[data-section]{width:100%;min-width:0}
+.flow-shadow-branches .section-heading>button:first-child{flex:1 0 auto}
+.flow-shadow-branches .section-heading>.thread-id{min-width:0;flex:0 1 auto}
+.flow-shadow-branches:has(>.section-lane:nth-child(2)){--card-limit:calc((var(--step-height) - var(--section-heading-space) - 14px)/2)}
 .step-content>.group-cycle{padding:0 12px 12px;width:max-content;min-width:538px;height:100%;display:flex;flex-direction:column}
 .group-cycle>.cycle-rule{flex-shrink:0;margin-bottom:6px;padding:6px 10px}
 .group-cycle>.cycle-context{flex-shrink:0;margin:3px 0 10px}
@@ -262,10 +266,15 @@ button:disabled{opacity:.5;cursor:wait}.phase-mark:is(.failed,.blocked),.phase-m
 .preview-main{flex:1;min-height:0;max-width:none;width:100%;margin:0;padding:10px;display:flex;flex-direction:column}
 .preview-main>.workflow-shell{flex:1;height:auto;min-height:0}
 .preview-main .flow-toolbar{padding:8px 12px;gap:12px}
+.preview-main .flow-toolbar>span{flex:1 1 130px;min-width:0;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
 .preview-main .preview-back{height:28px;font-size:11px}
-.preview-world{padding:72px 12px 12px;--step-height:max(320px,calc(100dvh - 274px))}
+.preview-world{padding:24px 12px 12px;--section-heading-space:61px;--step-height:max(320px,calc(100dvh - 274px))}
 .preview-world .section-heading{padding:4px 7px}.preview-world .flow-grid{--card-gap:88px}
 .preview-world .section-steps{padding-top:14px;padding-bottom:0}
+/* Keep the clothing lane below the viewport even when both rows only have placeholders. */
+.preview-world .flow-lane{min-height:calc(var(--step-height) + var(--section-heading-space))}
+.section-steps>.step-node:not(.step-container)>.step-content>.step-summary{white-space:normal;overflow-wrap:anywhere;min-height:0}
+.nine-step-content:empty{padding:0}
 .preview-world .inline-tree{margin-top:0;padding-top:0;border-top:0}
 .preview-world .inline-tree-heading{margin-bottom:6px}
 .preview-world .inline-tree .tree-controls{margin-bottom:4px}
@@ -279,8 +288,6 @@ button:disabled{opacity:.5;cursor:wait}.phase-mark:is(.failed,.blocked),.phase-m
 
 .review-feedback{white-space:pre-wrap;font-size:12px;line-height:1.5;max-height:9em;overflow:auto;overscroll-behavior:contain;}
 
-.raster-review:not(.node-collapsed){height:auto;max-height:var(--step-height)}
-.raster-review .step-children>.step-node{height:auto;max-height:calc(var(--step-height) - 118px)}
 .raster-review .step-children>.step-node>.step-content{max-height:calc(var(--step-height) - 168px)}
 .step-children>.skipped-node{height:auto;background:#f5f8f9;border-style:dashed;color:var(--muted)}
 .skipped-heading{display:flex;align-items:center;gap:6px;padding:10px}
@@ -293,6 +300,7 @@ button:disabled{opacity:.5;cursor:wait}.phase-mark:is(.failed,.blocked),.phase-m
 
 /* The live KRA remains beside the horizontal steps, outside their scroll areas. */
 .kra-preview-panel{width:300px;height:var(--step-height);flex:0 0 auto;display:flex;flex-direction:column;border:1px solid #cddeda;border-radius:8px;background:white;overflow:hidden}
+.kra-preview-panel:has(>.archive-gap),.head-preview-panel[data-model="pending"]:not(:has(.pending-artwork)){height:auto;max-height:var(--step-height)}
 .kra-preview-panel h3{display:flex;align-items:center;gap:7px;padding:14px 12px;font-size:14px;font-weight:550;flex-shrink:0}
 .preview-source{padding:0 12px 10px;font-size:11px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex-shrink:0}
 .live-kra-artifacts,.live-kra-artifacts .artifact-images{display:flex;flex:1;min-height:0;overflow:hidden;flex-wrap:nowrap}
@@ -425,24 +433,37 @@ summary.nine-task-heading{cursor:pointer}
 .nine-artifacts .artifact-video figcaption{font-size:11px;line-height:17px}
 .nine-artifacts .artifact-file{font-size:11px;padding:7px 8px}
 .head-preview-panel[data-model="pending"] canvas{display:none}
-.head-preview-panel>a{display:flex;align-items:center;gap:6px;margin-top:12px;padding-top:10px;border-top:1px solid var(--line);color:var(--accent);font-size:12px}
+.head-preview-panel>a{display:flex;align-items:center;gap:6px;margin:3px 0 8px;padding-top:6px;border-top:1px solid var(--line);color:var(--accent);font-size:12px}
 
 /* Nine-axis uses the existing card and preview-panel geometry. */
 .head-preview-panel{margin:0}
-.head-preview-panel .preview-step-plan{flex:1;min-height:0;padding:0 12px 12px;overflow:auto;scrollbar-width:thin}
+.head-preview-panel h3{padding:10px 12px}
+.head-preview-panel .preview-step-plan{position:relative;flex:1;min-height:0;padding:0 12px 4px;overflow:auto;scrollbar-width:thin}
 .flow-step-list{list-style:none;margin:0;padding:0}
 .flow-step-children{margin-left:8px;padding-left:8px;border-left:1px solid var(--line)}
-.flow-plan-step{display:flex;align-items:center;gap:7px;width:100%;padding:7px 4px;border-radius:5px;text-align:left}
-.flow-plan-step:hover,.flow-plan-step:focus-visible{background:#eaf3f1}
+.flow-plan-step{display:flex;align-items:center;gap:7px;width:100%;padding:4px;border-radius:5px;text-align:left}
+.flow-plan-step:hover,.flow-plan-step:focus-visible,.flow-plan-step[aria-current="step"]{background:#eaf3f1}
+.flow-plan-step[aria-current="step"] .flow-plan-title{color:var(--accent);font-weight:600}
 .flow-plan-step:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
 .flow-plan-title{flex:1;min-width:0;font-size:12px;line-height:18px;overflow-wrap:break-word}
 .flow-plan-step>.phase-mark{flex:none}
 .flow-plan-step>.step-ordinal{flex:0 0 20px;color:var(--muted);font-size:11px;font-variant-numeric:tabular-nums}
-.head-preview-panel canvas{flex-shrink:0}
-.head-preview-panel>[data-head-status],.body-preview-panel>[data-body-status],.head-preview-panel>a{flex-shrink:0;margin-left:12px;margin-right:12px}
+.head-preview-panel{--rig-height:clamp(132px,calc(var(--step-height) - 236px),290px)}
+.head-preview-panel canvas{flex-shrink:0;height:var(--rig-height)}
+.head-preview-panel>[data-rig-status],.head-preview-panel>a{flex-shrink:0;margin-left:12px;margin-right:12px}
+.head-preview-panel>[data-rig-status]{color:var(--muted);overflow-wrap:anywhere}
+.head-preview-panel>.pending-artwork{width:100%;height:var(--rig-height);overflow:hidden;flex-shrink:0;background:#f0f1f4}
+.pending-artwork img{display:block;width:100%;height:200%;object-fit:contain;object-position:50% 0}
+.head-preview-panel[data-model="available"]>.pending-artwork{display:none}
+.preview-inputs{display:flex;gap:5px;margin:10px 12px 0;flex-shrink:0}
+.preview-inputs button{flex:1;display:flex;align-items:center;justify-content:center;gap:5px;font-size:11px;line-height:18px;padding:5px 2px;border:1px solid var(--line);border-radius:6px;color:var(--muted)}
+.preview-inputs button::before{content:"";width:7px;height:7px;border:1px solid currentColor;border-radius:50%}
+.preview-inputs button[aria-pressed="true"]{color:var(--accent);background:#eaf3f1;border-color:#b5d9d0}
+.preview-inputs button[aria-pressed="true"]::before{background:currentColor}
+.preview-inputs button:disabled{opacity:.48;cursor:default}
+.preview-inputs button:enabled:hover,.head-preview-levels button:enabled:hover{border-color:var(--accent)}
 .head-preview-levels{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;padding:0 12px 8px;flex-shrink:0}
-.body-preview-panel .head-preview-levels{grid-template-columns:repeat(2,1fr)}
-.head-preview-levels button{font-size:10px;padding:6px 2px;border:1px solid var(--line);border-radius:5px}
+.head-preview-levels button{font-size:11px;padding:6px 2px;border:1px solid var(--line);border-radius:5px}
 .head-preview-levels button.active{background:#eaf3f1;border-color:var(--accent);color:var(--accent)}
 .bootstrap-status{padding:24px;color:#657a80;font:14px/1.5 system-ui,sans-serif}
 

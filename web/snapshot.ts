@@ -89,7 +89,6 @@ export async function snapshot(directory: string, name: string, dir: string) {
     const states: Record<string, Status> = {};
     const messages: Record<string, string> = {};
     const products: Record<string, boolean> = {};
-    const previews: Record<string, { path: string; savedAt: string }> = {};
     const observed = (value?: string): Status => value === 'running' ? (active ? 'running' : failed ? 'failed' : 'interrupted') : statusOf(value);
     // Why the lane failed, for the step it left mid-way.
     const reason = !active && failed && saved?.summary ? saved.summary : undefined;
@@ -118,13 +117,6 @@ export async function snapshot(directory: string, name: string, dir: string) {
         const prefix = entry?.workspaces[step.id] ?? 'workspace/' + id + '/' + step.id;
         const hasProducts = running && (step.requiredFiles.some(path => fileSet.has(path))
           || files.some(path => path.startsWith(prefix + '/')));
-        if (completed || running) {
-          const names = [...step.requiredFiles, ...files.filter(path => path.startsWith(prefix + '/'))];
-          const candidates = await Promise.all(names.filter(path => fileSet.has(path) && /\.kra$/i.test(path)
-            && !/-autosave\.kra$/i.test(path)).map(async path => ({ path, info: await lstat(await safePath(directory, path)) })));
-          candidates.sort((a, b) => b.info.mtimeMs - a.info.mtimeMs);
-          if (candidates.length) previews[step.id] = { path: candidates[0].path, savedAt: candidates[0].info.mtime.toISOString() };
-        }
         const call = running ? stepCalls.findLast(item => execution.units.some(unit =>
           unit.requestId && item.request.endsWith('/' + unit.requestId + '/request.json'))) : undefined;
         const settling = active && running && !completed && call?.finished && call === stepCalls.at(-1);
@@ -152,7 +144,7 @@ export async function snapshot(directory: string, name: string, dir: string) {
     }
     if (shadowMode) {
       const step = shadowStep(shadowMode);
-      for (const entries of [states, products, messages, previews] as Record<string, unknown>[]) {
+      for (const entries of [states, products, messages] as Record<string, unknown>[]) {
         if (step in entries) { entries.step01 = entries[step]; delete entries[step]; }
       }
     }
@@ -179,7 +171,7 @@ export async function snapshot(directory: string, name: string, dir: string) {
     const threadId = steps.find(step => step.status === 'running' && step.threadId)?.threadId
       ?? steps.findLast(step => step.threadId)?.threadId ?? null;
     // The section's machine-wide Krita slot: queued for, held, or held with Krita running.
-    sections.push({ id, ...(id === 'shadow' ? { mode: 'mask' } : {}), status, states, messages, products, previews, groups, steps,
+    sections.push({ id, ...(id === 'shadow' ? { mode: 'mask' } : {}), status, states, messages, products, groups, steps,
       threadId, summary: skipped ? clothing?.reason ?? saved?.summary : saved?.summary, ...(skipped ? { skipped: true } : {}) });
   }
   const nineSaved = record.run?.sections['nine-axis'];

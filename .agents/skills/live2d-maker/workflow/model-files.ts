@@ -90,19 +90,14 @@ export async function extractModel(root: string, history: TaskHistory, commit: s
 
 // Historical artifact URLs name the current execution of a public step, never
 // a caller-supplied Git revision or a path in the task's private directories.
-export async function deliveredFile(root: string, id: string, path: string) {
+export async function readDeliveredFile(root: string, id: string, path: string) {
   const ids = (await requireCurrentLayout(root))?.executions;
   if (!ids || !Object.values(ids).includes(id)) throw Error('无效的步骤执行记录');
   const entry = await readExecution(root, id);
-  if (ids[entry.step] !== id || entry.state !== 'completed' ||
-      !(entry.outputs?.includes(path) || path === 'character.kra' && entry.outputs?.includes('deformers.json')))
+  if (ids[entry.step] !== id || entry.state !== 'completed' || !entry.outputs?.includes(path))
     throw Error('文件不属于该步骤交付');
-  const target = await safeTaskPath(root, '.cache/step-versions/' + id + '/' + path, { allowMissing: true });
-  if (!await present(target)) {
-    const history = await historyReader.open(root);
-    const commit = await history.find(id, entry.dir);
-    if (!commit) throw Error('找不到步骤提交');
-    await writeAtomic(target, await history.read(commit, path));
-  }
-  return target;
+  const history = await historyReader.open(root);
+  const commit = await history.find(id, entry.dir);
+  if (!commit) throw Error('找不到步骤提交');
+  return history.read(commit, path);
 }

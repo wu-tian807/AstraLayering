@@ -9,7 +9,7 @@ import { jsonFile } from './files.ts';
 type Reply = { title: string; text: string; evidence: string[] };
 export type PartWork = Record<string, Partial<Record<'outline' | 'children', { workspace: string; running: boolean; request?: string }>>>;
 export type Observation = {
-  steps: Record<string, Pick<Awaited<ReturnType<typeof readExecution>>, 'state' | 'units' | 'outputs' | 'delivery'>>;
+  steps: Record<string, Pick<Awaited<ReturnType<typeof readExecution>>, 'state' | 'units' | 'outputs'>>;
   parts: PartWork;
   threads: Record<string, string>;
   latest: Record<string, string>;
@@ -104,8 +104,7 @@ export async function executionIndex(root: string, ids: Record<string, string>, 
     const paths = execution.outputs ?? [];
     const key = execution.dir.split('/')[0] + '/' + phase;
     if (!cards.has(key) && execution.state === 'completed') {
-      const visible = paths.includes('deformers.json') ? [...paths, 'character.kra'] : paths;
-      for (const path of visible) if (changed.has(path)) {
+      for (const path of paths) if (changed.has(path)) {
         (entry.versions[phase] ??= Object.create(null))[path] = execution.executionId;
       }
     }

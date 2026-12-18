@@ -36,7 +36,7 @@ test('九轴预览定位到真实步骤，并把唯一缩略头带入视野', ()
   const focus = source.slice(source.indexOf('function focusPreviewStep('), source.indexOf('function updateViewURL('));
   const viewport = { scrollLeft: 0, scrollTop: 0, getBoundingClientRect: () => ({ left: 10 }) };
   const queries: string[] = [], state = { stage: 6, selectedStep: 'step01_video', canvasLeft: 0, canvasTop: 0 };
-  runInNewContext(focus + '\nfocusPreviewStep();', { state, laneScrollTop: () => 0, document: {
+  runInNewContext(focus + '\nfocusPreviewStep();', { state, rigPanels:{6:{name:'head'}}, laneScrollTop: () => 0, document: {
     querySelector(selector: string) { queries.push(selector); return selector === '.flow-scroll' ? viewport : selector === '[data-head-preview]' ? { getBoundingClientRect: () => ({ left: 400 }) } : null; },
   } });
   assert.equal(viewport.scrollLeft, 378);
@@ -50,10 +50,12 @@ test('连线标签读取调度保存的 live 值，并区分显式范围和独�
   assert.equal(whole.enabled, true); assert.equal(whole.serial, true);
   const explicit = observe({ from: 'shadow', to: 'nine-axis', live: false });
   assert.equal(explicit.enabled, false); assert.equal(explicit.serial, true);
+  assert.ok(explicit.detail && explicit.label);
   const narrow = observe({ from: 'part-layering', to: 'shadow', live: true });
   assert.equal(narrow.enabled, true); assert.equal(narrow.serial, false);
   const independent = observe({ from: 'nine-axis', to: 'nine-axis' });
   assert.equal(independent.enabled, false); assert.equal(independent.serial, false);
+  assert.notEqual(independent.label, explicit.label);
   assert.equal(observe(undefined).serial, false);
 });
 
@@ -100,19 +102,20 @@ test('管线卡片只保留预览，运行统一由标题栏的继续 / 恢复 /
   assert.equal((html.match(/data-stage="\d+"/g) ?? []).length, 4, 'title and preview keep opening the detailed section');
 });
 
-test('头发与头饰卡片读取最新 KRA，累计成果只展示一份', () => {
+test('九轴卡片只列交付，头发与头饰保留画稿文件，身体转身不附带画稿', () => {
   const component = source.slice(source.indexOf('function nineAxisContent('), source.indexOf('function processArtifacts('));
-  for (const id of ['step04_hair', 'step05_head-accessories']) {
+  for (const [index, id] of [[6, 'step04_hair'], [6, 'step05_head-accessories'], [7, 'step01_body-x']] as const) {
     const path = 'character.kra';
-    const items = runInNewContext(component + '\nnineAxisContent(step);', {
-      step: { id, status: 'interrupted' }, stepArtifacts,
-      data: { sections: Array.from({ length: 7 }, () => ({ previews: { [id]: { path } } })) },
+    const items = runInNewContext(component + '\nmodelContent(index, step);', {
+      index, step: { id, status: 'done' }, stepArtifacts,
+      data: { sections: { [index]: { versions: { [id]: { [path]: 'earlier' } } } } },
       available: (items: unknown) => structuredClone(items),
       artifacts: (items: unknown) => JSON.stringify(items), processArtifacts: () => '',
     });
     const outputs = JSON.parse(items);
-    assert.deepEqual(outputs.filter((item: any) => item.kind === 'image').map((item: any) => item.path), [path]);
-    for (const name of [path, 'deformers.json']) assert.equal(outputs.filter((item: any) => item.kind === 'file' && item.path === name).length, 1);
+    assert.deepEqual(outputs.filter((item: any) => item.kind === 'image'), []);
+    assert.equal(outputs.filter((item: any) => item.path === path).length, index === 6 ? 1 : 0);
+    assert.ok(outputs.some((item: any) => item.path === 'deformers.json'));
   }
 });
 

@@ -2,9 +2,44 @@ import assert from 'node:assert/strict';
 import test, { type TestContext } from 'node:test';
 import { createVTubeMapper } from '../../.agents/skills/live2d-maker/shared/deformer/index.js';
 
-const { CameraFocus } = await import(new URL('../studio/camera-focus.js', import.meta.url).href);
+const { CameraFocus, artworkHalfBodyRect } = await import(new URL('../studio/camera-focus.js', import.meta.url).href);
 const { buildParameterCatalog } = await import(new URL('../parameter-catalog.js', import.meta.url).href);
-const { NineAxisFollow, pointerSignal } = await import(new URL('../studio/nine-axis-follow.js', import.meta.url).href);
+const { NineAxisFollow, pointerSignal, previewInputs } = await import(new URL('../studio/nine-axis-follow.js', import.meta.url).href);
+
+test('workflow half-body framing includes hair through the waist without changing Studio framing', () => {
+  const source = { contentBounds: { x: 50, y: 100, width: 400, height: 1000 } };
+  const studio = artworkHalfBodyRect(source);
+  const preview = artworkHalfBodyRect(source, { headroom: 0.09 });
+  assert.equal(studio.y, -35);
+  assert.ok(preview.y > studio.y && preview.y < source.contentBounds.y);
+  assert.equal(preview.x + preview.width / 2, 250);
+  assert.equal(preview.y + preview.height, 550);
+  assert.equal(preview.y + preview.height, studio.y + studio.height);
+});
+
+test('progress previews restrict mouse input to authored body axes or eyes, including physics drivers', () => {
+  const ids = ['ParamAngleX', 'ParamAngleY', 'ParamBodyAngleX', 'ParamBodyPosX', 'ParamEyeBallX', 'ParamEyeLOpen', 'ParamEyeROpen'];
+  const byId = new Map<string, {bindings: string[]; reason?: string; physicsInput?: string}>();
+  for (const id of ids) byId.set(id, {bindings: [id]});
+  byId.set('ParamBodyAngleY', {bindings: []});
+  byId.set('ParamBodyInputX', {bindings: []});
+  byId.set('ParamEyeBallY', {bindings: []});
+  const body = () => previewInputs('body-nine-axis', {byId});
+  assert.deepEqual([...body().keys()], ['ParamBodyAngleX']);
+  byId.set('ParamBodyAngleY', {bindings: ['body-y']});
+  byId.set('ParamBodyAngleZ', {bindings: ['body-z'], reason:'物理输出'});
+  byId.set('ParamBodyInputZ', {bindings: [], physicsInput:'angle'});
+  assert.deepEqual([...body()], [
+    ['ParamBodyAngleX', {control:'X',axis:'x'}],
+    ['ParamBodyAngleY', {control:'Y',axis:'y'}],
+    ['ParamBodyInputZ', {control:'Z',axis:'x'}],
+  ]);
+  assert.deepEqual([...previewInputs('facial-rig', {byId})], [
+    ['ParamEyeBallX', {control:'gaze',axis:'x'}],
+    ['ParamEyeLOpen', {control:'blink',axis:null}],
+    ['ParamEyeROpen', {control:'blink',axis:null}],
+  ]);
+});
 
 test('shared framing eases for 260 ms across free, half and full presets, switches back to free on interrupt, and gates fit to free mode', () => {
   const home = { zoom: 2, pan: [-0.5, 0] }, halfTarget = { zoom: 8, pan: [0.5, 0.4] }, fullTarget = { zoom: 4, pan: [0, 0] };

@@ -28,7 +28,7 @@ export function artworkFullBodyRect(source) {
   };
 }
 
-export function artworkHalfBodyRect(source, { rig, guides } = {}) {
+export function artworkHalfBodyRect(source, { rig, guides, headroom = 0.30 } = {}) {
   const art = source.contentBounds;
   const artBottom = art.y + art.height;
   const center = rig?.pelvis?.[0] ?? guides?.axis ?? art.x + art.width / 2;
@@ -47,7 +47,7 @@ export function artworkHalfBodyRect(source, { rig, guides } = {}) {
   const span = Math.max(1, bottom - art.y);
   // Reserve generous headroom above the top of the head/accessories while
   // anchoring the waist cleanly to the bottom edge of the viewport.
-  const top = art.y - span * 0.30;
+  const top = art.y - span * headroom;
   const width = Math.min(art.width, span * 0.62);
   return { x: center - width / 2, y: top, width, height: bottom - top, anchorBottom: true, margin: 1 };
 }
