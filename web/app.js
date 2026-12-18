@@ -462,7 +462,12 @@ function nineAxisContent(step) {return modelContent(6,step);}
 function bodyNineAxisContent(step) {return modelContent(7,step);}
 function modelContent(index,step) {
  const section=data.sections[index];
- const items=step.status==='pending'?[]:available(stepArtifacts[index]?.[step.id]);
+ const base=stepArtifacts[index]?.[step.id]||[];
+ const seen=new Set(base.map(item=>item.path));
+ const rawForms=(section?.outputs?.[step.id]||[]).filter(path=>/^forms\/[^/]+\.json$/.test(path)&&!seen.has(path));
+ const named=rawForms.length>1||base.some(item=>item.path.startsWith('forms/'));
+ const deliveredForms=rawForms.map(path=>({path,label:named?'关键形 · '+path.slice(6,-5):'关键形',kind:'file'}));
+ const items=step.status==='pending'?[]:available([...deliveredForms,...base]);
  const message=section?.messages?.[step.id];
  const notice=!message?'':step.status==='throttled'?waitBox(message):['failed','blocked','interrupted'].includes(step.status)?errorBox(message):`<p class="step-activity">${esc(message)}</p>`;
  return artifacts(items,index,step.id,'nine-artifacts')+(section?.products?.[step.id]?'<p class="step-activity">已有产物</p>':'')+notice;
