@@ -40,7 +40,7 @@ export const knowledgeSteps: readonly KnowledgeStep[] = [
     required: ['krita', 'view_bitmap', 'inspect_rig', 'edit_deformer', 'inspect_paramaters', 'edit_parameter', 'edit_form', 'fit_form', 'view_rig',
       'trace_alpha_contour', 'edit_contour_svg', 'preview_svg'] },
   { section: 'nine-axis', step: 'step05_head-accessories', mainContinuation: ['depth'], required: ['krita', 'inspect_paramaters', 'edit_parameter'] },
-  { section: 'nine-axis', step: headPhysicsStep, mainContinuation: ['ears-accessories'], required: ['inspect_physics', 'edit_physics', 'edit_deformer', 'view_rig'] },
+  { section: 'nine-axis', step: headPhysicsStep, mainContinuation: ['ears', 'accessories'], required: ['inspect_physics', 'edit_physics', 'edit_deformer', 'view_rig'] },
   { section: 'nine-axis', step: headJawStep, mainContinuation: ['jaw'], required: ['krita', 'edit_shadows', 'edit_deformer', 'inspect_physics', 'edit_form', 'view_rig', 'inspect_paramaters', 'edit_parameter'] },
   { section: 'body-nine-axis', step: bodyTurnStep, mainContinuation: ['self_check'], required: ['inspect_paramaters', 'edit_parameter', 'edit_form', 'view_rig'] },
   { section: 'body-nine-axis', step: bodyVerticalStep, mainContinuation: ['self_check'], required: ['inspect_paramaters', 'edit_parameter', 'edit_form', 'view_rig'] },

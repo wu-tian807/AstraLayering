@@ -380,13 +380,19 @@ export async function runWorkflow(options: NineAxisOptions, dependencies: NineAx
         createViewRigTool(context, { editablePhysics: true })];
       const runner = injected ?? agents();
       if (completed.length === rounds.length) await verify();
+      const roundLabels: Record<string, string> = {
+        initial: '头发物理',
+        ears: '兽耳物理',
+        accessories: '头部挂件物理与整头验收',
+      };
       await runContinuation({
         rounds, completed, signal: options.signal,
         async run(round, { first }) {
+          const index = rounds.findIndex(item => item.id === round.id);
           await runAgentTurn(runner, directory, context.previewDir!, {
-            step: role, knowledge: id, name: first ? '头发物理' : '兽耳与头饰物理',
+            step: role, knowledge: id, name: roundLabels[round.id] ?? round.id,
             unit: round.id, tools, prompt: prompt(round),
-            resumeContext: first ? undefined : prompt(rounds[0]), verify,
+            resumeContext: first ? undefined : rounds.slice(0, index).map(prompt).join('\n\n'), verify,
           }, options.signal);
         },
         async commit() {},

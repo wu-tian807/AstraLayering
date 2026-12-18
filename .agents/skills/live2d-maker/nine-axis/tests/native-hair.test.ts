@@ -349,9 +349,19 @@ test('native hair continues the same seven-round snapshot after interruption wit
       };
       if (attempts >= 3) {
         assert.ok(task.resumeContext);
-        if (attempts === 3) throw Error('interrupted ears');
-        // Round 2 (ears-accessories) may deliver with zero model edits when no animal ears or soft accessories apply.
-        return { text: '核对无兽耳或柔软头饰，保留已有头发物理', threadId: task.step, images: [], harness: 'codex' as const };
+        if (attempts === 3) {
+          assert.equal(task.name, '兽耳物理');
+          throw Error('interrupted ears');
+        }
+        if (attempts === 4) {
+          assert.equal(task.name, '兽耳物理');
+          // Round 2 (ears) may deliver with zero model edits when no animal ears apply.
+          return { text: '核对无兽耳，保留已有头发物理', threadId: task.step, images: [], harness: 'codex' as const };
+        }
+        assert.equal(task.name, '头部挂件物理与整头验收');
+        if (attempts === 5) throw Error('interrupted accessories physics');
+        // Round 3 (accessories) may also deliver with zero edits when no soft head hangings apply.
+        return { text: '无新增柔软挂件，整头联合验收通过', threadId: task.step, images: [], harness: 'codex' as const };
       }
       const sample = stepKnowledge('nine-axis', headPhysicsStep).reference('hair-motion.mp4');
       assert.ok(task.prompt.includes(sample));
@@ -434,9 +444,13 @@ test('native hair continues the same seven-round snapshot after interruption wit
     assert.deepEqual((await manager.execution('nine-axis/' + headPhysicsStep)).units
       .filter(unit => unit.state === 'completed').map(unit => unit.id), ['initial']);
     await manager.recover('nine-axis/' + headPhysicsStep, 'continue');
+    await assert.rejects(runWorkflow(physicsOptions, trial), /interrupted accessories physics/);
+    assert.deepEqual((await manager.execution('nine-axis/' + headPhysicsStep)).units
+      .filter(unit => unit.state === 'completed').map(unit => unit.id), ['initial', 'ears']);
+    await manager.recover('nine-axis/' + headPhysicsStep, 'continue');
     await runWorkflow(physicsOptions, trial);
     await runWorkflow(physicsOptions, trial);
-    assert.equal(attempts, 4);
+    assert.equal(attempts, 6);
     assert.equal(await sectionDeliveryAvailable(taskRoot, 'nine-axis'), false);
     const jawOptions = { ...options, step: jaw };
     await assert.rejects(runWorkflow(jawOptions, deps), /interrupted jaw/);
