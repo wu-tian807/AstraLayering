@@ -5,7 +5,8 @@
     ],
     "tools": [
       "inspect_rig",
-      "krita"
+      "krita",
+      "edit_shadows"
     ]
   }
 }

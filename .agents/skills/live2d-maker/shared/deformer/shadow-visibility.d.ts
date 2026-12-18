@@ -7,6 +7,8 @@ export type ShadowRelation = {
   clipBaseLayerUuid?: string;
 };
 
+export type ShadowLink = Required<Pick<ShadowRelation, 'shadowLayerUuid' | 'casterLayerUuids' | 'receiverLayerUuids'>>;
+
 type Layer = {
   id?: string;
   uuid?: string;
@@ -21,6 +23,7 @@ type Layer = {
 };
 
 export function shadowUuid(value: unknown): string;
+export function readShadowTable(value: unknown): { version: number; shadows: ShadowRelation[] };
 export function shadowRelations(document: unknown): ShadowRelation[];
 export function shadowLayerIds(document: unknown): Set<string>;
 export function createShadowVisibility(layers: readonly Layer[], document: unknown): {

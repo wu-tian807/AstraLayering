@@ -145,6 +145,7 @@ test('中断保留同模式 thread；两种 step01 产物共存，重跑只检�
     assert.equal(request.threadId, 'retained-mask');
     assert.equal(await readFile(join(f.task, 'workspace/shadow/step01_mask/001/work.kra'), 'utf8'), 'progress');
     // The mask step operates Krita: the section holds a slot and the agent gets the tool.
+    assert.ok(request.tools?.some(tool => tool.name === 'edit_shadows'));
     assert.ok(request.tools?.some(tool => tool.name === 'krita')); assert.equal((await kritaSlots()).length, 1);
     calls++; return f.deliver(request);
   } });
@@ -152,6 +153,7 @@ test('中断保留同模式 thread；两种 step01 产物共存，重跑只检�
   await runWorkflow({ ...f.options, shadowMode: 'normal-depth' }, { ...f.deps, agent: async request => {
     assert.equal(request.threadId, undefined); assert.equal(request.step, 'shadow_maps');
     // The maps step does not use Krita: no slot, no tool.
+    assert.ok(!request.tools?.some(tool => tool.name === 'edit_shadows'));
     assert.ok(!request.tools?.some(tool => tool.name === 'krita')); assert.deepEqual(await kritaSlots(), []);
     calls++; return f.deliver(request);
   } });
@@ -230,7 +232,6 @@ test('mask artwork can be inspected from the saved KRA without a model or mappin
     const tool = request.tools?.find(tool => tool.name === 'inspect_rig');
     assert.ok(tool);
     const path = join(request.outputDirectory!, 'shadows.json');
-    const saved = await readFile(path);
     await rm(path);
     const [item] = (await tool.execute({ targetIds: ['shadow'] }, new AbortController().signal)).contentItems;
     assert.ok(item.type === 'inputText');
@@ -239,7 +240,14 @@ test('mask artwork can be inspected from the saved KRA without a model or mappin
     assert.equal(data.layers[0].parentUuid, 'group');
     assert.deepEqual(data.layers[0].alphaInheritedFrom, ['face']);
     assert.ok(!('shadows' in data));
-    await writeFile(path, saved);
+    const edit = request.tools?.find(tool => tool.name === 'edit_shadows');
+    assert.ok(edit);
+    await edit.execute({ operations: [
+      { op: 'create_shadow', shadow: 'Shadow', casters: ['Caster'], receivers: ['Face'] },
+    ] }, new AbortController().signal);
+    assert.deepEqual(JSON.parse(await readFile(path, 'utf8')), { version: 3, shadows: [
+      { shadowLayerUuid: 'shadow', casterLayerUuids: ['caster'], receiverLayerUuids: ['face'] },
+    ] });
     return result;
   } });
   assert.equal((await f.managed.execution('shadow/step01_mask')).state, 'completed');

@@ -1,11 +1,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createShadowVisibility, includeVisibleShadows } from '../../.agents/skills/live2d-maker/shared/deformer/shadow-visibility.js';
+import { createShadowVisibility, includeVisibleShadows, readShadowTable } from '../../.agents/skills/live2d-maker/shared/deformer/shadow-visibility.js';
 import { projectionLayers, projectionOnlyEdit } from '../studio/projection-model.js';
 import { presets, validateSettings } from '../studio/lighting-model.js';
 
 test('Production shadow UUIDs resolve native layers and only shadow color edits preserve data maps', () => {
-  const bindings = { shadows: [{ shadowLayerUuid: 'abc-123', casterLayerUuids: ['CASTER'], receiverLayerUuids: ['receiver'] }] };
+  const bindings = readShadowTable({ version: 3, shadows: [
+    { shadowLayerUuid: 'abc-123', casterLayerUuids: ['CASTER'], receiverLayerUuids: ['receiver'] },
+  ] });
   const baseline = [
     { id: 'n0', uuid: '{ABC-123}', visible: true, opacity: 255, blend: 'multiply', inheritAlpha: true, passThrough: null },
     { id: 'n1', uuid: 'caster', visible: true, opacity: 255, blend: 'normal', inheritAlpha: false, passThrough: null },

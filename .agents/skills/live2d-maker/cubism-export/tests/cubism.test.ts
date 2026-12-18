@@ -1,3 +1,4 @@
+import { createEditShadowsTool } from '../../shared/tools/edit_shadows/index.ts';
 import { seedModel } from '../../shared/tests/managed-task.ts';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
@@ -248,17 +249,19 @@ test('selective Offscreen creation only targets groups needing isolation, masks,
       <layer uuid="{${ids.passMask}}" name="IgnoredPassMask" nodetype="transparencymask" visible="1" opacity="255"/>
     </layers></layer>
     <layer uuid="{${ids.clippedGroup}}" name="ClippedShadowGroup" nodetype="grouplayer" visible="1" opacity="255" compositeop="normal" passthrough="0"><layers>
-      <layer uuid="{${ids.clippedBase}}" name="ClippedBase" nodetype="paintlayer" visible="1" opacity="255" compositeop="normal"/>
       <layer uuid="{${ids.clippedShadow}}" name="ClippedShadow" nodetype="paintlayer" visible="1" opacity="255" compositeop="multiply" alphainherit="1"/>
+      <layer uuid="{${ids.clippedBase}}" name="ClippedBase" nodetype="paintlayer" visible="1" opacity="255" compositeop="normal"/>
     </layers></layer>
   </layers></IMAGE></DOC>`;
   await writeFile(join(root, 'character.kra'), zipSync({ 'maindoc.xml': strToU8(xml) }));
-  await writeFile(join(root, 'shadows.json'), JSON.stringify({
-    version: 2,
-    shadows: [{ id: 's1', shadowLayerUuid: ids.clippedShadow, casterLayerUuids: [ids.clippedBase], receiverLayerUuids: [ids.clippedBase] }],
-  }));
+  await createEditShadowsTool(root).execute({ operations: [
+    { op: 'create_shadow', shadow: 'ClippedShadow', casters: [ids.plainPaint], receivers: ['ClippedBase'] },
+  ] }, new AbortController().signal);
   const sources = await readCubismSources(root, (await seedModel(t, root, 'shadow', 'step01_mask')).state);
   const ir = await buildCubismIR(sources, 'hybrid', false);
+  const shadow = ir.model.meshes.find(m => m.name === 'ClippedShadow')!;
+  assert.deepEqual(shadow.clipBy, [ir.model.meshes.find(m => m.name === 'ClippedBase')!.id]);
+  assert.equal(shadow.blend, 'multiplicative');
   assert.deepEqual(ir.model.parts.map(p => p.name).sort(),
     ['ClippedShadowGroup', 'InheritGroup', 'MaskGroup', 'OpacityGroup', 'PassGroup', 'PlainGroup']);
   assert.deepEqual(ir.model.offscreens.map(o => o.name).sort(), ['InheritGroup', 'MaskGroup', 'OpacityGroup']);

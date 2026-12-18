@@ -28,7 +28,7 @@ function canonical(value: unknown): string {
   return JSON.stringify(value);
 }
 
-export function stepPath(context: RigToolContext) {
+export function stepPath(context: Pick<RigToolContext, 'taskRoot' | 'stepDir'>) {
   const path = fromTaskPath(context.taskRoot, context.stepDir);
   if (isAbsolute(toTaskPath(context.taskRoot, path))) throw Error('Step directory must be inside the task');
   return path;
@@ -58,7 +58,7 @@ async function loadRig(context: RigToolContext) {
 
 // Readers and writers of the authoring tools see a complete set of step
 // documents. This also serializes edits from separate harness processes.
-async function withRigLock<T>(context: RigToolContext, run: () => Promise<T>): Promise<T> {
+export async function withRigLock<T>(context: Pick<RigToolContext, 'taskRoot' | 'stepDir'>, run: () => Promise<T>): Promise<T> {
   const root = resolve(context.taskRoot);
   let key = relative(root, stepPath(context));
   if (process.platform === 'darwin' || process.platform === 'win32') key = key.toLowerCase();

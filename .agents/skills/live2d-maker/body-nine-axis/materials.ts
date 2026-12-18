@@ -98,7 +98,8 @@ export function selectBodyMaterials(
   }
 
   for (const shadow of shadows) {
-    const partId = shadow.casterPartId;
+    const caster = selected.find(row => !row.role && shadow.casterLayerUuids?.some((id: string) => uuid(id) === row.uuid));
+    const partId = shadow.casterPartId ?? caster?.partId;
     const layerId = uuid(shadow.shadowLayerUuid ?? '');
     if (typeof partId !== 'string' || !partId || headOnlyScope(partId) || !layers.has(layerId) || ownership(layerId).excluded) continue;
     if (!includeHidden && !savedLayerVisible(layers, layerId)) continue;
@@ -111,7 +112,7 @@ export function selectBodyMaterials(
       casterPartId: partId,
       receiverPartIds: shadow.receiverPartIds ?? [],
       receiverLayerUuids: (shadow.receiverLayerUuids ?? []).map(uuid),
-      follow: shadow.follow,
+      follow: shadow.follow ?? 'caster',
     });
   }
 

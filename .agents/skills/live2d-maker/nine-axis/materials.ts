@@ -55,11 +55,14 @@ export function selectHeadMaterials(layers: Map<string, Record<string, string>>,
   }
   // A shadow belongs to its caster even when physically stored under a receiver.
   for (const shadow of shadows) {
-    const scope = scopeOf(shadow.casterPartId ?? ''), layerId = normalizeUuid(shadow.shadowLayerUuid ?? '');
+    const layerId = normalizeUuid(shadow.shadowLayerUuid ?? '');
+    const caster = shadow.casterLayerUuids?.map((id: string) => selected.get(normalizeUuid(id))).find(Boolean);
+    const partId = shadow.casterPartId ?? caster?.partId;
+    const scope = scopeOf(partId ?? '');
     if (!scope || !layers.has(layerId)) continue;
-    selected.set(layerId, { uuid: layerId, id: shadow.id ?? layerId, partId: shadow.casterPartId, scope, role: 'shadow',
-      casterPartId: shadow.casterPartId, receiverPartIds: shadow.receiverPartIds ?? [],
-      receiverLayerUuids: (shadow.receiverLayerUuids ?? []).map(normalizeUuid), follow: shadow.follow });
+    selected.set(layerId, { uuid: layerId, id: shadow.id ?? layerId, partId, scope, role: 'shadow',
+      casterPartId: partId, receiverPartIds: shadow.receiverPartIds ?? [],
+      receiverLayerUuids: (shadow.receiverLayerUuids ?? []).map(normalizeUuid), follow: shadow.follow ?? 'caster' });
   }
   const values = [...selected.values()];
   for (const [id, paints] of Map.groupBy(values.filter(row => !row.role), row => row.id)) {
@@ -86,7 +89,7 @@ export async function headMaterialSelection(document: string, taskRoot: string,
   options: { layers?: ReturnType<typeof kraLayers>; includeHidden?: boolean; shadows?: any[] } = {}) {
   const layers = options.layers ?? kraLayers(kraContents(await readFile(document)).xml), partIds: string[] = [];
   const walk = (groups: any[]) => { for (const group of groups) { partIds.push('character:' + group.id); walk(group.groups ?? []); } };
-  walk((await readOptionalJson(join(taskRoot, 'part-layering/groups.json')))?.groups ?? []);
+  walk((await readOptionalJson(join(taskRoot, 'groups.json')))?.groups ?? []);
   // Old materials still have semantic layer names, even without a groups file.
   if (!partIds.length) for (const layer of layers.values()) {
     const name = layerPartName(layer.name ?? '').name;

@@ -218,6 +218,7 @@ test('同一模型更新嘴部后保留已完成眉毛的关键形', async t => 
     if (agent.step === 'facial_rig_artwork' || agent.step === 'facial_rig_clean_overlays') {
       assert.ok(agent.tools!.some(tool => tool.name === 'krita'));
       assert.ok(agent.tools!.some(tool => tool.name === 'view_bitmap'));
+      assert.equal(agent.tools!.some(tool => tool.name === 'edit_shadows'), agent.step === 'facial_rig_artwork');
       const dir = agent.step === 'facial_rig_artwork' ? 'step01_artwork' : 'step02_clean-overlays';
       return { text: '检查完成' } as AgentResult;
     }
@@ -486,6 +487,7 @@ test('step05_eye-detail 继承 step04_brows 后交接 step06_eyes 三轮自由�
         return { text: '检查完成' } as AgentResult;
       }
       if (agent.step === 'facial_rig_eye_detail') {
+        assert.ok(agent.tools!.some(tool => tool.name === 'edit_shadows'));
         assert.ok(agent.tools!.some(tool => tool.name === 'upscale_image'));
         return { text: '检查完成' } as AgentResult;
       }

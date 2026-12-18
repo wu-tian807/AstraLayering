@@ -1,3 +1,4 @@
+import { readShadowTable } from './deformer/shadow-visibility.js';
 import { openDocument } from './document-loader.js';
 import { loadImage } from './renderer.js';
 import { artifactResponse, ProjectSession, revision } from './project-discovery.js';
@@ -21,14 +22,7 @@ export async function readMaps(session, project, color, retryConflict) {
     return session.update(name, project.files[name], async entry => {
       if (!entry?.available) return null;
       const response = await artifactResponse(project.folder, entry);
-      if (name === 'bindings') {
-        const value = await response.json();
-        const strings = ids => Array.isArray(ids) && ids.every(id => typeof id === 'string');
-        if (![1, 2].includes(value?.version) || !Array.isArray(value.shadows) || !value.shadows.every(s =>
-          s && typeof s.shadowLayerUuid === 'string' && strings(s.receiverPartIds ?? [s.receiverPartId]) &&
-          [s.casterLayerUuids, s.receiverLayerUuids].every(ids => ids == null || strings(ids)))) throw Error('投影关系产物无效');
-        return { ...value, shadows: value.shadows.map(s => ({ ...s, receiverPartIds: s.receiverPartIds ?? [s.receiverPartId] })) };
-      }
+      if (name === 'bindings') return readShadowTable(await response.json());
       const blob = await response.blob(), image = await imageFromBlob(blob);
       if (image.width !== color.width || image.height !== color.height) throw Error('贴图与当前画稿尺寸必须完全一致');
       return { blob, image };

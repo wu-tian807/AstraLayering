@@ -11,7 +11,7 @@ pnpm section normal-depth --name jianma --knowledge /path/to/knowledge
 pnpm start --name jianma --from shadow --to shadow --normal-depth
 ```
 
-`--dir` 指定运行根目录；输入从 `<dir>/<name>` 的固定产物读取。总入口范围包含 `shadow` 时固定制作蒙版。贴图由 `--normal-depth` 开启，续跑时可用 `--no-normal-depth` 关闭。两个独立入口都需要 `--knowledge`。蒙版阶段还需要 `--krita`，并使用 `krita` 和 `inspect_rig` 工具。私有 Krita 见 [Krita 与显示环境](../references/setup.md#krita-与显示环境)。`--dry-run` 检查输入与提示词，不写任务或调用模型。
+`--dir` 指定运行根目录；输入从 `<dir>/<name>` 的固定产物读取。总入口范围包含 `shadow` 时固定制作蒙版。贴图由 `--normal-depth` 开启，续跑时可用 `--no-normal-depth` 关闭。两个独立入口都需要 `--knowledge`。蒙版阶段还需要 `--krita`，可用 `krita`、`inspect_rig` 和 `edit_shadows`。私有 Krita 见 [Krita 与显示环境](../references/setup.md#krita-与显示环境)。`--dry-run` 检查输入与提示词，不写任务或调用模型。
 
 | 阶段 | 输入 | 交付 |
 | --- | --- | --- |
@@ -20,11 +20,11 @@ pnpm start --name jianma --from shadow --to shadow --normal-depth
 
 只制作随部件运动的投影，褶皱等固有明暗保留。用 simplified 判断实际投影范围，以组装图的位置和尺寸制作。优先复用分件绘制已经去掉投影的底色；残留旧影时仅局部补画新工程。蒙版直接在 Krita 绘制，完整面积一般远大于静帧可见投影，并包含充分运动延伸，按投影物运动设计形变、由受影面裁切；后续可独立修正阴影形状与相位，不强制同一 deformer；本工作流不制作动作关键形。
 
-Krita 阴影采用隔离组和透明度继承，JSON 保存真实 part ID 与最终图层 UUID、跟随／裁切关系。重叠发束优先正常阴影色层，避免叠底重复压暗。KRA 是可编辑素材，`shadows.json` 是供后续绑定消费的关系，供后续头部九轴等步骤读取。
+Krita 阴影采用隔离组和透明度继承，投影关系以保存后的图层 UUID 为准。重叠发束优先正常阴影色层，避免叠底重复压暗。KRA 是可编辑素材，`shadows.json` 是供后续绑定消费的关系，供后续头部九轴等步骤读取。
 
 步骤状态、Agent 请求和过程图见[运行目录与恢复](../workflow/README.md#输入产物与续跑)。继续保留原会话，恢复从当前进度换会话，重试只撤回目标及受影响的交付。
 
-检查原尺寸、KRA 合成与 PNG 一致、真实图层与 part 引用、原生裁切和模式；地图检查原尺寸、深度灰度、原画 alpha。通过 `inspect_rig` 核对已保存工程的图层、蒙版和透明度继承。画法与偏移后的覆盖余量由 agent 看图判断。
+检查原尺寸、KRA 合成与 PNG 一致、真实图层引用、原生裁切和模式；地图检查原尺寸、深度灰度、原画 alpha。通过 `inspect_rig` 核对已保存工程的图层、蒙版和透明度继承。画法与偏移后的覆盖余量由 agent 看图判断。
 
 法线和深度始终对齐组装稿。阴影完成后可以继续修改 `character.kra`，后启动的贴图流程仍从组装提交取图。
 
@@ -40,8 +40,10 @@ Krita 阴影采用隔离组和透明度继承，JSON 保存真实 part ID 与最
 
 ## 制作参考与原生检查
 
-开工前在 对应审阅或制作会话的参考目录 生成 `inputs.json`：真实 part、单深度／多深度区域、KRA UUID 和明确的名称归属。未匹配的层仍需查看像素确认。随后把 [制作格式](../knowledge/shadow/step01_mask/references/production.md)、[裙影示意](../knowledge/shadow/step01_mask/references/skirt.png) 与 [发影示意](../knowledge/shadow/step01_mask/references/hair.png) 复制到同一目录。两图是依据原模型结构绘制的原创示意，不再分发模型原画。
+制作会话提供[裙影示意](../knowledge/shadow/step01_mask/references/skirt.png)和[发影示意](../knowledge/shadow/step01_mask/references/hair.png)。图层、蒙版和透明度继承直接从当前画稿读取。
 
-保存工程后，用 `inspect_rig` 查询 KRA 图层、蒙版和透明度继承关系。结合原尺寸头脸对照与合成图检查边缘、覆盖余量和透明背景。结构校验读取真实 KRA 与交付表，视觉判断由制作者完成。
+[edit_shadows](../knowledge/shared/tools/edit_shadows/description.md) 在任务根目录维护 `shadows.json`。v3 以影层 UUID 为键，只记录投射来源和实际受影层的 UUID。多个接收面可共用一个裁切组，受影层可以是其中一部分。裁切底层、透明度继承及混合方式直接取自 KRA。旧表可继续读取，编辑时转为精简格式。动作由模型关键形表达。
+
+基础投影、头发、头饰、头颈衔接、身体明暗与五官画稿共用此工具。已有关系可直接沿用。交付检查读取实际画稿与关系表，画面由制作者判断。
 
 工作台展示合成图、头脸对照、KRA、跟随与裁切关系和绘制报告。运动中的裁切效果可在模型预览中观察。

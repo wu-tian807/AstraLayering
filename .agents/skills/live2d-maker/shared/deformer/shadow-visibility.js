@@ -1,5 +1,19 @@
 export const shadowUuid = value => String(value ?? '').replace(/[{}]/g, '').toLowerCase();
 
+// The current table uses the paint UUID itself as its key. Older deliveries
+// may also carry part IDs and copies of the saved artwork's visual settings.
+export function readShadowTable(value) {
+  const strings = ids => Array.isArray(ids) && ids.every(id => typeof id === 'string');
+  if (![1, 2, 3].includes(value?.version) || !Array.isArray(value.shadows) || !value.shadows.every(s =>
+    s && typeof s.shadowLayerUuid === 'string' && (value.version === 3
+      ? [s.casterLayerUuids, s.receiverLayerUuids].every(ids => strings(ids) && ids.length)
+      : strings(s.receiverPartIds ?? [s.receiverPartId]) &&
+        [s.casterLayerUuids, s.receiverLayerUuids].every(ids => ids == null || strings(ids))))) {
+    throw Error('shadows.json 格式无效');
+  }
+  return value;
+}
+
 export function shadowRelations(document) {
   return Array.isArray(document?.shadows) ? document.shadows : [];
 }
