@@ -80,7 +80,13 @@ function character(parts: string[], corner = false, xpos = true) {
 test('timed signal previews apply the Studio mapper and solver once, through a stop and an explicit return', () => {
   const s = character(['torso']);
   const turn = [{ time: 0, signals: { FaceAngleX: 0 } }, { time: .1, signals: { FaceAngleX: 10 } }];
-  const stop = planPreview(s, turn);
+  const stop = planPreview(s, turn, {}, { physicsStats: { params: ['fringe'] } });
+  const plain = planPreview(s, turn);
+  assert.equal(plain.physics, undefined);
+  assert.deepEqual(Object.keys(stop.physics!.channels), ['fringe']);
+  assert.deepEqual(stop.physics!.sources.map(source => source.param), ['fringe']);
+  assert.deepEqual(stop.physics!.span, [0, Number(((stop.frames.length - 1) / fps).toFixed(3))]);
+  assert.deepEqual(plain.frames, stop.frames);
   const mapper = createVTubeMapper(s.vtube);
   const solver = createPhysicsRuntime(s.physics!, s.parameters);
   for (const [i, frame] of stop.frames.entries()) {
@@ -91,7 +97,7 @@ test('timed signal previews apply the Studio mapper and solver once, through a s
   }
   assert.ok(stop.frames.length > 7);
   assert.equal(stop.tailTruncated, false);
-  const focus = planPreview(s, turn, {}, { window: [.1, .35] });
+  const focus = planPreview(s, turn, {}, { physicsStats: { params: ['fringe'], window: [.1, .35] } });
   assert.deepEqual(focus.frames, stop.frames);
   assert.equal(focus.physics?.stop, .1);
   assert.deepEqual(focus.physics?.span, [.1, .35]);
@@ -101,14 +107,14 @@ test('timed signal previews apply the Studio mapper and solver once, through a s
   assert.ok(end.ParamBodyInputX > 0);
   assert.ok(Math.abs(end.fringe) < .001);
   const returns = [...turn, { time: .3, signals: {} }, { time: .5, signals: { FaceAngleX: 0 } }];
-  const back = planPreview(s, returns);
-  const interrupted = planPreview(s, returns, {}, { window: [.1, .25] });
+  const back = planPreview(s, returns, {}, { physicsStats: { params: ['fringe'] } });
+  const interrupted = planPreview(s, returns, {}, { physicsStats: { params: ['fringe'], window: [.1, .25] } });
   assert.deepEqual(interrupted.frames, back.frames);
   assert.equal(interrupted.physics?.stop, .1);
   assert.equal(interrupted.physics?.channels.fringe.decay10, null);
   assert.equal(back.physics?.stop, .5);
   const rested = planPreview(s, [...turn, { time: 6, signals: {} }, { time: 7, signals: { FaceAngleX: 0 } }],
-    {}, { window: [.1, .25] });
+    {}, { physicsStats: { params: ['fringe'], window: [.1, .25] } });
   assert.equal(rested.physics?.stop, .1);
   assert.ok(typeof rested.physics?.channels.fringe.decay10 === 'number');
   assert.ok(back.frames[18].params.ParamBodyInputX > back.frames[6].params.ParamBodyInputX);
@@ -451,21 +457,26 @@ test('timed previews pass through unequal same-direction keys, ease at reversals
   assert.deepEqual(slow.filter((_,i) => i % 2 === 0), fast);
 });
 
-test('a summary window keeps the entire recording regardless of key count', () => {
-  const s = { ...character(['torso']), physics: undefined, vtube: undefined };
-  const keys: Key[] = [{ time: 0, params: {} }, { time: 3, params: { ParamAngleX: 9 } }];
-  const view = (window: [number, number]) => planPreview(s, keys, {}, { window });
+test('physics stats require named outputs, and their window keeps the entire recording', () => {
+  const s = character(['torso']);
+  const keys: Key[] = [{ time: 0, params: {} }, { time: 3, params: { ParamHeadInputX: 9 } }];
+  const view = (window: [number, number]) => planPreview(s, keys, {}, { physicsStats: { params: ['fringe'], window } });
   const entire = planPreview(s, keys).frames;
-  assert.equal(entire.length, 3 * fps + 1);
+  assert.ok(entire.length > 3 * fps);
   assert.deepEqual(view([1, 2.5]).frames, entire);
   assert.deepEqual(view([1.001, 1.06]).frames, entire);
   assert.deepEqual(view([3, 4]).frames, entire);
-  assert.equal(view([0, 1]).physics, undefined);
-  assert.throws(() => view([3.1, 4]), /window/);
+  assert.throws(() => view([entire.length / fps, entire.length / fps + 1]), /window/);
   for (const range of [[-1, 1], [1, 1], [1, 0], [0, NaN], [0, Infinity]] as [number, number][]) {
     assert.throws(() => view(range), /window/);
   }
-  assert.throws(() => planPreview(s, [{ params: {} }], {}, { window: [0, 1] }), /window/);
+  assert.throws(() => planPreview(s, [{ params: {} }], {}, { physicsStats: { params: ['fringe'] } }), /timed/);
+  for (const params of [[], ['ParamHeadInputX'], ['fringe', 'missing']]) {
+    assert.throws(() => planPreview(s, keys, {}, { physicsStats: { params } }), /physics output/);
+  }
+  const selected = planPreview(s, keys, {}, { physicsStats: { params: ['fringe', 'ParamAngleX'] } });
+  assert.deepEqual(Object.keys(selected.physics!.channels), ['fringe', 'ParamAngleX']);
+  assert.deepEqual(selected.frames, entire);
 });
 
 test('many keys still render every tick and the full follow-through', () => {
