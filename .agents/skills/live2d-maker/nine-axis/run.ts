@@ -366,18 +366,33 @@ export async function runWorkflow(options: NineAxisOptions, dependencies: NineAx
     [headJawStep]: () => runFinishing(headJawStep),
     async [headPhysicsStep]() {
       const id = headPhysicsStep, role = 'nine_axis_head_physics';
-      const prompt = stepKnowledge('nine-axis', id).render('main', {}, { taskRoot: task });
-      if (options.dryRun) return preview(prompt);
+      const know = stepKnowledge('nine-axis', id);
+      const rounds = know.rounds('main');
+      const prompt = (round: typeof rounds[number]) => know.render('main', {}, { taskRoot: task, round });
+      if (options.dryRun) return preview(rounds.map(prompt).join('\n\n'));
       const { context, verify } = await prepareHeadPhysics(task, { krita: options.krita, ...dependencies.angleRig });
       const injected = dependencies.physicsAgent;
       context.previewDir = await modelWorkspace(join(directory, id));
-      if (!injected) await preflightAgentSteps(environment, [role], { runsRoot: root, progress, env: environment.env });
+      const completed = completedRounds(rounds.map(round => round.id));
+      if (completed.length < rounds.length && !injected) {
+        await preflightAgentSteps(environment, [role], { runsRoot: root, progress, env: environment.env });
+      }
       const tools = [createInspectPhysicsTool(context), createEditPhysicsTool(context), createEditDeformerTool(context), createEditParameterTool(context),
         createEditFormTool(context), createInspectParametersTool(context),
         createViewRigTool(context, { editablePhysics: true })];
-      await runAgentTurn(injected ?? agents(), directory, context.previewDir, {
-        step: role, knowledge: id, name: '头部物理', tools, prompt, verify,
-      }, options.signal);
+      const runner = injected ?? agents();
+      if (completed.length === rounds.length) await verify();
+      await runContinuation({
+        rounds, completed, signal: options.signal,
+        async run(round, { first }) {
+          await runAgentTurn(runner, directory, context.previewDir!, {
+            step: role, knowledge: id, name: first ? '头发物理' : '兽耳与头饰物理',
+            unit: round.id, tools, prompt: prompt(round),
+            resumeContext: first ? undefined : prompt(rounds[0]), verify,
+          }, options.signal);
+        },
+        async commit() {},
+      });
       summary = 'nine-axis/' + id + ' 已完成：头部物理';
     },
     async [headRollStep]() {

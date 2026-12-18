@@ -41,6 +41,14 @@
       },
       {
         "match": [
+          "face/ears/*"
+        ],
+        "prompts": [
+          "prompts/priors/ear.md"
+        ]
+      },
+      {
+        "match": [
           "face/eyebrows"
         ],
         "prompts": [

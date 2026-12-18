@@ -48,7 +48,7 @@ Step03 的第四轮处理脸部斜角。Step04 继承 Step03，负责所有头�
 | `step04_hair` | 一份 KRA、一个会话。前四轮分区做左右，后三轮做整头发抬头、低头和四角 |
 | `step05_head-accessories` | 根据已完成的脸发和佩戴点制作头饰，检查各角度的遮挡与衔接 |
 | `step06_head-roll` | 以颈部接点为轴，整头随 `ParamAngleZ` 独立旋转 |
-| `step07_head-physics` | 制作头发和头饰的无源物理。结合微转、慢停和大幅换向，观察轻弹、余摆与连续折返 |
+| `step07_head-physics` | 同会话分两轮：先做头发无源物理，再按需制作兽耳与柔软头饰物理（无需时直接说明依据零改动交付） |
 | `step08_jaw-line` | 先处理已有投影的挂载与修形，再修正头颈衔接，分离整张脸的轮廓线与填色，保持线稿贴合脸缘，让下颌线头随转面进退。消线段由侧脸半影柔和接入颈部投影。睫毛投影随眼睑开合的调整归基础表情（facial-rig） |
 
 素材沿用上游工程的尺寸、图层与投影关系。制作角度见 [angles.json](../knowledge/head-nine-axis/step01_video/references/angles.json)。

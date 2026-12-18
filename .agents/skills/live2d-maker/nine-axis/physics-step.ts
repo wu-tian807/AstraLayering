@@ -5,17 +5,14 @@ import { openSnapshotStage } from '../shared/deformer/snapshot-chain.ts';
 import { headModels, headPhysicsStep } from '../shared/nine-axis.ts';
 import { hasFile } from '../shared/step-section.ts';
 import { seedPhysics, type PhysicsContext } from '../shared/tools/edit_physics/author.ts';
-import { layerPaths, readRig } from '../shared/tools/rig-context.ts';
+import { readRig } from '../shared/tools/rig-context.ts';
 
 export async function prepareHeadPhysics(taskRoot: string, options: RigMaterialOptions) {
   const stage = headModels.stage(headPhysicsStep);
   const stepDir = taskRoot;
   const materials = await loadRigMaterials(taskRoot, '.', options);
   const { base, seed } = await openSnapshotStage(taskRoot, stage, materials);
-  const paths = layerPaths(base);
-  const targets = new Set(base.layers.filter(l => l.effectiveVisible &&
-    /(?:^|\/)(hair|head_accessories)\//.test(paths.get(l.uuid)!)).map(l => l.uuid));
-  const context: PhysicsContext = { ...options, taskRoot, stepDir, base, targets,
+  const context: PhysicsContext = { ...options, taskRoot, stepDir, base,
     kraPath: materials.kraPath,
     drivers: { x: POSE_AXES.head.X.id, y: POSE_AXES.head.Y.id, angle: POSE_AXES.head.Z.id } };
   if (!await hasFile(join(stepDir, 'physics.json'))) await seed(seedPhysics(context));

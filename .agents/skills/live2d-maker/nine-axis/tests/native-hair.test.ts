@@ -311,8 +311,6 @@ test('native hair continues the same seven-round snapshot after interruption wit
       assert.equal(task.step, 'nine_axis_head_physics');
       assert.doesNotMatch(task.prompt, /\{(?:uri|reference):/);
       assert.ok(task.prompt.includes(join(stepDir, 'physics.json')));
-      const sample = stepKnowledge('nine-axis', headPhysicsStep).reference('hair-motion.mp4');
-      assert.ok(task.prompt.includes(sample));
       const tools = new Map(task.tools!.map(tool => [tool.name, tool]));
       for (const name of ['view_rig', 'inspect_paramaters', 'inspect_physics', 'edit_physics', 'edit_parameter', 'edit_form', 'edit_deformer']) assert.ok(tools.has(name));
       for (const name of ['view_bitmap', 'edit_shadows', 'krita']) assert.ok(!tools.has(name));
@@ -325,7 +323,17 @@ test('native hair continues the same seven-round snapshot after interruption wit
         assert.ok(result.success, item.text);
         return JSON.parse(item.text);
       };
-      const { revision, groups } = await call({ detail: 'full' }, 'inspect_physics');
+      if (attempts >= 3) {
+        assert.ok(task.resumeContext);
+        if (attempts === 3) throw Error('interrupted ears');
+        // Round 2 (ears-accessories) may deliver with zero model edits when no animal ears or soft accessories apply.
+        return { text: '核对无兽耳或柔软头饰，保留已有头发物理', threadId: task.step, images: [], harness: 'codex' as const };
+      }
+      const sample = stepKnowledge('nine-axis', headPhysicsStep).reference('hair-motion.mp4');
+      assert.ok(task.prompt.includes(sample));
+      const { revision, groups, candidates } = await call({ detail: 'full', includeCandidates: true }, 'inspect_physics');
+      assert.ok(candidates.some((entry: { uuid: string }) => entry.uuid === ids[0]),
+        'head physics inspect_physics should expose non-hair/head_accessories layers such as face/ears without hardcoded filtering');
       const source = 'head-physics';
       const inputs = [{ type: 'x', param: 'ParamAngleX', reflect: true, weight: 80 },
         { type: 'x', param: 'ParamAngleY', weight: 20 }];
@@ -398,9 +406,13 @@ test('native hair continues the same seven-round snapshot after interruption wit
     await assert.rejects(runWorkflow(physicsOptions, trial), /interrupted physics/);
     assert.equal(await sectionDeliveryAvailable(taskRoot, 'nine-axis'), false);
     await manager.recover('nine-axis/' + headPhysicsStep, 'continue');
+    await assert.rejects(runWorkflow(physicsOptions, trial), /interrupted ears/);
+    assert.deepEqual((await manager.execution('nine-axis/' + headPhysicsStep)).units
+      .filter(unit => unit.state === 'completed').map(unit => unit.id), ['initial']);
+    await manager.recover('nine-axis/' + headPhysicsStep, 'continue');
     await runWorkflow(physicsOptions, trial);
     await runWorkflow(physicsOptions, trial);
-    assert.equal(attempts, 2);
+    assert.equal(attempts, 4);
     assert.equal(await sectionDeliveryAvailable(taskRoot, 'nine-axis'), false);
     const jawOptions = { ...options, step: jaw };
     await assert.rejects(runWorkflow(jawOptions, deps), /interrupted jaw/);

@@ -7,12 +7,11 @@ export interface PhysicsContext extends RigToolContext {
   base: StepSnapshot;
   source?: string;
   drivers: Partial<Record<PhysicsInputDef['type'], string | readonly string[]>>;
-  targets?: ReadonlySet<string>;
   allowOpacity?: boolean;
 }
 
 export function physicsParts(context: PhysicsContext, shadows: unknown) {
-  const { base, targets } = context, paths = layerPaths(base);
+  const { base } = context, paths = layerPaths(base);
   const casts = createShadowVisibility(base.layers, shadows).casters;
   const boxes = new Map<string, Bbox>();
   const parts: PhysicsScene['parts'] = [];
@@ -21,7 +20,6 @@ export function physicsParts(context: PhysicsContext, shadows: unknown) {
     if (!bbox || nodeType !== 'paintlayer') continue;
     const casters = casts.get(uuid);
     boxes.set(uuid, bbox);
-    if (!casters && targets && !targets.has(uuid)) continue;
     if (casters) {
       if (casters.length) parts.push({ id: uuid, uuid, bbox, shadow: { casters } });
     } else {
