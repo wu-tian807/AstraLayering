@@ -63,7 +63,7 @@ test('八步完成到头物理，未启动的步骤不认其他步骤已写入�
   const state = await f.get();
   assert.equal(state.status, 'done');
   assert.deepEqual(state.steps.map(entry => entry.id), nineAxisSteps);
-  assert.equal(state.previews.step04_hair.path, 'character.kra');
+  assert.equal('previews' in state, false);
   assert.deepEqual(f.errors, []);
 });
 

@@ -13,7 +13,7 @@ import { nativeBodySteps, sectionSteps, statusLabel, stepArtifacts } from '../pr
 import { bodyModels, firstBodyStage } from '../../.agents/skills/live2d-maker/body-nine-axis/physics-stage.ts';
 import { recordStep, putFile } from './execution-fixture.ts';
 
-test('native body X shows the inherited artwork and only its own progress', async t => {
+test('body steps report their own progress without synthesizing artwork previews', async t => {
   const root = await mkdtemp(join(tmpdir(), 'body-physics-workbench-'));
   t.after(() => rm(root, { recursive: true, force: true }));
   const empty = await bodyNineAxisProgress(root, new Set(), []);
@@ -28,7 +28,7 @@ test('native body X shows the inherited artwork and only its own progress', asyn
     await recordStep(root, 'body-nine-axis/' + id, 'completed', {outputs});
     const progress = await bodyNineAxisProgress(root, new Set(await inventory(root)), errors);
     assert.equal(progress.status, i === bodyModels.ids.length-1 ? 'done' : 'available');
-    assert.equal(progress.previews[id].path, 'character.kra');
+    assert.equal('previews' in progress, false);
     assert.deepEqual(Object.values(progress.states), bodyModels.ids.map((_,k) => k<=i ? 'done' : 'pending'));
   }
   assert.deepEqual(errors, []);
@@ -49,7 +49,7 @@ test('web presents body-nine-axis right after head nine-axis without registering
   }
 });
 
-test('身体俯仰中断会保留已完成的横转和在途预览', async t => {
+test('身体俯仰中断会保留已完成的横转和工作区进展', async t => {
   const root = await mkdtemp(join(tmpdir(), 'body-pitch-'));
   t.after(() => rm(root, { recursive: true, force: true }));
   const [x, y, z] = bodyModels.ids;
@@ -61,7 +61,6 @@ test('身体俯仰中断会保留已完成的横转和在途预览', async t => 
   const progress = await bodyNineAxisProgress(root, new Set(await inventory(root)), []);
   assert.deepEqual([x,y,z].map(id => progress.states[id]), ['done','interrupted','pending']);
   assert.equal(progress.products[y], true);
-  assert.equal(progress.previews[y].path, 'character.kra');
 });
 
 test('body-nine-axis execution is active only while an independent Krita reservation is live', async t => {
@@ -86,15 +85,14 @@ test('flow and overview list the body stage after the head stage', async () => {
   assert.match(source, /\{name:'头部九轴',id:'nine-axis'\},\s*\{name:'身体九轴',id:'body-nine-axis'\}/);
   const order = source.match(/mergeStages\s*=\s*\[([\d,]+)\]/)?.[1].split(',').map(Number);
   assert.ok(order && order.indexOf(6) >= 0 && order.indexOf(7) > order.indexOf(6));
-  assert.match(source, /head-body-nine-axis/);
 });
 
 
 test('Body flow card lists the real steps and links its separate live preview to Studio', async () => {
   const source = await readFile(new URL('../app.js', import.meta.url), 'utf8');
-  const thumbnail = source.slice(source.indexOf('function bodyThumbnail('), source.indexOf('function flowCard('));
-  const html = runInNewContext(thumbnail + '\nbodyThumbnail();', {
-    bodyPreview: { folder: '/runs/case', available: true }, data: { directory: '/runs/case' }, state: { name: 'case' },
+  const thumbnail = source.slice(source.indexOf('function rigThumbnail('), source.indexOf('function flowCard('));
+  const html = runInNewContext(thumbnail + '\nrigThumbnail(7);', {
+    rigPanels: { 7: { name: 'body', preview: { folder: '/runs/case', available: true } } }, stages: { 7: {name:'身体九轴'} }, data: { directory: '/runs/case' }, state: { name: 'case' },
     sectionSteps, URLSearchParams, icon: () => '', esc: String, statusMark: String, statusLabel,
     flowStepList(steps: typeof sectionSteps[7], options: { index: number }) {
       assert.equal(options.index, 7);
@@ -102,7 +100,7 @@ test('Body flow card lists the real steps and links its separate live preview to
       return steps.map(step => `<button data-step="7:${step.id}"></button>`).join('');
     },
   });
-  assert.match(html, /class="kra-preview-panel head-preview-panel body-preview-panel" data-body-preview data-model="available"/);
+  assert.match(html, /data-body-preview data-model="available"/);
   assert.match(html, /data-step="7:step03_body-z"/);
   assert.match(html, /<canvas aria-label="随鼠标运动的模型预览"><\/canvas>/);
   assert.match(html, /href="\.\/studio\?project=case&workspace=rig"/);
@@ -111,7 +109,7 @@ test('Body flow card lists the real steps and links its separate live preview to
   const viewport = { scrollLeft: 0, scrollTop: 0, getBoundingClientRect: () => ({ left: 10 }) };
   const state = { stage: 7, selectedStep: 'step01_body-x', canvasLeft: 0, canvasTop: 0 };
   const queries: string[] = [];
-  runInNewContext(focus + '\nfocusPreviewStep();', { state, laneScrollTop: () => 0, document: {
+  runInNewContext(focus + '\nfocusPreviewStep();', { state, rigPanels:{7:{name:'body'}}, laneScrollTop: () => 0, document: {
     querySelector(selector: string) {
       queries.push(selector);
       return selector === '.flow-scroll' ? viewport : selector === '[data-body-preview]' ? { getBoundingClientRect: () => ({ left: 400 }) } : null;

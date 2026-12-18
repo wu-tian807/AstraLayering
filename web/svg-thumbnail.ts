@@ -35,7 +35,8 @@ export class SVGThumbnails {
   private active = 0;
   private waiting: Array<() => void> = [];
 
-  get(file: string, version: string): Promise<Buffer | undefined> {
+  get(file: string | Buffer, version: string): Promise<Buffer | undefined> {
+    if (Buffer.isBuffer(file)) return this.render(file);
     const previous = this.cache.get(file);
     this.cache.delete(file);
     const entry = previous?.version === version ? previous : { version, image: this.render(file) };
@@ -44,11 +45,11 @@ export class SVGThumbnails {
     return entry.image;
   }
 
-  private async render(file: string): Promise<Buffer | undefined> {
+  private async render(file: string | Buffer): Promise<Buffer | undefined> {
     if (this.active >= 2) await new Promise<void>(resolve => this.waiting.push(resolve));
     else this.active++;
     try {
-      return await renderSVGThumbnail(await readFile(file));
+      return await renderSVGThumbnail(Buffer.isBuffer(file) ? file : await readFile(file));
     } catch {
       // An unfinished/unsupported draft keeps its original preview and link.
       return undefined;

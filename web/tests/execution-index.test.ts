@@ -1,10 +1,12 @@
 import { recordStep } from './execution-fixture.ts';
 import { managedTask, stubHistoryReader } from '../../.agents/skills/live2d-maker/shared/tests/managed-task.ts';
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
+import { lstat, mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { test } from 'node:test';
+import { zipSync } from 'fflate';
+import sharp from 'sharp';
 import { AgentIndex } from '../../.agents/skills/live2d-maker/shared/agents/assignments.ts';
 import { configureRun, saveRun } from '../../.agents/skills/live2d-maker/workflow/state.ts';
 import { openPage } from './browser-page.ts';
@@ -93,6 +95,7 @@ test('同名 KRA 的早期卡片只读对应交付，当前卡片实时读取，
   const request = (file: string, execution?: string) => fetch(url + '/artifact?' +
     new URLSearchParams({ name: 'case', path: file, dir: runs, ...(execution && { execution }) }));
   assert.equal(await (await request(path, id)).text(), 'step01');
+  await assert.rejects(lstat(join(root, '.cache/step-versions')), { code: 'ENOENT' });
   assert.equal(await (await request(path)).text(), 'live');
   assert.equal((await request('clothing.kra', id)).ok, false);
   assert.equal((await request('agents/agent.jsonl', id)).ok, false);
@@ -119,6 +122,32 @@ test('同名 KRA 的早期卡片只读对应交付，当前卡片实时读取，
   assert.equal((await request(path, id)).ok, false);
   assert.notEqual(await task.history.head(), head);
   assert.equal((await task.history.read(head, path)).toString(), 'step02');
+});
+
+test('历史 KRA、SVG 和视频分段可从提交直接读取，不落地步骤副本', async t => {
+  const runs = await realpath(await mkdtemp(join(tmpdir(), 'astra-media-'))), root = join(runs, 'case');
+  t.after(() => rm(runs, { recursive: true, force: true }));
+  stubHistoryReader(t);
+  const task = await managedTask(root);
+  const png = await sharp({ create: { width: 12, height: 8, channels: 4, background: '#aabbcc' } }).png().toBuffer();
+  const files = ['character.kra', 'preview.svg', 'clip.mp4'];
+  await writeFile(join(root, files[0]), zipSync({ 'mergedimage.png': png }));
+  await writeFile(join(root, files[1]), '<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"><rect width="8" height="8"/></svg>');
+  await writeFile(join(root, files[2]), 'abcdefgh');
+  await task.seed('character-assembly', files, 'step01');
+  const execution = task.state.executions!['character-assembly/step01'];
+  for (const file of files) await writeFile(join(root, file), 'live');
+  const { url } = await startWorkbench(t, { defaultDir: runs, settingsPath: join(runs, 'settings.json') });
+  const asset = (path: string, preview = '') => url + '/artifact?' + new URLSearchParams({ dir: runs, name: 'case', path, execution, preview });
+  for (const [path, preview] of [[files[0], 'kra'], [files[1], 'content']]) {
+    const image = await fetch(asset(path, preview));
+    assert.equal(image.headers.get('content-type'), 'image/png');
+    assert.equal((await sharp(Buffer.from(await image.arrayBuffer())).metadata()).format, 'png');
+  }
+  const clip = await fetch(asset(files[2]), { headers: { Range: 'bytes=2-4' } });
+  assert.equal(clip.status, 206);
+  assert.equal(await clip.text(), 'cde');
+  await assert.rejects(lstat(join(root, '.cache/step-versions')), { code: 'ENOENT' });
 });
 
 test('步骤卡片和复制按钮保留完整多行阻断原因', async t => {

@@ -37,11 +37,6 @@ export function groupStageNodes(group) {
   }));
 }
 
-export function latestKraPreview(previews = {}) {
-  return Object.entries(previews).map(([stepId, preview]) => ({ ...preview, stepId }))
-    .sort((a, b) => Date.parse(b.savedAt) - Date.parse(a.savedAt) || b.stepId.localeCompare(a.stepId))[0];
-}
-
 const step = (id, title, status, children = [], note = '') => ({ id, title, status, children, note });
 const partSteps = clothing => [
   step('preparation', '准备参考', 'pending', clothing
