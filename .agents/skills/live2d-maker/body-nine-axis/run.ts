@@ -169,7 +169,7 @@ export async function runWorkflow(options: BodyNineAxisOptions, dependencies: Bo
         krita: options.krita ?? environment.env.ASTRA_STUDIO_KRITA, ...dependencies.rig,
       });
       await author(context, verify, physics
-        ? [createInspectPhysicsTool(physics.context), createEditPhysicsTool(physics.context), createEditParameterTool(context), createEditFormTool(context, physics.project)]
+        ? [createInspectPhysicsTool(physics), createEditPhysicsTool(physics), createEditParameterTool(context), createEditFormTool(context)]
         : []);
     }
     return done;

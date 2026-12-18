@@ -414,8 +414,7 @@ function apply(snapshot: StepSnapshot, args: Args, op: Operation, contours: Map<
   }
 }
 
-export function createEditFormTool(context: RigToolContext,
-  afterPose?: (snapshot: StepSnapshot, source: string, pose: string, touched: ReadonlySet<string>) => void) {
+export function createEditFormTool(context: RigToolContext) {
   return rigTool<Args | Batch>('edit_form', async (args, signal) => {
     if ('poses' in args && ('pose' in args || 'operations' in args || 'params' in args)) {
       throw Error('Use either one pose or the poses batch');
@@ -436,7 +435,6 @@ export function createEditFormTool(context: RigToolContext,
       const results = requested.map(item => {
         const touched = new Set<string>();
         snapshot = item.operations.reduce((state, op) => apply(state, item, op, contours, touched), snapshot);
-        afterPose?.(snapshot, item.source, item.pose, touched);
         const nodes = Array.from(touched, targetId => {
           const form = poseAt(snapshot, item.source, item.pose, targetId);
           if (form) checkLattice(snapshot, targetId, form, context.latticeJacobianFloors?.get(targetId));

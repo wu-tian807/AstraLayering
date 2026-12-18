@@ -26,7 +26,7 @@ export function physicsParts(context: PhysicsContext, shadows: unknown) {
       if (casters.length) parts.push({ id: uuid, uuid, bbox, shadow: { casters } });
     } else {
       parts.push({ id: uuid, uuid, bbox });
-      candidates.push({ uuid, name, path: paths.get(uuid), bbox,
+      candidates.push({ uuid, name, path: paths.get(uuid), bbox, parent: base.deformers.parents?.[uuid] ?? null,
         shadows: [...casts].filter(([, ids]) => ids.includes(uuid)).map(([id]) => id) });
     }
   }

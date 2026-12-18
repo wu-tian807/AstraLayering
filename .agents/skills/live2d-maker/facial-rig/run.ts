@@ -215,10 +215,10 @@ async function runFacialSection(task: string, root: string, sectionDir: string, 
           } else {
             const data: FacialPartsManifest = JSON.parse(await readFile(join(task, manifest), 'utf8'));
             const prepared = await prepareEyePhysics(task, key(id), parent, { ...rigOptions, manifest: data });
-            const { context, project } = prepared;
+            const { context } = prepared;
             context.previewDir = output;
             tools = [createInspectPhysicsTool(context), createEditPhysicsTool(context), createEditParameterTool(context),
-              createEditFormTool(context, project), createInspectRigTool(context), createInspectParametersTool(context),
+              createEditFormTool(context), createInspectRigTool(context), createInspectParametersTool(context),
               createViewRigTool(context, { editablePhysics: true }), bitmap()];
             verify = prepared.verify;
           }

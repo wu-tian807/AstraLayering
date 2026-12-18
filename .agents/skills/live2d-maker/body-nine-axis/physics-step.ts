@@ -1,9 +1,8 @@
 import { seedBodyDrives } from './body-drives.ts';
 import { bodyPhysicsStep, type bodyShadingStep, type NativeBodyStep } from '../shared/body-nine-axis.ts';
-import { loadRigMaterials, readShadowBindings, type RigMaterialOptions } from '../shared/deformer/materials.ts';
+import { loadRigMaterials, type RigMaterialOptions } from '../shared/deformer/materials.ts';
 import { openSnapshotStage } from '../shared/deformer/snapshot-chain.ts';
-import { projectPhysicsShadows } from '../shared/tools/edit_physics/projection.ts';
-import { seedPhysics, physicsParts, type PhysicsContext } from '../shared/tools/edit_physics/author.ts';
+import { seedPhysics, type PhysicsContext } from '../shared/tools/edit_physics/author.ts';
 import { readRig } from '../shared/tools/rig-context.ts';
 import { bodyModels } from './physics-stage.ts';
 import { bodyAxes, drivers, finishBodyPose, seedBodyPose } from './body-poses.ts';
@@ -19,7 +18,6 @@ export async function prepareBodyStage(taskRoot: string, id: Exclude<NativeBodyS
   const context: PhysicsContext | import('../shared/tools/rig-context.ts').RigToolContext = id === bodyPhysicsStep
     ? { ...baseContext, drivers }
     : baseContext;
-  const parts = id === bodyPhysicsStep ? physicsParts(context as PhysicsContext, await readShadowBindings(taskRoot, stepDir)) : undefined;
   if (id === bodyPhysicsStep) {
     if (!base.physics?.groups.some(g => g.id === 'BodyDriveX') || !base.physics) {
       await seed(seedPhysics({ base: seedBodyDrives(base) }));
@@ -38,5 +36,5 @@ export async function prepareBodyStage(taskRoot: string, id: Exclude<NativeBodyS
       if (final) await repairTables(finished);
     }
   };
-  return { context, verify, physics: parts && { context: context as PhysicsContext, project: projectPhysicsShadows(parts) } };
+  return { context, verify, physics: 'drivers' in context ? context : undefined };
 }

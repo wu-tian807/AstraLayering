@@ -10,7 +10,7 @@ import {
 createEditParameterTool, createEditMotionTool, createEditExpressionTool, createEditVTubeTool, createEditDeformerTool, createEditFormTool, createFitFormTool, createInspectParametersTool, createInspectPhysicsTool, createInspectRigTool, createViewRigTool,
 type RigToolContext
 } from '../tools/rig.ts';
-import { prepareRigPoses } from '../../cubism-export/rig-poses.ts';
+import { prepareRigPoses, type BakeTarget } from '../../cubism-export/rig-poses.ts';
 import { seedBodyDrives } from '../../body-nine-axis/body-drives.ts';
 import { trackingMap } from '../deformer/tracking.ts';
 import { editRig, readRig } from '../tools/rig-context.ts';
@@ -19,9 +19,8 @@ import { createEditPhysicsTool } from '../tools/edit_physics/index.ts';
 import { createVideoViewTool } from '../tools/video_view/index.ts';
 import { planPreview, fps } from '../tools/view_rig/motion.ts';
 import { outputMeter, summarizePhysics } from '../tools/view_rig/observations.ts';
-import { projectPhysicsShadows } from '../tools/edit_physics/projection.ts';
 import { authorPhysics } from './physics-fixture.ts';
-import { physicsParts, type PhysicsContext as RigPhysicsContext } from '../tools/edit_physics/author.ts';
+import { type PhysicsContext as RigPhysicsContext } from '../tools/edit_physics/author.ts';
 import { defineSnapshotChain, openSnapshotStage, snapshotFiles } from '../deformer/snapshot-chain.ts';
 import { fitFormToTraces } from '../deformer/fit.js';
 import { loadRigMaterials } from '../deformer/materials.ts';
@@ -233,24 +232,49 @@ test('a shared cast follows both physics groups without double motion, even with
   assert.ok(together.every((v, i) => Math.abs(v - full[i]) < .002));
 });
 
-test('a hand-sculpted key resamples its shared cast from rest after edits and removal', async t => {
-  const { context } = await fixture(t);
+test('a shared Warp carries caster and shadow once and preserves local corrections through Cubism baking', async t => {
+  const { context, step } = await fixture(t);
   const base = await readSnapshot(context);
-  const parts = physicsParts({ ...context, base, drivers: {}, source: 'physics' },
-    { shadows: [{ shadowLayerUuid: 'body', casterLayerUuids: ['left', 'right'] }] });
-  const edit = createEditFormTool(context, projectPhysicsShadows(parts));
-  const change = async (targetId: string, move: boolean) => {
+  base.deformers.deformers.push({ id: 'HairWarp', kind: 'warp', parent: null, bbox: [0, 0, 128, 128] });
+  base.deformers.parents = { left: 'HairWarp', body: 'HairWarp' };
+  base.parameters.parameters = [param('ParamSwing')];
+  base.parameters.bindings = [{ id: 'sway', mode: 'blend', source: 'physics',
+    axes: [axis('ParamSwing', [-30, 0, 30])], keyforms: { 0: 'rest', 1: 'rest', 2: 'out' } }];
+  base.forms.set('physics', createFormGroup('physics', { out: {} }));
+  await saveStepSnapshot(context.taskRoot, step, base);
+  const edit = createEditFormTool(context);
+  const shift = async (targetId: string, dx: number) => {
     const { revision } = await readRig(context);
     await call(edit, { revision, source: 'physics', pose: 'out',
-      operations: [move ? { op: 'transform', targetId, translate: [4, 0] } : { op: 'remove_pose', targetId }] });
-    return (await readSnapshot(context)).forms.get('physics')!.poses.out?.body?.points as number[] | undefined;
+      operations: [{ op: 'transform', targetId, translate: [dx, 0] }] });
+    return readSnapshot(context);
   };
-  const first = (await change('left', true))!;
-  assert.ok(first[0] > boxes.body[0] && first[0] < boxes.body[0] + 4);
-  const both = (await change('right', true))!;
-  assert.equal(both[0], boxes.body[0] + 4);
-  assert.deepEqual(await change('right', false), first);
-  assert.equal(await change('left', false), undefined);
+  const inherited = await shift('HairWarp', 4);
+  assert.deepEqual(Object.keys(inherited.forms.get('physics')!.poses.out), ['HairWarp']);
+  const dx = (snapshot: StepSnapshot, id: string) =>
+    rigGeometry(snapshot, { ParamSwing: 30 }).point(id, [32, 32])[0] - 32;
+  assert.equal(dx(inherited, 'left'), 4);
+  assert.equal(dx(inherited, 'body'), 4);
+  const corrected = await shift('body', 1);
+  const final = await shift('left', 2);
+  assert.deepEqual(final.forms.get('physics')!.poses.out.body, corrected.forms.get('physics')!.poses.out.body);
+  assert.equal(dx(final, 'left'), 6);
+  assert.equal(dx(final, 'body'), 5);
+  assert.equal(dx(final, 'right'), 0);
+  const targets = new Map<string, BakeTarget>();
+  for (const id of ['left', 'body', 'right']) {
+    const [x, y, r, b] = boxes[id];
+    const bounds: BakeTarget['bounds'] = [x, y, r - x, b - y];
+    targets.set(id, { bounds, paintBounds: bounds, hidden: false, groupMask: false,
+      mesh: { name: id, axes: [], forms: [], morphs: [] } as unknown as BakeTarget['mesh'] });
+  }
+  prepareRigPoses(final, [], 'bake').bake(targets, true);
+  for (const id of ['left', 'body']) {
+    const [morph] = targets.get(id)!.mesh.morphs;
+    const offsets = morph.positions[morph.keys.indexOf(30)];
+    assert.ok(offsets.length && offsets.every(([x, y]) => x === dx(final, id) && y === 0));
+  }
+  assert.equal(targets.get('right')!.mesh.morphs.length, 0);
 });
 
 test('long pendulums and multiple independently driven groups can deform the same layer', async t => {

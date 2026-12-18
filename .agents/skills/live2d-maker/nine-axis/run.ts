@@ -347,12 +347,12 @@ export async function runWorkflow(options: NineAxisOptions, dependencies: NineAx
       const id = headPhysicsStep, role = 'nine_axis_head_physics';
       const prompt = stepKnowledge('nine-axis', id).render('main', {}, { taskRoot: task });
       if (options.dryRun) return preview(prompt);
-      const { context, project, verify } = await prepareHeadPhysics(task, { krita: options.krita, ...dependencies.angleRig });
+      const { context, verify } = await prepareHeadPhysics(task, { krita: options.krita, ...dependencies.angleRig });
       const injected = dependencies.physicsAgent;
       context.previewDir = await modelWorkspace(join(directory, id));
       if (!injected) await preflightAgentSteps(environment, [role], { runsRoot: root, progress, env: environment.env });
       const tools = [createInspectPhysicsTool(context), createEditPhysicsTool(context), createEditParameterTool(context),
-        createEditFormTool(context, project), createInspectParametersTool(context),
+        createEditFormTool(context), createInspectParametersTool(context),
         createViewRigTool(context, { editablePhysics: true })];
       await runAgentTurn(injected ?? agents(), directory, context.previewDir, {
         step: role, knowledge: id, name: '头部物理', tools, prompt, verify,

@@ -8,6 +8,8 @@ Edit one or more named poses in a `forms/<source>.json` file (created automatica
   - For example, `{"op":"apply_deformation","sourcePose":"bend","factor":0.4}` on an empty pose starts at 40% of the bend. On the bend pose itself it adds another 40%. Use a negative factor to subtract motion. A separate source pose stays intact. Refine the resulting geometry with the usual form operations.
 - `remove_pose` removes the addressed node's form from the named pose. `rest` is implicit. Edit targets within the step's writable scope.
 
+Put shared motion on the parent Warp. For a projected shadow, use local keys for the remaining offset, shape or opacity on the receiving surface. When the caster moves only through local keys, the shadow needs its own motion on the corresponding poses. Editing one layer leaves its siblings’ keys intact.
+
 For a child under a moving parent, save the parent pose first. Use the new revision and supply `params` for the pose you are looking at. With `space: "world"`, canvas edits are converted through that parent pose. In a blend, author only the remaining difference from the inherited motion. Unequal changes across a lattice can show a surface turning in depth while a uniform row shift produces shear.
 
 To edit multiple poses in the same form source, replace the top-level `pose`, `operations` and optional `params` with `poses`, an array of up to 16 distinct `{ pose, operations, params? }` entries. The batch is saved as one edit. Single and batch results include the new revision and affected targets by pose. Lattices report their dimensions and `pointCount`.

@@ -7,6 +7,6 @@ Edit structure in the current Cubism rig. Submit the latest model `revision` and
 
 A child inherits the full parent transform. A Warp extrapolates beyond its bounds, so a distant child can move much farther than the nearest control point. Group targets that share motion and give independently moving regions room for local corrections. Check the reach of descendants when choosing the parent and its bounds.
 
-Inherited structure protected by the snapshot stays fixed. `preserveWorld` controls geometry for permitted reparenting only. To adjust the motion of an inherited target, use a writable local form on that target.
+A caster and its shadow can share a Warp for common motion. Keep the shadow clipped to the receiving surface. A key on a paint layer affects only that layer, even when siblings share a parent. Reparenting alone does not transfer local keys.
 
 The result contains the new revision and the operation names in `applied`. Query `inspect_paramaters` with `include: ["deformers"]` for the saved structure or `include: ["layers"]` for layer bindings.
