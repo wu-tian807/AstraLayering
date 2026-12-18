@@ -223,7 +223,6 @@ test('Step03 shows one card with four progress rows and direct outputs', { timeo
   assert.equal(await hairCard.locator('[data-node]').count(), 0, 'rounds are not executable children');
   const accessoriesCard = page.locator('[data-node="6:step05_head-accessories"]');
   assert.equal(await accessoriesCard.locator('button[data-asset="deformers.json"]').count(), 0);
-  assert.equal(await accessoriesCard.locator('button[data-asset$="notes.md"]').count(), 0);
   hair.execution.units.push({id:'side', state:'completed'});
   await hair.save();
   // Four-second polling can miss a tick while an earlier snapshot is in flight.

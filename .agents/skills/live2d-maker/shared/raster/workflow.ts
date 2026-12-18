@@ -197,7 +197,7 @@ export async function runWorkflow<Input>(section: KritaSection<Input>, options: 
         }
         options.progress?.(step.id + ' ' + unit + ' (' + selected.model + ' / ' + selected.effort + ')');
         return runAgent({
-          role: reviewer ? 'review' : step.review ? 'painter' : undefined, feedback,
+          role: reviewer ? 'review' : step.review ? 'reviewed' : undefined, feedback,
           assignment: work?.assignment, work: { owner, unit, revision },
           prompt: recovery && !work?.session?.threadId ? recovery : text, recoveryPrompt: recovery,
           directory, outputDirectory: taskRoot, model: selected.model, effort: selected.effort, environment, step: key,

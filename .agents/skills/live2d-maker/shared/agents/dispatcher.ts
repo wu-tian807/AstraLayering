@@ -21,7 +21,7 @@ import { codexAuthenticationSource } from '../codex/session-data.ts';
 
 
 export type AgentTask = {
-  role?: 'review' | 'painter';
+  role?: 'review' | 'reviewed';
   assignment?: import('./assignments.ts').Assignment;
   onRequest?: (id: string) => Promise<void>;
   scope?: import('./system-tools.ts').RequestScope;

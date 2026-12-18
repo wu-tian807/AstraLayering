@@ -19,7 +19,7 @@ export type AgentRequest = {
   work?: AgentWork;
   assignment?: AgentTask['assignment'];
   feedback?: ReviewSource;
-  role?: 'review' | 'painter';
+  role?: 'review' | 'reviewed';
   imageNormalization?: ImageProcessingOptions;
   step?: AgentStep;
   onThreadReplacement?: (oldId: string, reason: string) => Promise<void>;
