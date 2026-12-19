@@ -54,6 +54,7 @@ function fadeTime(ref, curve, meta, direction) {
   return ref[direction] ?? (curve[field] >= 0 ? curve[field] : meta[field] >= 0 ? meta[field] : 0.25);
 }
 const ramp = (elapsed, duration) => duration ? Math.min(1, Math.max(0, elapsed / duration)) : 1;
+const ease = (elapsed, duration) => (1 - Math.cos(Math.PI * ramp(elapsed, duration))) / 2;
 
 // A trigger's exported filename uses the manifest ID, even when several
 // entries read the same source clip. VTS animations share a playback slot.
@@ -77,6 +78,9 @@ export function createMotionPlayer(motionsDoc, animationsMap, vtube) {
     const loop = ref.loop ?? ref.role === 'idle';
     const hotkey = ref.role === 'trigger' && triggers.get(triggerFile(ref.id));
     const hold = !loop && hotkey?.StopsOnLastFrame === true;
+    const fade = hotkey?.FadeSecondsAmount;
+    const transition = Number.isFinite(fade) && fade >= 0 ? fade : undefined;
+    const settle = hold ? Math.max(Meta.Duration, ...tracks.map(t => transition ?? t.fadeIn)) : 0;
     const descriptor = Object.freeze({
       ...(hold ? { hold: true } : {}),
       id: ref.id,
@@ -88,22 +92,69 @@ export function createMotionPlayer(motionsDoc, animationsMap, vtube) {
       duration: Meta.Duration,
       params: Object.freeze([...new Set(tracks.map(track => track.curve.Id))]),
     });
-    return { ref, descriptor, tracks, meta: Meta, loop, hold, exclusive: !!hotkey, time: 0, enabled: ref.role === 'idle', playing: false };
+    return { ref, descriptor, tracks, meta: Meta, loop, hold, transition, settle, exclusive: !!hotkey, time: 0, enabled: ref.role === 'idle', playing: false };
   });
   // Apply triggers on top of all idle tracks, retaining manifest order within each role.
   entries.sort((a, b) => Number(a.ref.role === 'trigger') - Number(b.ref.role === 'trigger'));
   const descriptors = Object.freeze(entries.map(e => e.descriptor));
   const start = entry => Object.assign(entry, { time: 0, stoppedAt: undefined, playing: true });
   const active = e => e.playing && (e.ref.role !== 'idle' || (player.idleEnabled && e.enabled));
-  const held = e => e.hold && e.time >= e.meta.Duration && e.stoppedAt === undefined;
+  const held = e => e.hold && e.time >= e.settle && e.stoppedAt === undefined;
+  const sampleTime = e => e.hold ? Math.min(e.time, e.meta.Duration) : e.time;
+  const enterTime = (e, track) => Math.min(e.transition ?? track.fadeIn, e.loop || e.hold ? Infinity : e.meta.Duration);
+  // Only the trigger's contribution is frozen on interruption. Keep the live
+  // base and additive neutral separate so tracking and idle continue underneath.
+  let outgoing = new Map(), elapsed = 0;
+  const current = () => entries.find(e => e.exclusive && e.playing);
+  function slot() {
+    const result = new Map();
+    for (const [id, from] of outgoing) {
+      const w = 1 - ease(elapsed, from.duration);
+      if (w > 0) result.set(id, { value: from.value * w, override: from.override * w,
+        add: from.add * w, duration: from.duration - elapsed });
+    }
+    const e = current();
+    if (!e) return result;
+    for (const track of e.tracks) {
+      const { curve, fadeOut } = track;
+      const id = curve.Id, from = outgoing.get(id);
+      const target = evaluateMotion3Curve(curve, sampleTime(e), e.meta.Duration, e.loop, e.meta.AreBeziersRestricted);
+      const w = ease(e.time, enterTime(e, track));
+      const tail = e.hold || e.loop ? 1 : ease(e.meta.Duration - e.time, fadeOut);
+      const add = e.ref.blend === 'add';
+      // Shared parameters interpolate once, without dipping through the
+      // neutral pose or depending on which clip occurs first in the manifest.
+      result.set(id, {
+        value: ((from?.value ?? 0) * (1 - w) + target * w) * tail,
+        override: ((from?.override ?? 0) * (1 - w) + (add ? 0 : w)) * tail,
+        add: ((from?.add ?? 0) * (1 - w) + (add ? w : 0)) * tail,
+        duration: e.transition ?? fadeOut,
+      });
+    }
+    return result;
+  }
+  function replace(next) {
+    const previous = current();
+    outgoing = slot();
+    if (previous) previous.playing = false;
+    elapsed = 0;
+    // Retain a shared starting value for as long as the incoming fade needs it.
+    for (const track of next?.tracks ?? []) {
+      const from = outgoing.get(track.curve.Id);
+      if (from) from.duration = enterTime(next, track);
+    }
+    for (const [id, from] of outgoing) if (!from.duration) outgoing.delete(id);
+    if (next) start(next);
+  }
   function expired(e) {
     return (!e.loop && !e.hold && e.time >= e.meta.Duration) ||
       (e.stoppedAt !== undefined && e.tracks.every(track => e.time - e.stoppedAt >= track.fadeOut));
   }
   const player = {
     idleEnabled: true,
-    get playing() { return entries.some(e => active(e) && !held(e)); },
+    get playing() { return outgoing.size > 0 || entries.some(e => active(e) && !held(e)); },
     reset() {
+      outgoing.clear();
       for (const e of entries) {
         e.enabled = e.ref.role === 'idle';
         if (e.enabled) start(e);
@@ -135,7 +186,7 @@ export function createMotionPlayer(motionsDoc, animationsMap, vtube) {
         enabled: e.enabled,
         playing: active(e),
         ...(active(e) && held(e) ? { held: true } : {}),
-        time: e.time,
+        time: sampleTime(e),
       }));
     },
     tracks() {
@@ -145,46 +196,51 @@ export function createMotionPlayer(motionsDoc, animationsMap, vtube) {
         enabled: e.enabled,
         playing: active(e),
         ...(active(e) && held(e) ? { held: true } : {}),
-        time: e.time,
+        time: sampleTime(e),
       }));
     },
     trigger(id) {
       const e = entries.find(e => e.ref.id === id && e.ref.role === 'trigger');
       if (!e) throw Error('Unknown trigger: ' + id);
-      if (e.exclusive) {
-        const cancel = e.hold && active(e) && e.stoppedAt === undefined;
-        for (const other of entries) if (other.exclusive) other.playing = false;
-        if (cancel) return;
-      }
+      if (e.exclusive) return replace(e.hold && active(e) ? null : e);
       start(e);
     },
     stop(id) {
       const e = entries.find(e => e.ref.id === id);
       if (!e?.playing || e.stoppedAt !== undefined) return;
+      if (e.exclusive) return replace(null);
       e.stoppedAt = e.time;
       if (expired(e)) e.playing = false;
     },
     step(dt) {
       if (!Number.isFinite(dt) || dt < 0) throw Error('Expected a non-negative time step');
+      if (outgoing.size) {
+        elapsed += dt;
+        for (const [id, from] of outgoing) if (elapsed >= from.duration) outgoing.delete(id);
+      }
       for (const e of entries) if (active(e)) {
         if (held(e)) continue;
         e.time += dt;
-        if (e.hold && e.stoppedAt === undefined) e.time = Math.min(e.time, e.meta.Duration);
+        if (e.hold) e.time = Math.min(e.time, e.settle);
         if (expired(e)) e.playing = false;
       }
     },
     apply(values, defaults = {}) {
-      for (const e of entries) if (active(e)) {
+      for (const e of entries) if (!e.exclusive && active(e)) {
         const { ref, time, loop, meta, stoppedAt } = e;
         for (const { curve, fadeIn, fadeOut } of e.tracks) {
           const id = curve.Id, neutral = Object.hasOwn(defaults, id) ? defaults[id] : 0;
           const base = Object.hasOwn(values, id) ? values[id] : neutral;
-          let weight = ramp(stoppedAt ?? time, e.hold ? Math.min(fadeIn, meta.Duration) : fadeIn);
-          if (!loop && !e.hold) weight *= ramp(meta.Duration - time, fadeOut);
+          let weight = ramp(stoppedAt ?? time, fadeIn);
+          if (!loop) weight *= ramp(meta.Duration - time, fadeOut);
           if (stoppedAt !== undefined) weight *= 1 - ramp(time - stoppedAt, fadeOut);
           const target = evaluateMotion3Curve(curve, time, meta.Duration, loop, meta.AreBeziersRestricted);
           values[id] = base + weight * (target - (ref.blend === 'add' ? neutral : base));
         }
+      }
+      for (const [id, mix] of slot()) {
+        const neutral = defaults[id] ?? 0, base = values[id] ?? neutral;
+        values[id] = base * (1 - mix.override) + mix.value - neutral * mix.add;
       }
       return values;
     },

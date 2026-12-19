@@ -1278,6 +1278,7 @@ export class RigPanel {
 
   stopMotion(id) {
     if (!this.player) return;
+    if (!this.animating) this.motionTime = undefined;
     this.player.stop(id);
     this.requestDraw();
   }

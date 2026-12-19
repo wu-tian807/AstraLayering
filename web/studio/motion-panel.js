@@ -173,7 +173,7 @@ export class MotionPanel {
       const playBtn = document.createElement('button');
       playBtn.type = 'button';
       playBtn.textContent = desc.name;
-      playBtn.title = desc.hold ? '再按一次取消，切换动作可直接替换' : `触发播放 ${desc.name}`;
+      playBtn.title = desc.hold ? '再按一次取消，切换时按动作配置过渡' : `触发播放 ${desc.name}`;
       playBtn.onclick = () => {
         this.runtime.triggerMotion(desc.id);
         this.sync();
