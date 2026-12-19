@@ -228,6 +228,11 @@ button:disabled{opacity:.5;cursor:wait}.phase-mark:is(.failed,.blocked),.phase-m
 
 /* Execution lives in the task tab; the selected section fills the preview tab. */
 .section-overview{flex:1;min-height:0;overflow:auto}
+.archive-overview{padding:8px 24px 24px}
+.archive-previews .artifact-images{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr));gap:16px}
+.archive-previews .artifact-image img{height:clamp(180px,32vh,440px)}
+.archive-previews .artifact-image:only-child img{height:clamp(240px,60vh,960px)}
+.archive-previews .artifact-image span{font-size:14px}
 .overview-heading{display:flex;align-items:center;gap:16px;padding:12px 0 24px}
 .overview-heading h2{font-size:18px;font-weight:600}
 .overview-heading p{margin-top:8px;color:var(--muted);font-size:12px}

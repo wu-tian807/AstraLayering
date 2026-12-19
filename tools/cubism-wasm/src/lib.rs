@@ -63,11 +63,13 @@ fn process(request: &[u8]) -> Result<(Value, Vec<u8>), String> {
                 ).collect();
                 json!({ "meshes": model.mesh_order().len(), "parameters": model.parameter_order().len(),
                     "deformers": model.transform_order().len(), "blendShapes": model.blend_binding_order().len(),
+                    "blendConstraints": model.blend_constraint_order().len(),
                     "physics": physics.is_some(), "physicsGroups": groups, "offscreens": model.offscreen_order().len() })
             }
             Format::Moc3 => {
                 let report = zipzi_moc3::inspect_moc3_safety(payload).map_err(convert::describe)?;
                 json!({ "meshes": report.counts.art_meshes, "parameters": report.counts.parameters,
+                    "blendConstraints": report.counts.bs_constraints,
                     "deformers": report.counts.deformers, "warps": report.counts.warps, "rotations": report.counts.rotations })
             }
         };

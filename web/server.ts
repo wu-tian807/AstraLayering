@@ -421,6 +421,7 @@ export async function createWorkbench({ settingsPath = join(root, '.web/settings
             if (path.endsWith('/inspect')) { json(await inspectCubism(options)); return; }
             const result = await buildCubism(options);
             const editor = options.format === 'cmo3', filename = name + (editor ? '.cmo3' : '-moc3.zip');
+            if (result.report.diagnostics.some(item => item.code === 'ICON_SKIPPED')) response.setHeader('X-Astra-Icon', 'skipped');
             response.writeHead(200, {
               'Content-Type': editor ? 'application/octet-stream' : 'application/zip', 'Content-Length': result.bytes.length,
               'Cache-Control': 'no-store', 'Content-Disposition': "attachment; filename*=UTF-8''" + encodeURIComponent(filename),
