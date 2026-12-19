@@ -244,13 +244,22 @@ async function verifyFiles(task) {
 }
 
 async function verifyExport(task) {
-  const { entries, warnings } = await exportFiles(task, await saved(task, 'run.json'));
+  const original = await saved(task, 'run.json');
+  const { entries, warnings } = await exportFiles(task, original);
   assert.deepEqual(warnings, []);
   const manifest = await verifyFiles(task);
   assert.deepEqual([...entries.keys()].sort(), Object.keys(manifest.files).sort());
+  for (const [file, entry] of entries) {
+    if (file === 'run.json') continue;
+    const bytes = entry.bytes ?? await readFile(entry.source);
+    assert.equal(sha(bytes), manifest.files[file].sha256, file);
+  }
+  // Older archives include a per-step index. Re-export only keeps portable task metadata.
   const run = JSON.parse(entries.get('run.json').bytes);
-  assert.deepEqual(run.delivered, (await saved(task, 'run.json')).delivered);
-  assert.equal(run.executions, undefined);
+  assert.equal(run.archive, true);
+  assert.equal(run.status, 'completed');
+  assert.deepEqual([run.from, run.to, run.sections], [original.from, original.to, original.sections]);
+  for (const key of ['delivered', 'executions', 'runner', 'krita']) assert.ok(!Object.hasOwn(run, key), key);
 }
 
 test('the archived Pink Doll v2 example re-exports all its verified files', async () => {
