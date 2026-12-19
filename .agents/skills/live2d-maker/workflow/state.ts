@@ -4,7 +4,9 @@ import { mkdir, readdir, rename, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import lockfile from 'proper-lockfile';
 import { resolveInput, resolveRunsDirectory, taskDirectory } from '../shared/paths.ts';
-import { sectionIds, type SectionId } from '../shared/workflow-graph.ts';
+import { liveRoute, registeredSectionIds, sectionIds, type SectionId } from '../shared/workflow-graph.ts';
+import { isModelSection } from '../shared/model-sections.ts';
+import { defaultTaskEnd } from '../shared/step-paths.js';
 import { defaultAgentConcurrency } from '../shared/agents/runtime.ts';
 import { readTaskLog } from './log.ts';
 import { checkNewDirectory, requireCurrentLayout, runVersion } from './layout.ts';
@@ -41,17 +43,24 @@ export type TaskRun = {
   executions?: Record<string, string>;
   // Published atomically with replacement IDs, cleared before any work resumes.
   restoring?: { step: string; commit: boolean; byBase: Record<string, import('./task-history.ts').FileVersions> };
-  delivered?: Record<string, string[]>; // Portable archive only, no session references.
+  completedSteps?: string[]; // Read-only archives carry step identities, never execution IDs.
+  delivered?: Record<string, string[]>; // Legacy v2 archives included per-step file lists.
   sections: Partial<Record<SectionId, SectionProgress>>;
   error?: string; output?: string;
 };
 
 export const now = () => new Date().toISOString();
+export function registeredSectionId(value: string): SectionId {
+  if (!(registeredSectionIds as readonly string[]).includes(value)) throw new Error('未知 section：' + value);
+  return value as SectionId;
+}
 export function sectionId(value: string): SectionId {
   if (!(sectionIds as readonly string[]).includes(value)) throw new Error('未知管线：' + value + '；可选：' + sectionIds.join(', '));
   return value as SectionId;
 }
 export function selectedSections(from: SectionId, to: SectionId, normalDepth = false, clothingMode: ClothingMode = 'auto'): SectionId[] {
+  // A new standalone task records its own section, even without a scheduled route.
+  if (from === to && !sectionIds.includes(from) && registeredSectionIds.includes(from)) return [from];
   const start = sectionIds.indexOf(from), end = sectionIds.indexOf(to);
   if (start < 0 || end < start) throw new Error('--from 必须位于 --to 之前或与其相同。');
   if (clothingMode === 'off' && (from.startsWith('clothing-') || to.startsWith('clothing-'))) {
@@ -79,7 +88,7 @@ export async function readRun(directory: string): Promise<TaskRun | undefined> {
     || !['ready', 'running', 'completed', 'failed', 'blocked', 'interrupted'].includes(run.status)) {
     throw new Error('无效的总控记录：' + join(directory, 'run.json'));
   }
-  selectedSections(sectionId(run.from), sectionId(run.to), run.normalDepth, parseClothingMode(run.clothingMode));
+  selectedSections(registeredSectionId(run.from), registeredSectionId(run.to), run.normalDepth, parseClothingMode(run.clothingMode));
   if (run.size !== undefined) sectionSize(run.size);
   return run;
 }
@@ -131,16 +140,14 @@ async function keepOriginal(directory: string, input?: string): Promise<void> {
     await copyAsPng(input, join(directory, 'input', 'original.png'));
   }
 }
-export const usesKrita = (selected: SectionId[]) => selected.some(id => id.includes('raster') || id === 'character-assembly' || id === 'shadow' || id === 'nine-axis');
+export const usesKrita = (selected: SectionId[]) => selected.some(id => id.includes('raster') || id === 'character-assembly' || id === 'shadow' || isModelSection(id));
 // The route is shared by startup and preflight. Explicit ranges still select
-// their own endpoint. Changing the saved automatic nine-axis setting moves
+// their own endpoint. Changing the saved automatic live setting moves
 // the default endpoint of a whole run. Narrow saved ranges remain narrow.
 export function taskRoute(options: Pick<TaskOptions, 'from' | 'to' | 'live' | 'normalDepth' | 'clothingMode'>, saved?: Pick<TaskRun, 'from' | 'to' | 'live' | 'normalDepth' | 'clothingMode'>) {
   const live = options.live ?? saved?.live ?? false;
   const from = options.from ?? saved?.from ?? 'part-layering';
-  const savedEnd = saved?.to;
-  const changeEnd = options.live !== undefined && (savedEnd === undefined || savedEnd === 'shadow' || savedEnd === 'nine-axis' && from !== savedEnd);
-  const to = options.to ?? (changeEnd ? live ? 'nine-axis' : 'shadow' : savedEnd ?? (live ? 'nine-axis' : 'shadow'));
+  const to = options.to ?? defaultTaskEnd(from, saved?.to, options.live, liveRoute);
   const clothingMode = parseClothingMode(options.clothingMode ?? saved?.clothingMode);
   selectedSections(from, to, false, clothingMode);
   return { from, to, live, clothingMode, normalDepth: options.normalDepth ?? saved?.normalDepth ?? false };
@@ -150,7 +157,6 @@ export function taskKrita(options: Pick<TaskOptions, 'name' | 'dir' | 'krita'>, 
   return options.krita !== undefined ? options.krita ? resolveInput(options.name, options.krita, options.dir) : undefined : saved?.krita;
 }
 export function taskPreparationRoute(options: TaskOptions, saved?: TaskRun) {
-  if (options.live === true) throw new Error(liveUnavailableMessage);
   const route = taskRoute(options, saved);
   const preparesCharacter = route.from === 'part-layering';
   if (options.standard !== undefined && !preparesCharacter) {
@@ -162,20 +168,19 @@ export function taskPreparationRoute(options: TaskOptions, saved?: TaskRun) {
   const standard = options.standard ?? saved?.standard;
   if (preparesCharacter && standard === undefined) throw new Error(standardChoiceRequired);
   // Previously accepted live runs can resume on their recorded route.
-  if (route.live && standard !== true && options.standard !== undefined) {
-    throw new Error('--live 自动接续头部九轴需要开启 --standard。保留原姿态时可单独指定九轴制作范围。');
+  if (route.live && standard !== true && (options.live === true || options.standard !== undefined)) {
+    throw new Error('--live 自动制作模型需要开启 --standard。保留原姿态时可单独指定九轴制作范围。');
   }
   return { ...route, standard };
 }
 
-export const liveUnavailableMessage = '--live 自动接续头部九轴暂不可用：内核已升级至 Cubism 原生原语，头部九轴流程正在迁移中。请先制作至阴影；已有旧任务可使用根目录迁移脚本转换为新版原生原语格式预览。';
-export const liveOptionsMessage = '已有任务请在工作台「执行参数」中保存自动九轴设置，续跑沿用保存值。';
+export const liveOptionsMessage = '已有任务请在工作台「执行参数」中保存自动制作设置，续跑沿用保存值。';
 
 export function taskExecutionRoute(options: TaskOptions, saved?: TaskRun) {
-  if (options.live === true) throw new Error(liveUnavailableMessage);
   if (saved && options.live !== undefined) throw new Error(liveOptionsMessage);
   const route = taskPreparationRoute(options, saved);
-  if (route.live && route.to === 'nine-axis') throw new Error(liveUnavailableMessage);
+  sectionId(route.from);
+  sectionId(route.to);
   return route;
 }
 

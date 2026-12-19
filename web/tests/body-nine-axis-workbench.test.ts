@@ -6,17 +6,18 @@ import { test } from 'node:test';
 import { runInNewContext } from 'node:vm';
 import { sectionIds } from '../../.agents/skills/live2d-maker/shared/workflow-graph.ts';
 import { snapshot } from '../snapshot.ts';
-import { bodyNineAxisProgress } from '../body-nine-axis-progress.ts';
+import { modelProgress } from '../model-progress.ts';
+import { modelSectionViews } from '../../.agents/skills/live2d-maker/shared/model-sections.ts';
 import { inventory } from '../files.ts';
 import { nineAxisStepCard } from '../nine-axis-flow.js';
-import { nativeBodySteps, sectionSteps, statusLabel, stepArtifacts } from '../progress.js';
+import { workflowView, nativeBodySteps, sectionSteps, statusLabel, stepArtifacts } from '../progress.js';
 import { bodyModels, firstBodyStage } from '../../.agents/skills/live2d-maker/body-nine-axis/physics-stage.ts';
 import { recordStep, putFile } from './execution-fixture.ts';
 
 test('body steps report their own progress without synthesizing artwork previews', async t => {
   const root = await mkdtemp(join(tmpdir(), 'body-physics-workbench-'));
   t.after(() => rm(root, { recursive: true, force: true }));
-  const empty = await bodyNineAxisProgress(root, new Set(), []);
+  const empty = (await modelProgress(root, new Set(), [], 'body-nine-axis')).section;
   assert.deepEqual(Object.keys(empty.states), bodyModels.ids);
   const outputs = ['character.kra','deformers.json','parameters.json'];
   for (const path of outputs) await putFile(root, path);
@@ -27,7 +28,7 @@ test('body steps report their own progress without synthesizing artwork previews
   for (const [i,id] of bodyModels.ids.entries()) {
     assert.ok(stepArtifacts[7][id].some(item => item.path === 'deformers.json'));
     await recordStep(root, 'body-nine-axis/' + id, 'completed', {outputs});
-    const progress = await bodyNineAxisProgress(root, new Set(await inventory(root)), errors);
+    const progress = (await modelProgress(root, new Set(await inventory(root)), errors, 'body-nine-axis')).section;
     assert.equal(progress.status, i === bodyModels.ids.length-1 ? 'done' : 'available');
     assert.equal('previews' in progress, false);
     assert.deepEqual(Object.values(progress.states), bodyModels.ids.map((_,k) => k<=i ? 'done' : 'pending'));
@@ -35,9 +36,8 @@ test('body steps report their own progress without synthesizing artwork previews
   assert.deepEqual(errors, []);
 });
 
-test('web presents body-nine-axis right after head nine-axis without registering it in orchestrator sectionIds', () => {
-  assert.equal(sectionIds.at(-1), 'nine-axis', 'orchestrator sectionIds must not schedule body-nine-axis yet');
-  assert.ok(!(sectionIds as readonly string[]).includes('body-nine-axis'));
+test('web and the orchestrator use the same head, body, face and motion order', () => {
+  assert.deepEqual(sectionIds.slice(-4), ['nine-axis', 'body-nine-axis', 'facial-rig', 'default-motion']);
 
   const steps = sectionSteps[7];
   assert.deepEqual(steps.map(step => step.id), bodyModels.ids);
@@ -62,7 +62,7 @@ test('身体俯仰中断会保留已完成的横转和工作区进展', async t 
   await recordStep(root, 'body-nine-axis/'+x, 'completed', {outputs});
   const work = await recordStep(root, 'body-nine-axis/'+y, 'interrupted', {outputs, name:'pitch'});
   await putFile(root, work.workspace+'/view.png');
-  const progress = await bodyNineAxisProgress(root, new Set(await inventory(root)), []);
+  const progress = (await modelProgress(root, new Set(await inventory(root)), [], 'body-nine-axis')).section;
   assert.deepEqual([x,y,z].map(id => progress.states[id]), ['done','interrupted','pending']);
   assert.equal(progress.products[y], true);
 });
@@ -84,13 +84,17 @@ test('body-nine-axis execution is active only while an independent Krita reserva
   assert.equal(await status(), 'running');
 });
 
-test('flow and overview list the body stage after the head stage', async () => {
-  const source = await readFile(new URL('../app.js', import.meta.url), 'utf8');
-  assert.match(source, /\{name:'头部九轴',id:'nine-axis'\},\s*\{name:'身体九轴',id:'body-nine-axis'\}/);
-  const order = source.match(/mergeStages\s*=\s*\[([\d,]+)\]/)?.[1].split(',').map(Number);
-  assert.ok(order && order.indexOf(6) >= 0 && order.indexOf(7) > order.indexOf(6));
+test('工作台按路线排列模型，新增的独立阶段也能展示自己的步骤', () => {
+  const independent = { id: 'sample-rig', name: '样例', steps: ['step01_sample'], output: 'sample.json' };
+  const view = workflowView([...modelSectionViews, independent], sectionIds);
+  assert.deepEqual(view.mergeStages.map(i => view.stages[i].id), [...sectionIds.slice(4), independent.id]);
+  const index = view.stages.findIndex(stage => stage.id === independent.id);
+  assert.deepEqual(view.stepTemplates[index].map(step => step.id), independent.steps);
+  assert.equal(view.stepArtifacts[index].step01_sample[0].path, independent.output);
+  assert.equal(view.liveRoute.includes(independent.id), false);
+  assert.equal(view.workflowSectionVisible(independent.id, { from: 'shadow', to: 'default-motion' }, false), false);
+  assert.equal(view.workflowSectionVisible(independent.id, { from: 'shadow', to: 'default-motion' }, true), true);
 });
-
 
 test('Body flow card lists the real steps and links its separate live preview to Studio', async () => {
   const source = await readFile(new URL('../app.js', import.meta.url), 'utf8');

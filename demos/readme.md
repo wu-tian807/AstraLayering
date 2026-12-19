@@ -60,19 +60,13 @@ pnpm export --format moc3 --dir ../../../demos --name black-pink-doll --output .
 | 狸娘 | [头部九轴与表情演示](../showcase/tanuki-head-nine-axis.gif)，感谢形象原创 **@楓山狸** |
 | 狸猫女孩 | [4K 人物拆分](tanuki-girl/README.md) · [矢量预览](tanuki-girl/part-layering/preview.svg) |
 | Black White Doll | [4K 衣片](../showcase/black-white-doll-clothing-4k.png) · [原尺寸合成](../showcase/black-white-doll-clothing-4k-composite.png) · [分层展开](../showcase/black-white-doll-reference-composite-exploded.png) |
-| Pink Doll | [工程](pink-doll/README.md) · [分层展开](../showcase/pink-doll-reference-composite-exploded.png) · [静态成果](pink-doll-v2/) · [旧版差异](pink-doll-old/README.md) |
+| Pink Doll | [静态成果](pink-doll/) · [分层画稿](pink-doll/character.kra) · [分层展开](../showcase/pink-doll-reference-composite-exploded.png) |
 | Pink Elf | [工程](pink-elf/README.md) · [分层展开](../showcase/pink-elf-reference-composite-exploded.png) |
 | Jianma | [工程](jianma/README.md) · [分层展开](../showcase/jianma-reference-composite-exploded.png) |
 | Closed Face | [半身画稿与阴影](closed-face-full-20261026/README.md) |
 
 第三方素材和依赖遵循各自许可。
 
-## 九轴工程
+## Pink Doll 历史版本
 
-Pink Doll 旧版只保存新增动作、不同的上游模型和回放依赖。在仓库根目录安装依赖后，用新目录重建两个版本。
-
-```sh
-node scripts/build-demo-versions.mjs --output .run/demo-versions
-```
-
-将对应旧版工作台的基准文件夹选为 `.run/demo-versions`。脚本校验共享依赖与差异文件的 SHA-256，再按原始字节重建。若上游画稿或动作变动，请检查对应的 `delta.json`。
+当前 [Pink Doll](pink-doll/) 只保留轻量静态成果。旧版九轴工程和身体前倾差异保存在[历史提交的示例目录](https://github.com/wu-tian807/AstraLayering/tree/b225d358adff5a3ac4b98aff0e6aad4c4f70b512/demos#九轴工程)。要重建两个旧版工程，请在该提交的独立工作区安装依赖，再运行该版的 `node scripts/build-demo-versions.mjs --output .run/demo-versions`。分层展开图的原始输入和生成脚本也保存在同一提交。

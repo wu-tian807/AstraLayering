@@ -1,6 +1,6 @@
 import { appendFile, mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { basename, dirname, join, resolve } from 'node:path';
-import { sectionIds } from '../workflow-graph.ts';
+import { registeredSectionIds } from '../workflow-graph.ts';
 import { retryDelays } from '../agents/runtime.ts';
 import { promptMetadata } from '../prompt-bindings.ts';
 import { atomicJson } from '../atomic-json.ts';
@@ -206,7 +206,7 @@ export function workflowLogPath(root: string): string {
   for (let path = resolve(root); dirname(path) !== path; path = dirname(path)) {
     if (basename(path) === 'requests' && basename(dirname(dirname(path))) === 'agents')
       return join(dirname(dirname(dirname(path))), 'workflow.log');
-    if ((sectionIds as readonly string[]).includes(basename(path))) return join(dirname(path), 'workflow.log');
+    if ((registeredSectionIds as readonly string[]).includes(basename(path))) return join(dirname(path), 'workflow.log');
   }
   return join(resolve(root), 'workflow.log');
 }

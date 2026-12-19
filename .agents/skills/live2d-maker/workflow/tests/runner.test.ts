@@ -8,6 +8,8 @@ import { tmpdir } from 'node:os';
 import { test, type TestContext } from 'node:test';
 import sharp from 'sharp';
 import { sectionIds, type SectionId } from '../../shared/workflow-graph.ts';
+import { completeRun } from '../export.ts';
+import { sectionAgentSteps } from '../../shared/agents/preflight.ts';
 import { runTask, type SectionExecution } from '../runner.ts';
 import { AgentBlocked } from '../../shared/agents/system-tools.ts';
 import { preflightKrita } from '../krita.ts';
@@ -471,13 +473,14 @@ test('首次显式选择姿态，总控续跑沿用自己的记录', async t => 
   const originalPose = await configureRun({ ...f.options, standard: false }, f.directory);
   await saveRun(f.directory, originalPose);
   assert.equal((await configureRun(f.options, f.directory)).standard, false);
-  await assert.rejects(configureRun({ ...f.options, live: true }, f.directory), /--live.*暂不可用/);
-  await assert.rejects(configureRun({ ...f.options, live: true, standard: true }, f.directory), /--live.*暂不可用/);
+  await assert.rejects(configureRun({ ...f.options, live: true }, f.directory), /--live.*--standard/);
+  await assert.rejects(configureRun({ ...f.options, live: true, standard: true }, f.directory), /新建任务/);
   assert.equal((await configureRun({ ...f.options, from: 'nine-axis', to: 'nine-axis' }, f.directory)).to, 'nine-axis');
   await saveRun(f.directory, { ...originalPose, to: 'nine-axis', live: true });
-  assert.equal((await configureRun(f.options, f.directory)).live, true, '只读配置保留旧 live 标记以便查看或关闭');
-  assert.equal((await configureRun({ ...f.options, live: false }, f.directory)).live, false, '可将旧任务 live 显式关闭');
-  await assert.rejects(configureRun(f.options, f.directory, { execution: true }), /--live.*暂不可用/);
+  const inherited = await configureRun(f.options, f.directory, { execution: true });
+  assert.equal(inherited.live, true);
+  assert.equal(inherited.to, 'nine-axis');
+  assert.equal((await configureRun({ ...f.options, live: false }, f.directory)).to, 'shadow');
   await assert.rejects(configureRun({ ...f.options, from: 'character-assembly', standard: true }, f.directory), Error);
   await assert.rejects(configureRun({ ...f.options, from: 'character-assembly', standard: false }, f.directory), Error);
 });
@@ -545,7 +548,7 @@ test('素体未换装时跳过衣服拆分与衣服绘制，记为已完成后�
 });
 
 test('总入口显式九轴路线独立执行，默认路线仍止于 shadow，恢复沿用三名共享 agent', async t => {
-  assert.equal(sectionIds.at(-1), 'nine-axis');
+  assert.equal(sectionIds.at(-1), 'default-motion');
   assert.deepEqual(selectedSections('nine-axis', 'nine-axis'), ['nine-axis']);
   assert.equal(selectedSections('part-layering', 'shadow').includes('nine-axis'), false);
   const parsed = parseArguments(['--name', 'case', '--from', 'nine-axis', '--to', 'nine-axis']);
@@ -596,31 +599,139 @@ test('总入口状态使用 Step 03 模型会话，轮次不生成子步骤', as
   ]);
 });
 
-test('--live is temporarily unavailable during Cubism kernel migration while legacy live runs can be disabled', async t => {
-  const f = await fixture(t), first: SectionId[] = [];
-  const execute = async (id: SectionId) => { first.push(id); return { summary: id }; };
+test('自动九轴默认关闭，保存后按依赖接续阴影，显式范围优先', async t => {
+  const f = await fixture(t), called: SectionId[] = [];
+  const execute = async (id: SectionId) => { called.push(id); return { summary: id }; };
   const baseline = await runTask({ ...f.options, standard: true }, { preflight, execute });
-  assert.equal(baseline.to, 'shadow'); assert.equal(baseline.live, false); assert.ok(!first.includes('nine-axis'));
-  first.length = 0;
-  await assert.rejects(runTask({ ...f.options, live: true }, { preflight, execute }), /--live.*暂不可用/);
-  await assert.rejects(configureRun({ ...f.options, live: true }, f.directory), /--live.*暂不可用/);
-  assert.equal(first.length, 0);
-  assert.equal((await readRun(f.directory))?.live, false);
-  // A previously saved live:true run cannot auto-continue into legacy nine-axis until live is turned off.
-  await saveRun(f.directory, { ...baseline, to: 'nine-axis', live: true });
-  await assert.rejects(runTask(f.options, { preflight, execute }), /--live.*暂不可用/);
+  assert.equal(baseline.to, 'shadow'); assert.equal(baseline.live, false);
+  assert.ok(!called.includes('nine-axis'));
+  called.length = 0;
+  await assert.rejects(runTask({ ...f.options, live: true }, { preflight, execute }), /执行参数/);
+  assert.equal(called.length, 0);
+  await saveRun(f.directory, await configureRun({ ...f.options, live: true }, f.directory));
+  const active = await runTask(f.options, { preflight, execute: async (id, run) => {
+    if (id === 'nine-axis') assert.equal(run.sections.shadow?.status, 'completed');
+    return execute(id);
+  } });
+  assert.equal(active.to, 'default-motion'); assert.equal(active.live, true);
+  assert.deepEqual(called.slice(-5), ['shadow', 'nine-axis', 'body-nine-axis', 'facial-rig', 'default-motion']);
+  assert.ok(completeRun(active));
+  const partial = structuredClone(active);
+  delete partial.sections['facial-rig'];
+  assert.equal(completeRun(partial), false);
   await assert.rejects(runTask({ ...f.options, live: false }, { preflight, execute }), /执行参数/);
+  const narrow = await configureRun({ ...f.options, to: 'part-layering' }, f.directory);
+  assert.equal(narrow.to, 'part-layering'); assert.equal(narrow.live, true);
+  called.length = 0;
   await saveRun(f.directory, await configureRun({ ...f.options, live: false }, f.directory));
   const closed = await runTask(f.options, { preflight, execute });
-  assert.equal(closed.to, 'shadow'); assert.equal(closed.live, false); assert.ok(!first.includes('nine-axis'));
+  assert.equal(closed.to, 'shadow'); assert.equal(closed.live, false);
+  assert.ok(!called.includes('nine-axis'));
+  assert.equal(closed.sections['nine-axis']?.status, 'completed');
   await saveRun(f.directory, await configureRun({ ...f.options, from: 'nine-axis', to: 'nine-axis' }, f.directory));
   const whole = await configureRun({ ...f.options, from: 'part-layering', live: false }, f.directory);
   assert.equal(whole.to, 'shadow', 'switching a nine-axis-only task to the default whole route keeps live off');
 });
 
-test('CLI rejects --live as temporarily unavailable while preserving --continue inheritance', () => {
+test('--live 阴影失败时不提前启动九轴，续跑时沿用原设置', async t => {
+  const f = await fixture(t), called: SectionId[] = [];
+  await assert.rejects(runTask({ ...f.options, standard: true, live: true }, { preflight, execute: async id => {
+    called.push(id);
+    if (id === 'shadow') throw Error('shadow failed');
+    return { summary: id };
+  } }), /shadow failed/);
+  assert.ok(!called.includes('nine-axis'));
+  assert.equal((await readRun(f.directory))?.live, true);
+  const resumed = await runTask(f.options, { preflight, execute: async id => ({ summary: id }) });
+  assert.equal(resumed.sections['default-motion']?.status, 'completed');
+});
+
+test('模型阶段按顺序等待交付，法线和深度不阻塞模型制作', async t => {
+  const f = await fixture(t), calls: SectionId[] = [];
+  const maps = Promise.withResolvers<void>();
+  const run = await runTask({ ...f.options, standard: true, live: true, normalDepth: true }, {
+    preflight, execute: async (id, run) => {
+      if (id === 'normal-depth') await maps.promise;
+      if (id === 'default-motion') maps.resolve();
+      const chain: SectionId[] = ['shadow', 'nine-axis', 'body-nine-axis', 'facial-rig', 'default-motion'];
+      const index = chain.indexOf(id);
+      if (index > 0) assert.equal(run.sections[chain[index - 1]]?.status, 'completed');
+      calls.push(id);
+      return { summary: id, output: id === 'default-motion' ? 'motions.json' : undefined };
+    },
+  });
+  assert.ok(calls.indexOf('normal-depth') > calls.indexOf('facial-rig'));
+  assert.equal(run.output, 'motions.json');
+  assert.ok(completeRun(run));
+});
+
+test('身体失败不会启动五官和动画，续跑复用已有头部并从身体继续', async t => {
+  const f = await fixture(t), called: SectionId[] = [];
+  const manager = await managedTask(f.directory, true);
+  Object.assign(manager.state, { from: 'nine-axis', to: 'default-motion', live: true });
+  const files = ['character.kra', 'parameters.json', 'deformers.json', 'physics.json', 'shadows.json'];
+  for (const file of files) await writeFile(join(f.directory, file), file === 'parameters.json'
+    ? JSON.stringify({ version: 1, kind: 'parameters', parameters: [], bindings: [] }) : '{}');
+  await manager.seed('nine-axis', files, 'step08_jaw-line');
+  const execute: SectionExecution = async id => { called.push(id); return { summary: id }; };
+  await assert.rejects(runTask(f.options, { preflight, execute: async id => {
+    called.push(id);
+    throw Error('body failed');
+  } }), /body failed/);
+  assert.deepEqual(called, ['body-nine-axis']);
+  called.length = 0;
+  const retried = await runTask(f.options, { preflight, execute });
+  assert.deepEqual(called, ['body-nine-axis', 'facial-rig', 'default-motion']);
+  assert.equal(retried.sections['nine-axis']?.status, 'completed');
+  assert.equal(retried.status, 'completed');
+});
+
+test('已有独立五官交付时，默认动画仍须等待身体，身体中断则停止', async t => {
+  const f = await fixture(t), called: SectionId[] = [];
+  const manager = await managedTask(f.directory, true);
+  Object.assign(manager.state, { from: 'body-nine-axis', to: 'default-motion', live: true });
+  for (const [file, content] of Object.entries({
+    'deformers.json': {},
+    'parameters.json': { version: 1, kind: 'parameters', parameters: [], bindings: [] },
+    'expressions.json': { version: 1, kind: 'expressions', expressions: [{ id: 'smile', source: 'smile' }] },
+  })) await writeFile(join(f.directory, file), JSON.stringify(content));
+  await mkdir(join(f.directory, 'expressions'));
+  await writeFile(join(f.directory, 'expressions/smile.exp3.json'), '{}');
+  await manager.seed('facial-rig', ['deformers.json', 'parameters.json', 'expressions.json', 'expressions/smile.exp3.json'], 'step09_expressions');
+  const interrupted = await runTask(f.options, { preflight, execute: async id => {
+    called.push(id);
+    return { summary: id, completed: false };
+  } });
+  assert.equal(interrupted.status, 'interrupted');
+  assert.deepEqual(called, ['body-nine-axis']);
+  assert.equal(interrupted.sections['facial-rig']?.status, 'completed');
+  const resumed = await runTask(f.options, { preflight, execute: async (id, run) => {
+    called.push(id);
+    if (id === 'default-motion') assert.equal(run.sections['body-nine-axis']?.status, 'completed');
+    return { summary: id };
+  } });
+  assert.equal(resumed.status, 'completed');
+  assert.deepEqual(called.slice(1), ['body-nine-axis', 'default-motion']);
+});
+
+test('显式范围保留模型中间终点，模型预检只选择对应 section', async t => {
+  const f = await fixture(t), called: SectionId[] = [];
+  const run = await runTask({ ...f.options, standard: true, live: true, to: 'body-nine-axis' }, {
+    preflight, execute: async id => { called.push(id); return { summary: id }; },
+  });
+  assert.deepEqual(called.slice(-2), ['nine-axis', 'body-nine-axis']);
+  assert.equal(run.to, 'body-nine-axis');
+  assert.equal((await configureRun(f.options, f.directory, { execution: true })).to, 'body-nine-axis');
+  for (const section of ['body-nine-axis', 'facial-rig', 'default-motion'] as const) {
+    const roles = sectionAgentSteps(section);
+    assert.ok(roles.length && roles.every(role => role.startsWith(section.replaceAll('-', '_') + '_')));
+  }
+});
+
+test('CLI accepts --live at first launch and inherits the saved choice for recovery', () => {
   const args = ['--name', 'case'];
-  assert.throws(() => parseArguments([...args, '--live']), /--live.*暂不可用/);
+  const on = parseArguments([...args, '--standard', '--live', '--background']);
+  assert.equal(on.mode === 'background' && on.options.live, true);
   const inherited = parseArguments([...args, '--continue']);
   assert.equal(inherited.mode !== 'help' && inherited.options.live, undefined);
   assert.throws(() => parseArguments([...args, '--no-live']), { code: 'ERR_PARSE_ARGS_UNKNOWN_OPTION' });

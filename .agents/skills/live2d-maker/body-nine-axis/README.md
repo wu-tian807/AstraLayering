@@ -4,7 +4,7 @@
 
 ## 累计模型流程
 
-从已完成的头部 `nine-axis/step08_jaw-line` 接续。工作目录为本 skill 根目录。
+`--live` 在头部 `nine-axis/step08_jaw-line` 完成后启动身体九轴，交付头身面捕映射后进入[五官绑定](../facial-rig/README.md)。独立调试时，在本 skill 根目录执行以下命令。
 
 ```sh
 pnpm nine-axis --name <任务名> --dir <绝对运行根目录> --step step08_jaw-line

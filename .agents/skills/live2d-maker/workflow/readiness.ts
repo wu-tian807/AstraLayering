@@ -1,9 +1,9 @@
 import { join } from 'node:path';
 import { hasFile } from '../shared/step-section.ts';
 import { readStep } from '../shared/step-chain.ts';
-import { nativeHeadStep, stepDeliveries } from '../shared/step-deliveries.ts';
+import { stepDeliveries } from '../shared/step-deliveries.ts';
 import { partFiles, partSteps, shadowStep } from '../shared/step-paths.js';
-import { headJawStep } from '../shared/nine-axis.ts';
+import { isModelSection, modelSections, type ModelSectionId } from '../shared/model-sections.ts';
 import type { SectionId } from '../shared/workflow-graph.ts';
 
 const allPresent = async (paths: readonly string[]) => (await Promise.all(paths.map(hasFile))).every(Boolean);
@@ -13,7 +13,7 @@ export function characterReferencesAvailable(root: string): Promise<boolean> {
     .map(name => join(root, name)));
 }
 
-const lastStep: Record<SectionId, string> = {
+const lastStep: Record<Exclude<SectionId, ModelSectionId>, string> = {
   'part-layering': partSteps.occlusion,
   'clothing-part-layering': partSteps.occlusion,
   'raster-layering': 'step03',
@@ -21,14 +21,19 @@ const lastStep: Record<SectionId, string> = {
   'character-assembly': 'step01',
   shadow: shadowStep('mask'),
   'normal-depth': shadowStep('normal-depth'),
-  'nine-axis': headJawStep,
 };
 
-export async function sectionDeliveryAvailable(root: string, id: SectionId): Promise<boolean> {
-  const directory = join(root, id), step = lastStep[id];
+export async function sectionDeliveryAvailable(root: string, id: SectionId, strict = false): Promise<boolean> {
+  const directory = join(root, id), step = isModelSection(id) ? modelSections[id].steps.at(-1)! : lastStep[id];
   if ((await readStep(join(directory, step))).status !== 'completed') return false;
   const outputs = await stepDeliveries(directory, id, step);
-  if (id === 'nine-axis' && !await nativeHeadStep(directory, headJawStep)) return false;
+  const hasSnapshot = isModelSection(id) && modelSections[id].hasSnapshot;
+  if (hasSnapshot && !await hasSnapshot(directory, step)) return false;
   if (id === 'part-layering' || id === 'clothing-part-layering') outputs.push(join(root, partFiles(id).groups));
-  return outputs.length > 0 && await allPresent(outputs);
+  if (!outputs.length) return false;
+  const present = await Promise.all(outputs.map(hasFile));
+  if (present.every(Boolean)) return true;
+  if (!strict) return false;
+  const missing = outputs.filter((_, i) => !present[i]);
+  throw Error(id + '/' + step + ' 缺少交付文件：' + missing.join('、') + '。请恢复文件或重试对应步骤。');
 }

@@ -1,3 +1,5 @@
+import { modelSections, type ModelSectionId } from '../.agents/skills/live2d-maker/shared/model-sections.ts';
+import { liveRoute } from '../.agents/skills/live2d-maker/shared/workflow-graph.ts';
 import { jsonFile } from './files.ts';
 import { executionIndex, type Observation } from './execution-index.ts';
 import { aggregateStatus } from './execution-state.js';
@@ -6,16 +8,16 @@ import type { StepEntry } from '../.agents/skills/live2d-maker/workflow/step-act
 import type { Status } from './snapshot.ts';
 import { requireCurrentLayout } from '../.agents/skills/live2d-maker/workflow/layout.ts';
 
-export type Activity = { active?: boolean; failed?: boolean; since?: string; reason?: string; index?: Observation | null };
+export type Activity = { archive?: boolean; active?: boolean; failed?: boolean; since?: string; reason?: string; index?: Observation | null };
 
-export async function modelProgress(directory: string, files: Set<string>, errors: string[], section: string,
-  ids: readonly string[], activity: Activity = {}) {
+export async function modelProgress(directory: string, files: Set<string>, errors: string[], section: ModelSectionId,
+  activity: Activity = {}) {
+  const ids = modelSections[section].steps;
   const index = activity.index === undefined
     ? (await executionIndex(directory, (await requireCurrentLayout(directory))?.executions ?? {}, files, errors)).get(section) : activity.index;
   const calls = await currentAgentCalls(directory, section, files, errors, activity.since, true, index?.requests);
   const states: Record<string, Status> = {}, messages: Record<string, string> = {}, products: Record<string, boolean> = {};
   const steps: StepEntry[] = [];
-  const orchestrator = section === 'nine-axis';
   for (const id of ids) {
     const entry = index?.steps[id];
     const requests = new Set(entry?.units.map(unit => unit.requestId));
@@ -30,13 +32,11 @@ export async function modelProgress(directory: string, files: Set<string>, error
     else if (['blocked', 'failed', 'interrupted'].includes(states[id]) && activity.reason) messages[id] = activity.reason;
     products[id] = !!entry && state !== 'pending' && state !== 'completed' &&
       (entry.units.some(unit => unit.state === 'completed') || [...files].some(path => path.startsWith(index!.workspaces[id] + '/')));
-    if (!entry || state === 'pending') continue;
+    if (!entry || state === 'pending' || activity.archive) continue;
     const threadId = index?.threads[id];
-    if (orchestrator) {
-      const missing = state === 'completed' ? entry.outputs?.filter(path => !files.has(path)) : undefined;
-      steps.push({ id, status: state === 'completed' ? 'completed' : 'running', session: !!threadId,
-        ...(threadId && {threadId}), ...(missing?.length && {missing}) });
-    }
+    const missing = state === 'completed' ? entry.outputs?.filter(path => !entry.optional?.includes(path) && !files.has(path)) : undefined;
+    steps.push({ id, status: state === 'completed' ? 'completed' : 'running', session: !!threadId,
+      ...(threadId && {threadId}), ...(missing?.length && {missing}) });
     const workspace = index?.latest[id];
     if (workspace) {
       const validation = workspace + '/validation.json';
@@ -56,8 +56,8 @@ export async function modelProgress(directory: string, files: Set<string>, error
     : activity.failed ? 'failed' : activity.active ? 'running' : summary;
   function progress<T extends string>(id: string, order: readonly T[]) {
     const entry = index?.steps[id];
-    if (!entry || entry.state === 'pending') return;
-    // Exported archives keep the completed step but omit its session rounds.
+    if (activity.archive || !entry || entry.state === 'pending') return;
+    // Live steps can publish without individual agent rounds.
     const done = new Set(entry.state === 'completed' && !entry.units.length ? order
       : entry.units.filter(unit => unit.state === 'completed').map(unit => unit.id));
     const next = order.find(round => !done.has(round)) ?? 'done';
@@ -65,7 +65,7 @@ export async function modelProgress(directory: string, files: Set<string>, error
       round === next && entry.units.some(unit => unit.id === round && unit.state !== 'pending') ? states[id] : 'pending'])) as Record<T, Status>;
     return { rounds, next, awaitingContinue: next !== 'done' && done.size > 0 && states[id] === 'interrupted' && rounds[next] === 'pending' };
   }
-  return { progress, section: { id: section, status, states, messages, products, steps, groups: [], orchestrator,
+  return { progress, section: { id: section, status, states, messages, products, steps, groups: [], orchestrator: liveRoute.includes(section),
     threadId: index?.threadId ?? null,
     summary: undefined as string | undefined, skipped: undefined as boolean | undefined } };
 }

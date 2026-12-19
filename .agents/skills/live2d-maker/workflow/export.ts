@@ -12,8 +12,10 @@ import { publishDepthPreview } from '../shared/part/depth-preview.ts';
 import { stepFormFiles, stepMotionFiles, stepExpressionFiles, STEP_FILES } from '../shared/deformer/snapshot.js';
 import { kraFileNames, companionPngPath } from '../shared/kra-paths.ts';
 import { headOutlines } from '../shared/portrait.ts';
-import { nineAxisSteps } from '../shared/nine-axis.ts';
+import { isModelSection, modelSections } from '../shared/model-sections.ts';
+import { sectionDeliveryAvailable } from './readiness.ts';
 import { delivery } from './delivery.ts';
+import { archivedSteps, portableStep } from './layout.ts';
 import { readExecution } from './executions.ts';
 import { acquireTaskLock, directoryFor, readRun, selectedSections, observeRun, type TaskRun } from './state.ts';
 
@@ -22,12 +24,12 @@ const exportSectionIds = sectionIds.slice(0, sectionIds.indexOf('shadow') + 1);
 const deliverySections = (run: TaskRun) => exportSectionIds.filter(id =>
   (sectionIds.indexOf(id) >= Math.min(sectionIds.indexOf(run.from), sectionIds.indexOf('character-assembly')) || run.sections[id])
   && (!id.startsWith('clothing-') || run.clothingMode !== 'off' && !run.sections[id]?.skipped));
-const selectsMaps = (run: TaskRun) => selectedSections(run.from, run.to, run.normalDepth, run.clothingMode).includes('normal-depth');
+const selectedExtras = (run: TaskRun) => selectedSections(run.from, run.to, run.normalDepth, run.clothingMode)
+  .filter(id => id === 'normal-depth' || isModelSection(id));
 
 export const completeRun = (run?: TaskRun) => !!run && !run.restoring && run.status === 'completed'
   && deliverySections(run).every(id => run.sections[id]?.status === 'completed')
-  && (!selectsMaps(run) || run.sections['normal-depth']?.status === 'completed')
-  && (run.to !== 'nine-axis' || run.sections['nine-axis']?.status === 'completed');
+  && selectedExtras(run).every(id => run.sections[id]?.status === 'completed');
 
 // A standalone model retry resets the scheduler to ready. It does not rerun
 // the outer scheduler to publish section status. Resolve that case read-only.
@@ -37,22 +39,24 @@ export async function exportableRun(root: string, run?: TaskRun): Promise<TaskRu
   if (run.archive || run.status !== 'ready' || run.error || run.activeSections?.length) return;
   const models = Object.entries(run.executions ?? {}).filter(([key]) => isModelStep(key));
   if (!models.length) return;
-  const head = new Set<number>();
-  let physics = false;
+  const completed = new Set<string>(), outputs = new Set<string>();
   for (const [key, id] of models) {
     const entry = await readExecution(root, id).catch(error => {
       if (error.code !== 'ENOENT') throw error;
     });
     if (entry?.step !== key || entry.state !== 'completed') return;
-    if (key.startsWith('nine-axis/')) {
-      head.add(stepNumber(key.split('/')[1])!);
-      if (entry.outputs?.includes(STEP_FILES.physics)) physics = true;
-    }
+    const [section, step] = key.split('/');
+    completed.add(section + '/' + stepNumber(step));
+    for (const file of entry.outputs ?? []) outputs.add(section + '/' + file);
   }
   const sections = { ...run.sections };
-  if (run.to === 'nine-axis' && !sections['nine-axis']) {
-    if (!physics || !nineAxisSteps.every(step => head.has(stepNumber(step)!))) return;
-    sections['nine-axis'] = { status: 'completed', updatedAt: run.updatedAt };
+  for (const id of selectedExtras(run)) {
+    if (!isModelSection(id) || sections[id]) continue;
+    const { steps, historyOutput } = modelSections[id];
+    if (historyOutput) {
+      if (!outputs.has(id + '/' + historyOutput) || !steps.every(step => completed.has(id + '/' + stepNumber(step)))) return;
+    } else if (!await sectionDeliveryAvailable(root, id)) return;
+    sections[id] = { status: 'completed', updatedAt: run.updatedAt };
   }
   const resolved = { ...run, status: 'completed' as const, sections };
   return completeRun(resolved) ? resolved : undefined;
@@ -66,13 +70,25 @@ export async function assertExportReady(root: string, incomplete: string) {
   if (!await exportableRun(root, run)) throw Error(incomplete);
 }
 
-// The archive describes one published version. Do not copy an execution
-// index, per-step output lists, or any local runner settings.
-function exportedRun(run: TaskRun): TaskRun {
+// The committed tree determines what ships. Progress is optional display metadata.
+// Missing or damaged local logs must never prevent a valid delivery.
+async function completedSteps(root: string, run: TaskRun) {
+  if (run.archive) return archivedSteps(run);
+  const keys: string[] = [];
+  for (const [key, id] of Object.entries(run.executions ?? {})) {
+    if (!portableStep(key)) continue;
+    const entry = await readExecution(root, id).catch(() => undefined);
+    if (entry?.step === key && entry.state === 'completed') keys.push(key);
+  }
+  return keys.sort();
+}
+
+async function exportedRun(root: string, run: TaskRun): Promise<TaskRun> {
   const sections = Object.fromEntries(Object.entries(run.sections)
     .filter(([, saved]) => saved?.status === 'completed')
     .map(([id, value]) => [id, { status: value!.status, updatedAt: value!.updatedAt, ...(value!.skipped ? { skipped: true } : {}) }]));
   return { version: run.version, archive: true, from: run.from, to: run.to, jobs: run.jobs,
+    completedSteps: await completedSteps(root, run), standard: run.standard, live: run.live,
     normalDepth: run.normalDepth, clothingMode: run.clothingMode, status: run.status,
     createdAt: run.createdAt, updatedAt: run.updatedAt, sections };
 }
@@ -165,7 +181,7 @@ export async function exportFiles(root: string, run: TaskRun) {
     const bytes = await version.read(path);
     entries.set(path, bytes ? { bytes } : { source: await requireFile(root, path) });
   }
-  entries.set('run.json', { bytes: Buffer.from(JSON.stringify(exportedRun(run)) + '\n') });
+  entries.set('run.json', { bytes: Buffer.from(JSON.stringify(await exportedRun(root, run)) + '\n') });
   return { entries, warnings };
 }
 
@@ -197,7 +213,7 @@ export async function exportCompletedRun(options: { name: string; dir?: string; 
   const source = directoryFor(options), root = await realpath(source);
   if (await lstat(source).then(info => info.isSymbolicLink())) throw new Error('任务不能是符号链接');
   const { output, physical } = await exportDestination(root, options.output);
-  await assertExportReady(root, '导出需要完成阴影，以及本次路线启用的模拟光照和头部九轴');
+  await assertExportReady(root, '导出需要完成阴影，以及本次路线选中的模拟光照、九轴、五官和默认动画阶段');
   const release = await acquireTaskLock(root);
   let staging: string | undefined;
   try {

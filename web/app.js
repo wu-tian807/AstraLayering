@@ -1,7 +1,7 @@
 import { facialStepPreviews, processFileList } from './process-files.js';
-import { sectionSteps as stepTemplates, groupLayers, stepArtifacts, groupArtifacts,
+import { workflowView, groupLayers, groupArtifacts,
  groupSummary, groupPreviewArtifacts, groupStageNodes, replacementGroupDraft,
- statusNames, displayStatus, statusLabel, workflowSectionHasProducts, workflowSectionVisible } from './progress.js';
+ statusNames, displayStatus, statusLabel, workflowSectionHasProducts } from './progress.js';
 import { selectedTask, rememberTask } from './task-selection.js';
 import { renderReport } from './report-markdown.js';
 import { morph } from './dom-morph.js';
@@ -12,7 +12,7 @@ import { RigPreview } from './rig-preview.js';
 import { nineAxisStepCard } from './nine-axis-flow.js';
 import { unitProgress } from './unit-progress.js';
 import { flowStepHeading, flowStepList } from './flow-step-ui.js';
-import { partFiles, groupStepId, stepNeedsRecovery } from './step-paths.js';
+import { partFiles, groupStepId, stepNeedsRecovery, defaultTaskEnd } from './step-paths.js';
 import { openCubismExport } from './cubism-export-dialog.js';
 import { headVisibilityButtons } from './studio/head-visibility.js';
 const rigPanels = {
@@ -53,6 +53,8 @@ const errorBox = (message, cls='', copy='复制错误') => `<div class="error-bo
 const waitBox = message => message ? errorBox(message, 'wait-box', '复制原文') : '';
 async function get(path) { const response = await fetch(path); const value = await response.json(); if(!response.ok) throw new Error(value.error); return value; }
 const initial = await get('./api/tasks');
+const {stages, stepTemplates, stepArtifacts, mergeStages, liveRoute, workflowSectionVisible} =
+ workflowView(initial.modelSections, initial.sections);
 let tasks = initial.tasks, data = { files:[], sections:[] }, sectionSteps = structuredClone(stepTemplates);
 const state = {
  page:new URLSearchParams(location.search).get('page')||'project', name:selectedTask(initial.directory,tasks,new URLSearchParams(location.search).get('name')), loading:true,
@@ -61,15 +63,7 @@ const state = {
  collapsedSections:new Set(), collapsedSteps:new Set(),
  details:new Map(),
 };
-const stages = [
- {name:'人物分块',id:'part-layering'}, {name:'人物绘制',id:'raster-layering'},
- {name:'衣服分块',id:'clothing-part-layering'}, {name:'衣服绘制',id:'clothing-raster-layering'},
- {name:'穿戴组装',id:'character-assembly'}, {name:'阴影蒙版',id:'shadow'},
- {name:'头部九轴',id:'nine-axis'}, {name:'身体九轴',id:'body-nine-axis'},
- {name:'五官绑定',id:'facial-rig'}, {name:'模拟光照',id:'normal-depth'},
- {name:'默认动画与有源物理',id:'default-motion'},
-];
-const runnableStages=(initial.sections||stages.slice(0,6).map(stage=>stage.id)).map(id=>stages.find(stage=>stage.id===id)).filter(Boolean);
+const runnableStages=initial.sections.map(id=>stages.find(stage=>stage.id===id)).filter(Boolean);
 const routeIndex=id=>runnableStages.findIndex(stage=>stage.id===id);
 const visibleStage=index=>{
  const section=data.sections[index];
@@ -80,7 +74,7 @@ const visibleStage=index=>{
  return workflowSectionVisible(id,data.run,observed);
 };
 // After the character preparation the character and clothing lanes run side by side; both merge into the assembly.
-const flowLanes = [{name:'人物线',stages:[0,1]}, {name:'衣服线',stages:[2,3]}], mergeStages = [4,5,9,6,7,8,10];
+const flowLanes = [{name:'人物线',stages:[0,1]}, {name:'衣服线',stages:[2,3]}];
 const [assemblyStage, shadowStage, lightingStage, ...modelStages] = mergeStages;
 const laneOf = index => flowLanes.findIndex(lane=>lane.stages.includes(index));
 const isRasterSection = index => ['raster-layering','clothing-raster-layering'].includes(stages[index]?.id);
@@ -196,9 +190,11 @@ function applySnapshot(next) {
   sectionSteps[4][0].note='直接沿用人物线的 KRA 与合成图。'+data.clothingSkipReason+'。';
  }
  for(const [index,stage] of stages.entries()) {
-  stage.status=data.sections[index]?.status||'pending';
+  const fallback=data.run?.archive?'unrecorded':'pending';
+  stage.status=data.sections[index]?.status||fallback;
+  if(data.run?.archive&&stage.status==='pending')stage.status=fallback;
   const mark=steps=>steps.forEach(step=>{
-   step.status=data.sections[index]?.states[step.id]||'pending';
+   step.status=data.sections[index]?.states[step.id]||fallback;
    if(index===6&&['step04_hair','step03_angles'].includes(step.id)) {
     const progress=step.id==='step04_hair'?data.sections[index]?.hair:data.sections[index]?.angles;
     if(progress) {
@@ -207,7 +203,7 @@ function applySnapshot(next) {
       return round?[{...round,status:progress.rounds[id]}]:[];
      });
      if(progress.awaitingContinue)step.roundNotice=`继续后制作${step.rounds.find(round=>round.id===progress.next)?.title||'下一轮'}`;
-    } else if(step.status==='done')step.rounds=[];
+    } else if(step.status==='done'||data.run?.archive)step.rounds=[];
    }
    if(index===0&&step.id==='standard')step.note=data.run?.standard===true?'标准化：已开启':data.run?.standard===false?'标准化：未开启':'标准化：未记录';
    mark(step.children);
@@ -311,8 +307,11 @@ const stepActionHelp={
  retry:['还原相关产物，重做受影响的步骤。已完成的步骤会先追加一条 Git 还原提交。保留会话和提交历史。','适合：结果方向不对，需要从头再来。'],
 };
 function stepTargets() {
- return (data.sections||[]).flatMap((section,index)=>runnableStages.some(stage=>stage.id===section.id)?[
-  ...(section.steps||[]).map(step=>({...step,index}))]:[]);
+ return (data.sections||[]).flatMap((section,index)=>{
+  if(!runnableStages.some(stage=>stage.id===section.id))return [];
+  if((section.id==='normal-depth'||initial.modelSections.some(model=>model.id===section.id))&&!workflowSectionVisible(section.id,data.run,false))return [];
+  return (section.steps||[]).map(step=>({...step,index}));
+ });
 }
 const recoverySteps=(targets,action)=>targets.filter(target=>stepNeedsRecovery(target,action));
 const stepLabel=target=>`${stages[target.index].name} ${target.id}`;
@@ -623,10 +622,16 @@ function laneRange(lane=state.lane) {
  const viewport=document.querySelector('.flow-scroll'),top=laneScrollTop(lane);
  return [top,top+Math.max(0,(laneMetrics.heights[lane]??0)*state.zoom-viewport.clientHeight)];
 }
-function nineAxisConnection(run) {
- const enabled=run?.live===true,serial=run?.to==='nine-axis'&&run?.from!=='nine-axis';
- const label=serial?'按序执行':run?.to==='shadow'?'止于阴影':'独立入口';
- const detail=!run?'尚未保存执行范围':serial?'按所选范围串行':run.to==='nine-axis'?'本次独立九轴':run.to==='shadow'?'本次止于阴影':'本次范围未含九轴';
+function modelConnection(run,source='shadow',target=liveRoute[0]) {
+ const enabled=run?.live===true;
+ const start=liveRoute.indexOf(run?.from),end=liveRoute.indexOf(run?.to);
+ const serial=liveRoute.includes(target)&&(source==='shadow'||liveRoute.includes(source))
+  &&!(source==='shadow'&&run?.from==='normal-depth')
+  &&start<=liveRoute.indexOf(source)&&end>=liveRoute.indexOf(target);
+ const label=serial&&enabled?'自动接续':serial?'按序执行':source==='shadow'&&run?.to==='shadow'?'止于阴影':'独立入口';
+ const names=liveRoute.slice(Math.max(0,start),end+1).map(id=>stages.find(stage=>stage.id===id).name);
+ const detail=!run?'尚未保存执行范围':run.to==='shadow'?'本次止于阴影':end<0?'本次范围未含模型制作'
+  :(serial&&enabled?'阴影完成后自动接续':'本次制作范围为')+names.join(' → ');
  return {enabled,serial,label,detail};
 }
 function connectFlow() {
@@ -692,16 +697,18 @@ function connectFlow() {
   link(assembly,maps,'组装 PNG',finished(stages[4]),(assembly.x+assembly.w+maps.x-6)/2,
    assembly.y+assembly.h*.75,undefined,'assembly-normal-depth');
  }
- if(cards[5]&&cards[6]){
-  const connection=nineAxisConnection(data.run),done=connection.serial&&finished(stages[5]);
-  link(cards[5],cards[6],connection.label,done,(cards[5].x+cards[5].w+cards[6].x-6)/2,undefined,undefined,'shadow-nine-axis');
+ const first=modelStages[0];
+ if(cards[5]&&cards[first]&&liveRoute.length){
+  const connection=modelConnection(data.run),done=connection.serial&&finished(stages[5]);
+  link(cards[5],cards[first],connection.label,done,(cards[5].x+cards[5].w+cards[first].x-6)/2,undefined,undefined,'shadow-'+stages[first].id);
  }
  // Standalone facial and motion work can also follow the latest available head or body model.
  const models=modelStages.filter(index=>cards[index]);
  for(let i=1;i<models.length;i++){
   const source=models[i-1],target=models[i];
-  const id=`${rigPanels[source].name}-${stages[target].id}`;
-  link(cards[source],cards[target],'独立入口',finished(stages[source])&&finished(stages[target]),
+  const id=`${rigPanels[source]?.name??stages[source].id}-${stages[target].id}`;
+  const connection=modelConnection(data.run,stages[source].id,stages[target].id);
+  link(cards[source],cards[target],connection.label,finished(stages[source])&&(connection.serial||finished(stages[target])),
    (cards[source].x+cards[source].w+cards[target].x-6)/2,undefined,undefined,id);
  }
  // The clothing lane hangs off the character preparation, down the left gutter.
@@ -922,7 +929,7 @@ function executionFields(run) {
    <option value="false" ${run?.standard===false?'selected':''}>保留原姿态</option>
  </select>
  <p id="task-standard-note" class="pose-detail">标准化姿态时，模型会先判断是否需要调整，必要时重绘正面站姿、眼口开合或手部位置，立绘细节也可能变化。保留原姿态时按需去背景。如果输入是同一主体的多视图，两种选项都会先融合为一张正面参考。</p>
- <label class="standard-option live-option"><div><b>阴影完成后自动制作头部九轴（暂不可用）</b><p>内核已升级至 Cubism 原生原语，头部九轴流程迁移中；旧任务可用根目录迁移脚本转换预览。</p></div><input type="checkbox" name="live" ${run?.live?'checked':''} disabled role="switch" aria-label="阴影完成后自动制作头部九轴（暂不可用）" aria-describedby="task-live-note"></label><p id="task-live-note" class="live-detail" aria-live="polite"></p>
+ <label class="standard-option live-option"><div><b>自动制作九轴、五官和默认动画</b><p>需要标准化姿态。手动选择的执行范围优先。</p></div><input type="checkbox" name="live" ${run?.live?'checked':''} role="switch" aria-label="自动制作九轴、五官和默认动画" aria-describedby="task-live-note"></label><p id="task-live-note" class="live-detail" aria-live="polite"></p>
  <label class="field-label" for="task-clothing">衣服拆分</label>
  <select id="task-clothing" name="clothingMode" aria-describedby="task-clothing-note"><option value="auto">自动判断</option><option value="off" ${run?.clothingMode==='off'?'selected':''}>关闭</option></select>
  <p id="task-clothing-note" class="dialog-note">关闭后仍照常制作人物素体，组装直接交付人物线的分层稿。${data.clothingModeLocked&&run?' 任务已启动，设置已锁定。':' 启动前可调整。'}</p>
@@ -958,12 +965,13 @@ function bindExecutionFields(form,run) {
   standard.required=!standard.disabled;
   const created=form.id==='new-task-form'&&startupLocked;
   clothingMode.disabled=created||form.id==='task-options-form'&&data.clothingModeLocked===true;
-  live.disabled=true;
-  if(!run?.live)live.checked=false;
+  const standardEnabled=standard.value==='true'&&(startupLocked||!standard.disabled);
+  live.disabled=created||!standardEnabled&&!(run?.live&&live.checked);
+  if(live.disabled&&!created)live.checked=false;
   let to=form.elements.to.value;
   if(!rangeEdited){
-   to=run?.to||'shadow';
-   form.elements.to.value=to;
+   const changed=live.checked!==(run?.live===true);
+   to=defaultTaskEnd(from,run?.to,changed?live.checked:undefined,liveRoute);
   }
   for(const option of toField.options)option.disabled=routeIndex(option.value)<routeIndex(from)||clothesOff&&option.value.startsWith('clothing-');
   if(clothesOff&&to.startsWith('clothing-')){to='';rangeEdited=true;}
@@ -972,8 +980,8 @@ function bindExecutionFields(form,run) {
   const includesMask=from&&to&&routeIndex(from)<=routeIndex('shadow')&&routeIndex(to)>=routeIndex('shadow');
   form.elements.normalDepth.disabled=!includesMask||to==='normal-depth';
   form.elements.size.disabled=startupLocked;
-  const connection=nineAxisConnection({from,to,live:live.checked}).detail;
-  form.querySelector('.live-detail').textContent='--live 暂不可用：头部九轴流程正在迁移至新版原生原语内核。'+connection+'。';
+  const connection=modelConnection({from,to,live:live.checked}).detail;
+  form.querySelector('.live-detail').textContent=connection+'。';
  };
  form.querySelectorAll('[name=from],[name=to]').forEach(select=>select.onchange=()=>{
   rangeEdited=true;
@@ -1007,8 +1015,9 @@ function showRunOptions() {
    if(form.elements.krita.value.trim()!==(run?.krita||''))payload.krita=form.elements.krita.value.trim();
    if(form.elements.knowledge.value.trim()!==(run?.knowledge||''))payload.knowledge=form.elements.knowledge.value.trim();
    if(form.elements.displayName.value.trim()!==displayName)payload.displayName=form.elements.displayName.value.trim();
-   if(rangeEdited()&&(form.elements.from.value!==from||form.elements.to.value!==to)){payload.from=form.elements.from.value;payload.to=form.elements.to.value;}
-   if(form.elements.live.checked!==(run?.live===true))payload.live=form.elements.live.checked;
+   const liveChanged=form.elements.live.checked!==(run?.live===true);
+   if(rangeEdited()&&(liveChanged||form.elements.from.value!==from||form.elements.to.value!==to)){payload.from=form.elements.from.value;payload.to=form.elements.to.value;}
+   if(liveChanged)payload.live=form.elements.live.checked;
    if(!form.elements.clothingMode.disabled&&form.elements.clothingMode.value!==(run?.clothingMode||'auto'))payload.clothingMode=form.elements.clothingMode.value;
    if(!form.elements.normalDepth.disabled&&form.elements.normalDepth.checked!==!!run?.normalDepth)payload.normalDepth=form.elements.normalDepth.checked;
    if(Number(form.elements.jobs.value)!==(run?.jobs||3))payload.jobs=Number(form.elements.jobs.value);

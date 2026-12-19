@@ -3,15 +3,14 @@ import { formatAgentError } from '../shared/harness/diagnostics.ts';
 import { loadWorkflowEnvironment } from '../shared/harness/environment.ts';
 import { checkKrita } from '../shared/raster/krita.ts';
 import { coordinator, steps, type Coordinator } from './executions.ts';
-import { acquireTaskLock, configureRun, readRun, saveRun, sectionId } from './state.ts';
+import { acquireTaskLock, configureRun, readRun, saveRun, registeredSectionId } from './state.ts';
 import { applyStepAction, applyTaskAction, validStepId } from './step-actions.ts';
 import { prepareSectionInvocation, sectionOptionsFrom, sections, type SectionDefinition } from './sections.ts';
 import { ensurePython } from '../shared/python.ts';
 import { ensureUpscayl } from '../shared/upscayl.ts';
 import { ensureFFmpeg } from '../shared/ffmpeg.ts';
 import { prepareHistory } from './task-history.ts';
-import { needsNineAxisFFmpeg, selectsNineAxisVideo } from '../nine-axis/run.ts';
-import { preflightTurnVideo } from '../nine-axis/video-inputs.ts';
+import { sectionVideo } from '../shared/model-sections.ts';
 import { probeUpscaleEnvironment, resolveUpscaleSize, type UpscaleEnvironmentCheck } from '../shared/upscale-environment.ts';
 import { createTaskLog } from './log.ts';
 
@@ -30,7 +29,7 @@ export async function runSectionCommand(
   if (!Object.hasOwn(registry, id)) throw new Error('未知 section：' + id);
   const section = registry[id], args = parseSectionArguments(rest);
   if (args.help) {
-    log(section.help ?? id);
+    log(typeof section.help === 'function' ? await section.help() : section.help ?? id);
     log(sectionRangeHelp);
     return;
   }
@@ -47,7 +46,7 @@ export async function runSectionCommand(
   // Whole-step selection uses the common range. A child target and a recovery
   // target still use the section's established step identity.
   const explicitTarget = args.step !== undefined && (args.action !== undefined || args.step.includes('/'));
-  if (explicitTarget && (!section.targetedSteps || !validStepId(sectionId(id), args.step!))) {
+  if (explicitTarget && (!section.targetedSteps || !validStepId(registeredSectionId(id), args.step!))) {
     throw new Error('无效的步骤或分支：' + args.step);
   }
   if (explicitTarget && args.selection) throw new Error('步内分支与步骤范围不能同时选择');
@@ -68,7 +67,7 @@ export async function runSectionCommand(
     options.size = await resolveUpscaleSize(options.size, upscaleEnvironment, message => { sizeNotice = message; });
     if (args.action) {
       await section.checkRecovery!(options, args.action);
-      const target = { name: options.name, dir: options.dir, section: sectionId(id), action: args.action };
+      const target = { name: options.name, dir: options.dir, section: registeredSectionId(id), action: args.action };
       log(await (options.step ? applyStepAction({ ...target, step: options.step }) : applyTaskAction(target)));
     }
     if (options.dryRun) { if (sizeNotice) log(sizeNotice); }
@@ -78,11 +77,12 @@ export async function runSectionCommand(
       try {
         if (sizeNotice) taskLog.write(sizeNotice);
         if (registry === sections) {
-          if (!args.action && id === 'nine-axis' && selectsNineAxisVideo(options)) {
-            await preflightTurnVideo(directory, loadWorkflowEnvironment());
+          const video = sectionVideo(id);
+          if (!args.action && video && await video.selected(options)) {
+            await video.check(directory, loadWorkflowEnvironment());
           }
           const run = await readRun(directory) ?? await configureRun({
-            name: options.name, dir: options.dir, from: sectionId(id), to: sectionId(id), size: options.size,
+            name: options.name, dir: options.dir, from: registeredSectionId(id), to: registeredSectionId(id), size: options.size,
             image: options.image, standard: options.standard,
           }, directory);
           const history = await prepareHistory(directory, { signal: controller.signal, report: event => taskLog.preparation('standalone', event) });
@@ -91,7 +91,7 @@ export async function runSectionCommand(
           if (options.size !== '1K') {
             await ensureUpscayl({ signal: controller.signal, report: event => taskLog.preparation('standalone', event) });
           }
-          if (sectionId(id) === 'nine-axis' && needsNineAxisFFmpeg(options)) {
+          if (await video?.needsFFmpeg(options)) {
             await prepareFFmpeg({ signal: controller.signal, report: event => taskLog.preparation('standalone', event) });
           }
         }

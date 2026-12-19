@@ -1,3 +1,5 @@
+import { modelSections, sectionVideo } from '../shared/model-sections.ts';
+import { liveRoute, sectionIds } from '../shared/workflow-graph.ts';
 import { parseClothingMode } from '../shared/part/dressup.ts';
 import { sectionSize } from '../shared/section-size.ts';
 import { fork } from 'node:child_process';
@@ -7,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { formatAgentError } from '../shared/harness/diagnostics.ts';
 import { fromTaskPath } from '../shared/task-paths.ts';
-import { directoryFor, liveOptionsMessage, liveUnavailableMessage, readRun, sectionId, taskExecutionRoute, taskStatus, type TaskOptions } from './state.ts';
+import { directoryFor, liveOptionsMessage, readRun, sectionId, taskExecutionRoute, taskStatus, type TaskOptions } from './state.ts';
 import { lastLog, runTask } from './runner.ts';
 import { requestTaskStop } from './control.ts';
 import { preflightKrita } from './krita.ts';
@@ -28,18 +30,19 @@ export const help = [
   '',
   '继续、恢复、重试作用于所有中断或失败的步骤，然后按保存的路线运行；没有这类步骤时继续即从未完成处续跑。',
   '--section <管线> --step <步骤> 只处理一个步骤（如 step02、step09_outline/head）；只给 --section 时仅可继续。',
-  '路线含 Krita（raster、character-assembly、shadow）时，启动前先检查记录的 Krita 路径；不可用则拒绝运行，',
+  '路线含 Krita（raster、character-assembly、shadow、模型制作）时，启动前先检查记录的 Krita 路径；不可用则拒绝运行，',
   '  请加 --krita <可执行文件> 重新指定。继续、恢复、重试同样先检查，检查通过后才改动步骤。',
   '',
   '--dir <绝对路径> 指定运行根目录，任务记录在 <dir>/<name>/run.json。',
   '--knowledge <目录> 用该目录完整替换 skill 自带的 knowledge/ 先验知识，不回退；记录在 run.json，续跑省略沿用。',
   '  启动、继续、恢复、重试前先检查其中全部文件，缺失则拒绝运行并写入 workflow.log。',
   '--from / --to <管线> 选择连续范围，默认从人物 part 到阴影制作；只制作一个管线时两者相同。',
-  '--live [暂不可用] 头部九轴流程正在迁移至新版 Cubism 原生原语内核，暂不支持通过 --live 自动接续。',
+  '--live 与 --standard 一起使用，在阴影后依次制作' + liveRoute.map(id => modelSections[id].name).join('、') + '。默认关闭。',
+  '  继续、恢复和重试沿用保存的设置。已有任务可在工作台「执行参数」中修改。',
   '  新版任务使用独立目录，旧任务请使用对应版本查看。',
   '  九轴所需 FFmpeg 由管线自动准备，无需手动配置。',
   '  显式 --from / --to 仍优先限制本次范围。不会另启调度系统。',
-  '管线：part-layering、raster-layering、clothing-part-layering、clothing-raster-layering、character-assembly、shadow、normal-depth、nine-axis',
+  '管线：' + sectionIds.join('、'),
   '--clothing auto|off 设置衣服拆分，默认 auto。off 照常制作人物素体，组装直接交付人物线的 KRA 和 PNG。',
   '--normal-depth 在制作 Live2D 蒙版的同时生成法线和深度图，默认关闭。--no-normal-depth 关闭，续跑省略沿用保存值。',
   '--jobs <正整数> 整次运行所有管线（含 raster、组装、阴影）共用的 agent 名额，默认 3；并行管线不增加总并发。',
@@ -76,8 +79,7 @@ export function parseArguments(args: string[]) {
   if (options.jobs !== undefined && (!Number.isSafeInteger(options.jobs) || options.jobs < 1)) throw new Error('--jobs 必须为正整数。');
   const actions = (['continue', 'resume', 'retry'] as const).filter(action => values[action]);
   if (actions.length > 1) throw new Error('--continue、--resume 和 --retry 只能选一个。');
-  if (actions.length && options.live) throw new Error(liveUnavailableMessage);
-  if (options.live) throw new Error(liveUnavailableMessage);
+  if (actions.length && options.live) throw new Error(liveOptionsMessage);
   if (actions.length && options.clothingMode !== undefined) throw new Error('继续、恢复和重试沿用已保存的衣服拆分设置。');
   if ((values.section !== undefined || values.step !== undefined) && !actions.length) throw new Error('--section / --step 需与 --continue、--resume 或 --retry 一起使用。');
   if (values.step !== undefined && values.section === undefined) throw new Error('--step 需同时提供 --section。');
@@ -171,7 +173,7 @@ export async function main(args = process.argv.slice(2)): Promise<void> {
   if (parsed.action) {
     const { action, section, step } = parsed.action;
     const retryVideo = action !== 'retry' ? undefined : section === undefined ? 'task'
-      : section === 'nine-axis' && step === 'step01_video' ? 'step' : undefined;
+      : step === sectionVideo(section)?.step ? 'step' : undefined;
     await preflightTaskInputs(options, undefined, { retryVideo });
     // Complete startup checks before a recovery action changes any step.
     await preflightKrita(options);

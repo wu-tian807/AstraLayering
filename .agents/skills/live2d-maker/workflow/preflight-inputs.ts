@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs';
 import { resolveInput } from '../shared/paths.ts';
 import { checkKnowledge, defaultKnowledgeDirectory } from '../shared/knowledge.ts';
 import { loadWorkflowEnvironment, type WorkflowEnvironment } from '../shared/harness/environment.ts';
-import { preflightTurnVideo } from '../nine-axis/video-inputs.ts';
+import { sectionVideo } from '../shared/model-sections.ts';
 import { sectionDeliveryAvailable } from './readiness.ts';
 import { directoryFor, readRun, selectedSections, taskExecutionRoute, type TaskOptions } from './state.ts';
 import { createTaskLog } from './log.ts';
@@ -17,10 +17,12 @@ export async function preflightTaskInputs(options: TaskOptions, environment?: Wo
   try {
     checkKnowledge(knowledge);
     const configuration = environment ?? loadWorkflowEnvironment();
-    if (video && selectedSections(route.from, route.to, route.normalDepth, route.clothingMode).includes('nine-axis')) {
-      const targeted = options.from === 'nine-axis' && options.to === 'nine-axis';
-      if (targeted || retryVideo === 'step' || !await sectionDeliveryAvailable(directory, 'nine-axis')) {
-        await preflightTurnVideo(directory, configuration, retryVideo);
+    if (video) for (const id of selectedSections(route.from, route.to, route.normalDepth, route.clothingMode)) {
+      const inputs = sectionVideo(id);
+      if (!inputs) continue;
+      const targeted = options.from === id && options.to === id;
+      if (targeted || retryVideo === 'step' || !await sectionDeliveryAvailable(directory, id)) {
+        await inputs.check(directory, configuration, retryVideo);
       }
     }
   } catch (error) {

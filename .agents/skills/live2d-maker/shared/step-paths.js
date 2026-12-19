@@ -16,6 +16,17 @@ export const stepNeedsRecovery = ({ status, missing = [] }, action) => status ==
   || action === 'resume' && status === 'unmarked'
   || action === 'retry' && !!missing?.length;
 
+// Preserve explicit ranges and saved endpoints when resuming older tasks.
+export function defaultTaskEnd(from, savedEnd, live, liveRoute) {
+  const end = liveRoute.at(-1) ?? 'shadow';
+  if (!savedEnd) return live ? end : 'shadow';
+  if (!liveRoute.includes(from) && from !== 'normal-depth') {
+    if (live && savedEnd === 'shadow') return end;
+    if (live === false && (savedEnd === end || savedEnd === 'nine-axis')) return 'shadow';
+  }
+  return savedEnd;
+}
+
 // The part sections' steps. Clothing parts use the same numbers; their single
 // preparation step leaves 02–07 unused.
 export const partSteps = {

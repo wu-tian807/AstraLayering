@@ -1,7 +1,6 @@
 import type { Stats } from 'node:fs';
 import { lstat, realpath } from 'node:fs/promises';
 import { isAbsolute } from 'node:path';
-import { toTaskPath } from './task-paths.ts';
 
 // Single source of truth for canonical step KRA filenames and task-relative paths.
 export const kraFileNames = {
@@ -34,6 +33,7 @@ export async function assertRegularKraFile(filePath: string, taskRoot?: string):
     throw new Error(`KRA 路径必须为普通文件：${filePath}`);
   }
   if (taskRoot !== undefined) {
+    const { toTaskPath } = await import('./task-paths.ts');
     const [realRoot, realFile] = await Promise.all([realpath(taskRoot), realpath(filePath)]);
     if (isAbsolute(toTaskPath(realRoot, realFile))) {
       throw new Error(`KRA 路径必须位于任务目录内：${filePath}`);

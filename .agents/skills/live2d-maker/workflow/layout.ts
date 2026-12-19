@@ -1,10 +1,26 @@
 import { lstat, readFile, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
-import { workflowGraph } from '../shared/workflow-graph.ts';
+import { stepPattern } from '../shared/step-paths.js';
+import { registeredSectionIds, workflowGraph } from '../shared/workflow-graph.ts';
 import type { TaskRun } from './state.ts';
 
 export const runVersion = 2;
 export class LayoutError extends Error {}
+
+// Only portable step identities may leave the task. Depth is the only occurrence key.
+export function portableStep(key: string) {
+  if (typeof key !== 'string') return false;
+  const [section, step, depth, ...extra] = key.split('/');
+  return (registeredSectionIds as readonly string[]).includes(section) && stepPattern.test(step)
+    && !extra.length && (depth === undefined || /^depth\d+$/.test(depth));
+}
+
+export function archivedSteps(run: TaskRun): string[] {
+  if (!run.archive) return [];
+  const keys = Array.isArray(run.completedSteps) ? run.completedSteps
+    : Object.entries(run.delivered ?? {}).filter(([, files]) => Array.isArray(files)).map(([key]) => key);
+  return [...new Set(keys.filter(portableStep))].sort();
+}
 
 // Check the envelope before taking a lock, starting a worker or applying a
 // recovery action. A missing file is normal during creation, an old one is not.

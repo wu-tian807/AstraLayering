@@ -12,9 +12,10 @@ import { parseClothingMode } from '../.agents/skills/live2d-maker/shared/part/dr
 import { referencePath } from '../.agents/skills/live2d-maker/shadow/preparation.ts';
 import { encodePng } from '../.agents/skills/live2d-maker/shared/png.ts';
 import { runsDirectory, workflowsDirectory } from '../.agents/skills/live2d-maker/shared/paths.ts';
+import { modelSectionViews, sectionVideo } from '../.agents/skills/live2d-maker/shared/model-sections.ts';
 import { sectionIds } from '../.agents/skills/live2d-maker/shared/workflow-graph.ts';
 import { visibleTaskFile } from '../.agents/skills/live2d-maker/shared/run-layout.ts';
-import { acquireTaskLock, configureRun, directoryFor, liveOptionsMessage, liveUnavailableMessage, readRun, saveRun, selectedSections, sectionId, observeRun, taskExecutionRoute, taskKrita, taskPreparationRoute, type TaskOptions } from '../.agents/skills/live2d-maker/workflow/state.ts';
+import { acquireTaskLock, configureRun, directoryFor, liveOptionsMessage, readRun, saveRun, selectedSections, sectionId, registeredSectionId, observeRun, taskExecutionRoute, taskKrita, taskPreparationRoute, type TaskOptions } from '../.agents/skills/live2d-maker/workflow/state.ts';
 import { applyStepAction, applyTaskAction, validStepId } from '../.agents/skills/live2d-maker/workflow/step-actions.ts';
 import { configAPI, configRaw, streamMediaFile } from './config.ts';
 import { createEnvironmentConfig, EnvironmentConflict } from './environment-config.ts';
@@ -355,14 +356,14 @@ export async function createWorkbench({ settingsPath = join(root, '.web/settings
         }
         await task(opts.name, requestDir);
         if (path === '/api/step-action') {
-          const section = sectionId(value.section), step = value.step;
+          const section = registeredSectionId(value.section), step = value.step;
           if (!validStepId(section, step)) throw new Error(`${section} 没有步骤 ${step}`);
           if (starts.has(directory)) { json({ error: '该任务正在启动，请等待启动结果' }, 409); return; }
           await safePath(directory, section + '/' + step).catch(error => {
             if (error.code !== 'ENOENT') throw error;
           });
           // Apply the targeted recovery under the task lock. Starting the next run is a separate request.
-          if (section === 'nine-axis' && step === 'step01_video' && value.action === 'retry') {
+          if (step === sectionVideo(section)?.step && value.action === 'retry') {
             await preflightTaskInputs({ ...opts, from: section, to: section }, undefined, { retryVideo: 'step' });
           }
           json({ message: await applyStepAction({ name: opts.name, dir: requestDir, section, step, action: value.action }) });
@@ -401,7 +402,7 @@ export async function createWorkbench({ settingsPath = join(root, '.web/settings
           return;
         }
         if (path === '/api/start' || path === '/api/task-action') {
-          if (opts.live !== undefined) { json({ error: opts.live ? liveUnavailableMessage : liveOptionsMessage }, 409); return; }
+          if (opts.live !== undefined) { json({ error: liveOptionsMessage }, 409); return; }
           if (opts.clothingMode !== undefined) { json({ error: '已有任务请先在「执行参数」中保存衣服拆分选项。' }, 409); return; }
           const recorded = await readRun(directory);
           const actionSection = path === '/api/task-action' && value.section !== undefined ? sectionId(value.section) : undefined;
@@ -453,7 +454,7 @@ export async function createWorkbench({ settingsPath = join(root, '.web/settings
           try { const directory = await task(entry.name, requestDir); tasks.push(await summary(directory, entry.name)); }
           catch (error) { tasks.push({ name: entry.name, status: 'failed', error: String(error) }); }
         }
-        json({ directory: requestDir, tasks, sections: sectionIds }); return;
+        json({ directory: requestDir, tasks, sections: sectionIds, modelSections: modelSectionViews }); return;
       }
       const taskSnapshot = path === '/api/task' || path === '/api/snapshot';
       const cubismExport = path === '/api/export/cmo3' || path === '/api/export/cmo3/inspect';

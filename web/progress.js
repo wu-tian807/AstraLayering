@@ -5,7 +5,7 @@ import { aggregateStatus } from './execution-state.js';
 export const groupPhases = [['outline', '提取与修刻 SVG'], ['children', '直属结构拆分']];
 // throttled: waiting to retry after a 429 or other temporary error; the agent keeps its slot and resumes on its own.
 // A summary stays running or throttled while any part still is, and only then shows a failure.
-export const statusNames = {pending:'待执行', running:'进行中', throttled:'限流等待', available:'已有产物', done:'已完成', failed:'执行失败', blocked:'上游阻断', interrupted:'已中断', saving:'待完成提交', unconfirmed:'待续跑'};
+export const statusNames = {unrecorded:'未记录', pending:'待执行', running:'进行中', throttled:'限流等待', available:'已有产物', done:'已完成', failed:'执行失败', blocked:'上游阻断', interrupted:'已中断', saving:'待完成提交', unconfirmed:'待续跑'};
 export const displayStatus = (status, hasArtifacts = false) => status === 'skipped' ? 'done'
   : Object.hasOwn(statusNames, status) ? status : hasArtifacts ? 'available' : 'pending';
 export const statusLabel = status => statusNames[displayStatus(status)];
@@ -224,15 +224,38 @@ stepArtifacts.push({
   'step02_active-idle': [file('physics.json', '有源物理配置'), file('motions.json', '默认动画清单')],
 });
 
-export function workflowSectionVisible(id, run, observed) {
-  if (id.startsWith('clothing-')) return run?.clothingMode !== 'off' && observed;
-  if (id === 'normal-depth') return observed || !!run && (run.from === id || run.to === id
-    || run.normalDepth && ['shadow', 'nine-axis'].includes(run.to) && run.from !== 'nine-axis');
-  if (id === 'nine-axis') return observed || run?.to === id;
-  if (id === 'body-nine-axis') return observed;
-  if (id === 'facial-rig') return observed;
-  if (id === 'default-motion') return observed;
-  return true;
+// Keep existing stage numbers stable for shared URLs and custom preview panels.
+// Execution order comes only from the scheduler. Standalone sections can still be inspected.
+export function workflowView(models, sections) {
+  const stages = [
+    {name:'人物分块',id:'part-layering'}, {name:'人物绘制',id:'raster-layering'},
+    {name:'衣服分块',id:'clothing-part-layering'}, {name:'衣服绘制',id:'clothing-raster-layering'},
+    {name:'穿戴组装',id:'character-assembly'}, {name:'阴影蒙版',id:'shadow'},
+  ];
+  const slots = new Map([['nine-axis', 6], ['body-nine-axis', 7], ['facial-rig', 8], ['default-motion', 10]]);
+  stages[9] = {name:'模拟光照', id:'normal-depth'};
+  const templates = [...sectionSteps], artifacts = [...stepArtifacts];
+  const registered = new Map();
+  for (const model of models) {
+    const index = slots.get(model.id) ?? Math.max(stages.length, sectionSteps.length);
+    stages[index] = { id: model.id, name: model.name };
+    registered.set(model.id, index);
+    templates[index] = model.steps.map(id => sectionSteps[index]?.find(item => item.id === id) ?? step(id, id, 'pending'));
+    artifacts[index] = { ...stepArtifacts[index] };
+    artifacts[index][model.steps.at(-1)] ??= [file(model.output, model.output)];
+  }
+  const liveRoute = sections.filter(id => registered.has(id));
+  const order = [...liveRoute, ...[...registered.keys()].filter(id => !liveRoute.includes(id))];
+  const mergeStages = [4, 5, 9, ...order.map(id => registered.get(id))];
+  function workflowSectionVisible(id, run, observed) {
+    if (id.startsWith('clothing-')) return run?.clothingMode !== 'off' && observed;
+    if (id === 'normal-depth') return observed || !!run && (run.from === id || run.to === id
+      || run.normalDepth && (run.to === 'shadow' || liveRoute.includes(run.to)) && !registered.has(run.from));
+    if (!registered.has(id)) return true;
+    const index = liveRoute.indexOf(id);
+    return observed || index >= 0 && index >= liveRoute.indexOf(run?.from) && index <= liveRoute.indexOf(run?.to);
+  }
+  return { stages, stepTemplates: templates, stepArtifacts: artifacts, mergeStages, liveRoute, workflowSectionVisible };
 }
 
 export function workflowSectionHasProducts(id, files, versions = {}) {

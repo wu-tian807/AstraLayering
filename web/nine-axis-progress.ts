@@ -2,7 +2,7 @@ import { nineAxisSteps, headAngleModelStep, headHairStep, nineAxisModelRounds, n
 import { modelProgress, type Activity } from './model-progress.ts';
 
 export async function nineAxisProgress(directory: string, files: Set<string>, errors: string[], activity: Activity = {}) {
-  const { section, progress } = await modelProgress(directory, files, errors, 'nine-axis', nineAxisSteps, activity);
+  const { section, progress } = await modelProgress(directory, files, errors, 'nine-axis', activity);
   return { ...section, aliases: {} as Record<string, string>, nativeSteps: [...nineAxisSteps],
     angles: progress(headAngleModelStep, nineAxisModelRounds), hair: progress(headHairStep, nineAxisHairRounds) };
 }

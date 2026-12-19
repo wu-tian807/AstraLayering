@@ -17,7 +17,7 @@ type UnitView = Pick<Member, 'id' | 'state' | 'role' | 'repairsUsed' | 'targets'
 };
 export type PartWork = Record<string, Partial<Record<'outline' | 'children', { workspace: string; running: boolean; request?: string }>>>;
 export type Observation = {
-  steps: Record<string, Pick<Awaited<ReturnType<typeof readExecution>>, 'state' | 'units' | 'outputs'>>;
+  steps: Record<string, Pick<Awaited<ReturnType<typeof readExecution>>, 'state' | 'units' | 'outputs' | 'optional'>>;
   parts: PartWork;
   threads: Record<string, string>;
   latest: Record<string, string>;

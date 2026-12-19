@@ -66,7 +66,7 @@ function fixture(t, { excludePreviewer = true } = {}) {
     'web/server.ts': '// tagged entry point\n',
     '.agents/skills/live2d-maker/SKILL.md': '# Skill\n',
     'demos/black-pink-doll/run.json': '{"version":2,"archive":true}\n',
-    'demos/pink-doll-v2/run.json': 'previous demo',
+    'demos/pink-doll/run.json': 'static demo',
     'readme.md': 'online gallery',
     'showcase/requiem/package-readme.md': 'offline guide',
     'showcase/requiem/mocap/take-1.csv': 'repository only',

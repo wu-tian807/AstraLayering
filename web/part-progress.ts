@@ -1,5 +1,5 @@
 import type { Observation } from './execution-index.ts';
-import { partFiles } from '../.agents/skills/live2d-maker/shared/step-paths.js';
+import { groupDepth, layerItem, partFiles, partSteps } from '../.agents/skills/live2d-maker/shared/step-paths.js';
 import { groupSteps } from '../.agents/skills/live2d-maker/shared/part/part-steps.ts';
 import type { StepStatus } from '../.agents/skills/live2d-maker/shared/step-chain.ts';
 import { currentAgentCalls } from './agent-progress.ts';
@@ -11,7 +11,7 @@ export { groupSteps as phases };
 type Phase = typeof groupSteps[number];
 
 export async function partProgress(directory: string, section: string, groups: any[], files: Set<string>,
-  errors: string[], activeSince?: string, failedSince?: string, failed = !!failedSince, indexed?: Observation) {
+  errors: string[], activeSince?: string, failedSince?: string, failed = !!failedSince, indexed?: Observation, completed?: ReadonlySet<string>) {
   const step = async (id: string): Promise<StepStatus> => {
     const state = indexed?.steps[id]?.state;
     return !state || state === 'pending' ? 'absent' : state === 'completed' ? 'completed' : 'running';
@@ -46,6 +46,13 @@ export async function partProgress(directory: string, section: string, groups: a
     ];
 
     const mark = (phase: Phase, marker: StepStatus, hasProduct: boolean, detail: string) => {
+      if (completed) {
+        const key = section + '/' + partSteps[phase] + '/' + layerItem(groupDepth(node.id));
+        const status = completed.has(key) ? 'done' : 'unrecorded';
+        node.webPhases[phase] = status;
+        node.webMessages[phase] = statusLabel(status);
+        return;
+      }
       const request = work?.[phase]?.request;
       const call = request ? batches.get(request) : undefined;
       const status = partStepStatus(marker, !!activeSince, unassignedFailure, call, hasProduct);

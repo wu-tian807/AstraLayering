@@ -6,11 +6,12 @@ import { mapSteps, maskSteps } from '../.agents/skills/live2d-maker/shadow/steps
 import { partFiles, shadowStep } from '../.agents/skills/live2d-maker/shared/step-paths.js';
 import { clothingModeLocked, readClothingDecision } from '../.agents/skills/live2d-maker/shared/part/dressup.ts';
 import { kraTaskPaths } from '../.agents/skills/live2d-maker/shared/kra-paths.ts';
+import { isModelSection, modelSectionIds, type ModelSectionId } from '../.agents/skills/live2d-maker/shared/model-sections.ts';
 import { sectionIds } from '../.agents/skills/live2d-maker/shared/workflow-graph.ts';
 import { visibleTaskFile } from '../.agents/skills/live2d-maker/shared/run-layout.ts';
 import { listSteps } from '../.agents/skills/live2d-maker/workflow/step-actions.ts';
 import { observeRun, readRun, type TaskRun } from '../.agents/skills/live2d-maker/workflow/state.ts';
-import { LayoutError } from '../.agents/skills/live2d-maker/workflow/layout.ts';
+import { archivedSteps, LayoutError } from '../.agents/skills/live2d-maker/workflow/layout.ts';
 import { steps as personSteps } from '../.agents/skills/live2d-maker/raster-layering/steps.ts';
 import { steps as clothingSteps } from '../.agents/skills/live2d-maker/clothing-raster-layering/steps.ts';
 import { steps as assemblySteps } from '../.agents/skills/live2d-maker/character-assembly/steps.ts';
@@ -24,9 +25,7 @@ import { canStopTask } from '../.agents/skills/live2d-maker/workflow/control.ts'
 import { exportableRun } from '../.agents/skills/live2d-maker/workflow/export.ts';
 import { kritaRecordFile, kritaSlotsInUse, readKritaRecord } from '../.agents/skills/live2d-maker/shared/krita/section-krita.ts';
 import { nineAxisProgress } from './nine-axis-progress.ts';
-import { bodyNineAxisProgress } from './body-nine-axis-progress.ts';
-import { facialRigProgress } from './facial-rig-progress.ts';
-import { defaultMotionProgress } from './default-motion-progress.ts';
+import { modelProgress } from './model-progress.ts';
 import { executionIndex } from './execution-index.ts';
 import { executionStatus, aggregateStatus, type ExecutionStatus } from './execution-state.js';
 
@@ -55,7 +54,7 @@ export async function summary(directory: string, name: string) {
 // parallel dispatch reports its actual members instead of a guessed plan.
 function plannedRounds(section: string, steps: string[], knowledge?: string) {
   const plans: Record<string, { id: string; title: string }[]> = {};
-  if (!['body-nine-axis', 'facial-rig', 'default-motion'].includes(section)) return plans;
+  if (!isModelSection(section) || section === 'nine-axis') return plans;
   for (const step of steps) {
     try {
       const rounds = stepKnowledge(section, step, knowledge).rounds('main');
@@ -75,7 +74,10 @@ export async function snapshot(directory: string, name: string, dir: string, kno
   });
   const fileVersions: Record<string, string> = {};
   const files = await inventory(directory, fileVersions), fileSet = new Set(files);
-  const indexed = await executionIndex(directory, record.run?.executions ?? {}, fileSet, errors, record.run?.archive ? record.run.delivered : undefined)
+  const archive = record.run?.archive ? record.run : undefined;
+  const completedKeys = archive && new Set(archivedSteps(archive));
+  const indexed = await executionIndex(directory, record.run?.executions ?? {}, fileSet, errors,
+    completedKeys && Object.fromEntries([...completedKeys].map(key => [key, archive?.delivered?.[key] ?? []])))
     .catch(error => { errors.push(String(error)); return new Map<string, never>(); });
   const optional = async (path: string) => jsonFile(directory, path).catch(error => { errors.push(String(error)); return undefined; });
   const exists = async (path: string) => {
@@ -95,7 +97,7 @@ export async function snapshot(directory: string, name: string, dir: string, kno
   // Slots held machine-wide, read once a section of this task holds or awaits one.
   let kritaInUse: number | undefined;
   for (const id of sectionIds) {
-    if (id === 'nine-axis') continue; // Parallel child observation is handled below.
+    if (isModelSection(id)) continue; // Model sections also expose round progress below.
     // The character and clothing lanes run side by side: several sections can be active at once.
     const current = !!record.run?.activeSections?.includes(id);
     const saved = record.run?.sections[id];
@@ -118,7 +120,7 @@ export async function snapshot(directory: string, name: string, dir: string, kno
       try { validateGroups(document?.groups ?? []); groups = document?.groups ?? []; }
       catch (error) { errors.push(id + ': ' + String(error)); }
       const failedSince = !active && failed && current ? record.run?.runner?.startedAt : undefined;
-      const progress = await partProgress(directory, id, groups, fileSet, errors, active ? record.run?.runner?.startedAt : undefined, failedSince, failed, indexed.get(id));
+      const progress = await partProgress(directory, id, groups, fileSet, errors, active ? record.run?.runner?.startedAt : undefined, failedSince, failed, indexed.get(id), completedKeys);
       Object.assign(states, progress.states); Object.assign(messages, progress.messages);
       if (id === 'part-layering' && subject?.mode === 'blocked') {
         states.subject = states.preparation = 'failed';
@@ -148,7 +150,7 @@ export async function snapshot(directory: string, name: string, dir: string, kno
         if ('review' in step && step.review) {
           for (const phase of ['draw', 'review-01', 'repair-01', 'review-02', 'repair-02']) {
             const unit = execution?.units.find(item => item.id === phase);
-            states[phase] = unit?.state === 'completed' ? 'done' : completed ? 'skipped'
+            states[phase] = unit?.state === 'completed' ? 'done' : completed && !archive ? 'skipped'
               : !unit ? 'pending' : unit.state === 'running' ? states[step.id] : statusOf(unit.state);
             if (states[phase] === 'throttled' || settling && states[phase] === 'running') messages[phase] = messages[step.id];
           }
@@ -176,7 +178,6 @@ export async function snapshot(directory: string, name: string, dir: string, kno
     const summary = aggregateStatus(sectionSteps);
     let status: Status = summary === 'done' ? 'done' : active ? summary === 'throttled' ? 'throttled' : 'running'
       : failed ? 'failed' : summary;
-    if (record.run?.archive && saved?.status === 'completed') status = 'done';
     // A clothing lane skipped for lack of a dress-up is complete with nothing to make.
     const skipped = !active && (saved?.skipped || markedNoClothing && id.startsWith('clothing-'));
     if (skipped) {
@@ -193,28 +194,41 @@ export async function snapshot(directory: string, name: string, dir: string, kno
     sections.push({ id, ...(id === 'shadow' ? { mode: 'mask' } : {}), status, states, messages, products, groups, steps,
       threadId, summary: skipped ? clothing?.reason ?? saved?.summary : saved?.summary, ...(skipped ? { skipped: true } : {}) });
   }
-  const nineSaved = record.run?.sections['nine-axis'];
-  sections.push({ ...await nineAxisProgress(directory, fileSet, errors, {
-    index: indexed.get('nine-axis') ?? null,
-    active: record.runnerAlive && record.lockHeld && record.run?.activeSections?.includes('nine-axis') && nineSaved?.status !== 'failed' && nineSaved?.status !== 'blocked',
-    failed: nineSaved?.status === 'failed' || nineSaved?.status === 'blocked',
-    since: record.run?.runner?.startedAt, reason: nineSaved?.status === 'failed' || nineSaved?.status === 'blocked' ? nineSaved.summary : undefined,
-  }), summary: nineSaved?.summary, ...(nineSaved?.skipped ? { skipped: true } : {}) });
   const bodyKrita = await readKritaRecord(join(directory, 'body-nine-axis', kritaRecordFile));
-  sections.push(await bodyNineAxisProgress(directory, fileSet, errors, !!bodyKrita || record.lockHeld, indexed.get('body-nine-axis') ?? null));
-  sections.push(await facialRigProgress(directory, fileSet, errors, record.lockHeld, indexed.get('facial-rig') ?? null));
-  sections.push(await defaultMotionProgress(directory, fileSet, errors, record.lockHeld, indexed.get('default-motion') ?? null));
+  const modelActivity = (id: ModelSectionId) => {
+    const saved = record.run?.sections[id];
+    const failed = saved?.status === 'failed' || saved?.status === 'blocked';
+    const index = indexed.get(id) ?? null;
+    const standalone = !record.runnerAlive && (id === 'body-nine-axis' && !!bodyKrita ||
+      record.lockHeld && Object.values(index?.steps ?? {}).some(entry => entry.state === 'running' || entry.state === 'saving'));
+    const active = standalone || (record.runnerAlive && record.lockHeld && !failed && !!record.run?.activeSections?.includes(id));
+    return { index, archive: !!archive, active, failed: !active && failed, since: standalone ? undefined : record.run?.runner?.startedAt,
+      reason: failed ? saved?.summary : undefined };
+  };
+  for (const id of modelSectionIds) {
+    const saved = record.run?.sections[id], activity = modelActivity(id);
+    const section = id === 'nine-axis' ? await nineAxisProgress(directory, fileSet, errors, activity)
+      : (await modelProgress(directory, fileSet, errors, id, activity)).section;
+    sections.push({ ...section, summary: saved?.summary, ...(saved?.skipped ? { skipped: true } : {}) });
+  }
   // Every section, including nine-axis, reads the existing machine-wide slot
   // record. Artifacts and runner history cannot establish a Krita reservation.
   const blocked = new Set(Object.entries(record.run?.sections ?? {}).filter(([, saved]) => saved?.status === 'blocked').map(([id]) => id));
   const stopped = !record.runnerAlive && !record.lockHeld;
   const observedSections = await Promise.all(sections.map(async section => {
+    if (archive) {
+      const saved = archive.sections[section.id as keyof typeof archive.sections];
+      if (saved?.status === 'completed') section.status = saved.skipped ? 'skipped' : 'done';
+      for (const [key, status] of Object.entries(section.states)) {
+        if (status === 'pending') section.states[key] = saved?.skipped ? 'skipped' : 'unrecorded';
+      }
+    }
     const record = section.id === 'body-nine-axis' ? bodyKrita : await readKritaRecord(section.id in workflowDefinitions ? join(directory, 'agents', section.id + '-' + kritaRecordFile) : join(directory, section.id, kritaRecordFile));
     const krita = !record ? null : { state: record.state, since: record.since, limit: record.limit,
       ...(record.state === 'running' ? { pid: record.pid, version: record.version, startedAt: record.startedAt } : {}) };
     const observed = indexed.get(section.id);
     const outputs = observed ? Object.fromEntries(Object.entries(observed.steps).filter(([, entry]) => entry.outputs?.length).map(([stepId, entry]) => [stepId, entry.outputs!])) : undefined;
-    const unitPlans = plannedRounds(section.id, Object.keys(section.states), knowledge);
+    const unitPlans = archive ? {} : plannedRounds(section.id, Object.keys(section.states), knowledge);
     const view = { ...section, krita, unitPlans, ...(observed && { versions: observed.versions, units: observed.units, replies: observed.replies, workspaces: observed.workspaces, latest: observed.latest,
       ...(outputs && Object.keys(outputs).length && { outputs }),
       ...(observed.threadId && { threadId: observed.threadId }) }) };
