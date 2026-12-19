@@ -11,6 +11,8 @@ import sharp from 'sharp';
 import { lattice, meshIndices, type HeadNineAxis, type Point } from '../../shared/nine-axis-model.js';
 import type { PhysicsDocument } from '../../shared/physics.js';
 import { buildCubismIR } from '../ir-builder.ts';
+import { lowerShadowMasks } from '../shadow-masks.ts';
+import { parseRigCatalog } from '../../shared/deformer/kra-catalog.ts';
 import { lowerModelForMoc3V5 } from '../export-cubism.ts';
 import { trimMesh } from '../mesh-trim.ts';
 import { bakePhysics } from '../physics-bake.ts';
@@ -64,6 +66,72 @@ function atlasTestIr(
     vtube: undefined,
   };
 }
+
+test('MOC3 uses one moving receiver mask across shared shadows without duplicating visible paint', async () => {
+  const ids = Array.from({ length: 4 }, () => randomUUID());
+  const { layers } = parseRigCatalog('<DOC><IMAGE width="512" height="512"><layers>' + ids.map(uuid =>
+    `<layer name="part" uuid="{${uuid}}" nodetype="paintlayer" visible="1" opacity="255"/>`).join('') +
+    '</layers></IMAGE></DOC>');
+  const png = await sharp({ create: { width: 10, height: 10, channels: 4, background: 'white' } }).png().toBuffer();
+  const asset = { id: randomUUID(), name: 'tile', width: 10, height: 10, bytes: png.length };
+  const ir = atlasTestIr([asset], ids.map(id => ({ runtimeId: 'ArtMesh_' + id.replaceAll('-', '') })), new Map([[asset.id, png]]));
+  const { model } = ir;
+  const [right, left, shade, other] = model.meshes;
+  const parameter = randomUUID(), sway = randomUUID();
+  model.parameters.push({ id: parameter, runtime_id: 'Pose', name: 'Pose', minimum: 0, maximum: 1, default_value: 0 },
+    { id: sway, runtime_id: 'Sway', name: 'Sway', minimum: 0, maximum: 1, default_value: 0, kind: 'blend_shape' });
+  right.axes = [{ parameter, keys: [0, 1] }];
+  right.forms = [0, 1].map(k => ({ keys: [k], positions: right.vertices, opacity: 1 - k }));
+  right.morphs = [{ parameter: sway, keys: [0, 1], baseIndex: 0,
+    positions: [right.vertices.map(() => [0, 0]), right.vertices.map(() => [3, 4])] }];
+  for (const m of [shade, other]) m.clipBy = [right.id, left.id];
+  const original = structuredClone(right);
+  lowerShadowMasks(model, layers, ids.slice(2).map(shadowLayerUuid => ({
+    shadowLayerUuid, casterLayerUuids: [], receiverLayerUuids: ids.slice(0, 2),
+  })), ir.diagnostics);
+  assert.deepEqual(right, original);
+  assert.equal(model.meshes.length, 5);
+  const proxy = model.meshes[4];
+  assert.deepEqual(shade.clipBy, [proxy.id, left.id]);
+  assert.deepEqual(other.clipBy, shade.clipBy);
+  assert.equal(proxy.assetId, right.assetId);
+  assert.ok(proxy.forms.every(f => f.opacity === 0));
+  assert.deepEqual(proxy.morphs[0].positions[1][0], [.3, -.4]);
+  const warp = model.deformers[0];
+  assert.ok(warp.kind === 'warp');
+  assert.equal(proxy.parentId, warp.id);
+  assert.deepEqual(warp.forms[0].positions, [[0, 10], [10, 10], [0, 0], [10, 0]]);
+  assert.deepEqual(warp.forms.at(-1)!.positions, Array(4).fill([0, 10]));
+  const result = await runCubismWasm({ operation: 'encode', format: 'moc3', name: 'shared', model }, [png]);
+  assert.ok(result.bytes.includes(Buffer.from(proxy.runtimeId + '\0')));
+});
+
+test('a projection survives either active caster and disappears when both switches turn off', () => {
+  const ids = ['a', 'b', 'target', 'shadow'];
+  const { layers } = parseRigCatalog('<DOC><IMAGE width="512" height="512"><layers>' + ids.map(uuid =>
+    `<layer name="part" uuid="{${uuid}}" nodetype="paintlayer" visible="1" opacity="255"/>`).join('') +
+    '</layers></IMAGE></DOC>');
+  const ir = atlasTestIr([], ids.map(id => ({ runtimeId: 'ArtMesh_' + id })), new Map());
+  const { model } = ir;
+  for (const mesh of model.meshes.slice(0, 2)) {
+    const parameter = randomUUID();
+    model.parameters.push({ id: parameter, runtime_id: mesh.name, name: mesh.name, minimum: 0, maximum: 1, default_value: 0 });
+    mesh.axes = [{ parameter, keys: [0, 1] }];
+    mesh.forms = [0, 1].map(k => ({ keys: [k], positions: mesh.vertices, opacity: 1 - k }));
+  }
+  model.meshes[3].clipBy = [model.meshes[2].id];
+  lowerShadowMasks(model, layers, [{ shadowLayerUuid: 'shadow', casterLayerUuids: ['a', 'b'],
+    receiverLayerUuids: ['target'] }], ir.diagnostics);
+  const joint = model.deformers[0];
+  assert.ok(joint.kind === 'warp');
+  assert.equal(joint.axes.length, 2);
+  assert.equal(model.meshes[3].parentId, joint.id);
+  for (const form of joint.forms) {
+    const area = Math.abs((form.positions[1][0] - form.positions[0][0]) * (form.positions[2][1] - form.positions[0][1]));
+    assert.equal(area, form.keys.every(k => k === 1) ? 0 : 100);
+  }
+  assert.deepEqual(ir.diagnostics, []);
+});
 
 function gridPoints(bbox: [number, number, number, number], cols = 2, rows = 2): Point[] {
   const raw = lattice({ id: '', level: 'face', keyforms: {}, bbox, cols, rows });

@@ -273,6 +273,32 @@ test('completed v3 KRA, group masking, native parameters and physics reach the C
   assert.equal(native.bytes[4], 5);
   assert.ok(native.bytes.includes(Buffer.from(roll.runtimeId + '\0')));
 
+  // Author a child before its parent. Its translation rotates with the
+  // parent and a pure additive joint has just one rest form.
+  const joints = structuredClone(rotated);
+  joints.deformers.deformers[0].parent = 'Wrist';
+  joints.deformers.deformers.unshift({ id: 'Wrist', parent: 'Roll', kind: 'rotation', pivot: [36, 33] });
+  joints.parameters.parameters.push({ id: 'Drive', min: 0, max: 1, default: 0 });
+  joints.parameters.bindings.push({ id: 'drive', mode: 'blend', source: 'motion',
+    axes: [{ parameterId: 'Drive', keys: [0, 1] }], keyforms: { 0: 'rest', 1: 'forward' } });
+  joints.forms.get('motion')!.poses.forward = { Wrist: { rotation: { translate: [7, 5], angle: -30 } } };
+  const chain = prepareRigPoses(joints, [], 'hybrid');
+  const tip: typeof hairMesh = { ...hairMesh, parentId: '', morphs: [], axes: [], forms: [], clipBy: [] };
+  chain.bake(new Map([[hair, { ...target, bounds: [...target.bounds], paintBounds: [...target.paintBounds],
+    mesh: tip, groupMask: false }]]), true);
+  const [shoulder, wrist] = chain.deformers;
+  assert.ok(shoulder.kind === 'rotation' && wrist.kind === 'rotation');
+  assert.equal(wrist.parentId, shoulder.id);
+  assert.equal(tip.parentId, wrist.id);
+  assert.deepEqual(wrist.forms[0].origin, [8, 12]);
+  assert.deepEqual(wrist.morphs![0].deltas[1].origin, [7, -5]);
+  assert.ok(Math.abs(wrist.morphs![0].deltas[1].angle - 30) < 1e-6);
+  assert.deepEqual(tip.vertices[0], [-36, 33]);
+  const encodedChain = await runCubismWasm({ ...request, format: 'moc3', operation: 'encode',
+    model: { ...hybridModel, meshes: [tip], parameters: chain.parameters, deformers: chain.deformers,
+      physics: chain.physics?.persistent } }, textures);
+  assert.ok(encodedChain.bytes.includes(Buffer.from(wrist.runtimeId + '\0')));
+
   // A moving aperture and its contents must share the same native root even
   // when an independent BlendShape changes the pivot in parent coordinates.
   const offset = structuredClone(rotated);

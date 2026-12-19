@@ -176,10 +176,21 @@
           >
             ☼ 移动光源
           </button>
+          <button id="moc3-open" hidden title="选择本机已导出的模型文件夹，使用同一帧参数对照">MOC3 对照</button>
+          <input id="moc3-files" type="file" webkitdirectory multiple hidden>
+          <span id="moc3-controls" hidden>
+            <select id="moc3-mode" aria-label="对照方式">
+              <option value="pair">并排</option><option value="overlay">叠加</option><option value="diff">差分</option>
+            </select>
+            <input id="moc3-opacity" type="range" min="0" max="100" value="50" aria-label="MOC3 叠加比例" hidden>
+            <button id="moc3-close">结束对照</button>
+          </span>
           <span id="zoom">100%</span>
         </div>
         <div class="viewport" id="drop-zone">
           <canvas id="stage" aria-label="角色光照预览"></canvas>
+          <canvas id="moc3-output" aria-label="工作台与 MOC3 同帧对照" hidden></canvas>
+          <div id="moc3-status" role="status" hidden></div>
           <div id="empty-state">
             <div class="file-symbol">＋</div>
             <b>打开项目</b>

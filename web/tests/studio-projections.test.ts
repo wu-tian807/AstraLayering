@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createShadowVisibility, includeVisibleShadows, readShadowTable } from '../../.agents/skills/live2d-maker/shared/deformer/shadow-visibility.js';
+import type { EvaluatedDrawable } from '../../.agents/skills/live2d-maker/shared/deformer/types.js';
 import { projectionLayers, projectionOnlyEdit } from '../studio/projection-model.js';
 import { presets, validateSettings } from '../studio/lighting-model.js';
 
@@ -54,6 +55,28 @@ test('linked projection visibility uses both endpoints, their parents and the sa
   assert.deepEqual([...createShadowVisibility(selected, bindings).hidden()], ['shade']);
   face.set('hair-group', true); face.set('lock', true);
   assert.equal(includeVisibleShadows(layers, bindings, face, new Map([['shade', false]]))?.get('shade'), false);
+});
+
+test('animated shadow receivers contribute only their live outlines and preserve a narrower authored clip', () => {
+  const links = [{ shadowLayerUuid: 'shadow', casterLayerUuids: ['caster'], receiverLayerUuids: ['left', 'right'] }];
+  const ids = ['caster', 'left', 'right', 'shadow'];
+  const table = createShadowVisibility(ids.map(id => ({ id, visible: id !== 'right' })), { shadows: links });
+  const drawables = ids.map((id): EvaluatedDrawable => ({
+    id, visible: id !== 'left', enabled: true, opacity: 1, drawOrder: 0, blendMode: 'normal', doubleSided: true,
+    textureRepeat: false, positions: new Float32Array(), uvs: new Float32Array(), indices: new Uint32Array(),
+    multiplyColor: [1, 1, 1], screenColor: [0, 0, 0],
+  }));
+  const frame = { drawables, parameters: {} };
+  const shadow = () => table.apply(frame).drawables[3];
+  assert.deepEqual(shadow().clip?.by, ['right']);
+  assert.equal(frame.drawables[3].clip, undefined);
+  drawables[3].clip = { by: ['left', 'mask'] };
+  assert.deepEqual(shadow().clip?.by, ['mask']);
+  assert.deepEqual(drawables[3].clip.by, ['left', 'mask']);
+  drawables[1].visible = true;
+  assert.deepEqual(shadow().clip?.by, ['left', 'mask']);
+  drawables[0].opacity = 0;
+  assert.equal(shadow().visible, false);
 });
 
 test('Lighting blend has bounded endpoints and old recipes keep full MToon lighting', () => {

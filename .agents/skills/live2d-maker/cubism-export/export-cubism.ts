@@ -6,12 +6,13 @@ import { zipSync } from 'fflate';
 import { acquireTaskLock, directoryFor, readRun, type TaskRun } from '../workflow/state.ts';
 import { assertExportReady, exportableRun, exportDestination, sourceFile } from '../workflow/export.ts';
 import { workflowKrita } from '../workflow/krita.ts';
+import { lowerShadowMasks } from './shadow-masks.ts';
 import { buildCubismIR } from './ir-builder.ts';
 import { readCubismSources, type Diagnostic } from './sources.ts';
 import { runCubismWasm, type Format } from './wasm-runner.ts';
 import { packCubismTextures } from './texture-atlas.ts';
 import { runtimeIcon } from './runtime-icon.ts';
-import { mergeIdleMotions } from '../shared/deformer/motion.js';
+import { hotkeyFile, mergeIdleMotions, triggerFile } from '../shared/deformer/motion.js';
 import { resolveExpressionFade } from '../shared/deformer/expression.js';
 import type { VTubeDocument } from '../shared/deformer/types.js';
 import type { Mode } from './poses.ts';
@@ -171,7 +172,7 @@ function packageMotions(ir: RuntimeIR, files: Record<string, Uint8Array>): Runti
   }
   for (const { ref, doc } of entries) {
     if (ref.role !== 'trigger') continue;
-    const file = 'animations/' + ref.id + '.motion3.json';
+    const file = 'animations/' + triggerFile(ref.id);
     if (used.has(file.toLowerCase())) throw Error('导出动画文件名冲突：' + file);
     used.add(file.toLowerCase());
     files[file] = Buffer.from(JSON.stringify(doc, null, 2));
@@ -201,7 +202,7 @@ export function runtimeVtube(name: string, vtube: VTubeDocument, hasPhysics: boo
   motions: RuntimeMotions = { triggers: [] }, expressions: RuntimeExpressions = []) {
   const hotkeys = Array.isArray(vtube.Hotkeys) ? vtube.Hotkeys.map(key =>
     (key?.Action === 'TriggerAnimation' || key?.Action === 'ToggleExpression') && typeof key.File === 'string'
-      ? { ...key, File: basename(key.File) } : key) : [];
+      ? { ...key, File: hotkeyFile(key.File) } : key) : [];
   for (const trigger of motions.triggers) {
     const file = basename(trigger.file);
     if (hotkeys.some(key => key?.Action === 'TriggerAnimation' && key.File === file)) continue;
@@ -239,7 +240,10 @@ async function encode(root: string, run: TaskRun, options: CubismOptions): Promi
     const upstream = reportFor(ir.diagnostics, ir.model);
     if (!upstream.ok) throw new CubismPolicyError(upstream);
     const layers = ir.model.assets.length;
-    if (options.format === 'moc3') lowerModelForMoc3V5(ir.model);
+    if (options.format === 'moc3') {
+      lowerModelForMoc3V5(ir.model);
+      if (sources.rig) lowerShadowMasks(ir.model, sources.rig.layers, sources.shadows, ir.diagnostics);
+    }
     await packCubismTextures(ir);
     const result = await runCubismWasm({ operation: 'encode', format: options.format, name: options.name, model: ir.model }, ir.model.assets.map(asset => ir.pngs.get(asset.id)!));
     const final = reportFor(mergeDiagnostics(ir.diagnostics, result.diagnostics), ir.model, layers);

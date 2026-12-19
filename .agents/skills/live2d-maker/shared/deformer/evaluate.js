@@ -209,7 +209,7 @@ function indexBindings(bindings, groups) {
   return { tracks, grids };
 }
 
-function topologicalOrder(defs) {
+export function topologicalOrder(defs) {
   const nodes = new Map(defs.map(d => [d.id, d]));
   const done = new Set(), result = [];
   for (const def of defs) {

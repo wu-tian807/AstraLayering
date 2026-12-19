@@ -274,7 +274,7 @@ export class RigRenderer {
 
   ensureMesh(drawable) {
     let entry = this.meshes.get(drawable.id);
-    const texture = this.textures.get(drawable.id);
+    const texture = this.textures.get(drawable.textureId ?? drawable.id);
     if (!texture) return null;
     const vertexCount = drawable.positions.length / 2;
     const indexCount = drawable.indices.length;
@@ -521,7 +521,7 @@ export class RigRenderer {
           if (clipBox) {
             for (const id of clip.by) {
               const ref = entryById.get(id);
-              if (ref?.drawable.enabled) paint(ref, buffer, ref.drawable.opacity, true, null, false, false, clipBox);
+              if (ref?.drawable.enabled) paint(ref, buffer, ref.drawable.maskOpacity ?? ref.drawable.opacity, true, null, false, false, clipBox);
             }
           }
           lastClip = key;

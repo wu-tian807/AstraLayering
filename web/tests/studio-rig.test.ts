@@ -1180,6 +1180,93 @@ test('Studio lists both upstream groups on a mixed physics input', async t => {
   for (const label of ['ParamShared', '混合', '呼吸', '转头']) assert.ok(input.includes(label), input);
 });
 
+test('Studio reads hold and toggle from the snapshot and matches native geometry to the same solved input', async t => {
+  const page = await openPage(t);
+  if (!page) return;
+  const f = await createCubismFixture(t, { withPhysics: true });
+  f.snapshot.motions = { version: 1, kind: 'motions', motions: [
+    { id: 'pose', name: 'Pose', role: 'trigger', source: 'sample', fadeIn: 0 },
+  ] };
+  f.snapshot.animations = new Map([['sample', {
+    Version: 3 as const, Meta: { Duration: .1, Fps: 30, Loop: false, AreBeziersRestricted: true, CurveCount: 1,
+      TotalSegmentCount: 1, TotalPointCount: 2, UserDataCount: 0, TotalUserDataSize: 0 },
+    Curves: [{ Target: 'Parameter' as const, Id: 'ParamBlush', Segments: [0, 0, 0, .1, 1] }],
+  }]]);
+  f.snapshot.vtube = { ...f.snapshot.vtube, ParameterSettings: [], Hotkeys: [
+    { Action: 'TriggerAnimation', File: 'pose.motion3.json', StopsOnLastFrame: true },
+  ] };
+  await saveStepSnapshot(f.project, f.stepDir, f.snapshot);
+  const { url } = await startWorkbench(t, { defaultDir: f.dir, settingsPath: join(f.root, 'settings.json') });
+  await page.goto(url + '/studio?folder=' + encodeURIComponent(f.project) + '&workspace=rig');
+  await page.waitForSelector('#moc3-open');
+  await page.click('#motions-tab');
+  const pose = page.locator('#rig-triggers [data-motion-id="pose"]');
+  await pose.getByRole('button', { name: 'Pose' }).click();
+  await pose.getByText('保持中').waitFor();
+  assert.equal(await page.evaluate(() => (window as any).studioDiagnostics().rig.params.ParamBlush), 1);
+  await pose.getByRole('button', { name: 'Pose' }).click();
+  await page.waitForFunction(() => (window as any).studioDiagnostics().rig.params.ParamBlush === 0);
+
+  const native = await page.evaluate(async () => {
+    const path = '/studio/moc3-compare.js';
+    const { nativeFrame, physicsCopies } = await import(path);
+    const output = (Id: string) => ({ Destination: { Id }, VertexIndex: 2, Type: 'X', Weight: 100, Scale: 1 });
+    const links = physicsCopies({ PhysicsSettings: [{ Output: [output('A'), output('ParamBlendLink1')] }] }, new Set(['A']));
+    const data = new Float32Array([0, 0, 1, 1, 1, 1, 0, 0, 0, 0, -.25, .125]);
+    const frame = nativeFrame({ origin: [32, 32], ppu: 64, drawables: [
+      { id: 'mask', uvs: [0, 0], masks: ['other'], flags: 10 },
+    ] }, data.buffer);
+    const d = frame.drawables[0];
+    return { links, xy: [...d.positions], opacity: d.opacity, mask: d.maskOpacity, blend: d.blendMode, clip: d.clip };
+  });
+  assert.deepEqual(native, { links: [['ParamBlendLink1', 'A']], xy: [16, 24], opacity: 0, mask: 1,
+    blend: 'multiply', clip: { by: ['other'], invert: true } });
+  const invalid = await page.request.post(url + '/api/studio/moc3/open', { data: Buffer.from('invalid'),
+    headers: { 'Content-Type': 'application/octet-stream' } });
+  assert.equal(invalid.status(), 400);
+});
+
+test('MOC3 comparison loads a folder, draws the matched frame in each mode and closes the Core session', async t => {
+  const page = await openPage(t);
+  if (!page) return;
+  const f = await createCubismFixture(t);
+  const { url } = await startWorkbench(t, { defaultDir: f.dir, settingsPath: join(f.root, 'settings.json') });
+  const pack = join(f.root, 'runtime');
+  await mkdir(pack);
+  await writeFile(join(pack, 'runtime.model3.json'), JSON.stringify({ FileReferences: {
+    Moc: 'runtime.moc3', Textures: ['page.png'],
+  } }));
+  await writeFile(join(pack, 'runtime.moc3'), 'stub');
+  await writeFile(join(pack, 'page.png'), await pngBytes('#00ff00'));
+  // Keep the browser test independent of the optional, locally installed SDK.
+  await page.route('**/api/studio/moc3/open', route => route.fulfill({ json: { session: 'stub', model: {
+    canvas: [64, 64], origin: [32, 32], ppu: 64, params: f.snapshot.parameters.parameters.map(p => p.id),
+    drawables: [{ id: 'part', flags: 4, textureId: 0, masks: [], uvs: [0, 0, 1, 0, .5, 1], indices: [0, 1, 2] }],
+  } } }));
+  const frame = new Float32Array([1, 0, 1, 1, 1, 1, 0, 0, 0, 0, -.5, -.5, .5, -.5, 0, .5]);
+  await page.route('**/api/studio/moc3/frame', route => route.fulfill({ body: Buffer.from(frame.buffer) }));
+  await page.goto(url + '/studio?folder=' + encodeURIComponent(f.project) + '&workspace=rig');
+  await page.waitForSelector('#moc3-open');
+  await page.locator('#moc3-files').setInputFiles(pack);
+  await page.waitForSelector('#moc3-output', { state: 'visible' });
+  await page.selectOption('#moc3-mode', 'overlay');
+  await page.locator('#moc3-opacity').fill('100');
+  await page.waitForFunction(() => {
+    const canvas = document.querySelector<HTMLCanvasElement>('#moc3-output')!;
+    const [r, g, b] = canvas.getContext('2d')!.getImageData(canvas.width / 2, canvas.height / 2, 1, 1).data;
+    return r < 10 && g > 245 && b < 10;
+  });
+  await page.selectOption('#moc3-mode', 'diff');
+  await page.waitForFunction(() => {
+    const canvas = document.querySelector<HTMLCanvasElement>('#moc3-output')!;
+    return canvas.getContext('2d')!.getImageData(0, 0, 1, 1).data[0] === 0;
+  });
+  const close = page.waitForRequest('**/api/studio/moc3/close');
+  await page.click('#moc3-close');
+  assert.equal((await close).postDataJSON().session, 'stub');
+  assert.ok(await page.locator('#moc3-output').isHidden());
+});
+
 test('Studio plays inherited idle, toggles it independently and triggers and auditions clips on the live rig', async t => {
   const page = await openPage(t);
   if (!page) return;

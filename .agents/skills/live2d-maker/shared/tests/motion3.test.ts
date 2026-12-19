@@ -132,6 +132,47 @@ test('idles run together, triggers override, stop, fade automatically and reset,
   assert.equal(add.playing, false);
 });
 
+test('VTS hotkeys hold exactly the last sample, replace a running pose and toggle without affecting idle', () => {
+  const pose = clip('x', .1);
+  pose.Curves[0].Segments[7] = 1;
+  const second = { ...trigger, id: 'other' };
+  const ordinary = { ...trigger, id: 'ordinary' };
+  const vtube = { ParameterSettings: [], Hotkeys: [
+    { Action: 'TriggerAnimation', File: 'animations\\tap.motion3.json', StopsOnLastFrame: true },
+    { Action: 'TriggerAnimation', File: 'animations/other.motion3.json', StopsOnLastFrame: true },
+    { Action: 'TriggerAnimation', File: 'ordinary.motion3.json', IsActive: false, StopsOnLastFrame: true },
+  ] };
+  const player = createMotionPlayer(manifest(idle, trigger, second, ordinary),
+    new Map([[idle.source, clip('y')], [trigger.source, pose]]), vtube);
+  player.trigger('other');
+  player.step(.025);
+  player.trigger('tap');
+  assert.deepEqual(player.state().filter(s => s.playing).map(s => s.id), [idle.id, 'tap']);
+  player.step(1);
+  near(player.apply({}).x, 1);
+  near(player.apply({}).y, .975);
+  player.idleEnabled = false;
+  assert.equal(player.playing, false);
+  assert.equal(player.state()[1].held, true);
+  player.step(2);
+  assert.equal(player.state()[1].time, .1);
+  player.trigger('other');
+  assert.equal(player.state()[1].playing, false);
+  player.step(.1);
+  player.trigger('other');
+  assert.deepEqual(player.apply({ x: .4 }), { x: .4 });
+  player.trigger('tap');
+  player.step(.1);
+  player.stop('tap');
+  player.step(.25);
+  near(player.apply({}).x, .5);
+  player.step(.25);
+  assert.deepEqual(player.apply({}), {});
+  player.trigger('ordinary');
+  player.step(.2);
+  assert.deepEqual(player.apply({}), {});
+});
+
 test('idle merge tiles independent periods, events and handles, recalculating standard statistics', () => {
   const a = clip(), b = clip('y', 3);
   a.Curves[0].Segments = [0, 0, 1, 0, 1, 1, 1, 2, 0];

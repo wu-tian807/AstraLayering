@@ -195,6 +195,9 @@ export interface KraLayerSnapshot {
 }
 export interface EvaluatedDrawable {
   id: string;
+  /** Optional atlas page and raw mask coverage supplied by the native Core renderer. */
+  textureId?: string;
+  maskOpacity?: number;
   positions: Float32Array;
   uvs: Float32Array;
   indices: Uint32Array;

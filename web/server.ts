@@ -33,6 +33,7 @@ import { exportCompletedRun } from '../.agents/skills/live2d-maker/workflow/expo
 import { buildCubism, CubismPolicyError, cubismChoices, inspectCubism } from '../.agents/skills/live2d-maker/cubism-export/export-cubism.ts';
 import { LayerCompositor } from './layer-compositor.ts';
 import { artifactVersion, isStudioPath, studioProject, studioFile } from './studio-project.ts';
+import { Moc3Sessions } from './moc3.ts';
 import { RigMaterials, type RigLayerExporter } from './rig-materials.ts';
 import { studioCatalog, studioAsset, studioReviews, saveStudioReview } from './studio.ts';
 import { createUpdateCheck } from './update-check.ts';
@@ -192,6 +193,7 @@ export async function createWorkbench({ settingsPath = join(root, '.web/settings
   const thumbnails = new SVGThumbnails();
   const kraPreviews = new KRAPreviews();
   const rigMaterials = new RigMaterials(studioKrita, rigExporter);
+  const moc3 = new Moc3Sessions();
   const rigSnapshotJson = new WeakMap<object, Buffer>();
   const server = createServer(async (request, response) => {
     const url = new URL(request.url ?? '/', 'http://localhost'), path = url.pathname;
@@ -206,6 +208,25 @@ export async function createWorkbench({ settingsPath = join(root, '.web/settings
         const origin = request.headers.origin;
         if ((origin && new URL(origin).host !== request.headers.host) || request.headers['sec-fetch-site'] === 'cross-site') {
           json({ error: '不接受跨站运行操作' }, 403); return;
+        }
+        if (path.startsWith('/api/studio/moc3/')) {
+          if (!['::1', '127.0.0.1', '::ffff:127.0.0.1'].includes(request.socket.remoteAddress ?? '')) {
+            json({ error: 'MOC3 对照仅限本机' }, 403); return;
+          }
+          if (path === '/api/studio/moc3/open') {
+            const data = await moc3.open(request);
+            if (response.destroyed) { moc3.close(data.session); return; }
+            response.once('close', () => { if (!response.writableFinished) moc3.close(data.session); });
+            json(data, 201); return;
+          }
+          const { session, params } = await body(request);
+          if (path === '/api/studio/moc3/close') { moc3.close(session); json({}); return; }
+          if (path === '/api/studio/moc3/frame') {
+            const data = await moc3.frame(session, params);
+            response.writeHead(200, { 'Content-Type': 'application/octet-stream' });
+            response.end(data); return;
+          }
+          json({ error: 'Not found' }, 404); return;
         }
         if (path.startsWith('/api/studio/layers/')) {
           if (path === '/api/studio/layers/open') {
@@ -421,6 +442,9 @@ export async function createWorkbench({ settingsPath = join(root, '.web/settings
             if (path.endsWith('/inspect')) { json(await inspectCubism(options)); return; }
             const result = await buildCubism(options);
             const editor = options.format === 'cmo3', filename = name + (editor ? '.cmo3' : '-moc3.zip');
+            const shadows = new Set(result.report.diagnostics.filter(item => item.code === 'SHADOW_INDEPENDENT_SOURCES')
+              .map(item => item.objectId));
+            if (shadows.size) response.setHeader('X-Astra-Shadow-Review', String(shadows.size));
             if (result.report.diagnostics.some(item => item.code === 'ICON_SKIPPED')) response.setHeader('X-Astra-Icon', 'skipped');
             response.writeHead(200, {
               'Content-Type': editor ? 'application/octet-stream' : 'application/zip', 'Content-Length': result.bytes.length,
@@ -615,7 +639,7 @@ export async function createWorkbench({ settingsPath = join(root, '.web/settings
       for (const name of ['index.js', 'uv-grid.js', 'glue.js', 'validate.js', 'physics.js', 'motion.js', 'expression.js', 'evaluate.js', 'vtube.js', 'mutate.js', 'paint.js', 'render.js', 'shadow-visibility.js']) {
         staticFiles['/studio/deformer/' + name] = '../.agents/skills/live2d-maker/shared/deformer/' + name;
       }
-      for (const name of ['document-loader.js', 'document-worker.js', 'layer-panel.js', 'layer-model.js', 'head-visibility.js', 'surface-preview.js', 'surface-worker.js', 'surface-coverage.js', 'part-maps.js', 'harmonic-fill.js', 'projection-model.js', 'projection-panel.js', 'drive-graph.js', 'motion-panel.js', 'rig-renderer.js', 'rig-paint.js', 'rig-panel.js', 'vtuber-panel.js', 'physics-panel.js', 'camera-focus.js', 'nine-axis-follow.js', 'project-discovery.js', 'project-document.js', 'presentation.js']) staticFiles['/studio/' + name] = 'studio/' + name;
+      for (const name of ['moc3-compare.js', 'document-loader.js', 'document-worker.js', 'layer-panel.js', 'layer-model.js', 'head-visibility.js', 'surface-preview.js', 'surface-worker.js', 'surface-coverage.js', 'part-maps.js', 'harmonic-fill.js', 'projection-model.js', 'projection-panel.js', 'drive-graph.js', 'motion-panel.js', 'rig-renderer.js', 'rig-paint.js', 'rig-panel.js', 'vtuber-panel.js', 'physics-panel.js', 'camera-focus.js', 'nine-axis-follow.js', 'project-discovery.js', 'project-document.js', 'presentation.js']) staticFiles['/studio/' + name] = 'studio/' + name;
       if (!staticFiles[path]) { json({ error: 'Not found' }, 404); return; }
       const type = path.endsWith('.js') ? 'text/javascript' : path.endsWith('.css') ? 'text/css' : 'text/html';
       // The shell is identical for every project. Allow history navigation to
@@ -631,7 +655,7 @@ export async function createWorkbench({ settingsPath = join(root, '.web/settings
   });
   const stopScans = () => { for (const scan of scans.values()) scan.stop(); };
   const disposeLayers = () => Promise.allSettled([compositor.dispose(), rigMaterials.dispose()]);
-  server.once('close', () => { void disposeLayers(); stopScans(); });
+  server.once('close', () => { moc3.dispose(); void disposeLayers(); stopScans(); });
   return Object.assign(server, { disposeLayers, stopScans });
 }
 if (import.meta.main) {

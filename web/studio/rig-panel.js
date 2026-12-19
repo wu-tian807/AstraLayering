@@ -6,6 +6,7 @@ import {
 import { reversedMapping, vtuberEditor } from './vtuber-panel.js';
 import { createExpressionPlayer, resolveExpressionFade, createMotionPlayer, validateExpression3Document, validateMotion3Document, createVTubeMapper, evaluateVTubeMapping, createPaintEvaluator, validateDeformerTree, validateFormGroup, validateParameters } from './deformer/index.js';
 import { createShadowVisibility } from './deformer/shadow-visibility.js';
+import { Moc3Compare } from './moc3-compare.js';
 import { RigRenderer, createRigBitmap } from './rig-renderer.js';
 import { applyBaseLayersToSnapshot, normalizeLayerUuid } from './layer-model.js';
 import { headPointerPosition, headRollInputBlocked } from '../head-motion.js';
@@ -143,6 +144,7 @@ export class RigPanel {
     this.linkedPairs = loadLinkedPairs();
     this.linkedPads = [];
     this.uiAbort = new AbortController();
+    this.compare = new Moc3Compare(this, this.uiAbort.signal);
 
     this.bindUI();
   }
@@ -202,6 +204,8 @@ export class RigPanel {
   }
 
   clear() {
+    this.compare.close();
+    $('#moc3-open').hidden = true;
     this.body?.configure(null);
     this.epoch++;
     this.controller?.abort();
@@ -330,6 +334,7 @@ export class RigPanel {
         deformers,
         parameters,
         forms,
+        vtube: data.vtube,
         motions: data.motions,
         animations: new Map(Object.entries(data.animations ?? {})),
         expressions: data.expressions,
@@ -361,7 +366,9 @@ export class RigPanel {
       this.project = project;
       this.stepDir = entry.stepDir;
       this.version = data.version;
+      this.compare.close();
       this.snapshot = snapshot;
+      $('#moc3-open').hidden = !this.active;
       this.configureMotions();
       this.configureExpressions();
       this.wantMaskGeometry = Object.values(deformers.layerOverrides ?? {}).some(o => o.clip)
@@ -1293,8 +1300,8 @@ export class RigPanel {
     this.motionTime = undefined;
     this.droppedPlayer = null;
     this.droppedMotionMeta = null;
-    const { motions, animations } = this.snapshot ?? {};
-    this.player = motions?.motions.length ? createMotionPlayer(motions, animations) : null;
+    const { motions, animations, vtube } = this.snapshot ?? {};
+    this.player = motions?.motions.length ? createMotionPlayer(motions, animations, vtube) : null;
     this.onMotionsChanged?.();
   }
 
@@ -1654,7 +1661,9 @@ export class RigPanel {
     const wasActive = this.active;
     this.inspecting = inspecting;
     this.active = active;
+    $('#moc3-open').hidden = !active || !this.snapshot;
     if (!active) {
+      if (wasActive) this.compare.close();
       if (wasActive) this.renderer.disposeTargets();
       this.layers?.setRigLayerStates(null);
       $('#nine-axis-overlay').replaceChildren();
@@ -1744,7 +1753,9 @@ export class RigPanel {
       this.lastEvalParams = { ...solved };
       this.syncLayerPanelState(built.baseLayers, evaluated);
     }
-    this.renderer.renderFrame(frame, this.stage.canvasFrame(), built.baseLayers, this.snapshot.deformers.layerOverrides);
+    const rect = this.stage.canvasFrame();
+    this.renderer.renderFrame(frame, rect, built.baseLayers, this.snapshot.deformers.layerOverrides);
+    if (this.compare?.current) void this.compare.draw(solved, rect);
     this.renderOverlay();
   }
 

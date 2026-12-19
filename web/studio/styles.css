@@ -403,6 +403,14 @@ canvas {
   touch-action: none;
   cursor: grab;
 }
+#moc3-output { position: absolute; inset: 0; pointer-events: none; z-index: 3; }
+#moc3-controls { display: inline-flex; align-items: center; gap: 5px; }
+#moc3-opacity { width: 85px; }
+#moc3-status {
+  position: absolute; z-index: 4; left: 10px; bottom: 10px; max-width: calc(100% - 20px);
+  padding: 6px 10px; font-size: 12px; overflow-wrap: anywhere; color: #ebedf6;
+  background: #20232bdf; border-radius: 6px; pointer-events: none;
+}
 canvas.light {
   cursor: crosshair;
 }

@@ -72,7 +72,11 @@ export function openCubismExport(task, name, notify) {
       link.click();
       setTimeout(() => URL.revokeObjectURL(url), 30_000);
       dialog.close();
-      notify(response.headers.get('X-Astra-Icon') === 'skipped' ? 'Cubism 导出完成，已跳过半身图标' : 'Cubism 导出完成');
+      const notes = ['Cubism 导出完成'];
+      if (response.headers.get('X-Astra-Icon') === 'skipped') notes.push('已跳过半身图标');
+      const shadows = Number(response.headers.get('X-Astra-Shadow-Review'));
+      if (shadows) notes.push(shadows + ' 层投影的显隐组合需要在 MOC3 对照中核对');
+      notify(notes.join('，'));
     } catch (error) {
       if (!controller.signal.aborted) status.textContent = error.message;
     } finally {

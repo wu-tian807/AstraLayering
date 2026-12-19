@@ -55,7 +55,18 @@ function fadeTime(ref, curve, meta, direction) {
 }
 const ramp = (elapsed, duration) => duration ? Math.min(1, Math.max(0, elapsed / duration)) : 1;
 
-export function createMotionPlayer(motionsDoc, animationsMap) {
+// A trigger's exported filename uses the manifest ID, even when several
+// entries read the same source clip. VTS animations share a playback slot.
+export const triggerFile = id => id + '.motion3.json';
+export const hotkeyFile = file => file.replaceAll('\\', '/').split('/').at(-1);
+
+export function createMotionPlayer(motionsDoc, animationsMap, vtube) {
+  const triggers = new Map();
+  if (Array.isArray(vtube?.Hotkeys)) for (const key of vtube.Hotkeys) {
+    if (key?.Action !== 'TriggerAnimation' || key.IsActive === false || typeof key.File !== 'string') continue;
+    const file = hotkeyFile(key.File);
+    if (!triggers.has(file)) triggers.set(file, key);
+  }
   const entries = validateMotionDocument(motionsDoc).motions.map(ref => {
     const doc = animationsMap.get(ref.source);
     if (!doc) throw Error('Missing animation: ' + ref.source);
@@ -64,7 +75,10 @@ export function createMotionPlayer(motionsDoc, animationsMap) {
       curve, fadeIn: fadeTime(ref, curve, Meta, 'fadeIn'), fadeOut: fadeTime(ref, curve, Meta, 'fadeOut'),
     }));
     const loop = ref.loop ?? ref.role === 'idle';
+    const hotkey = ref.role === 'trigger' && triggers.get(triggerFile(ref.id));
+    const hold = !loop && hotkey?.StopsOnLastFrame === true;
     const descriptor = Object.freeze({
+      ...(hold ? { hold: true } : {}),
       id: ref.id,
       name: ref.name || ref.id,
       role: ref.role,
@@ -74,20 +88,21 @@ export function createMotionPlayer(motionsDoc, animationsMap) {
       duration: Meta.Duration,
       params: Object.freeze([...new Set(tracks.map(track => track.curve.Id))]),
     });
-    return { ref, descriptor, tracks, meta: Meta, loop, time: 0, enabled: ref.role === 'idle', playing: false };
+    return { ref, descriptor, tracks, meta: Meta, loop, hold, exclusive: !!hotkey, time: 0, enabled: ref.role === 'idle', playing: false };
   });
   // Apply triggers on top of all idle tracks, retaining manifest order within each role.
   entries.sort((a, b) => Number(a.ref.role === 'trigger') - Number(b.ref.role === 'trigger'));
   const descriptors = Object.freeze(entries.map(e => e.descriptor));
   const start = entry => Object.assign(entry, { time: 0, stoppedAt: undefined, playing: true });
   const active = e => e.playing && (e.ref.role !== 'idle' || (player.idleEnabled && e.enabled));
+  const held = e => e.hold && e.time >= e.meta.Duration && e.stoppedAt === undefined;
   function expired(e) {
-    return (!e.loop && e.time >= e.meta.Duration) ||
+    return (!e.loop && !e.hold && e.time >= e.meta.Duration) ||
       (e.stoppedAt !== undefined && e.tracks.every(track => e.time - e.stoppedAt >= track.fadeOut));
   }
   const player = {
     idleEnabled: true,
-    get playing() { return entries.some(active); },
+    get playing() { return entries.some(e => active(e) && !held(e)); },
     reset() {
       for (const e of entries) {
         e.enabled = e.ref.role === 'idle';
@@ -119,6 +134,7 @@ export function createMotionPlayer(motionsDoc, animationsMap) {
         role: e.ref.role,
         enabled: e.enabled,
         playing: active(e),
+        ...(active(e) && held(e) ? { held: true } : {}),
         time: e.time,
       }));
     },
@@ -128,12 +144,18 @@ export function createMotionPlayer(motionsDoc, animationsMap) {
         params: [...e.descriptor.params],
         enabled: e.enabled,
         playing: active(e),
+        ...(active(e) && held(e) ? { held: true } : {}),
         time: e.time,
       }));
     },
     trigger(id) {
       const e = entries.find(e => e.ref.id === id && e.ref.role === 'trigger');
       if (!e) throw Error('Unknown trigger: ' + id);
+      if (e.exclusive) {
+        const cancel = e.hold && active(e) && e.stoppedAt === undefined;
+        for (const other of entries) if (other.exclusive) other.playing = false;
+        if (cancel) return;
+      }
       start(e);
     },
     stop(id) {
@@ -145,7 +167,9 @@ export function createMotionPlayer(motionsDoc, animationsMap) {
     step(dt) {
       if (!Number.isFinite(dt) || dt < 0) throw Error('Expected a non-negative time step');
       for (const e of entries) if (active(e)) {
+        if (held(e)) continue;
         e.time += dt;
+        if (e.hold && e.stoppedAt === undefined) e.time = Math.min(e.time, e.meta.Duration);
         if (expired(e)) e.playing = false;
       }
     },
@@ -155,8 +179,8 @@ export function createMotionPlayer(motionsDoc, animationsMap) {
         for (const { curve, fadeIn, fadeOut } of e.tracks) {
           const id = curve.Id, neutral = Object.hasOwn(defaults, id) ? defaults[id] : 0;
           const base = Object.hasOwn(values, id) ? values[id] : neutral;
-          let weight = ramp(stoppedAt ?? time, fadeIn);
-          if (!loop) weight *= ramp(meta.Duration - time, fadeOut);
+          let weight = ramp(stoppedAt ?? time, e.hold ? Math.min(fadeIn, meta.Duration) : fadeIn);
+          if (!loop && !e.hold) weight *= ramp(meta.Duration - time, fadeOut);
           if (stoppedAt !== undefined) weight *= 1 - ramp(time - stoppedAt, fadeOut);
           const target = evaluateMotion3Curve(curve, time, meta.Duration, loop, meta.AreBeziersRestricted);
           values[id] = base + weight * (target - (ref.blend === 'add' ? neutral : base));
