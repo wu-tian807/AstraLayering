@@ -103,6 +103,11 @@ export function lowerModelForMoc3V5(model: Awaited<ReturnType<typeof buildCubism
   }
   const groupMaskIds = new Set<string>();
   for (const masks of masksByPart.values()) for (const id of masks) groupMaskIds.add(id);
+  const owners = new Map(model.meshes.map(mesh => [mesh.id, mesh.partId]));
+  function inGroup(id: string, group: string) {
+    for (let part = owners.get(id); part; part = partParents.get(part)) if (part === group) return true;
+    return false;
+  }
 
   // A visible base can supply both an explicit clipBy and the inherited alpha
   // of other shadows in its own group or any enclosing group.
@@ -121,18 +126,28 @@ export function lowerModelForMoc3V5(model: Awaited<ReturnType<typeof buildCubism
   for (const list of basesByPart.values()) list.sort((a, b) => a.drawOrder - b.drawOrder);
 
   for (const mesh of model.meshes) {
+    const raw = mesh.rawBlend ?? 0;
+    const inherits = (raw & ALPHA_COMPOSITION_ATOP) !== 0;
     let cur = mesh.partId;
     while (cur) {
       const extra = masksByPart.get(cur);
-      if (extra) for (const m of extra) if (m !== mesh.id && !mesh.clipBy.includes(m)) mesh.clipBy.push(m);
+      if (extra && !groupMaskIds.has(mesh.id)) {
+        // Cubism combines the raw mask textures by union. A receiver inside
+        // this group is itself clipped by the group aperture. Adding its raw
+        // silhouette would reopen the aperture as the receiver moves behind it.
+        if (inherits && !mesh.invertMask && mesh.clipBy.every(id => inGroup(id, cur))) {
+          mesh.clipBy = [...extra];
+        } else {
+          for (const m of extra) if (!mesh.clipBy.includes(m)) mesh.clipBy.push(m);
+        }
+      }
       cur = partParents.get(cur) ?? '';
     }
-    const raw = (mesh as { rawBlend?: number }).rawBlend;
-    if (raw !== undefined && (raw & ALPHA_COMPOSITION_ATOP) !== 0 && mesh.clipBy.length === 0) {
+    if (inherits && mesh.clipBy.length === 0 && !groupMaskIds.has(mesh.id)) {
       const bases = (basesByPart.get(mesh.partId) ?? []).filter(s => s.id !== mesh.id && s.drawOrder <= mesh.drawOrder);
       for (const base of bases) if (!mesh.clipBy.includes(base.id)) mesh.clipBy.push(base.id);
     }
-    delete (mesh as { rawBlend?: number }).rawBlend;
+    delete mesh.rawBlend;
   }
   model.offscreens = [];
 }

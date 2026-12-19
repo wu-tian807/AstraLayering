@@ -251,6 +251,51 @@ test('completed v3 KRA, group masking, native parameters and physics reach the C
   assert.equal(native.bytes[4], 5);
   assert.ok(native.bytes.includes(Buffer.from(roll.runtimeId + '\0')));
 
+  // A moving aperture and its contents must share the same native root even
+  // when an independent BlendShape changes the pivot in parent coordinates.
+  const offset = structuredClone(rotated);
+  offset.parameters.parameters.push({ id: 'Offset', min: -1, max: 1, default: 0 });
+  offset.parameters.bindings.push({ id: 'offset', mode: 'blend', source: 'motion',
+    axes: [{ parameterId: 'Offset', keys: [-1, 0, 1] }], baseKeyIndex: 1,
+    keyforms: { 0: 'rest', 1: 'rest', 2: 'offset' } });
+  offset.forms.get('motion')!.poses.offset = { Roll: { rotation: { translate: [8, 3], angle: 2, scale: 1.1 } } };
+  for (const kind of ['rotation', 'warp'] as const) {
+    if (kind === 'warp') {
+      offset.deformers.deformers[1] = { id: 'Roll', kind, parent: null, bbox: [0, 0, 64, 64], quad: true };
+      Object.assign(offset.forms.get('motion')!.poses, {
+        negative: { Roll: shift(-2) }, positive: { Roll: shift(2) }, offset: { Roll: shift(8) },
+      });
+    }
+    const plan = prepareRigPoses(offset, [], 'hybrid');
+    const panel: typeof hairMesh = { ...localHair, morphs: [] }, aperture: typeof maskMesh = { ...localMask, morphs: [] };
+    plan.bake(new Map([
+      [hair, { ...target, bounds: [...target.bounds], paintBounds: [...target.paintBounds], mesh: panel, groupMask: false }],
+      [mask, { ...target, bounds: [...target.bounds], paintBounds: [...target.paintBounds], mesh: aperture, groupMask: true, anchor: hair, hidden: true }],
+    ]), true);
+    const parent = plan.deformers[0];
+    assert.equal(parent.kind, kind);
+    assert.equal(panel.parentId, parent.id);
+    assert.equal(aperture.parentId, parent.id);
+    assert.equal(parent.forms.length, 3);
+    const parameter = plan.parameters.find(p => p.runtime_id === 'Offset')!.id;
+    assert.equal(parent.morphs?.[0].parameter, parameter);
+    assert.ok([panel, aperture].every(m => m.morphs.every(morph => morph.parameter !== parameter)));
+    if (parent.kind === 'rotation') {
+      const delta = parent.morphs![0].deltas[2];
+      assert.deepEqual(delta.origin, [8, -3]);
+      assert.ok(Math.abs(delta.angle + 2) < 1e-6 && Math.abs(delta.scale - 0.1) < 1e-6);
+    } else {
+      assert.deepEqual(panel.vertices[0], [0, 0]);
+      assert.deepEqual(parent.morphs![0].deltas[2], Array(4).fill([8, 0]));
+    }
+    const model = { ...hybridModel, meshes: [panel, aperture], parameters: plan.parameters,
+      deformers: plan.deformers, physics: plan.physics?.persistent };
+    const { bytes } = await runCubismWasm({ ...request, model, format: 'moc3', operation: 'encode' }, textures);
+    assert.equal(bytes[4], 5);
+    const counts = bytes.readUInt32LE(64);
+    assert.equal(bytes.readUInt32LE(counts + 4 * (kind === 'rotation' ? 33 : 27)), 1);
+  }
+
   // Multiple independent fades must not turn into a product of opacity and motion keys.
   const fading = structuredClone(snapshot);
   fading.parameters.bindings = fading.parameters.bindings.slice(0, 1);

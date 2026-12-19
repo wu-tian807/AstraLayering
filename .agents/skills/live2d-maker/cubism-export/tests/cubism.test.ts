@@ -357,6 +357,7 @@ test('MOC3 v5 keeps shared visible receivers for explicit clips and inherited sh
   const png = await sharp({ create: { width: 64, height: 64, channels: 4, background: '#ffffff' } }).png().toBuffer();
   const asset = { id: randomUUID(), name: 'paint', width: 64, height: 64, bytes: png.length };
   const [face, legs, left, right, skin, legL, legR] = Array.from({ length: 7 }, () => randomUUID());
+  const [window, contents, opening, base, slider] = Array.from({ length: 5 }, () => randomUUID());
   const shadow = { blend: 'multiplicative', rawBlend: 0x102 };
   const { model } = atlasTestIr([asset], [
     { partId: face, id: skin, runtimeId: 'Skin' },
@@ -367,12 +368,22 @@ test('MOC3 v5 keeps shared visible receivers for explicit clips and inherited sh
     { partId: right, id: legR, runtimeId: 'LegR' },
     { partId: right, runtimeId: 'CrouchR', clipBy: [legR], ...shadow },
     { partId: legs, runtimeId: 'SkirtShadow', ...shadow },
+    { partId: window, id: opening, runtimeId: 'Opening', opacity: 0 },
+    { partId: contents, id: base, runtimeId: 'Base' },
+    { partId: contents, id: slider, runtimeId: 'Slider', rawBlend: 0x100 },
+    { partId: window, runtimeId: 'InteriorShade', clipBy: [base, slider], ...shadow },
+    { partId: face, runtimeId: 'Outline', clipBy: [opening], invertMask: true },
   ], new Map([[asset.id, png]]));
-  model.parts = [face, legs, left, right].map((id, index) => ({
-    id, parent_id: id === left || id === right ? legs : '', runtime_id: 'Part' + index,
+  model.parts = [face, legs, left, right, window, contents].map((id, index) => ({
+    id, parent_id: id === left || id === right ? legs : id === contents ? window : '', runtime_id: 'Part' + index,
     name: 'Part' + index, enabled: true, draw_order: index,
   }));
+  model.offscreens.push({
+    id: randomUUID(), runtime_id: 'Window', name: 'Window', part_id: window, enabled: true,
+    blend_mode: 0, flags: 4, masks: [opening], part_keyform_indices: [0], keyforms: [{ opacity: 1 }],
+  });
   lowerModelForMoc3V5(model);
+  assert.equal(model.meshes.find(m => m.runtimeId === 'Outline')!.invertMask, true);
   const { bytes } = await runCubismWasm({ operation: 'encode', format: 'moc3', name: 'shared-clips', model }, [png]);
   assert.equal(bytes.toString('ascii', 0, 4), 'MOC3');
   assert.equal(bytes[4], 5);
@@ -394,6 +405,11 @@ test('MOC3 v5 keeps shared visible receivers for explicit clips and inherited sh
   assert.deepEqual(masks('CrouchL'), ['LegL']);
   assert.deepEqual(masks('CrouchR'), ['LegR']);
   assert.deepEqual(masks('SkirtShadow'), ['LegL', 'LegR']);
+  assert.deepEqual(masks('Opening'), []);
+  assert.deepEqual(masks('Base'), ['Opening']);
+  assert.deepEqual(masks('Slider'), ['Opening']);
+  assert.deepEqual(masks('InteriorShade'), ['Opening']);
+  assert.deepEqual(masks('Outline'), ['Opening']);
 });
 
 test('packCubismTextures packs multiple textures into power-of-two atlas pages with valid UVs', async () => {

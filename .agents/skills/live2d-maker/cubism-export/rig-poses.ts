@@ -9,6 +9,7 @@ import type { Mesh } from './ir-builder.ts';
 import type { Bounds, Triangle } from './mesh-trim.ts';
 import { rigPhysics, type Morph, type Parameter } from './physics-bake.ts';
 import type { Deformer, Mode } from './poses.ts';
+import { gridSamples, gridWeighted, splitPhysicsBindings } from './rig-constraints.ts';
 import type { Diagnostic } from './sources.ts';
 
 export type BakeTarget = { mesh: Mesh; bounds: Bounds; paintBounds: Bounds; hidden: boolean; groupMask: boolean; anchor?: string };
@@ -31,17 +32,19 @@ function* samples(axes: SampleAxis[], depth = axes.length - 1, keys: number[] = 
   }
 }
 
-export function prepareRigPoses(snapshot: StepSnapshot, diagnostics: Diagnostic[], mode: Mode) {
+export function prepareRigPoses(source: StepSnapshot, diagnostics: Diagnostic[], mode: Mode) {
   const deformers: Deformer[] = [];
+  const primaryIds = new Set(source.parameters.bindings.filter(track => track.mode === 'primary')
+    .flatMap(track => track.axes.map(axis => axis.parameterId)));
+  // All axes of a joint grid must remain ordinary Cubism parameters.
+  const multiAxisBlendIds = new Set(source.parameters.bindings.filter(track => track.mode === 'blend' && track.axes.length > 1)
+    .flatMap(track => track.axes.map(axis => axis.parameterId)));
+  const ordinary = new Set([...primaryIds, ...multiAxisBlendIds]);
+  const snapshot = splitPhysicsBindings(source, ordinary);
   const outputs = new Set(snapshot.physics?.groups.flatMap(group => group.outputs.map(output => output.param)));
   const specs = snapshot.parameters.parameters;
   const bindings = snapshot.parameters.bindings;
-  const primaryIds = new Set(bindings.filter(track => track.mode === 'primary')
-    .flatMap(track => track.axes.map(axis => axis.parameterId)));
   const blendIds = new Set(bindings.filter(track => track.mode === 'blend')
-    .flatMap(track => track.axes.map(axis => axis.parameterId)));
-  // 多轴 blend（如嘴部开合 × 形状）需要保留二维组合，不能降维成单轴 BlendShape。
-  const multiAxisBlendIds = new Set(bindings.filter(track => track.mode === 'blend' && track.axes.length > 1)
     .flatMap(track => track.axes.map(axis => axis.parameterId)));
   // Independent opacity tracks on the same ArtMesh are additive. Keeping them all
   // on the primary grid multiplies unrelated key counts (e.g. sleeve shadows).
@@ -76,8 +79,7 @@ export function prepareRigPoses(snapshot: StepSnapshot, diagnostics: Diagnostic[
     minimum: spec.min, maximum: spec.max, default_value: spec.default, repeat: spec.repeat,
     // Cubism BlendShapes use a neutral key at zero. An ordinary key grid can
     // retain the source parameter's nonzero default and its geometry or appearance.
-    kind: spec.default === 0 && blendIds.has(spec.id) && !primaryIds.has(spec.id)
-      && !multiAxisBlendIds.has(spec.id) && !appearanceParamIds.has(spec.id)
+    kind: spec.default === 0 && blendIds.has(spec.id) && !ordinary.has(spec.id) && !appearanceParamIds.has(spec.id)
       ? 'blend_shape' : undefined,
   }));
   const byParameter = new Map(parameters.map(parameter => [parameter.runtime_id, parameter]));
@@ -120,6 +122,8 @@ export function prepareRigPoses(snapshot: StepSnapshot, diagnostics: Diagnostic[
   const samplingBindings = bindings.map(track => {
     if (!track.constraints?.length) return track;
     if (track.axes.length !== 1 || byParameter.get(track.axes[0].parameterId)?.kind !== 'blend_shape') {
+      // Grid constraints are sampled by the original evaluator, exactly once.
+      if (gridWeighted(track)) return track;
       diagnostics.push({ severity: 'loss', code: 'RIG_V3_BLEND_CONSTRAINT', objectId: track.id,
         message: `${track.id} 无法作为原生单轴 BlendShape 保留约束。` });
       return track;
@@ -131,9 +135,9 @@ export function prepareRigPoses(snapshot: StepSnapshot, diagnostics: Diagnostic[
   }
 
   const parents = (id: string) => definitions.get(id)?.parent ?? snapshot.deformers.parents?.[id];
-  const rotations = new Map<string, { id: string; pivot: Vec2 }>();
-  function rotationParent(id: string) {
-    for (let p = parents(id); p; p = parents(p)) if (rotations.has(p)) return rotations.get(p);
+  const roots = new Map<string, { id: string; point: (x: number, y: number) => Vec2 }>();
+  function nativeParent(id: string) {
+    for (let p = parents(id); p; p = parents(p)) if (roots.has(p)) return roots.get(p);
   }
   function relevantTracks(id: string, appearance?: Set<string>, paramDepth?: Map<string, number>) {
     const visited = new Set<string>();
@@ -153,7 +157,7 @@ export function prepareRigPoses(snapshot: StepSnapshot, diagnostics: Diagnostic[
         }
       }
       const parent = parents(node);
-      if (parent && !rotations.has(parent)) pending.push([parent, depth + 1]);
+      if (parent && !roots.has(parent)) pending.push([parent, depth + 1]);
       for (const glue of glueByMesh.get(node) ?? []) pending.push([glue.id, depth], [glue.meshA, depth], [glue.meshB, depth]);
     }
     return [...tracks];
@@ -162,7 +166,8 @@ export function prepareRigPoses(snapshot: StepSnapshot, diagnostics: Diagnostic[
   function axesFor(id: string) {
     const tracks = relevantTracks(id);
     const byId = Map.groupBy(tracks.flatMap(track => track.axes.map(axis => ({
-      ...axis, constraints: track.constraints ?? [],
+      keys: byParameter.get(axis.parameterId)!.kind === 'blend_shape' ? axis.keys : gridSamples(track, axis),
+      parameterId: axis.parameterId, outOfRange: axis.outOfRange, constraints: track.constraints ?? [],
     }))), axis => axis.parameterId);
     return [...byId].map(([runtimeId, axes]): SampleAxis => {
       const parameter = byParameter.get(runtimeId)!;
@@ -191,39 +196,75 @@ export function prepareRigPoses(snapshot: StepSnapshot, diagnostics: Diagnostic[
     }).filter(axis => axis.keys.length > 1);
   }
 
-  // Keep a root rotation above its meshes. Interpolating world-space vertices
-  // cuts across the rotation arc and leaves additive motion in canvas space.
-  function extractRotations() {
+  // Sample an animated root once, in parent space. Splitting its translation,
+  // scale and roll across nested per-mesh warps rotates the translations too.
+  function extractRoots() {
     if (mode !== 'hybrid' || glues.length) return;
     for (const def of definitions.values()) {
-      if (def.kind !== 'rotation' || def.parent || appearanceAxes.has(def.id)) continue;
+      if (def.parent || appearanceAxes.has(def.id)) continue;
       const tracks = [...tracksByNode.get(def.id) ?? []];
-      if (!tracks.length || tracks.some(track => {
+      if (!tracks.length || tracks.some(track => track.constraints?.length
+        || track.axes.some(axis => axis.interpolation === 'step'))) continue;
+      const authored = tracks.flatMap(track => {
         const { poses } = resolveGroup(snapshot.forms, track.source);
-        return track.constraints?.length || track.axes.some(axis => axis.interpolation === 'step') ||
-          Object.values(track.keyforms).some(name => {
-            const form = poses[name]?.[def.id]?.rotation;
-            return form?.reflectX || form?.reflectY;
-          });
-      })) continue;
-      const axes = axesFor(def.id);
-      if (!axes.length || axes.some(a => a.parameter.kind === 'blend_shape' || a.parameter.default_value !== 0) ||
-        axes.reduce((n, a) => n * a.keys.length, 1) > 4096) continue;
-      // Keys are the authored poses. Runtime physics drives them after export.
-      const local = { ...snapshot, physics: undefined, parameters: { ...snapshot.parameters, bindings: tracks } };
-      const forms = Array.from(samples(axes), keys => {
-        const values = Object.fromEntries(axes.map((a, i) => [a.parameter.runtime_id, keys[i]]));
-        const space = rigGeometry(local, values).deformerSpace(def.id);
-        const [x, y] = space.point(def.pivot);
-        const origin: Vec2 = [x - snapshot.canvas[0] / 2, snapshot.canvas[1] / 2 - y];
-        return { keys, origin, angle: -space.angle(def.pivot), scale: space.scale };
+        return [...new Set(Object.values(track.keyforms))].map(name => poses[name]?.[def.id]).filter(Boolean);
       });
-      if (forms.some(f => Math.abs(f.angle) >= 180)) continue;
+      if (authored.some(f => f.rotation?.reflectX || f.rotation?.reflectY)) continue;
+      const axes = axesFor(def.id);
+      const ordinary = axes.filter(a => a.parameter.kind !== 'blend_shape');
+      const additive = axes.filter(a => a.parameter.kind === 'blend_shape');
+      if (!ordinary.length || ordinary.some(a => a.parameter.default_value !== 0) ||
+        ordinary.reduce((n, a) => n * a.keys.length, 1) > 4096) continue;
+
+      const local = { ...snapshot, physics: undefined, parameters: { ...snapshot.parameters, bindings: tracks } };
+      const space = (values: Pose) => rigGeometry(local, values).deformerSpace(def.id);
       const id = randomUUID();
-      rotations.set(def.id, { id, pivot: def.pivot });
-      deformers.push({ id, runtimeId: 'Rotation_' + id.replaceAll('-', ''), name: def.id, kind: 'rotation',
-        parentId: '', partId: '', forms, axes: axes.map(({ parameter, keys }, index) =>
-          ({ parameter: parameter.id, keys, native: keys, index })) });
+      const common = { id, name: def.id, parentId: '', partId: '',
+        axes: ordinary.map(({ parameter, keys }, index) => ({ parameter: parameter.id, keys, native: keys, index })) };
+      function sample<T>(read: (s: ReturnType<typeof space>) => T, subtract: (a: T, b: T) => T) {
+        const rest = read(space({}));
+        const forms = Array.from(samples(ordinary), keys => {
+          const pose = Object.fromEntries(ordinary.map((a, i) => [a.parameter.runtime_id, keys[i]]));
+          return { keys, value: read(space(pose)) };
+        });
+        const morphs = additive.map(({ parameter, keys }) => ({
+          parameter: parameter.id, keys, baseIndex: keys.indexOf(parameter.default_value),
+          deltas: keys.map(v => subtract(read(space({ [parameter.runtime_id]: v })), rest)),
+        }));
+        return { forms, morphs };
+      }
+      if (def.kind === 'rotation') {
+        const { forms, morphs } = sample(s => {
+          const [x, y] = s.point(def.pivot);
+          const origin: Vec2 = [x - snapshot.canvas[0] / 2, snapshot.canvas[1] / 2 - y];
+          return { origin, angle: -s.angle(def.pivot), scale: s.scale };
+        }, (a, b) => ({
+          origin: [a.origin[0] - b.origin[0], a.origin[1] - b.origin[1]] as Vec2,
+          angle: a.angle - b.angle, scale: a.scale - b.scale,
+        }));
+        if (forms.some(f => Math.abs(f.value.angle) >= 180)) continue;
+        roots.set(def.id, { id, point: (x, y) => [x - def.pivot[0], def.pivot[1] - y] });
+        deformers.push({ ...common, runtimeId: 'Rotation_' + id.replaceAll('-', ''), kind: 'rotation',
+          forms: forms.map(({ keys, value }) => ({ keys, ...value })), morphs });
+      } else {
+        // A blended lattice offset belongs on the parent controls, not in
+        // the child's (possibly rotated) UV frame. Preserve all knot lines.
+        if (!additive.length || def.quad === false) continue;
+        const columns = Math.max(...authored.map(f => f.cols ?? 1));
+        const rows = Math.max(...authored.map(f => f.rows ?? 1));
+        if (authored.some(f => columns % (f.cols ?? 1) || rows % (f.rows ?? 1))) continue;
+        const [x0, y0, x1, y1] = def.bbox;
+        const { forms, morphs } = sample(s =>
+          Array.from({ length: (columns + 1) * (rows + 1) }, (_, i): Vec2 => {
+            const x = x0 + (x1 - x0) * (i % (columns + 1)) / columns;
+            const y = y0 + (y1 - y0) * Math.floor(i / (columns + 1)) / rows;
+            const [u, v] = s.point([x, y]);
+            return [u - snapshot.canvas[0] / 2, snapshot.canvas[1] / 2 - v];
+          }), (a, b) => a.map(([x, y], i): Vec2 => [x - b[i][0], y - b[i][1]]));
+        roots.set(def.id, { id, point: (x, y) => [(x - x0) / (x1 - x0), (y - y0) / (y1 - y0)] });
+        deformers.push({ ...common, runtimeId: 'Warp_' + id.replaceAll('-', ''), kind: 'warp', columns, rows,
+          quad: true, forms: forms.map(({ keys, value }) => ({ keys, positions: value })), morphs });
+      }
     }
   }
 
@@ -235,11 +276,11 @@ export function prepareRigPoses(snapshot: StepSnapshot, diagnostics: Diagnostic[
       // The KRA groups carry their own opacity in the Offscreen stack.
       return { ...layer, effectiveOpacity: layer.opacity, bbox: bounds ? bbox(bounds) : layer.bbox };
     });
-    if (materialized) extractRotations();
+    if (materialized) extractRoots();
     const tree = snapshot.deformers;
-    const localTree = rotations.size ? { ...tree,
-      deformers: tree.deformers.map(d => d.parent && rotations.has(d.parent) ? { ...d, parent: null } : d),
-      parents: Object.fromEntries(Object.entries(tree.parents ?? {}).filter(([, p]) => !p || !rotations.has(p))),
+    const localTree = roots.size ? { ...tree,
+      deformers: tree.deformers.map(d => d.parent && roots.has(d.parent) ? { ...d, parent: null } : d),
+      parents: Object.fromEntries(Object.entries(tree.parents ?? {}).filter(([, p]) => !p || !roots.has(p))),
     } : tree;
     const evaluator = createRigEvaluator({ ...snapshot, deformers: localTree, layers: catalog,
       parameters: { ...snapshot.parameters, bindings: samplingBindings } });
@@ -282,12 +323,12 @@ export function prepareRigPoses(snapshot: StepSnapshot, diagnostics: Diagnostic[
       if (!materialized) continue;
       const neutral = geometry(base);
       const trackOwner = groupMask && anchorBox ? anchor! : id;
-      const rotation = rotationParent(trackOwner);
-      if (rotation) mesh.parentId = rotation.id;
-      const [cx, cy] = rotation?.pivot ?? [width / 2, height / 2];
+      const root = nativeParent(trackOwner);
+      if (root) mesh.parentId = root.id;
+      const localPoint = root?.point ?? ((x: number, y: number): Vec2 => [x - width / 2, height / 2 - y]);
       const positions = (drawable: Pick<EvaluatedDrawable, 'positions'>) =>
         Array.from({ length: drawable.positions.length / 2 }, (_, i): Vec2 =>
-          [drawable.positions[i * 2] - cx, cy - drawable.positions[i * 2 + 1]]);
+          localPoint(drawable.positions[i * 2], drawable.positions[i * 2 + 1]));
       mesh.vertices = positions(neutral);
       mesh.uvs = Array.from({ length: neutral.uvs.length / 2 }, (_, index) =>
         [(px - x + pw * neutral.uvs[index * 2]) / w, 1 - (py - y + ph * neutral.uvs[index * 2 + 1]) / h]);
@@ -317,9 +358,9 @@ export function prepareRigPoses(snapshot: StepSnapshot, diagnostics: Diagnostic[
         const columns = neutral.uvs.indexOf(1) / 2;
         const rows = mesh.vertices.length / (columns + 1) - 1;
         // Warp child coordinates are normalized in the parent's regular rest grid.
-        const regular = columns > 0 && rows > 0 && Number.isInteger(rows) && mesh.vertices.every(([x, y], i) =>
-          Math.abs(x + cx - px - pw * (i % (columns + 1)) / columns) < 0.001 &&
-          Math.abs(cy - y - py - ph * Math.floor(i / (columns + 1)) / rows) < 0.001);
+        const regular = columns > 0 && rows > 0 && Number.isInteger(rows) && mesh.vertices.every((_, i) =>
+          Math.abs(neutral.positions[2 * i] - px - pw * (i % (columns + 1)) / columns) < 0.001 &&
+          Math.abs(neutral.positions[2 * i + 1] - py - ph * Math.floor(i / (columns + 1)) / rows) < 0.001);
         const canSplit = regular || (groupMask && columns > 0 && rows > 0 && Number.isInteger(rows));
         // A common view axis can condition several independent physics offsets.
         // Keep each (driver, view) pair intact without crossing every driver
