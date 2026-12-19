@@ -13,7 +13,7 @@ test('flow preview retains the right edge, manual zoom and a middle position acr
     const root = await mkdtemp(join(tmpdir(), 'flow-viewport-'));
     t.after(() => rm(root, { recursive: true, force: true }));
     const task = join(root,'case');
-    const work = await recordStep(task, 'nine-axis/step07_jaw-line', 'completed', {name:'jaw'});
+    const work = await recordStep(task, 'nine-axis/step08_jaw-line', 'completed', {name:'jaw'});
     const workspace = join(task, work.workspace);
     await mkdir(workspace, {recursive:true});
     const { url: origin } = await startWorkbench(t, { defaultDir: root, settingsPath: join(root, 'settings.json') });
@@ -49,7 +49,7 @@ test('flow preview retains the right edge, manual zoom and a middle position acr
     await viewport.evaluate(element => { element.scrollLeft = element.scrollWidth; });
     const refresh = async (number: number) => {
       await writeFile(join(workspace, `poll-${number}.md`), 'saved research');
-      await page.locator(`[data-details="process:6:step07_jaw-line"] [data-asset$="/poll-${number}.md"]`).waitFor({ state: 'attached' });
+      await page.locator(`[data-details="process:6:step08_jaw-line"] [data-asset$="/poll-${number}.md"]`).waitFor({ state: 'attached' });
       await page.waitForTimeout(100);
       assert.equal(await page.locator('#zoom-label').textContent(), '90%');
     };
@@ -127,7 +127,10 @@ test('the shadow and lighting branches share one card width while model stages r
     await page.locator(`[data-connection="${id}"]`).waitFor({ state: 'attached' });
   }
   assert.equal(await page.locator('[data-node="5:step01"] .shadow-references a').count(), 2);
-  assert.equal(await page.locator('[data-step="7:step06_body-shading"] .step-ordinal').textContent(), '06');
+  for (const step of ['step04_zpos', 'step06_body-physics', 'step07_body-shading', 'step08_body-vtube']) {
+    const ordinal = page.locator(`[data-step="7:${step}"] .step-ordinal`);
+    assert.equal(await ordinal.textContent(), step.slice(4, 6));
+  }
   for (const size of [{width: 809, height: 764}, {width: 1440, height: 960}]) {
     await page.setViewportSize(size);
     const boxes = await page.evaluate(() => {

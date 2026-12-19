@@ -64,8 +64,7 @@ function wireframe(snapshot: StepSnapshot, params: Record<string, number>, ids: 
 }
 
 export function createViewRigTool(context: RigToolContext, scope: PreviewScope = {}): FunctionTool {
-  const omitParameters = scope.bodyMapping ? [] : ['candidate'];
-  if (!scope.editablePhysics) omitParameters.push('isolate');
+  const omitParameters = scope.editablePhysics ? [] : ['isolate'];
   return {
     ...toolDefinition('view_rig', undefined, omitParameters), omitParameters,
     async execute(value, signal) {

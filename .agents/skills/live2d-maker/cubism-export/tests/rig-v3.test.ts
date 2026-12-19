@@ -8,7 +8,7 @@ import { test } from 'node:test';
 import { strToU8, unzipSync, zipSync } from 'fflate';
 import { chromium } from 'playwright';
 import sharp from 'sharp';
-import { trackingMap } from '../../shared/deformer/tracking.ts';
+import { fixtureTracking } from '../../shared/tests/tracking-fixture.ts';
 import { seedBodyDrives } from '../../body-nine-axis/body-drives.ts';
 import { parseRigCatalog } from '../../shared/deformer/kra-catalog.ts';
 import { initialAngleSnapshot } from '../../nine-axis/tests/head-fixture.ts';
@@ -75,11 +75,11 @@ test('completed v3 KRA, group masking, native parameters and physics reach the C
     },
   };
   for (const id of ['ParamAngleY', 'ParamAngleZ', 'ParamBodyAngleX', 'ParamBodyAngleY', 'ParamBodyAngleZ',
-    'ParamBodyPosX', 'ParamBreath']) {
+    'ParamBodyPosX', 'ParamBodyPosZ', 'ParamBreath']) {
     snapshot.parameters.parameters.push({ id, min: -10, max: 10, default: 0 });
   }
   const driven = seedBodyDrives(snapshot);
-  driven.vtube = trackingMap(driven.parameters, { reverseX: false, reverseZ: true, movement: 'model' });
+  driven.vtube = fixtureTracking(driven.parameters, { reverseX: false, reverseZ: true, movement: 'model' });
   const lift = driven.parameters.bindings.find(b => b.id === 'lift')!;
   assert.ok(lift.mode === 'blend');
   lift.constraints = [{ parameterId: 'ParamAngleX', keys: [-30, 0, 25], weights: [0, 0.25, 1] }];
@@ -119,7 +119,7 @@ test('completed v3 KRA, group masking, native parameters and physics reach the C
   assert.deepEqual(ir.vtube?.ModelPositionMovement, {
     Use: false, X: 0, Y: 0, Z: 0, SmoothingX: 18, SmoothingY: 18, SmoothingZ: 20,
   });
-  for (const id of ['ParamBodyPosX', 'ParamBodyPosInputX']) {
+  for (const id of ['ParamBodyPosX', 'ParamBodyPosInputX', 'ParamBodyPosZ']) {
     assert.ok(ir.model.parameters.some(p => p.runtime_id === id), id);
   }
   const hairMesh = ir.model.meshes.find(mesh => mesh.name === 'Hair')!;
@@ -171,12 +171,13 @@ test('completed v3 KRA, group masking, native parameters and physics reach the C
     const fringe = editable.physics!.data.settings.find(group => group.external_id === 'fringe')!;
     fringe.inputs = fringe.inputs.filter(input => input.kind !== 'Y');
     const cmo = await runCubismWasm({ ...request, model: editable, format: 'cmo3', operation: 'encode' }, textures);
-    const cmoRead = await runCubismWasm<{ physicsGroups: unknown; blendShapes: number }>(
+    const cmoRead = await runCubismWasm<{ physicsGroups: unknown; blendShapes: number; blendConstraints: number }>(
       { operation: 'roundtrip', format: 'cmo3', name: '' }, [cmo.bytes],
     );
     assert.equal((cmoRead.physicsGroups as unknown[]).length, driven.physics!.groups.length);
     assert.deepEqual((cmoRead.physicsGroups as unknown[]).slice(-1), [{ id: 'fringe', inputs: 1, outputs: 1, vertices: 2 }]);
     assert.equal(cmoRead.blendShapes, 2);
+    assert.equal(cmoRead.blendConstraints, 2);
   });
   lowerModelForMoc3V5(request.model);
   const moc = await runCubismWasm({ ...request, format: 'moc3', operation: 'encode' }, textures);
@@ -202,6 +203,8 @@ test('completed v3 KRA, group masking, native parameters and physics reach the C
     { Name: 'Angry', File: angryFile },
   ]);
   const vts = json('physics.vtube.json');
+  const depth = driven.vtube.ParameterSettings.findIndex(s => s.Input === 'FacePositionZ');
+  assert.equal(vts.ParameterSettings[depth]?.OutputLive2D, 'ParamBodyPosZ');
   assert.equal(vts.FileReferences.Icon, 'icon.png');
   assert.deepEqual(Buffer.from(zip[vts.FileReferences.Icon]), png);
   await t.test('Chromium 启动失败时仍交付 MOC3，不引用图标或改用 KRA 合成图', async t => {
@@ -234,7 +237,7 @@ test('completed v3 KRA, group masking, native parameters and physics reach the C
   assert.equal(previous.File, waveFile);
   assert.equal(vts.Hotkeys[1].Name, 'Wave');
   assert.deepEqual(driven.vtube.Hotkeys, [existing]);
-  for (const id of ['ParamBodyPosX', 'ParamBodyPosInputX']) {
+  for (const id of ['ParamBodyPosX', 'ParamBodyPosInputX', 'ParamBodyPosZ']) {
     assert.ok(moc.bytes.includes(Buffer.from(id + '\0')), id);
   }
 
@@ -269,6 +272,51 @@ test('completed v3 KRA, group masking, native parameters and physics reach the C
   const native = await runCubismWasm({ ...request, model: hybridModel, format: 'moc3', operation: 'encode' }, textures);
   assert.equal(native.bytes[4], 5);
   assert.ok(native.bytes.includes(Buffer.from(roll.runtimeId + '\0')));
+
+  // A moving aperture and its contents must share the same native root even
+  // when an independent BlendShape changes the pivot in parent coordinates.
+  const offset = structuredClone(rotated);
+  offset.parameters.parameters.push({ id: 'Offset', min: -1, max: 1, default: 0 });
+  offset.parameters.bindings.push({ id: 'offset', mode: 'blend', source: 'motion',
+    axes: [{ parameterId: 'Offset', keys: [-1, 0, 1] }], baseKeyIndex: 1,
+    keyforms: { 0: 'rest', 1: 'rest', 2: 'offset' } });
+  offset.forms.get('motion')!.poses.offset = { Roll: { rotation: { translate: [8, 3], angle: 2, scale: 1.1 } } };
+  for (const kind of ['rotation', 'warp'] as const) {
+    if (kind === 'warp') {
+      offset.deformers.deformers[1] = { id: 'Roll', kind, parent: null, bbox: [0, 0, 64, 64], quad: true };
+      Object.assign(offset.forms.get('motion')!.poses, {
+        negative: { Roll: shift(-2) }, positive: { Roll: shift(2) }, offset: { Roll: shift(8) },
+      });
+    }
+    const plan = prepareRigPoses(offset, [], 'hybrid');
+    const panel: typeof hairMesh = { ...localHair, morphs: [] }, aperture: typeof maskMesh = { ...localMask, morphs: [] };
+    plan.bake(new Map([
+      [hair, { ...target, bounds: [...target.bounds], paintBounds: [...target.paintBounds], mesh: panel, groupMask: false }],
+      [mask, { ...target, bounds: [...target.bounds], paintBounds: [...target.paintBounds], mesh: aperture, groupMask: true, anchor: hair, hidden: true }],
+    ]), true);
+    const parent = plan.deformers[0];
+    assert.equal(parent.kind, kind);
+    assert.equal(panel.parentId, parent.id);
+    assert.equal(aperture.parentId, parent.id);
+    assert.equal(parent.forms.length, 3);
+    const parameter = plan.parameters.find(p => p.runtime_id === 'Offset')!.id;
+    assert.equal(parent.morphs?.[0].parameter, parameter);
+    assert.ok([panel, aperture].every(m => m.morphs.every(morph => morph.parameter !== parameter)));
+    if (parent.kind === 'rotation') {
+      const delta = parent.morphs![0].deltas[2];
+      assert.deepEqual(delta.origin, [8, -3]);
+      assert.ok(Math.abs(delta.angle + 2) < 1e-6 && Math.abs(delta.scale - 0.1) < 1e-6);
+    } else {
+      assert.deepEqual(panel.vertices[0], [0, 0]);
+      assert.deepEqual(parent.morphs![0].deltas[2], Array(4).fill([8, 0]));
+    }
+    const model = { ...hybridModel, meshes: [panel, aperture], parameters: plan.parameters,
+      deformers: plan.deformers, physics: plan.physics?.persistent };
+    const { bytes } = await runCubismWasm({ ...request, model, format: 'moc3', operation: 'encode' }, textures);
+    assert.equal(bytes[4], 5);
+    const counts = bytes.readUInt32LE(64);
+    assert.equal(bytes.readUInt32LE(counts + 4 * (kind === 'rotation' ? 33 : 27)), 1);
+  }
 
   // Multiple independent fades must not turn into a product of opacity and motion keys.
   const fading = structuredClone(snapshot);

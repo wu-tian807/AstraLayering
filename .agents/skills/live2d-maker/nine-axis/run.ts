@@ -46,6 +46,7 @@ import { readOptionalJson } from './internal.ts';
 
 import { hairCallName, isYawRound, hairRounds } from './hair-progress.ts';
 import { prepareHairRound, prepareHairSnapshot } from './hair-step.ts';
+import { createEditShadowsTool } from '../shared/tools/edit_shadows/index.ts';
 import { createKritaTool } from '../shared/krita/tool.ts';
 export { requireVideoApi } from '../shared/video.ts';
 
@@ -57,10 +58,10 @@ step01_video：直接读取上游 KRA，裁切正面参考并生成 left/up/down
 step02_frames：同一会话从三段视频选取主参考及有用的过渡帧，交付选帧目录与清单。
 step03_angles：同一个 agent 制作左右转头、抬头、低头和二维转面。
 step04_hair：继承 Step03 脸部快照。先做前发、侧发、后发、其余头发左右转面，再在同一会话做整头发抬头、低头和二维斜角。
-step05_head-accessories：接续已完成的脸和头发制作头饰与投影。
+step05_head-accessories：接续已完成的脸和头发制作头饰。
 step06_head-roll：生成 ±${HEAD_ROLL_LIMIT}° 的独立 Z 轴倾斜。
-step07_jaw-line：检查头部 XYZ 叠加并修正头颈衔接，制作下颌线与随姿态变化的明暗。
-step08_head-physics：在已完成的三轴模型上制作头发及悬垂饰品物理。
+step07_head-physics：在已完成的三轴模型上制作头发及悬垂饰品物理。
+step08_jaw-line：先处理已有投影挂载与修形，再完成下颌线、头颈衔接和转面明暗。
 部件与 Warp 组织方式由实际工程决定，初始角度范围见 knowledge/head-nine-axis/step01_video/references/angles.json。
 `;
 
@@ -71,13 +72,13 @@ export const viewFramesPrompt = (taskRoot: string) =>
   stepKnowledge('nine-axis', 'step02_frames').render('main', {}, { taskRoot }).trim();
 
 type Agents = Pick<AgentDispatcher, 'run'> & Partial<Pick<AgentDispatcher, 'createSession'>>;
-type AgentTurn = { step: AgentStep; knowledge: string; name: string; unit?: string;
+type AgentTurn = { step: AgentStep; knowledge: string; name: string; unit?: string; resumeContext?: string;
   tools: FunctionTool[]; onlyTools?: readonly string[]; prompt: string; verify: () => Promise<unknown>; onImageSaved?: AgentTask['onImageSaved'] };
 
 async function runAgentTurn(agents: Agents, nine: string, directory: string, turn: AgentTurn, signal?: AbortSignal) {
   await runModelTurn(agents, { step: turn.step, name: turn.name, cwd: nine, outputDirectory: directory,
     onlyTools: turn.onlyTools, tools: stepKnowledge('nine-axis', turn.knowledge).tools('main', turn.tools, turn.onlyTools),
-    prompt: turn.prompt, onImageSaved: turn.onImageSaved }, turn.verify, signal, turn.unit);
+    prompt: turn.prompt, resumeContext: turn.resumeContext, onImageSaved: turn.onImageSaved }, turn.verify, signal, turn.unit);
 }
 
 // Reference frames are chosen from the videos by their own agent, so the outline and fit start from them.
@@ -151,7 +152,8 @@ export async function runWorkflow(options: NineAxisOptions, dependencies: NineAx
     const stage = headModels.stage(step.id);
     const editable = finishingSteps.some(id => id === step.id);
     const references = step.id === angleModelStep || step.id === headHairStep || step.id === headAccessoriesStep;
-    const extra = editable ? ['character.kra', 'shadows.json'] : step.id === headHairStep ? ['character.kra'] : [];
+    const extra = editable || step.id === headHairStep ? ['character.kra'] : [];
+    if (step.id === headJawStep) extra.push('shadows.json');
     return { ...step, optionalOutputs: [...modelOutputs(stage), ...extra],
       outputs: async () => [...new Set([...await modelDeliveryOutputs(task, stage), ...extra])],
       inputs: async () => [
@@ -320,9 +322,11 @@ export async function runWorkflow(options: NineAxisOptions, dependencies: NineAx
   const runFinishing = async (id: FinishingStep) => {
     const accessories = id === headAccessoriesStep;
     const role = accessories ? 'nine_axis_head_accessories' : 'nine_axis_head_jaw';
-    const name = accessories ? '头饰与投影' : '头颈衔接与转面明暗';
-    const prompt = stepKnowledge('nine-axis', id).render('main', {}, { taskRoot: task });
-    if (options.dryRun) return preview(prompt);
+    const name = accessories ? '头饰' : '下颌线与头部阴影';
+    const knowledge = stepKnowledge('nine-axis', id);
+    const rounds = knowledge.rounds('main');
+    const prompt = (round: typeof rounds[number]) => knowledge.render('main', {}, { taskRoot: task, round });
+    if (options.dryRun) return preview(rounds.map(prompt).join('\n'));
     if (accessories) await checkDelivery(frameStep);
     const { context, verify } = await prepareFinishingStep(task, id, 'start');
     const stepDir = await modelWorkspace(join(directory, id));
@@ -331,12 +335,29 @@ export async function runWorkflow(options: NineAxisOptions, dependencies: NineAx
       const scope = { ...context, previewDir: stepDir, exporter };
       const contour = role === 'nine_axis_head_accessories'
         ? await contourTools(scope, role, 'left', (await readRig(scope)).canvas) : undefined;
-      const tools = [createKritaTool(instance, task), createBitmapTool(directory, join(stepDir, 'observations')),
+      const tools = [createKritaTool(instance, task), ...(accessories ? [] : [createEditShadowsTool(task), createInspectPhysicsTool(scope)]),
+        createBitmapTool(directory, join(stepDir, 'observations')),
         createInspectRigTool(scope), createEditDeformerTool(scope), createEditParameterTool(scope), createEditFormTool(scope),
-        createFitFormTool(scope), createInspectParametersTool(scope), createViewRigTool(scope), ...(contour?.tools ?? [])];
-      await runAgentTurn(injected ?? agents(), directory, stepDir, {
-        step: role, knowledge: id, name, tools, prompt, verify, onImageSaved: contour?.onImageSaved,
-      }, options.signal);
+        createFitFormTool(scope), createInspectParametersTool(scope), createViewRigTool(scope, { editablePhysics: !accessories }), ...(contour?.tools ?? [])];
+      const runner = injected ?? agents();
+      if (accessories) {
+        await runAgentTurn(runner, directory, stepDir, {
+          step: role, knowledge: id, name, tools, prompt: prompt(rounds[0]), verify, onImageSaved: contour?.onImageSaved,
+        }, options.signal);
+      } else {
+        const completed = completedRounds(rounds.map(round => round.id));
+        if (completed.length === rounds.length) await verify();
+        await runContinuation({
+          rounds, completed, signal: options.signal,
+          async run(round, { first }) {
+            await runAgentTurn(runner, directory, stepDir, {
+              step: role, knowledge: id, name: first ? '头部投影挂载与修形' : '下颌线与转面明暗',
+              unit: round.id, tools, prompt: prompt(round), resumeContext: first ? undefined : prompt(rounds[0]), verify,
+            }, options.signal);
+          },
+          async commit() {},
+        });
+      }
       summary = 'nine-axis/' + id + ' 已完成：' + name;
     });
   };
@@ -347,12 +368,12 @@ export async function runWorkflow(options: NineAxisOptions, dependencies: NineAx
       const id = headPhysicsStep, role = 'nine_axis_head_physics';
       const prompt = stepKnowledge('nine-axis', id).render('main', {}, { taskRoot: task });
       if (options.dryRun) return preview(prompt);
-      const { context, project, verify } = await prepareHeadPhysics(task, { krita: options.krita, ...dependencies.angleRig });
+      const { context, verify } = await prepareHeadPhysics(task, { krita: options.krita, ...dependencies.angleRig });
       const injected = dependencies.physicsAgent;
       context.previewDir = await modelWorkspace(join(directory, id));
       if (!injected) await preflightAgentSteps(environment, [role], { runsRoot: root, progress, env: environment.env });
-      const tools = [createInspectPhysicsTool(context), createEditPhysicsTool(context), createEditParameterTool(context),
-        createEditFormTool(context, project), createInspectParametersTool(context),
+      const tools = [createInspectPhysicsTool(context), createEditPhysicsTool(context), createEditDeformerTool(context), createEditParameterTool(context),
+        createEditFormTool(context), createInspectParametersTool(context),
         createViewRigTool(context, { editablePhysics: true })];
       await runAgentTurn(injected ?? agents(), directory, context.previewDir, {
         step: role, knowledge: id, name: '头部物理', tools, prompt, verify,
@@ -360,7 +381,7 @@ export async function runWorkflow(options: NineAxisOptions, dependencies: NineAx
       summary = 'nine-axis/' + id + ' 已完成：头部物理';
     },
     async [headRollStep]() {
-      if (options.dryRun) return preview('沿用 Step05 画稿和投影，生成头部 Z 轴');
+      if (options.dryRun) return preview('沿用 Step05 画稿，生成头部 Z 轴');
       await writeHeadRoll(task, { krita: options.krita, ...dependencies.angleRig });
       summary = 'nine-axis/' + headRollStep + ' 已完成：头部 Z 轴';
     },

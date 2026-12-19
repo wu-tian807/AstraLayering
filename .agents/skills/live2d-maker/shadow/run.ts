@@ -6,6 +6,7 @@ import { assemblyStep, inputDirectories, isShadowInput, resolveShadowInput, type
 import { buildPrompt, stepsFor } from './steps.ts';
 import { prepareMaps, validateDelivery } from './delivery.ts';
 import { prepareMaskReferences } from './preparation.ts';
+import { createEditShadowsTool } from '../shared/tools/edit_shadows/index.ts';
 import { createInspectRigTool } from '../shared/tools/inspect_rig/index.ts';
 import { kraFileNames } from '../shared/kra-paths.ts';
 
@@ -31,7 +32,7 @@ export function makeSection(mode: ShadowMode): KritaSection<ShadowInput> {
       prepareDelivery: async (output, input) => prepareMaps(join(output, 'lighting'), input),
     } : { prepareStep: prepareMaskReferences }),
     ...(mode === 'mask' ? { tools: (output) => [
-      createInspectRigTool({ document: join(output, kraFileNames.characterShadowed) }),
+      createInspectRigTool({ document: join(output, kraFileNames.characterShadowed) }), createEditShadowsTool(output),
     ] } : {}),
     validateDelivery: (output, input) => validateDelivery(mode === 'mask' ? output : join(output, 'lighting'), input, mode) };
 }

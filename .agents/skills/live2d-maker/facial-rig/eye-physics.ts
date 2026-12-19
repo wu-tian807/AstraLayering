@@ -1,8 +1,6 @@
 import { POSE_AXES } from '../shared/deformer/parameter-catalog.js';
-import { readShadowBindings } from '../shared/deformer/materials.ts';
 import { loadStepSnapshot, saveStepSnapshot } from '../shared/deformer/snapshot.js';
-import { physicsParts, seedPhysics, type PhysicsContext } from '../shared/tools/edit_physics/author.ts';
-import { projectPhysicsShadows } from '../shared/tools/edit_physics/projection.ts';
+import { seedPhysics, type PhysicsContext } from '../shared/tools/edit_physics/author.ts';
 import { layerPaths } from '../shared/tools/rig-context.ts';
 import { reserveOutputs } from '../workflow/executions.ts';
 import { readFacialModel, type FacialPartsManifest } from './preparation.ts';
@@ -16,7 +14,7 @@ export type EyePhysicsOptions = {
 
 export async function prepareEyePhysics(
   taskRoot: string,
-  stepDir: string,
+  _stepDir: string,
   _previousStep: string,
   options: EyePhysicsOptions = {},
 ) {
@@ -29,8 +27,6 @@ export async function prepareEyePhysics(
     layer.nodeType === 'paintlayer' && layer.effectiveVisible
     && (manifestEyeIds.has(layer.uuid) || /(?:^|\/)eyes?\//.test(paths.get(layer.uuid) ?? '')),
   ).map(layer => layer.uuid));
-
-  const shadows = await readShadowBindings(taskRoot, stepDir);
 
   const context: PhysicsContext = {
     taskRoot,
@@ -46,7 +42,6 @@ export async function prepareEyePhysics(
       angle: POSE_AXES.head.Z.id,
     },
   };
-  const parts = physicsParts(context, shadows);
 
   const loadCurrent = () => loadStepSnapshot(taskRoot, '.', base.layers, { canvas: base.canvas, includeLocalForms: true });
   if (!base.physics) {
@@ -57,7 +52,6 @@ export async function prepareEyePhysics(
 
   return {
     context,
-    project: projectPhysicsShadows(parts),
     async verify() {
       await loadCurrent();
     },

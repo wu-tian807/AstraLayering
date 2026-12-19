@@ -22,7 +22,8 @@ test('body steps report their own progress without synthesizing artwork previews
   for (const path of outputs) await putFile(root, path);
   const errors: string[] = [];
   assert.deepEqual(nativeBodySteps.map(step => step.id), bodyModels.ids);
-  assert.equal(firstBodyStage.previous?.path, 'nine-axis/step08_head-physics');
+  assert.deepEqual(nativeBodySteps.filter(s => stepArtifacts[7][s.id].some(a => a.path === 'vtube.json')).map(s => s.id), ['step08_body-vtube']);
+  assert.equal(firstBodyStage.previous?.path, 'nine-axis/step08_jaw-line');
   for (const [i,id] of bodyModels.ids.entries()) {
     assert.ok(stepArtifacts[7][id].some(item => item.path === 'deformers.json'));
     await recordStep(root, 'body-nine-axis/' + id, 'completed', {outputs});
@@ -40,7 +41,10 @@ test('web presents body-nine-axis right after head nine-axis without registering
 
   const steps = sectionSteps[7];
   assert.deepEqual(steps.map(step => step.id), bodyModels.ids);
-  assert.deepEqual(steps.slice(0, 3).map(step => step.id), ['step01_body-x', 'step02_body-y', 'step03_body-z']);
+  assert.deepEqual(steps.slice(0, 5).map(step => step.id), [
+    'step01_body-x', 'step02_body-y', 'step03_body-z', 'step04_zpos', 'step05_xpos',
+  ]);
+  assert.ok(!stepArtifacts[7].step04_zpos.some(item => item.path.startsWith('forms/')));
   for (const step of steps) {
     const card = nineAxisStepCard(step, {
       index: 7, esc: String, icon: String, statusMark: String, statusLabel, content: () => '', collapsed: new Set(),

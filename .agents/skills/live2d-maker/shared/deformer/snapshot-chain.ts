@@ -77,7 +77,7 @@ export async function snapshotFiles(root: string, stage: SnapshotStage, strict =
     for (const file of modelOutputs(owner)) files.add(file);
   }
   if (stage.artwork) files.add(stage.artwork);
-  if (stage.shadowPath) files.add(stage.shadowPath);
+  if (stage.shadowPath || await present(join(root, 'shadows.json'))) files.add('shadows.json');
   for (const key of optionalTables) {
     if (await present(join(root, STEP_FILES[key]))) files.add(STEP_FILES[key]);
   }

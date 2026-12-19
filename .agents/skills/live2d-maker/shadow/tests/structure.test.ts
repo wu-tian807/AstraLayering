@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { mkdtemp, writeFile, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, writeFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { zipSync, strToU8 } from 'fflate';
 import { kraLayers, validateClipBase, validateMaskStructure, validateProjectionLayers } from '../delivery.ts';
-import { inputIndex } from '../preparation.ts';
+import { createEditShadowsTool } from '../../shared/tools/edit_shadows/index.ts';
+import { selectHeadMaterials } from '../../nine-axis/materials.ts';
+import { selectBodyMaterials } from '../../body-nine-axis/materials.ts';
 const xml = (extra='',reverse=false) => `<layers><layer uuid="group" name="Clipping" nodetype="grouplayer" passthrough="0"><layers>${reverse?'<layer uuid="base" name="Base" nodetype="grouplayer"/>':''}<layer uuid="shadow" name="Shadow" nodetype="paintlayer" colorspacename="RGBA" channelflags="1110" compositeop="normal"/>${!reverse?'<layer uuid="base" name="Base" nodetype="grouplayer"><layers><layer uuid="left" name="人物 | 001 legs/left" nodetype="paintlayer"/><layer uuid="right" name="人物 | 002 legs/right" nodetype="paintlayer"/></layers></layer>':''}${extra}</layers></layer></layers>`;
 const relation = {id:'skirt',casterPartId:'clothing:skirt',receiverPartIds:['character:legs/left','character:legs/right'],casterLayerUuids:['right'],receiverLayerUuids:['left','right'],shadowLayerUuid:'shadow',clipBaseLayerUuid:'base',follow:'caster',blendMode:'normal',testOffsets:[[0,0],[10,0]],notes:'test'};
 test('合法阴影名的 > 与 XML 实体不会漏掉 UUID；真实缺失和重复仍报错',()=>{
@@ -44,22 +46,43 @@ test('接收层重组保留原穿戴蒙版；删除、错误归属和关闭蒙�
  assert.throws(()=>validateMaskStructure(kraLayers(wrongParent),original,new Set(),bindings),Error);
  assert.equal(kraLayers(source.replace('<mask ','<layer ')).get('wear')?.parent,'torso');
 });
-test('部件索引保留多深度，命名空间明确时匹配，模糊名称留空',async t=>{
- const root=await mkdtemp(join(tmpdir(),'shadow-index-'));t.after(()=>rm(root,{recursive:true,force:true}));
- const source=join(root,'source.kra');await writeFile(source,zipSync({'maindoc.xml':strToU8(xml().replace('人物 | 002 legs/right','legs/right')),'mergedimage.png':new Uint8Array([1])}));
- const structureFiles=[];
- for(const namespace of ['part-layering','clothing-part-layering']){
-  const p=root,prefix=namespace.startsWith('clothing')?'clothing-':'';
-  await writeFile(join(p,prefix+'groups.json'),JSON.stringify({groups:[{id:'legs',groups:[{id:'legs/left'},{id:'legs/right'}]}]}));
-  await writeFile(join(p,prefix+'occlusion.json'),JSON.stringify({layers:[{id:'legs/left',levels:[{level:1,region:'front'},{level:3,region:'back'}]}]}));
-  structureFiles.push(join(p,prefix+'groups.json'),join(p,prefix+'occlusion.json'));
- }
- const index=await inputIndex({characterKra:source,characterColor:source,simplifiedCharacter:source,structureFiles});
- assert.equal(index.layers.find(l=>l.uuid==='left')?.nameMatch,'character:legs/left');
- assert.equal(index.layers.find(l=>l.uuid==='base')?.nameMatch,null);
- assert.equal(index.layers.find(l=>l.uuid==='right')?.nameMatch,null);
- assert.deepEqual(index.parts.find(p=>p.id==='character:legs/left')?.depth,[{level:1,region:'front'},{level:3,region:'back'}]);
- await writeFile(source,zipSync({'maindoc.xml':strToU8(xml().replace('人物 | 001 legs/left','衣装 | 001 legs/left')),'mergedimage.png':new Uint8Array([1])}));
- const clothingIndex=await inputIndex({characterKra:source,characterColor:source,simplifiedCharacter:source,structureFiles});
- assert.equal(clothingIndex.layers.find(l=>l.uuid==='left')?.nameMatch,'clothing:legs/left');
+
+test('edit_shadows creates, patches and removes links without changing the saved drawing', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'shadow-links-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const path = join(root, 'shadows.json'), document = join(root, 'character.kra');
+  const layers = xml().replace('<layers>', '<layers><layer uuid="skirt" name="Skirt" nodetype="paintlayer"/>');
+  const bytes = zipSync({ 'maindoc.xml': strToU8('<DOC><IMAGE width="10" height="10">' + layers + '</IMAGE></DOC>') });
+  await writeFile(document, bytes);
+  const tool = createEditShadowsTool(root);
+  const edit = (...operations: object[]) => tool.execute({ operations }, new AbortController().signal);
+  const read = async () => JSON.parse(await readFile(path, 'utf8'));
+  await edit();
+  assert.deepEqual(await read(), { version: 3, shadows: [] });
+  await edit({ op: 'create_shadow', shadow: 'Shadow', casters: ['Skirt'], receivers: ['left'] },
+    { op: 'set_shadow', shadow: '{SHADOW}', receivers: ['left', 'right'] });
+  const saved = await read();
+  assert.deepEqual(saved, { version: 3, shadows: [
+    { shadowLayerUuid: 'shadow', casterLayerUuids: ['skirt'], receiverLayerUuids: ['left', 'right'] },
+  ] });
+  validateProjectionLayers(kraLayers(layers), saved);
+  const materials = selectBodyMaterials(kraLayers(layers), ['clothing:Skirt'], saved.shadows);
+  assert.equal(materials.find(m => m.role === 'shadow')?.casterPartId, 'clothing:Skirt');
+  await assert.rejects(edit({ op: 'remove_shadow', shadow: 'shadow' },
+    { op: 'create_shadow', shadow: 'shadow', casters: ['missing'], receivers: ['right'] }));
+  assert.deepEqual(await read(), saved);
+  await edit({ op: 'remove_shadow', shadow: 'shadow' });
+  assert.deepEqual((await read()).shadows, []);
+  await writeFile(path, JSON.stringify({ version: 2, shadows: [relation] }));
+  await edit({ op: 'set_shadow', shadow: 'shadow', casters: ['skirt'] });
+  assert.deepEqual(await read(), saved);
+  assert.deepEqual(await readFile(document), Buffer.from(bytes));
+});
+
+test('a UUID-only projection belongs to its caster even when stored with a receiver', () => {
+  const layers = kraLayers(xml().replace('人物 | 002 legs/right', 'hair/bangs'));
+  const rows = selectHeadMaterials(layers, ['character:hair/bangs'], [
+    { shadowLayerUuid: 'shadow', casterLayerUuids: ['right'], receiverLayerUuids: ['left'] },
+  ]);
+  assert.equal(rows.find(row => row.role === 'shadow')?.scope, 'hair');
 });

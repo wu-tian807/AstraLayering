@@ -154,18 +154,33 @@ export function createInspectPhysicsTool(context: RigToolContext | PhysicsContex
     }
     const inputSet = args.inputParams ? new Set(args.inputParams) : undefined;
     const outputSet = args.outputParams ? new Set(args.outputParams) : undefined;
-    const targetSet = args.targetIds ? new Set(args.targetIds) : undefined;
+    // A layer inherits the physical keys of every deformer above it.
     const prefix = args.pathPrefix;
+    const parents = new Map(snapshot.deformers.deformers.map(node => [node.id, node.parent]));
+    function withParents(ids: string[]) {
+      const result = new Set<string>();
+      for (const id of ids) {
+        let current: string | null | undefined = id;
+        while (current && !result.has(current)) {
+          result.add(current);
+          current = parents.get(current) ?? snapshot.deformers.parents?.[current];
+        }
+      }
+      return result;
+    }
+    const targetSet = args.targetIds && withParents(args.targetIds);
+    const pathSet = prefix && withParents([...targetPathMap(snapshot)]
+      .filter(([, path]) => matchesPath(path, prefix)).map(([id]) => id));
 
     const matched = physics.groups.flatMap((group, index) => {
       if (groupIdSet && !groupIdSet.has(group.id)) return [];
       if (inputSet && !group.inputs.some(input => inputSet.has(input.param))) return [];
       if (outputSet && !group.outputs.some(output => outputSet.has(output.param))) return [];
-      if (targetSet || prefix) {
+      if (targetSet || pathSet) {
         const downstream = buildDownstream(group, outputMap, physics.groups, index, false);
         const targets = Object.values(downstream ?? {}).flatMap(entry => entry.targets ?? []);
         if (targetSet && !targets.some(target => targetSet.has(target.id))) return [];
-        if (prefix && !targets.some(target => matchesPath(target.path, prefix))) return [];
+        if (pathSet && !targets.some(target => pathSet.has(target.id))) return [];
       }
       return [describePhysicsGroup(group, outputMap, detail, physics.groups, index)];
     });

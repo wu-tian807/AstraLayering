@@ -58,7 +58,7 @@ test('model roles are shared by character/clothing, repairs use drawing roles, g
   }
   assert.deepEqual(settings.stepModels.raster_step02, parseAgentModel('gpt-6.3-astra-medium', 'fixture'));
   assert.equal(stepModelSlots.nine_axis_head_physics, 'nine_axis_head_physics');
-  assert.deepEqual(settings.stepModels.nine_axis_head_physics, parseAgentModel('gpt-6.2-sol-medium', 'fixture'));
+  assert.deepEqual(settings.stepModels.nine_axis_head_physics, parseAgentModel('gpt-6.3-astra-high', 'fixture'));
   assert.ok(!imageSteps().includes('nine_axis_head_physics'));
   assert.equal(Object.keys(settings.stepModels).length, Object.keys(stepDefaults).length);
   assert.ok(!sectionAgentSteps('clothing-part-layering').some(step => step.startsWith('clothing_raster_')));
@@ -116,10 +116,14 @@ test('template defaults resolve all role efforts and native images without extra
     preparation: 'gpt-6.2-sol-low', part_draw: 'gpt-6.3-astra-medium',
     part_groups: 'gpt-6.3-astra-high', part_depth: 'gpt-6.3-astra-medium',
     raster_step01: 'gpt-6.3-astra-xhigh', raster_step01_review: 'gpt-6.3-astra-high', raster_step02: 'gpt-6.3-astra-medium',
-    raster_step03: 'gpt-6.3-astra-medium', assembly: 'gpt-6.3-astra-high', shadow: 'gpt-6.3-astra-medium', nine_axis_head: 'gpt-6.2-sol-xhigh',
-    nine_axis_head_physics: 'gpt-6.2-sol-medium',
-    body_nine_axis_xyz: 'gpt-6.3-astra-high', body_nine_axis_xpos: 'gpt-6.2-sol-medium',
-    body_nine_axis_shading: 'gpt-6.2-sol-medium', body_nine_axis_physics: 'gpt-6.2-sol-medium',
+    raster_step03: 'gpt-6.3-astra-medium', assembly: 'gpt-6.3-astra-high', shadow: 'gpt-6.3-astra-medium',
+    nine_axis_view_frames: 'gpt-6.3-astra-medium', nine_axis_head: 'gpt-6.3-astra-high',
+    nine_axis_head_hair: 'gpt-6.3-astra-high', nine_axis_head_accessories: 'gpt-6.3-astra-medium',
+    nine_axis_head_physics: 'gpt-6.3-astra-high', nine_axis_head_jaw: 'gpt-6.3-astra-high',
+    body_nine_axis_xyz: 'gpt-6.3-astra-high', body_nine_axis_zpos: 'gpt-6.3-astra-high',
+    body_nine_axis_xpos: 'gpt-6.3-astra-high',
+    body_nine_axis_shading: 'gpt-6.3-astra-medium', body_nine_axis_physics: 'gpt-6.3-astra-high',
+    body_nine_axis_vtube: 'gpt-6.3-astra-medium',
     facial_rig_artwork: 'gpt-6.3-astra-high', facial_rig_clean_overlays: 'gpt-6.3-astra-low', facial_rig_mouth: 'gpt-6.3-astra-medium', facial_rig_brows: 'gpt-6.3-astra-medium', facial_rig_eye_detail: 'gpt-6.3-astra-high', facial_rig_eyes: 'gpt-6.3-astra-medium', facial_rig_eye_physics: 'gpt-6.3-astra-high', facial_rig_vtube: 'gpt-6.3-astra-medium', facial_rig_expressions: 'gpt-6.3-astra-medium',
     default_motion_plan: 'gpt-6.3-astra-medium', default_motion_active_idle: 'gpt-6.3-astra-high',
   };
@@ -183,10 +187,18 @@ test('body geometry shares one model while the five following stages can be set 
   await writeFile(join(root, '.env'), 'body_nine_axis_agent_model=retired-model-invalid\n');
   assert.deepEqual(loadWorkflowEnvironment({}, root).stepModels, baseline);
   const groups = {
+    nine_axis_view_frames: ['nine_axis_view_frames'],
+    nine_axis_head: ['nine_axis_head'],
+    nine_axis_head_hair: ['nine_axis_head_hair'],
+    nine_axis_head_accessories: ['nine_axis_head_accessories'],
+    nine_axis_head_physics: ['nine_axis_head_physics'],
+    nine_axis_head_jaw: ['nine_axis_head_jaw'],
     body_nine_axis_xyz: ['body_nine_axis_turn', 'body_nine_axis_vertical', 'body_nine_axis_tilt'],
+    body_nine_axis_zpos: ['body_nine_axis_zpos'],
     body_nine_axis_xpos: ['body_nine_axis_xpos'],
     body_nine_axis_shading: ['body_nine_axis_shading'],
     body_nine_axis_physics: ['body_nine_axis_physics'],
+    body_nine_axis_vtube: ['body_nine_axis_vtube'],
   } as const;
   for (const [slot, steps] of Object.entries(groups)) {
     const value = 'gpt-6.3-astra-low';

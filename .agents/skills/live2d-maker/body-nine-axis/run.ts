@@ -1,7 +1,4 @@
 import { modelDeliveryOutputs, modelOutputs, snapshotFiles } from '../shared/deformer/snapshot-chain.ts';
-import { readStepTable } from '../shared/deformer/snapshot.js';
-import { validateParameters } from '../shared/deformer/validate.js';
-import { POSE_AXES } from '../shared/deformer/parameter-catalog.js';
 import { modelAction, modelSection } from '../workflow/model-section.ts';
 import { runModelTurn, modelWorkspace, completedRounds } from '../shared/agents/model-turn.ts';
 import { access } from 'node:fs/promises';
@@ -16,15 +13,17 @@ import { AgentDispatcher } from '../shared/agents/dispatcher.ts';
 import { preflightAgentSteps } from '../shared/agents/preflight.ts';
 import { stepKnowledge } from '../shared/knowledge.ts';
 import { runContinuation } from '../shared/step-continuation.ts';
+import { createEditShadowsTool } from '../shared/tools/edit_shadows/index.ts';
 import { createKritaTool } from '../shared/krita/tool.ts';
 import type { FunctionTool } from '../shared/harness/function-tools.ts';
 import { createFitFormTool, createInspectPhysicsTool, type RigToolContext } from '../shared/tools/rig.ts';
 import { prepareFinishingStep, withArtwork } from '../nine-axis/finishing-step.ts';
 import { createBitmapTool } from '../shared/tools/view_bitmap/index.ts';
 import {
-bodyShadingStep, bodyPhysicsStep, bodyVerticalStep, bodyTurnStep, bodyTiltStep, bodyXposStep,
-isNativeBodyStep, type NativeBodyStep
+  bodyVtubeStep, bodyShadingStep, bodyPhysicsStep, bodyVerticalStep, bodyTurnStep, bodyTiltStep, bodyZposStep, bodyXposStep,
+  isNativeBodyStep, type NativeBodyStep,
 } from '../shared/body-nine-axis.ts';
+import { createEditVTubeTool } from '../shared/tools/edit_vtube/index.ts';
 import { createEditPhysicsTool } from '../shared/tools/edit_physics/index.ts';
 import { createEditParameterTool } from '../shared/tools/edit_parameter/index.ts';
 import { createEditFormTool } from '../shared/tools/edit_form/index.ts';
@@ -44,9 +43,11 @@ pnpm body-nine-axis --name <任务名> [--krita <可执行文件>] [--dir <绝�
 ${bodyTurnStep}：全身转向、近远透视与支撑。
 ${bodyVerticalStep}：胸肩俯仰、下肢承重和必要的 XY 组合修形。
 step03_body-z：身体侧倾和承重。
+step04_zpos：日常靠近与退远，兼顾衣物遮挡和原有支撑。
 step05_xpos：按姿势条件选择是否让角色整体横移，复查转身和侧倾组合。
-step06_body-shading：姿态明暗与按需补画。
-step07_body-physics：头身联动与末梢惯性。
+step06_body-physics：头身四肢与迈步、衣裙与附肢、局部软组织、联合验收。
+step07_body-shading：先处理已有投影挂载与修形，再完成姿态明暗与画稿修补。
+step08_body-vtube：校准头身面捕与位置响应，交付 vtube.json。
 `;
 
 export type BodyNineAxisOptions = {
@@ -65,6 +66,13 @@ export type BodyNineAxisDependencies = {
   environment?: WorkflowEnvironment;
   rig?: RigMaterialOptions;
   agents?: Pick<AgentDispatcher, 'run'> & Partial<Pick<AgentDispatcher, 'createSession'>>;
+};
+
+const physicsTitles: Record<string, string> = {
+  initial: '躯干、四肢与动态迈步',
+  garments: '衣裙、垂饰与附肢',
+  'soft-tissue': '局部软组织弹性',
+  combined: '身体物理 · 联合验收',
 };
 
 const exists = (path: string) => access(path).then(() => true, () => false);
@@ -106,13 +114,7 @@ export async function runWorkflow(options: BodyNineAxisOptions, dependencies: Bo
   const agents = () => dependencies.agents ?? new AgentDispatcher({ environment, cwd: directory, logDirectory: join(task, 'agents'), progress });
   const runNative = async (id: NativeBodyStep, output: string) => {
     const knowledge = know(id);
-    let rounds = know(id).rounds('main');
-    if (id === bodyPhysicsStep) {
-      const upstream = await readStepTable(task, '.', 'parameters');
-      if (upstream && !validateParameters(upstream).parameters.some(p => p.id === POSE_AXES.position.PosX.id)) {
-        rounds = rounds.filter(round => round.id !== 'xpos');
-      }
-    }
+    const rounds = knowledge.rounds('main');
     const plan = { rounds, completed: completedRounds(rounds.map(round => round.id)) };
     const prompt = (round: typeof plan.rounds[number]) => knowledge.render('main', {}, { taskRoot: task, round }).trim();
     if (options.dryRun) return plan.rounds.slice(plan.completed.length)
@@ -121,9 +123,11 @@ export async function runWorkflow(options: BodyNineAxisOptions, dependencies: Bo
       [bodyTurnStep]: ['body_nine_axis_turn', '身体 X'],
       [bodyVerticalStep]: ['body_nine_axis_vertical', '身体 Y'],
       [bodyTiltStep]: ['body_nine_axis_tilt', '身体 Z'],
+      [bodyZposStep]: ['body_nine_axis_zpos', '日常远近'],
       [bodyXposStep]: ['body_nine_axis_xpos', '角色横移'],
-      [bodyShadingStep]: ['body_nine_axis_shading', '身体明暗'],
       [bodyPhysicsStep]: ['body_nine_axis_physics', '身体物理'],
+      [bodyShadingStep]: ['body_nine_axis_shading', '身体明暗'],
+      [bodyVtubeStep]: ['body_nine_axis_vtube', '头身面捕'],
     } as const)[id];
     const done = 'body-nine-axis/' + id + ' 已完成：' + name;
     const pending = plan.completed.length < plan.rounds.length;
@@ -135,19 +139,27 @@ export async function runWorkflow(options: BodyNineAxisOptions, dependencies: Bo
       }
       output = await modelWorkspace(output);
       context.previewDir = output;
-      const guides = id === bodyTurnStep || id === bodyTiltStep ? [createBodyGuideTool(context, 'draw_body_axis')]
+      const guides = id === bodyTurnStep || id === bodyTiltStep ? [createBodyGuideTool(context)]
         : id === bodyXposStep ? [createStepGuideTool(context)] : [];
       const tools = knowledge.tools('main', [...specific, ...guides, createInspectRigTool(context),
-        createInspectParametersTool(context), createViewRigTool(context, { editablePhysics: id === bodyPhysicsStep }),
-        ...(id === bodyPhysicsStep ? [] : [createEditParameterTool(context), createEditFormTool(context), createEditDeformerTool(context)]),
+        createInspectParametersTool(context), createViewRigTool(context, { editablePhysics: id === bodyPhysicsStep || id === bodyShadingStep }),
+        ...(id === bodyVtubeStep ? [createEditVTubeTool(context), createInspectPhysicsTool(context)]
+          : [createEditParameterTool(context), createEditFormTool(context), createEditDeformerTool(context)]),
         ...(knowledge.toolNames('main').includes('view_bitmap') ? [createBitmapTool(directory, join(output, 'observations'))] : [])]);
       const runner = agents();
       await runContinuation({
         ...plan, signal: options.signal,
         async run(round, { first, last }) {
-          await runModelTurn(runner, { step: role, name: first ? name : name + ' · 自查', cwd: directory, outputDirectory: output,
-            tools, prompt: prompt(round), shell: id === bodyShadingStep,
-            resumeContext: first ? undefined : prompt(plan.rounds[0]) },
+          const title = id === bodyShadingStep ? (first ? '身体投影挂载与修形' : '姿态明暗与画稿修补')
+            : id === bodyPhysicsStep ? physicsTitles[round.id]
+            : first ? name : name + ' · 自查';
+          // A fresh thread needs the handoff, not the first round's authoring instructions.
+          const resumeContext = first ? undefined : id === bodyPhysicsStep
+            ? '身体物理已完成轮次（含按角色判断后略过的项目）为'
+              + rounds.slice(0, rounds.indexOf(round)).map(r => physicsTitles[r.id]).join('、') + '。沿用当前模型，继续本轮。'
+            : prompt(plan.rounds[0]);
+          await runModelTurn(runner, { step: role, name: title, cwd: directory, outputDirectory: output,
+            tools, prompt: prompt(round), shell: id === bodyShadingStep, resumeContext },
           () => verify(last), options.signal, round.id);
         },
         async commit() {},
@@ -159,7 +171,7 @@ export async function runWorkflow(options: BodyNineAxisOptions, dependencies: Bo
         krita: options.krita ?? environment.env.ASTRA_STUDIO_KRITA, signal: options.signal, exporter: dependencies.rig?.exporter },
       async (instance, exporter) => {
         const scope = { ...context, exporter };
-        await author(scope, verify, [createKritaTool(instance, task), createFitFormTool(scope)]);
+        await author(scope, verify, [createKritaTool(instance, task), createEditShadowsTool(task), createInspectPhysicsTool(scope), createFitFormTool(scope)]);
       });
     } else {
       if (pending && !dependencies.agents) await preflightAgentSteps(environment, [role], { runsRoot: root, progress, env: environment.env });
@@ -167,7 +179,7 @@ export async function runWorkflow(options: BodyNineAxisOptions, dependencies: Bo
         krita: options.krita ?? environment.env.ASTRA_STUDIO_KRITA, ...dependencies.rig,
       });
       await author(context, verify, physics
-        ? [createInspectPhysicsTool(physics.context), createEditPhysicsTool(physics.context), createEditParameterTool(context), createEditFormTool(context, physics.project)]
+        ? [createInspectPhysicsTool(physics), createEditPhysicsTool(physics)]
         : []);
     }
     return done;

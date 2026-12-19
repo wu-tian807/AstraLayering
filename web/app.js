@@ -186,8 +186,6 @@ function applySnapshot(next) {
   }
  }
  sectionSteps=structuredClone(stepTemplates);
- if(data.sections[7]?.states?.step04_zpos)
-  sectionSteps[7].splice(3,0,{id:'step04_zpos',title:'角色前后移动',note:'历史步骤',children:[]});
  if(state.stage===7&&!sectionSteps[7].some(step=>step.id===state.selectedStep))state.selectedStep=defaultStep(7);
  const nativeHeadSteps=data.sections[6]?.nativeSteps;
  if(nativeHeadSteps)sectionSteps[6]=sectionSteps[6].filter(step=>nativeHeadSteps.includes(step.id));

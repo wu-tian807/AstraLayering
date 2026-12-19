@@ -3,11 +3,11 @@
 ## 输入
 
 均只读：
-- 制作参考：本会话 references/ 中的 inputs.json、production.md、skirt.png、hair.png。
+- 裙影与发影示意图见本会话 references/ 中的 skirt.png、hair.png。用它们理解同一片影子怎样落在多个接收面上。
 - 已组装、分层的角色 KRA：{uri:character.kra}。
 - 对应原尺寸合成 PNG（几何配准基准）：{uri:character.png}。
 - simplified 参考（投影的样子以它为准）：{uri:simplified-subject.png}。
-- part 分组与遮挡顺序：{uri:groups.json}、{uri:occlusion.json}；穿衣时另有 {uri:clothing-groups.json}、{uri:clothing-occlusion.json}。人物 ID 记为 character:<原 part ID>，衣服 ID 记为 clothing:<原 part ID>。
+- part 分组与遮挡顺序：{uri:groups.json}、{uri:occlusion.json}；穿衣时另有 {uri:clothing-groups.json}、{uri:clothing-occlusion.json}。
 
 ## 目标
 
@@ -32,11 +32,11 @@
 
 对照组装图和 simplified 参考，逐区辨认投射者与接收面，核对影形、深浅和边缘。接收面的隔离组内，独立影层通过原生透明度继承贴住接收面，裁切底层下方保持透明，底色与线稿清晰可读。
 
-对照去影、原位和部件相对偏移后的画面。投影随投射者走，始终贴合接收面，遮挡变化时有足够覆盖，背景保持透明。保存的 KRA 与导出 PNG 合成一致，shadows.json v2 中的图层 UUID、裁切底层、颜色、运动来源和相对偏移与画稿相符。
+对照去影、原位和部件相对偏移后的画面。投影随投射者走，始终贴合接收面，遮挡变化时有足够覆盖，背景保持透明。保存的画稿和导出图合成一致，投影关系与画稿中实际投下影子的部件和受影范围相符。
 
 ## 交付
 
 组装参考保持只读。在任务根目录保存以下产物。
 - character.kra、character.png、shadows.json。
-- face-review.png：并排展示原组装、去影和最终结果的头脸原尺寸裁切及细发偏移，不缩小裁切。
+- face-review.png：并排展示原组装、去影和最终结果的头脸原尺寸裁切及细发偏移。无脸角色改用主要识别区域。
 - 说明每处投影的投影部件、接收面、颜色与深浅依据和余量；参考里有而没有做的投影写明原因。

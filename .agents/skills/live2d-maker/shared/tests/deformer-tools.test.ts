@@ -10,18 +10,17 @@ import {
 createEditParameterTool, createEditMotionTool, createEditExpressionTool, createEditVTubeTool, createEditDeformerTool, createEditFormTool, createFitFormTool, createInspectParametersTool, createInspectPhysicsTool, createInspectRigTool, createViewRigTool,
 type RigToolContext
 } from '../tools/rig.ts';
-import { prepareRigPoses } from '../../cubism-export/rig-poses.ts';
+import { prepareRigPoses, type BakeTarget } from '../../cubism-export/rig-poses.ts';
 import { seedBodyDrives } from '../../body-nine-axis/body-drives.ts';
-import { trackingMap } from '../deformer/tracking.ts';
+import { fixtureTracking } from './tracking-fixture.ts';
 import { editRig, readRig } from '../tools/rig-context.ts';
 import { createPhysicsRuntime } from '../deformer/physics.js';
 import { createEditPhysicsTool } from '../tools/edit_physics/index.ts';
 import { createVideoViewTool } from '../tools/video_view/index.ts';
 import { planPreview, fps } from '../tools/view_rig/motion.ts';
-import { summarizePhysics } from '../tools/view_rig/observations.ts';
-import { projectPhysicsShadows } from '../tools/edit_physics/projection.ts';
+import { outputMeter, summarizePhysics } from '../tools/view_rig/observations.ts';
 import { authorPhysics } from './physics-fixture.ts';
-import { physicsParts, type PhysicsContext as RigPhysicsContext } from '../tools/edit_physics/author.ts';
+import { type PhysicsContext as RigPhysicsContext } from '../tools/edit_physics/author.ts';
 import { defineSnapshotChain, openSnapshotStage, snapshotFiles } from '../deformer/snapshot-chain.ts';
 import { fitFormToTraces } from '../deformer/fit.js';
 import { loadRigMaterials } from '../deformer/materials.ts';
@@ -198,7 +197,7 @@ test('inspect_paramaters reads current files after edits and distinguishes direc
   assert.equal(pending.head[0].id, 'ParamHeadInputX');
   assert.equal(pending.head[0].physicsInput, true);
   assert.equal(pending.head.length, 3);
-  driven.vtube = trackingMap(driven.parameters, { reverseX: true, reverseZ: false, movement: 'model' });
+  driven.vtube = fixtureTracking(driven.parameters, { reverseX: true, reverseZ: false, movement: 'model' });
   await saveStepSnapshot(taskRoot, step, driven);
   const final = await call(inspect, {});
   assert.deepEqual(final.vtube.FaceAngleX, ['ParamHeadInputX', 'ParamBodyInputX']);
@@ -233,24 +232,49 @@ test('a shared cast follows both physics groups without double motion, even with
   assert.ok(together.every((v, i) => Math.abs(v - full[i]) < .002));
 });
 
-test('a hand-sculpted key resamples its shared cast from rest after edits and removal', async t => {
-  const { context } = await fixture(t);
+test('a shared Warp carries caster and shadow once and preserves local corrections through Cubism baking', async t => {
+  const { context, step } = await fixture(t);
   const base = await readSnapshot(context);
-  const parts = physicsParts({ ...context, base, drivers: {}, source: 'physics' },
-    { shadows: [{ shadowLayerUuid: 'body', casterLayerUuids: ['left', 'right'] }] });
-  const edit = createEditFormTool(context, projectPhysicsShadows(parts));
-  const change = async (targetId: string, move: boolean) => {
+  base.deformers.deformers.push({ id: 'HairWarp', kind: 'warp', parent: null, bbox: [0, 0, 128, 128] });
+  base.deformers.parents = { left: 'HairWarp', body: 'HairWarp' };
+  base.parameters.parameters = [param('ParamSwing')];
+  base.parameters.bindings = [{ id: 'sway', mode: 'blend', source: 'physics',
+    axes: [axis('ParamSwing', [-30, 0, 30])], keyforms: { 0: 'rest', 1: 'rest', 2: 'out' } }];
+  base.forms.set('physics', createFormGroup('physics', { out: {} }));
+  await saveStepSnapshot(context.taskRoot, step, base);
+  const edit = createEditFormTool(context);
+  const shift = async (targetId: string, dx: number) => {
     const { revision } = await readRig(context);
     await call(edit, { revision, source: 'physics', pose: 'out',
-      operations: [move ? { op: 'transform', targetId, translate: [4, 0] } : { op: 'remove_pose', targetId }] });
-    return (await readSnapshot(context)).forms.get('physics')!.poses.out?.body?.points as number[] | undefined;
+      operations: [{ op: 'transform', targetId, translate: [dx, 0] }] });
+    return readSnapshot(context);
   };
-  const first = (await change('left', true))!;
-  assert.ok(first[0] > boxes.body[0] && first[0] < boxes.body[0] + 4);
-  const both = (await change('right', true))!;
-  assert.equal(both[0], boxes.body[0] + 4);
-  assert.deepEqual(await change('right', false), first);
-  assert.equal(await change('left', false), undefined);
+  const inherited = await shift('HairWarp', 4);
+  assert.deepEqual(Object.keys(inherited.forms.get('physics')!.poses.out), ['HairWarp']);
+  const dx = (snapshot: StepSnapshot, id: string) =>
+    rigGeometry(snapshot, { ParamSwing: 30 }).point(id, [32, 32])[0] - 32;
+  assert.equal(dx(inherited, 'left'), 4);
+  assert.equal(dx(inherited, 'body'), 4);
+  const corrected = await shift('body', 1);
+  const final = await shift('left', 2);
+  assert.deepEqual(final.forms.get('physics')!.poses.out.body, corrected.forms.get('physics')!.poses.out.body);
+  assert.equal(dx(final, 'left'), 6);
+  assert.equal(dx(final, 'body'), 5);
+  assert.equal(dx(final, 'right'), 0);
+  const targets = new Map<string, BakeTarget>();
+  for (const id of ['left', 'body', 'right']) {
+    const [x, y, r, b] = boxes[id];
+    const bounds: BakeTarget['bounds'] = [x, y, r - x, b - y];
+    targets.set(id, { bounds, paintBounds: bounds, hidden: false, groupMask: false,
+      mesh: { name: id, axes: [], forms: [], morphs: [] } as unknown as BakeTarget['mesh'] });
+  }
+  prepareRigPoses(final, [], 'bake').bake(targets, true);
+  for (const id of ['left', 'body']) {
+    const [morph] = targets.get(id)!.mesh.morphs;
+    const offsets = morph.positions[morph.keys.indexOf(30)];
+    assert.ok(offsets.length && offsets.every(([x, y]) => x === dx(final, id) && y === 0));
+  }
+  assert.equal(targets.get('right')!.mesh.morphs.length, 0);
 });
 
 test('long pendulums and multiple independently driven groups can deform the same layer', async t => {
@@ -652,6 +676,23 @@ test('edit_form applies existing geometry to a pose before local refinements', a
   ] });
   assert.deepEqual(single.nodes.map((node: { targetId: string }) => node.targetId), ['warp']);
   assert.deepEqual((await saved())['left-down'].warp, before['left-turn'].warp);
+  const scaled = await call(form, { revision: single.revision, source, pose: 'scaled', operations: [
+    { op: 'apply_deformation', sourcePose: 'left-turn', factor: .5 },
+    { op: 'apply_deformation', sourcePose: 'up-tilt', factor: -1, targetId: 'warp' },
+  ] });
+  const half = (await saved()).scaled;
+  assert.deepEqual(half.warp.points!.flat().slice(0, 4), [23, 27, 35, 27]);
+  assert.deepEqual(half.pivot.rotation?.translate, [1, 0]);
+  assert.equal(half.pivot.rotation?.angle, 5);
+  assert.ok(Math.abs(half.pivot.rotation!.scale! - Math.sqrt(1.5)) < 1e-6);
+  await call(form, { revision: scaled.revision, source, pose: 'scaled', operations: [
+    { op: 'apply_deformation', sourcePose: 'scaled', factor: 1.5, targetId: 'warp' },
+    { op: 'apply_deformation', sourcePose: 'scaled', factor: 0 },
+  ] });
+  const final = await saved();
+  assert.deepEqual(final.scaled.warp.points!.flat().slice(0, 4), [21.5, 31.5, 33.5, 31.5]);
+  assert.deepEqual(final.scaled.pivot, half.pivot);
+  assert.deepEqual(final['left-turn'], before['left-turn']);
 });
 
 test('a batch of form edits writes one revision and rolls back if a later pose fails', async t => {
@@ -1374,7 +1415,7 @@ test('edit_expression manages exp3 presets with merge/scope checks and view_rig 
     { time: 0, params: {}, expressions: [] },
     { time: 0.1, params: {}, expressions: ['angry'] },
     { time: 0.4, params: {}, expressions: [] },
-  ]);
+  ], {}, { physicsStats: { params: ['ParamSwingOut'] } });
   assert.ok(timedPreview.frames.length > 24);
   // At peak of angry fade-in, ParamEyeLOpen reaches 0.6 and drives the physics pendulum.
   const minOpen = Math.min(...timedPreview.frames.map(f => f.params.ParamEyeLOpen ?? 1));
@@ -1388,17 +1429,38 @@ test('edit_expression manages exp3 presets with merge/scope checks and view_rig 
 test('view_rig measures small channels between thumbnails, plateaus and delayed reversals about a held pose', () => {
   const trace = [0, 0, 1, 1, -1, -1, .5, .5, -.5, -.5, .05, .05, 0];
   const frames = trace.map((v, i) => ({ params: { pose: i, large: i * 100, small: .08 + v / 100, flat: 0 } }));
-  const outputs = new Set(['large', 'small', 'flat']);
+  const outputs = new Map(['large', 'small', 'flat'].map(id => [id, { id, min: -1, max: 1, default: 0 }]));
   const pause = { start: 1, end: 12, settled: true };
   const info = summarizePhysics(frames, outputs, fps, [0, 12], pause);
   assert.deepEqual(info.span, [0, .2]);
   assert.deepEqual(Object.keys(info.channels), ['large', 'small', 'flat']);
-  assert.deepEqual(info.channels.small, { peak: .09, turns: 5, period: .067, decay10: .15 });
-  assert.deepEqual(info.channels.flat, { peak: 0, turns: 0, period: null, decay10: 0 });
+  assert.deepEqual(info.channels.small, { peak: .09, turns: 5, period: .067, decay10: .15, maxStepRatio: .01, maxStepTime: .067 });
+  assert.deepEqual(info.channels.flat, { peak: 0, turns: 0, period: null, decay10: 0, maxStepRatio: 0, maxStepTime: null });
   assert.equal(summarizePhysics(frames, outputs, fps, [0, 12], { ...pause, settled: false }).channels.small.decay10, null);
   const early = summarizePhysics(frames, outputs, fps, [2, 5]);
   assert.equal(early.stop, null);
-  assert.deepEqual(early.channels.small, { peak: .09, turns: 0, period: null, decay10: null });
+  assert.deepEqual(early.channels.small, { peak: .09, turns: 0, period: null, decay10: null, maxStepRatio: .01, maxStepTime: .067 });
+});
+
+test('view_rig separates raw signed travel from the final mixed movement', () => {
+  const specs = new Map([['out', { id: 'out', min: -2, max: 1, default: 0 }]]);
+  const limits = { minimum: -10, default: 0, maximum: 10 };
+  const groups = ['first', 'last'].map((id, i) => ({
+    id, normalization: { position: limits, angle: limits }, vertices: [], inputs: [],
+    outputs: ['ignored', 'out'].map(param => ({ param, vertexIndex: 1, type: 'angle' as const, scale: i ? .5 : 2, weight: 100 })),
+  }));
+  const meter = outputMeter({ version: 2, kind: 'physics3', groups }, specs);
+  for (const angle of [-1, 1.5, .5, -2]) {
+    meter.sample({ groups: groups.map(({ id }) => ({ id, particles: [], outputs: [99, angle] })) });
+  }
+  assert.deepEqual(meter.summary(), [
+    { groupId: 'first', outputIndex: 1, param: 'out', rawPeakRatio: 3, clippedRatio: .5 },
+    { groupId: 'last', outputIndex: 1, param: 'out', rawPeakRatio: .75, clippedRatio: 0 },
+  ]);
+  const frames = [-2, -.5, .75, .25, -1].map(out => ({ params: { out } }));
+  const { channels } = summarizePhysics(frames, specs, fps, [1, 4]);
+  assert.equal(channels.out.maxStepRatio, .4167);
+  assert.equal(channels.out.maxStepTime, .033);
 });
 
 test('view_rig returns one complete recording with per-output timing and video_view can inspect its tail', async t => {
@@ -1411,10 +1473,11 @@ test('view_rig returns one complete recording with per-output timing and video_v
     primitives: [{ type: 'rigid', partId: 'left', anchor: [30, 24], maxAngle: 18 }] }], undefined);
   await saveStepSnapshot(context.taskRoot, step, model);
   const tool = createViewRigTool(context);
-  assert.ok('window' in (tool.inputSchema.properties as object));
+  assert.ok('physicsStats' in (tool.inputSchema.properties as object));
+  assert.equal('window' in (tool.inputSchema.properties as object), false);
   const frames = [{ time: 0, params: {} }, { time: .2, label: 'hold', params: { X: 15 } },
     { time: .3, params: { X: 15 } }, { time: .4, params: {} }];
-  const view = await call(tool, { frames, window: [.2, .45], size: 128, output: 'clip.mp4' });
+  const view = await call(tool, { frames, physicsStats: { params: ['ParamSwing_strand_0'], window: [.2, .45] }, size: 128, output: 'clip.mp4' });
   assert.equal(view.savedPath, undefined);
   assert.equal(view.videoPath, join(context.taskRoot, 'clip.mp4'));
   assert.deepEqual(view.labels, [{ time: .2, label: 'hold' }]);
@@ -1430,6 +1493,11 @@ test('view_rig returns one complete recording with per-output timing and video_v
   assert.equal(view.physics.stop, .2);
   assert.ok(view.physics.channels.ParamSwing_strand_0.peak > 0);
   assert.equal(view.physics.channels.X, undefined);
+  assert.equal(view.physics.sources[0].param, 'ParamSwing_strand_0');
+  assert.ok(view.physics.sources[0].rawPeakRatio > 0);
+  const plain = await call(tool, { frames, size: 128, output: 'plain.mp4' });
+  assert.equal('physics' in plain, false);
+  assert.equal(plain.frameCount, view.frameCount);
   assert.deepEqual((await readRig(context)).revision, view.revision);
 });
 

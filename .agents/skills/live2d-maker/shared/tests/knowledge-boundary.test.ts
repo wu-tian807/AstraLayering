@@ -131,7 +131,7 @@ test('head modeling loads each round prompt and the same shared instructions for
   const path = join(defaultKnowledgeDirectory, 'head-nine-axis/tools', name, 'description.md');
   assert.ok((await readFile(path, 'utf8')).trim());
   await assert.rejects(readFile(join(defaultKnowledgeDirectory, 'shared/tools', name, 'description.md')), { code: 'ENOENT' });
-  for (const step of ['step03_angles', 'step04_hair', 'step05_head-accessories', 'step07_jaw-line']) {
+  for (const step of ['step03_angles', 'step04_hair', 'step05_head-accessories', 'step08_jaw-line']) {
     const knowledge = stepKnowledge('nine-axis', step);
     for (const round of knowledge.rounds('main')) {
       const files = knowledge.files('main', undefined, round);

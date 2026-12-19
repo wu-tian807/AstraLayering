@@ -27,7 +27,7 @@ async function setImages(directory: string, enabled: boolean, step = 'raster-lay
 test('nine-axis steps use their own agent.json while sharing a model slot', async t => {
   const knowledge = await temporaryKnowledge(t);
   const entries = [['step02_frames', ['nine_axis_view_frames']], ['step03_angles', ['nine_axis_head']],
-    ['step07_jaw-line', ['nine_axis_head_jaw']], ['step04_hair',['nine_axis_head_hair']], ['step05_head-accessories',['nine_axis_head_accessories']]] as const;
+    ['step08_jaw-line', ['nine_axis_head_jaw']], ['step04_hair',['nine_axis_head_hair']], ['step05_head-accessories',['nine_axis_head_accessories']]] as const;
   for (const [directory] of entries) await setImages(knowledge, false, 'head-nine-axis/' + directory);
   for (const [directory, identities] of entries) {
     await setImages(knowledge, true, 'head-nine-axis/' + directory);

@@ -1,0 +1,255 @@
+{
+  "ModelPositionMovement": {
+    "Use": false,
+    "X": 0,
+    "Y": 0,
+    "Z": 0,
+    "SmoothingX": 0,
+    "SmoothingY": 0,
+    "SmoothingZ": 0
+  },
+  "ParameterSettings": [
+    {
+      "Input": "FaceAngleX",
+      "OutputLive2D": "ParamHeadInputX",
+      "InputRangeLower": -21,
+      "InputRangeUpper": 21,
+      "OutputRangeLower": -30,
+      "OutputRangeUpper": 30,
+      "ClampInput": false,
+      "ClampOutput": true,
+      "Smoothing": 5
+    },
+    {
+      "Input": "FaceAngleX",
+      "OutputLive2D": "ParamBodyInputX",
+      "InputRangeLower": -24,
+      "InputRangeUpper": 24,
+      "OutputRangeLower": -10,
+      "OutputRangeUpper": 10,
+      "ClampInput": false,
+      "ClampOutput": true,
+      "Smoothing": 16
+    },
+    {
+      "Input": "FaceAngleY",
+      "OutputLive2D": "ParamHeadInputY",
+      "InputRangeLower": -23,
+      "InputRangeUpper": 23,
+      "OutputRangeLower": -25,
+      "OutputRangeUpper": 25,
+      "ClampInput": false,
+      "ClampOutput": true,
+      "Smoothing": 3
+    },
+    {
+      "Input": "FaceAngleY",
+      "OutputLive2D": "ParamBodyInputY",
+      "InputRangeLower": -12,
+      "InputRangeUpper": 6,
+      "OutputRangeLower": -12,
+      "OutputRangeUpper": 6,
+      "ClampInput": false,
+      "ClampOutput": true,
+      "Smoothing": 13
+    },
+    {
+      "Input": "FaceAngleZ",
+      "OutputLive2D": "ParamHeadInputZ",
+      "InputRangeLower": -15,
+      "InputRangeUpper": 15,
+      "OutputRangeLower": -30,
+      "OutputRangeUpper": 30,
+      "ClampInput": false,
+      "ClampOutput": true,
+      "Smoothing": 5
+    },
+    {
+      "Input": "FaceAngleZ",
+      "OutputLive2D": "ParamBodyInputZ",
+      "InputRangeLower": -19,
+      "InputRangeUpper": 19,
+      "OutputRangeLower": -10,
+      "OutputRangeUpper": 10,
+      "ClampInput": false,
+      "ClampOutput": true,
+      "Smoothing": 17
+    },
+    {
+      "Input": "FacePositionX",
+      "OutputLive2D": "ParamBodyPosInputX",
+      "InputRangeLower": -2.2,
+      "InputRangeUpper": 2.2,
+      "OutputRangeLower": -10,
+      "OutputRangeUpper": 10,
+      "ClampInput": false,
+      "ClampOutput": true,
+      "Smoothing": 3
+    },
+    {
+      "Input": "FacePositionZ",
+      "OutputLive2D": "ParamBodyPosZ",
+      "InputRangeLower": -2,
+      "InputRangeUpper": 2,
+      "OutputRangeLower": -10,
+      "OutputRangeUpper": 10,
+      "ClampInput": false,
+      "ClampOutput": true,
+      "Smoothing": 9
+    },
+    {
+      "Input": "EyeOpenLeft",
+      "OutputLive2D": "ParamEyeLOpen",
+      "InputRangeLower": 0.15,
+      "InputRangeUpper": 0.775,
+      "OutputRangeLower": 0,
+      "OutputRangeUpper": 1.25,
+      "ClampInput": true,
+      "ClampOutput": true,
+      "Smoothing": 9
+    },
+    {
+      "Input": "EyeOpenRight",
+      "OutputLive2D": "ParamEyeROpen",
+      "InputRangeLower": 0.15,
+      "InputRangeUpper": 0.775,
+      "OutputRangeLower": 0,
+      "OutputRangeUpper": 1.25,
+      "ClampInput": true,
+      "ClampOutput": true,
+      "Smoothing": 9
+    },
+    {
+      "Input": "EyeRightX",
+      "OutputLive2D": "ParamEyeBallX",
+      "InputRangeLower": -1,
+      "InputRangeUpper": 1,
+      "OutputRangeLower": 0.95,
+      "OutputRangeUpper": -0.95,
+      "ClampInput": true,
+      "ClampOutput": true,
+      "Smoothing": 11
+    },
+    {
+      "Input": "EyeRightY",
+      "OutputLive2D": "ParamEyeBallY",
+      "InputRangeLower": -1,
+      "InputRangeUpper": 1,
+      "OutputRangeLower": -0.92,
+      "OutputRangeUpper": 0.92,
+      "ClampInput": true,
+      "ClampOutput": true,
+      "Smoothing": 11
+    },
+    {
+      "Input": "MouthOpen",
+      "OutputLive2D": "ParamMouthOpenY",
+      "InputRangeLower": 0.08,
+      "InputRangeUpper": 0.72,
+      "OutputRangeLower": 0,
+      "OutputRangeUpper": 1,
+      "ClampInput": true,
+      "ClampOutput": true,
+      "Smoothing": 3
+    },
+    {
+      "Input": "MouthSmile",
+      "OutputLive2D": "ParamMouthForm",
+      "InputRangeLower": 0.06,
+      "InputRangeUpper": 0.8,
+      "OutputRangeLower": -1,
+      "OutputRangeUpper": 1,
+      "ClampInput": true,
+      "ClampOutput": true,
+      "Smoothing": 6
+    },
+    {
+      "Input": "MouthSmile",
+      "OutputLive2D": "ParamEyeLSmile",
+      "InputRangeLower": 0.22,
+      "InputRangeUpper": 0.96,
+      "OutputRangeLower": 0,
+      "OutputRangeUpper": 1,
+      "ClampInput": true,
+      "ClampOutput": true,
+      "Smoothing": 14
+    },
+    {
+      "Input": "MouthSmile",
+      "OutputLive2D": "ParamEyeRSmile",
+      "InputRangeLower": 0.22,
+      "InputRangeUpper": 0.96,
+      "OutputRangeLower": 0,
+      "OutputRangeUpper": 1,
+      "ClampInput": true,
+      "ClampOutput": true,
+      "Smoothing": 14
+    },
+    {
+      "Input": "Brows",
+      "OutputLive2D": "ParamBrowLY",
+      "InputRangeLower": 0.2,
+      "InputRangeUpper": 0.8,
+      "OutputRangeLower": -0.86,
+      "OutputRangeUpper": 0.86,
+      "ClampInput": true,
+      "ClampOutput": true,
+      "Smoothing": 12
+    },
+    {
+      "Input": "Brows",
+      "OutputLive2D": "ParamBrowRY",
+      "InputRangeLower": 0.2,
+      "InputRangeUpper": 0.8,
+      "OutputRangeLower": -0.86,
+      "OutputRangeUpper": 0.86,
+      "ClampInput": true,
+      "ClampOutput": true,
+      "Smoothing": 12
+    },
+    {
+      "Input": "Brows",
+      "OutputLive2D": "ParamBrowLForm",
+      "InputRangeLower": 0.2,
+      "InputRangeUpper": 0.8,
+      "OutputRangeLower": -0.8,
+      "OutputRangeUpper": 0.8,
+      "ClampInput": true,
+      "ClampOutput": true,
+      "Smoothing": 13
+    },
+    {
+      "Input": "Brows",
+      "OutputLive2D": "ParamBrowRForm",
+      "InputRangeLower": 0.2,
+      "InputRangeUpper": 0.8,
+      "OutputRangeLower": -0.8,
+      "OutputRangeUpper": 0.8,
+      "ClampInput": true,
+      "ClampOutput": true,
+      "Smoothing": 13
+    },
+    {
+      "Input": "MouthSmile",
+      "OutputLive2D": "ParamBrowLAngle",
+      "InputRangeLower": 0.05,
+      "InputRangeUpper": 0.85,
+      "OutputRangeLower": -0.48,
+      "OutputRangeUpper": 0.48,
+      "ClampInput": true,
+      "ClampOutput": true,
+      "Smoothing": 15
+    },
+    {
+      "Input": "MouthSmile",
+      "OutputLive2D": "ParamBrowRAngle",
+      "InputRangeLower": 0.05,
+      "InputRangeUpper": 0.85,
+      "OutputRangeLower": -0.48,
+      "OutputRangeUpper": 0.48,
+      "ClampInput": true,
+      "ClampOutput": true,
+      "Smoothing": 15
+    }
+  ]
+}

@@ -17,17 +17,18 @@ export class ProjectionPanel {
       : missing ? `${missing} 项未找到对应图层，请更新项目` : !panel.editable ? '当前画面只读' : !this.canEditProjections() ? '阴影显示已关闭' : '开关与图层同步';
     const rows = shadows.map(s => {
       const row = document.createElement('div'); row.className = 'projection-row';
-      row.dataset.shadow = s.id;
+      const id = s.id ?? s.shadowLayerUuid;
+      row.dataset.shadow = id;
       row.classList.toggle('selected', !!s.layer && panel.selected === s.layer.id);
       const toggle = document.createElement('input'); toggle.type = 'checkbox';
       toggle.checked = !!s.layer?.visible; toggle.disabled = !this.canEditProjections() || !panel.canToggleEye(s.layer);
-      toggle.setAttribute('aria-label', `显示投影 ${s.id}`);
+      toggle.setAttribute('aria-label', `显示投影 ${s.layer?.name || id}`);
       toggle.onchange = () => { panel.setVisible(s.layer.id, toggle.checked); this.render(); };
       const select = document.createElement('button'); select.className = 'projection-select';
-      select.disabled = !s.layer; select.title = s.notes || s.id;
-      const label = document.createElement('b'); label.textContent = short(s.layer?.name) || s.id;
+      select.disabled = !s.layer; select.title = s.notes || id;
+      const label = document.createElement('b'); label.textContent = short(s.layer?.name) || id;
       const relation = document.createElement('small'); relation.textContent =
-        `${s.casters.map(l => short(l.name)).join('、') || short(s.casterPartId)} → ${s.receivers.map(l => short(l.name)).join('、') || s.receiverPartIds.map(short).join('、')}`;
+        `${s.casters.map(l => short(l.name)).join('、') || short(s.casterPartId)} → ${s.receivers.map(l => short(l.name)).join('、') || (s.receiverPartIds ?? [s.receiverPartId]).map(short).join('、')}`;
       select.append(label, relation);
       select.onclick = () => { panel.select(s.layer.id); this.render(); };
       row.append(toggle, select); return row;

@@ -81,7 +81,7 @@ export class HeadVisibility {
     // Historical step05_angle-xy and step07_hair share numbers with unrelated new stages.
     // Studio needs the neck and collar for jaw edits. Flow thumbnails stay focused on the head.
     let limit = step >= 3 ? 0 : -1;
-    if (/\/(step06_head-roll|step07_jaw-line|step08_head-physics)$/.test(stepDir)) limit = focusHead ? 2 : -1;
+    if (/\/(step06_head-roll|step07_head-physics|step08_jaw-line)$/.test(stepDir)) limit = focusHead ? 2 : -1;
     else if (/\/step\d{2}_hair$/.test(stepDir)) limit = 1;
     else if (/\/step\d{2}_head-accessories$/.test(stepDir) || step >= 8) limit = 2;
     const latest = this.presets.findLast((preset, index) => preset.available && index <= limit)?.id ?? null;

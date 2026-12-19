@@ -1,3 +1,4 @@
+import { POSE_AXES } from '../parameter-catalog.js';
 import { validateVTube } from './deformer/index.js';
 
 function element(tag, text, className) {
@@ -14,8 +15,12 @@ function button(label, action) {
   return node;
 }
 
+export function reversedMapping(setting) {
+  return !!setting && (setting.InputRangeLower > setting.InputRangeUpper) !== (setting.OutputRangeLower > setting.OutputRangeUpper);
+}
+
 // Settings here belong to the preview copy. Keep incomplete number edits out of both mappers.
-function routeEditor(setting, onEdit) {
+function routeEditor(setting, onEdit, shortcuts) {
   const row = element('div', undefined, 'vtuber-route');
   const target = setting.OutputLive2D;
   row.dataset.target = target;
@@ -49,13 +54,31 @@ function routeEditor(setting, onEdit) {
     }
     error.textContent = '';
     Object.assign(setting, candidate);
+    syncDirection();
     onEdit();
   };
-  const reverse = button('反向', () => {
+  const reverseOutput = () => {
     const a = fields.OutputRangeLower, b = fields.OutputRangeUpper;
     [a.value, b.value] = [b.value, a.value];
     apply();
-  });
+  };
+  const reverse = button('反向', reverseOutput);
+  const axis = ['X', 'Z'].find(key => setting.Input === 'FaceAngle' + key
+    && [POSE_AXES.body[key].driver, POSE_AXES.body[key].id].includes(target));
+  const shortcut = axis && button('', reverseOutput);
+  function syncDirection() {
+    if (!shortcut) return;
+    const reversed = reversedMapping(setting);
+    shortcut.disabled = setting.OutputRangeLower === setting.OutputRangeUpper;
+    shortcut.textContent = '身体 ' + axis + (shortcut.disabled ? ' 固定' : reversed ? ' 反绑' : ' 正绑');
+    shortcut.setAttribute('aria-pressed', String(reversed));
+  }
+  if (shortcut) {
+    shortcut.id = 'rig-body-' + axis.toLowerCase() + '-flip';
+    shortcut.title = setting.Input + ' → ' + target + '，点击交换输出端点';
+    shortcuts.append(shortcut);
+    syncDirection();
+  }
   reverse.title = '交换输出区间的两个端点';
   const heading = element('div', undefined, 'panel-heading');
   heading.append(element('strong', target), reverse);
@@ -83,6 +106,8 @@ export function vtuberEditor({ signals, inactive }, openSignals, onEdit) {
   if (signals.size) {
     panel.append(element('p', '在「模型参数 → 面捕信号」中调试这些映射。九轴预设和模型参数直绑独立生效。刷新或换快照后还原。', 'muted'));
   }
+  const shortcuts = element('div', undefined, 'rig-mouse-actions');
+  shortcuts.id = 'rig-body-flips';
   for (const [input, settings] of signals) {
     const signal = element('details', undefined, 'rig-category');
     signal.dataset.signal = input;
@@ -93,9 +118,10 @@ export function vtuberEditor({ signals, inactive }, openSignals, onEdit) {
       else openSignals.delete(input);
     });
     signal.append(element('summary', `${input}（${settings.length}）`));
-    for (const setting of settings) signal.append(routeEditor(setting, () => onEdit(input)));
+    for (const setting of settings) signal.append(routeEditor(setting, () => onEdit(input), shortcuts));
     panel.append(signal);
   }
+  if (shortcuts.childElementCount) panel.prepend(shortcuts);
   if (inactive.length) {
     const list = element('details', undefined, 'rig-category');
     list.append(element('summary', `失效映射（${inactive.length}）`));

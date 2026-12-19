@@ -70,11 +70,11 @@ test('head visibility matches top-level components and excludes the neck from ev
   visibility.reset();
   visibility.update(layers, 'nine-axis/step05_head-accessories');
   assert.equal(visibility.visibilityMap()?.get('neck'), false);
-  visibility.update(layers, 'nine-axis/step07_jaw-line');
+  visibility.update(layers, 'nine-axis/step08_jaw-line');
   assert.equal(visibility.visibilityMap(), null);
   visibility.update(layers, 'nine-axis/step06_head-roll');
   assert.equal(visibility.visibilityMap(), null);
-  for (const step of ['step06_head-roll', 'step07_jaw-line', 'step08_head-physics']) {
+  for (const step of ['step06_head-roll', 'step07_head-physics', 'step08_jaw-line']) {
     const flow = new HeadVisibility();
     flow.update(layers, 'nine-axis/' + step, null, true);
     assert.equal(flow.activeId, 'face-hair-accessories', step);
@@ -410,7 +410,7 @@ test('flow follows the mouse without vtube and opens the displayed head snapshot
     form.poses[pose]['face-1'].points = [[dx, dy], [32 + dx, dy], [dx, 32 + dy], [32 + dx, 32 + dy]];
   }
   await writeFile(formPath, JSON.stringify(form));
-  const head = 'nine-axis/step08_head-physics';
+  const head = 'nine-axis/step07_head-physics';
   const body = 'body-nine-axis/step01_body-x';
   for (const key of [head, body]) {
     const [section, step] = key.split('/');

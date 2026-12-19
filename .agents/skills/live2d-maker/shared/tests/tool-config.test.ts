@@ -39,8 +39,10 @@ test('moved tools have shared schemas and the retired tools are absent from ever
 
 test('管线自有工具只出现在该管线的 catalog；缺文件明确报错', async t => {
   const own = fileURLToPath(new URL('../../body-nine-axis/tools/', import.meta.url));
-  assert.ok(new ToolCatalog(toolsDirectory, own).names().includes('draw_hip_line'));
-  assert.ok(!new ToolCatalog().names().includes('draw_hip_line'));
+  const local = new ToolCatalog(toolsDirectory, own).names();
+  assert.ok(local.includes('draw_body_axis'));
+  assert.ok(!local.includes('draw_hip_line'));
+  assert.ok(!new ToolCatalog().names().includes('draw_body_axis'));
   const root = await mkdtemp(join(tmpdir(), 'tool-own-'));
   t.after(() => rm(root, { recursive: true, force: true }));
   await mkdir(join(root, 'only_description'));

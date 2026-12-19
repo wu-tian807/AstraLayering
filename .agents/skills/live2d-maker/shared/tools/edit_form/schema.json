@@ -629,6 +629,9 @@
           "type": "string",
           "minLength": 1
         },
+        "factor": {
+          "type": "number"
+        },
         "targetId": {
           "type": "string",
           "minLength": 1

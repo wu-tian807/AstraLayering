@@ -13,7 +13,7 @@ import { isStudioPath, studioProject } from '../studio-project.ts';
 import { initialAngleSnapshot } from '../../.agents/skills/live2d-maker/nine-axis/tests/head-fixture.ts';
 import { createViewRigTool } from '../../.agents/skills/live2d-maker/shared/tools/view_rig/index.ts';
 import { buildParameterCatalog } from '../../.agents/skills/live2d-maker/shared/deformer/parameter-catalog.js';
-import { trackingMap } from '../../.agents/skills/live2d-maker/shared/deformer/tracking.ts';
+import { fixtureTracking } from '../../.agents/skills/live2d-maker/shared/tests/tracking-fixture.ts';
 import { seedBodyDrives } from '../../.agents/skills/live2d-maker/body-nine-axis/body-drives.ts';
 import { readCubismSources } from '../../.agents/skills/live2d-maker/cubism-export/sources.ts';
 import { contourKra, exportContourLayer } from '../../.agents/skills/live2d-maker/shared/tests/contour-fixture.ts';
@@ -210,7 +210,7 @@ test('Studio only treats a registered model step as a revision selector', () => 
 
 test('Studio and rig tools select the same local shadows and refresh when only the bindings change', async t => {
   const f = await createCubismFixture(t);
-  for (const id of ['step05_head-accessories', 'step07_jaw-line']) {
+  for (const id of ['step05_head-accessories', 'step08_jaw-line']) {
     const step = '.', local = 'shadows.json';
     await saveStepSnapshot(f.project, step, initialAngleSnapshot([24, 20], []));
     await copyFile(contourKra, join(f.project, 'character.kra'));
@@ -366,7 +366,7 @@ test('Model Parameters combines signal simulation with per-target overrides, fil
   }
   snapshot.parameters.parameters.push({ id: 'ParamAngleZ', min: -30, max: 30, default: 0 });
   const driven = seedBodyDrives(snapshot);
-  driven.vtube = trackingMap(driven.parameters, { reverseX: false, reverseZ: false, movement: 'model' });
+  driven.vtube = fixtureTracking(driven.parameters, { reverseX: false, reverseZ: false, movement: 'model' });
   await saveStepSnapshot(f.project, f.stepDir, driven);
   const { url } = await startWorkbench(t, { defaultDir: f.dir, settingsPath: join(f.root, 'settings.json') });
   // Legacy body-nine-axis URL redirects into consolidated Model Parameters (rig)
@@ -543,10 +543,17 @@ test('Model Parameters combines signal simulation with per-target overrides, fil
   await follow.check();
   const bodySource = page.locator('[data-param-id="ParamBodyInputX"] .chip-vtube[data-following]');
 
-  // The body flip reverses just the body route while the signal still follows X.
+  // The shortcut and route editor change the same mapping, independently of mouse direction.
+  assert.equal(await page.locator('#rig-body-flips').isVisible(), false);
+  await page.click('#vtube-tab');
+  assert.ok(await page.locator('#vtube-controls #rig-body-flips').isVisible());
   assert.equal(await page.getAttribute('#rig-body-x-flip', 'aria-pressed'), 'false');
   await page.click('#rig-body-x-flip');
   assert.equal(await page.getAttribute('#rig-body-x-flip', 'aria-pressed'), 'true');
+  assert.equal(await routes.last().locator('[data-field="OutputRangeLower"]').inputValue(), '10');
+  assert.equal(await routes.first().locator('[data-field="OutputRangeLower"]').inputValue(), '-30');
+  assert.equal(await page.getAttribute('#rig-body-z-flip', 'aria-pressed'), 'false');
+  await page.click('#rig-tab');
   assert.equal(await signalX.getAttribute('data-sign'), '1');
   assert.ok(await bodySource.isVisible());
   await page.mouse.move(860, 350);
@@ -554,8 +561,13 @@ test('Model Parameters combines signal simulation with per-target overrides, fil
     const p = (window as any).studioDiagnostics().rig.params;
     return p.ParamHeadInputX > 1 && p.ParamBodyInputX < -1;
   });
-  await page.click('#rig-body-x-flip');
+  await page.click('#vtube-tab');
+  if (!(await routes.last().isVisible())) await summary.click();
+  await routes.last().getByText('反向').click();
   assert.equal(await page.getAttribute('#rig-body-x-flip', 'aria-pressed'), 'false');
+  await page.click('#rig-body-z-flip');
+  assert.equal(await page.getAttribute('#rig-body-z-flip', 'aria-pressed'), 'true');
+  await page.click('#rig-tab');
 
   // Clear, pick custom X / -X / Y pills, and enable left-sidebar 鼠标 2DOF 随动 -> drives user's custom mapping.
   await page.click('#rig-mouse-clear');
@@ -564,7 +576,8 @@ test('Model Parameters combines signal simulation with per-target overrides, fil
   await page.click('.rig-mouse-pill[data-mouse-param="ParamBodyInputX"][data-mouse-axis="x"]');
   await page.click('.rig-mouse-pill[data-mouse-param="ParamBodyInputX"][data-mouse-axis="x"]'); // invert -> -X
   await page.click('.rig-mouse-pill[data-mouse-param="ParamBodyInputY"][data-mouse-axis="y"]');
-  assert.equal(await page.getAttribute('#rig-body-x-flip', 'aria-pressed'), 'true');
+  assert.equal(await page.getAttribute('#rig-body-x-flip', 'aria-pressed'), 'false');
+  assert.equal(await page.getAttribute('#rig-body-z-flip', 'aria-pressed'), 'true');
   await page.locator('#effect-nine-axis').check();
   // Filtering to outputs must not silence hidden input bindings.
   await filter('outputs').click();

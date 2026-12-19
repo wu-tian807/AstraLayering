@@ -3,16 +3,18 @@ import { createExpressionPlayer } from '../../deformer/expression.js';
 import { createMotionPlayer } from '../../deformer/motion.js';
 import { createPhysicsRuntime } from '../../deformer/physics.js';
 import { createVTubeMapper } from '../../deformer/vtube.js';
-import { trackingMap, movementModes, type BodyDirections } from '../../deformer/tracking.ts';
 import type { StepSnapshot, Vec2 } from '../../deformer/types.js';
 import type { RenderFrame } from '../rig-preview.ts';
-import { summarizePhysics } from './observations.ts';
+import { outputMeter, summarizePhysics } from './observations.ts';
 import { isPoseDriveGroup } from '../rig-scope.ts';
 
 type Values = Record<string, number>;
 export type Key = { label?: string; time?: number; params?: Values; signals?: Values; expressions?: string[] };
-export type PreviewScope = { lockedIds?: readonly string[]; bodyMapping?: boolean; editablePhysics?: boolean | string };
-export type PreviewOptions = { candidate?: BodyDirections; isolate?: boolean; window?: Vec2 };
+export type PreviewScope = { lockedIds?: readonly string[]; editablePhysics?: boolean | string };
+export type PreviewOptions = {
+  isolate?: boolean;
+  physicsStats?: { params: string[]; window?: Vec2 };
+};
 export const fps = 60;
 
 // Shape-preserving cubic Hermite interpolation on non-uniform time keys.
@@ -38,23 +40,26 @@ function trajectory(ticks: number[], values: number[]) {
 }
 
 export function planPreview(snapshot: StepSnapshot, keys: Key[], scope: PreviewScope = {}, options: PreviewOptions = {}) {
-  const { candidate, isolate, window } = options;
+  const { isolate, physicsStats } = options;
   if (!Array.isArray(keys) || !keys.length || keys.length > 16 || !keys[0]) throw Error('Expected 1–16 frames');
   const timed = keys[0].time !== undefined;
   const tracking = keys[0].signals !== undefined;
-  if (window !== undefined && (!timed || !Array.isArray(window) || window.length !== 2 ||
+  if (physicsStats !== undefined && (!timed || !Array.isArray(physicsStats?.params) || !physicsStats.params.length)) {
+    throw Error('physicsStats requires timed frames and a nonempty params list of physics output IDs');
+  }
+  const window = physicsStats?.window;
+  if (window !== undefined && (!Array.isArray(window) || window.length !== 2 ||
     !window.every(Number.isFinite) || window[0] < 0 || window[0] >= window[1])) {
-    throw Error('Use window [start, end] in increasing nonnegative seconds with timed frames');
+    throw Error('Use physicsStats.window [start, end] in increasing nonnegative seconds');
   }
   if (isolate && (!scope.editablePhysics || timed || tracking)) {
     throw Error('Isolate requires static params and an editable physics source');
   }
-  if (candidate !== undefined && (!scope.bodyMapping || !tracking || !candidate ||
-    typeof candidate.reverseX !== 'boolean' || typeof candidate.reverseZ !== 'boolean' || !movementModes.includes(candidate.movement))) {
-    throw Error('Candidate mapping requires tracking signals and a body mapping preview');
-  }
-  const vtube = candidate ? trackingMap(snapshot.parameters, candidate) : snapshot.vtube;
-  const catalog = buildParameterCatalog({ ...snapshot, vtube }, scope.lockedIds);
+  const catalog = buildParameterCatalog(snapshot, scope.lockedIds);
+  const specs = new Map((physicsStats?.params ?? []).map(id => {
+    if (!catalog.outputs.has(id)) throw Error('Expected a physics output ID: ' + id + ' (inspect_paramaters)');
+    return [id, catalog.byId.get(id)!.spec] as const;
+  }));
   const isolated = new Set(isolate
     ? typeof scope.editablePhysics === 'string'
       ? snapshot.parameters.bindings.filter(b => b.source === scope.editablePhysics).flatMap(b => b.axes.map(a => a.parameterId))
@@ -134,6 +139,13 @@ export function planPreview(snapshot: StepSnapshot, keys: Key[], scope: PreviewS
     return raw;
   }
   const frames: RenderFrame[] = [];
+  const meter = physicsStats && snapshot.physics ? outputMeter(snapshot.physics, specs) : undefined;
+  const [first, last] = window ? summarySpan(window) : [0, Infinity];
+  function observe() {
+    const state = solver?.snapshot();
+    if (state && frames.length >= first && frames.length <= last) meter?.sample(state);
+    return state;
+  }
   // Missing channels hold the previous key, independently for each axis.
   const changes = ticks.map(() => false);
   const curves = names.map(id => {
@@ -161,11 +173,11 @@ export function planPreview(snapshot: StepSnapshot, keys: Key[], scope: PreviewS
   const resume = arrival < 0 ? -1 : changes.indexOf(true, arrival + 1);
   const pauseEnd = resume < 0 ? undefined : ticks[resume - 1];
   const hold = Math.max(12, Math.ceil(2 * fps / (snapshot.physics?.fps || fps)));
-  function isQuiet(params: Values) {
+  function isQuiet(params: Values, state: ReturnType<typeof observe>) {
     const previous = frames.at(-1)!.params;
     return !exprPlayer?.fading
       && !Object.keys(params).some(id => Math.abs(params[id] - previous[id]) > 1e-5)
-      && !solver?.snapshot().groups.some(group => group.particles.some(p => Math.hypot(...p.velocity) > 1e-4));
+      && !state?.groups.some(group => group.particles.some(p => Math.hypot(...p.velocity) > 1e-4));
   }
   let pauseQuiet = 0;
   const input: Values = {};
@@ -175,8 +187,10 @@ export function planPreview(snapshot: StepSnapshot, keys: Key[], scope: PreviewS
       for (const curve of curves) input[curve.id] = curve.sample(i, tick);
       const raw = animated(input, tick ? 1 / fps : 0);
       const params = solver ? tick ? solver.step(raw, 1 / fps) : solver.stabilize(raw) : raw;
-      if (pauseEnd !== undefined && tick > ticks[arrival] && tick > pauseEnd - hold && tick <= pauseEnd) {
-        pauseQuiet = isQuiet(params) ? pauseQuiet + 1 : 0;
+      const checkPause = meter && pauseEnd !== undefined && tick > ticks[arrival] && tick > pauseEnd - hold && tick <= pauseEnd;
+      const state = meter || checkPause ? observe() : undefined;
+      if (checkPause) {
+        pauseQuiet = isQuiet(params, state) ? pauseQuiet + 1 : 0;
       }
       frames.push({ params: { ...params } });
     }
@@ -193,26 +207,24 @@ export function planPreview(snapshot: StepSnapshot, keys: Key[], scope: PreviewS
     for (let i = 1; i <= maxTailFrames; i++) {
       const raw = animated(input, 1 / fps);
       const params = solver?.step(raw, 1 / fps) ?? raw;
-      quiet = isQuiet(params) ? quiet + 1 : 0;
+      quiet = isQuiet(params, observe()) ? quiet + 1 : 0;
       frames.push({ params: { ...params } });
       if (quiet >= hold) break;
     }
     tailTruncated = quiet < hold;
   }
-  const span: Vec2 = window ? summarySpan(window, frames.length) : [0, frames.length - 1];
+  const span: Vec2 = [first, Math.min(last, frames.length - 1)];
+  if (span[0] > span[1]) throw Error('No frames in window. Preview ends at ' + (frames.length - 1) / fps + ' s');
   const pause = arrival < 0 || (pauseEnd !== undefined && pauseEnd < span[0]) ? undefined : {
     start: ticks[arrival], end: pauseEnd ?? frames.length - 1,
     settled: pauseEnd === undefined ? !tailTruncated : pauseQuiet >= hold,
   };
-  const physics = catalog.outputs.size ? summarizePhysics(frames, catalog.outputs, fps, span, pause) : undefined;
+  const physics = meter ? { ...summarizePhysics(frames, specs, fps, span, pause), sources: meter.summary() } : undefined;
   return { frames, timed, tailTruncated, physics };
 }
 
 // Select existing samples only. Starting a fresh solver at the crop would lose
 // the incoming velocity, and shortening the timeline would change its tangents.
-function summarySpan([start, end]: Vec2, count: number): Vec2 {
-  const first = Math.ceil(start * fps - 1e-9);
-  const last = Math.min(count - 1, Math.floor(end * fps + 1e-9));
-  if (first > last) throw Error('No frames in window. Preview ends at ' + (count - 1) / fps + ' s');
-  return [first, last];
+function summarySpan([start, end]: Vec2): Vec2 {
+  return [Math.ceil(start * fps - 1e-9), Math.floor(end * fps + 1e-9)];
 }

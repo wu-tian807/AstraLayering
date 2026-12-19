@@ -176,7 +176,7 @@ test('任务的执行范围与可选贴图决定总览和画布的阶段可见�
   const maps = 'lighting/normal.png';
   assert.deepEqual(visible(base), ['shadow']);
   assert.deepEqual(visible({ ...base, live: false }, [head, body, maps]), ids);
-  assert.deepEqual(visible(base, ['nine-axis/step07_jaw-line/.completed', 'nine-axis/step07_jaw-line/report.md',
+  assert.deepEqual(visible(base, ['nine-axis/step08_jaw-line/.completed', 'nine-axis/step08_jaw-line/report.md',
     'body-nine-axis/step01_body-x/workspace/draft.png']), ['shadow']);
   assert.equal(workflowSectionHasProducts('nine-axis', new Set([head]), { [head]: '1:0' }), false);
   assert.deepEqual(visible({ ...base, normalDepth: true }), ['shadow', 'normal-depth']);

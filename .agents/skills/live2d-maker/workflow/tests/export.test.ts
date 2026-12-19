@@ -98,7 +98,7 @@ test('configured maps and completed post-shadow files follow their declarations'
   const extras = ['parts/character/orphan.svg', 'parts/character/rear.png', 'debug.json', 'frames/views.json',
     'videos/left.mp4', 'face-review.png', 'motion-plan.json', 'forms/old.json', 'animations/old.motion3.json', 'expressions/old.exp3.json'];
   for (const path of extras) await f.put(path, 'unused');
-  await f.manager.seed('body-nine-axis', [...files, ...extras, 'parameters.json', 'motions.json', 'expressions.json'], 'step07_body-physics');
+  await f.manager.seed('body-nine-axis', [...files, ...extras, 'parameters.json', 'motions.json', 'expressions.json'], 'step06_body-physics');
   await f.put('parameters.json', 'uncommitted draft');
   await exportCompletedRun({ name: f.name, dir: f.dir, output });
   for (const path of files) assert.equal(await readFile(join(output, path), 'utf8'), '{}');
@@ -120,7 +120,8 @@ test('live export requires completed physics and the selected route, including o
   await f.manager.persist();
   await f.put('physics.json', '{}');
   await assert.rejects(publish(), /物理模型/);
-  await f.manager.seed('nine-axis', ['physics.json'], 'step08_head-physics');
+  await f.manager.seed('nine-axis', ['physics.json'], 'step07_head-physics');
+  await f.manager.seed('nine-axis', ['character.kra', 'shadows.json'], 'step08_jaw-line');
   await publish();
   assert.equal(await readFile(join(output, 'physics.json'), 'utf8'), '{}');
 });

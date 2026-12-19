@@ -35,6 +35,7 @@ export const POSE_AXES = {
   },
   position: {
     PosX: { id: 'ParamBodyPosX', driver: 'ParamBodyPosInputX', label: 'X 角色横移', description: '角色整体在画面中左右挪动。' },
+    PosZ: { id: 'ParamBodyPosZ', label: 'Z 日常远近', description: '角色相对镜头的轻微远近透视，从原位向负方向靠近，向正方向退远。' },
   },
 };
 
@@ -47,6 +48,7 @@ for (const { id, description } of face) definitions.set(id, { group: 'face', des
 for (const [group, axes] of Object.entries(POSE_AXES)) {
   for (const { id, driver, description } of Object.values(axes)) definitions.set(id, { group, driver, description });
   for (const { driver, id, label } of Object.values(axes)) {
+    if (!driver) continue;
     const role = group === 'position' ? '平移输入' : '九轴输入';
     definitions.set(driver, { group, role, description: label + " 的物理驱动输入，对应 " + id + "。" });
   }

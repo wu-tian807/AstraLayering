@@ -13,7 +13,7 @@ const tools = fileURLToPath(new URL('./tools/', import.meta.url));
 type Landmark = { id: string; point: Vec2 };
 type Pair = [Landmark, Landmark];
 type View = { crop?: Crop; size?: number | Vec2; only?: string[]; hidden?: string[] };
-type Args = View & { frames: RenderFrame[]; axis?: Landmark[]; support?: Landmark[]; hipY?: number };
+type Args = View & { frames: RenderFrame[]; axis: Landmark[]; support?: Landmark[] };
 type StepArgs = View & { hips: Pair; knees?: Pair; feet: Pair; frames?: RenderFrame[] };
 type Locate = (mark: Landmark) => Vec2;
 
@@ -70,19 +70,13 @@ async function guideSheet(context: RigToolContext, name: string, rig: Rig, view:
   return result;
 }
 
-export function createBodyGuideTool(context: RigToolContext, name: 'draw_body_axis' | 'draw_hip_line') {
+export function createBodyGuideTool(context: RigToolContext) {
+  const name = 'draw_body_axis';
   return rigResultTool<Args>(name, async (args, signal) => {
-    const { axis, support = [], hipY, frames } = args;
+    const { axis, support = [], frames } = args;
     checkFrames(frames);
     const rig = await readRig(context);
     const sequence = [{ params: {}, label: 'Rest' }, ...frames];
-    if (name === 'draw_hip_line') {
-      if (typeof hipY !== 'number' || !Number.isFinite(hipY) || hipY < 0 || hipY > rig.snapshot.canvas[1]) {
-        throw Error('Expected hipY in original canvas pixels');
-      }
-      return guideSheet(context, name, rig, args, sequence, (_, crop, size) =>
-        trace([project([crop[0], hipY], crop, size), project([crop[2], hipY], crop, size)], '#ffd655', true), signal);
-    }
     if (!Array.isArray(axis) || axis.length < 2 || !axis.every(valid) ||
       !Array.isArray(support) || support.length > 2 || !support.every(valid)) throw Error('Expected canvas landmarks with target IDs');
     let reference = '';

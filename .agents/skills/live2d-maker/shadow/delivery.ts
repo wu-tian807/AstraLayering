@@ -5,6 +5,7 @@ import sharp from 'sharp';
 import { companionPngPath, kraFileNames } from '../shared/kra-paths.ts';
 import type { ShadowMode } from '../shared/shadow.ts';
 import type { ShadowInput } from './input.ts';
+import { readShadowTable } from '../shared/deformer/shadow-visibility.js';
 import { parseXml } from '../shared/xml.ts';
 import { kraLayers, normalizeKraUuid as uuid } from '../shared/kra-catalog.ts';
 export { kraLayers } from '../shared/kra-catalog.ts';
@@ -87,46 +88,55 @@ export function validateMaskStructure(layers: ReturnType<typeof kraLayers>, orig
 // A rig may be opened without the original grouping files. Its native layer
 // identities, compositing and clipping must still agree with the active KRA.
 export function validateProjectionLayers(layers: ReturnType<typeof kraLayers>, bindings: any, parts?: Set<string>) {
-  if (![1, 2].includes(bindings.version) || !Array.isArray(bindings.shadows)
-    || (bindings.excluded !== undefined && !Array.isArray(bindings.excluded))) throw new Error('shadows.json 格式无效');
+  readShadowTable(bindings);
   const ids = new Set<string>(), shadowLayers = new Set<string>();
   for (const relation of bindings.shadows) {
-    if (typeof relation.id !== 'string' || !relation.id || ids.has(relation.id)) throw new Error('阴影关系 ID 缺失或重复');
-    ids.add(relation.id);
-    const receivers = relation.receiverPartIds ?? [relation.receiverPartId];
-    if (typeof relation.casterPartId !== 'string' || (parts && !parts.has(relation.casterPartId)) || !Array.isArray(receivers) || !receivers.length
-      || receivers.some((id: unknown) => typeof id !== 'string' || (parts && !parts.has(id)))
-      || new Set(receivers).size !== receivers.length
-      || relation.receiverPartIds !== undefined && relation.receiverPartId !== undefined
-      || relation.follow !== 'caster') throw new Error('投影关系必须引用真实 part，记录投影运动来源与全部受影部件：' + relation.id);
-    for (const key of ['casterLayerUuids', 'receiverLayerUuids']) {
-      if (!Array.isArray(relation[key]) || !relation[key].length || relation[key].some((id: unknown) => typeof id !== 'string' || !layers.has(uuid(id)))) throw new Error('投影关系引用不存在的图层：' + relation.id);
+    const key = relation.id ?? relation.shadowLayerUuid;
+    const shadowId = uuid(relation.shadowLayerUuid), shadow = layers.get(shadowId);
+    if (bindings.version !== 3) {
+      if (typeof relation.id !== 'string' || !relation.id || ids.has(relation.id)) throw new Error('阴影关系 ID 缺失或重复');
+      ids.add(relation.id);
+      const receivers = relation.receiverPartIds ?? [relation.receiverPartId];
+      if (typeof relation.casterPartId !== 'string' || (parts && !parts.has(relation.casterPartId)) || !receivers.length
+        || receivers.some((id: string) => parts && !parts.has(id))
+        || new Set(receivers).size !== receivers.length
+        || relation.receiverPartIds !== undefined && relation.receiverPartId !== undefined
+        || relation.follow !== 'caster') throw new Error('投影关系必须引用真实 part，记录投影运动来源与全部受影部件：' + key);
+      if (typeof relation.clipBaseLayerUuid !== 'string') throw Error('缺少受影裁切图层 UUID：' + key);
+      const allowed = relation.blendMode === 'normal' ? ['normal'] : relation.blendMode === 'multiply' ? ['multiply', 'mul'] : [];
+      if (shadow && !allowed.includes(shadow.compositeop)) throw Error('阴影混合模式与工程不一致：' + key);
     }
-    if (typeof relation.shadowLayerUuid !== 'string' || typeof relation.clipBaseLayerUuid !== 'string') throw new Error('缺少阴影或受影裁切图层 UUID');
-    const shadowId = uuid(relation.shadowLayerUuid), shadow = layers.get(shadowId), base = layers.get(uuid(relation.clipBaseLayerUuid));
+    for (const list of [relation.casterLayerUuids, relation.receiverLayerUuids]) {
+      if (!list?.length || list.some((id: string) => !layers.has(uuid(id)))) throw Error('投影关系引用不存在的图层：' + key);
+    }
     const parent = shadow && layers.get(shadow.parent);
     // Krita 5.x serializes inheritAlpha as disabled alpha writes in RGBA channel flags.
     const inheritAlpha = shadow && (shadow.alphainherit === '1' || shadow.colorspacename === 'RGBA' && shadow.channelflags === '1110');
-    if (!shadow || !base || shadow.nodetype !== 'paintlayer' || !inheritAlpha
-      || shadow.parent !== base.parent || parent?.nodetype !== 'grouplayer' || parent.passthrough === '1') throw new Error('阴影必须使用隔离组内的原生透明度继承裁切：' + relation.id);
+    if (!shadow || shadow.nodetype !== 'paintlayer' || !inheritAlpha
+      || parent?.nodetype !== 'grouplayer' || parent.passthrough === '1') throw new Error('阴影必须使用隔离组内的原生透明度继承裁切：' + key);
     validateClipBase(layers, relation);
-    if (shadowLayers.has(shadowId)) throw new Error('不同运动关系需要独立阴影图层：' + relation.id);
+    if (shadowLayers.has(shadowId)) throw new Error('不同运动关系需要独立阴影图层：' + key);
     shadowLayers.add(shadowId);
-    const allowed = relation.blendMode === 'normal' ? ['normal'] : relation.blendMode === 'multiply' ? ['multiply', 'mul'] : [];
-    if (!allowed.includes(shadow.compositeop)) throw new Error('阴影混合模式与工程不一致：' + relation.id);
   }
 }
 
 export function validateClipBase(layers: ReturnType<typeof kraLayers>, relation: any) {
-  const shadow = layers.get(uuid(relation.shadowLayerUuid)), baseId = uuid(relation.clipBaseLayerUuid), base = layers.get(baseId);
-  if (!shadow || !base || Number(base.order) <= Number(shadow.order)) throw new Error('受影裁切底层必须在阴影下方：' + relation.id);
+  const key = relation.id ?? relation.shadowLayerUuid;
+  const shadow = layers.get(uuid(relation.shadowLayerUuid));
+  if (!shadow) throw Error('找不到影层：' + key);
+  // A receiver can be nested inside a shared clipping group.
+  let baseId = uuid(relation.receiverLayerUuids[0]);
+  while (layers.get(baseId)?.parent && layers.get(baseId)!.parent !== shadow.parent) baseId = layers.get(baseId)!.parent;
+  const base = layers.get(baseId);
+  if (!base || base.parent !== shadow.parent || Number(base.order) <= Number(shadow.order)
+    || relation.clipBaseLayerUuid && uuid(relation.clipBaseLayerUuid) !== baseId) throw Error('受影裁切底层必须在阴影下方：' + key);
   const inherits = (n: Record<string,string>) => n.alphainherit === '1' || n.colorspacename === 'RGBA' && n.channelflags === '1110';
   const writers = [...layers].filter(([, n]) => n.parent === shadow.parent && Number(n.order) > Number(shadow.order)
     && !n.nodetype.endsWith('mask') && n.visible !== '0' && n.opacity !== '0' && !inherits(n));
-  if (writers.some(([id]) => id !== baseId)) throw new Error('阴影下方混入了非受影的 alpha 来源，请整理隔离组：' + relation.id);
+  if (writers.some(([id]) => id !== baseId)) throw new Error('阴影下方混入了非受影的 alpha 来源，请整理隔离组：' + key);
   for (const id of relation.receiverLayerUuids) {
     let current = uuid(id); const visited = new Set<string>();
     while (current !== baseId && layers.has(current) && !visited.has(current)) { visited.add(current); current = layers.get(current)!.parent; }
-    if (current !== baseId) throw new Error('受影图层不属于实际裁切底层：' + relation.id);
+    if (current !== baseId) throw new Error('受影图层不属于实际裁切底层：' + key);
   }
 }

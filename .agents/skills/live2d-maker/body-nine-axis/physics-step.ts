@@ -1,9 +1,9 @@
 import { seedBodyDrives } from './body-drives.ts';
-import { bodyPhysicsStep, type bodyShadingStep, type NativeBodyStep } from '../shared/body-nine-axis.ts';
-import { loadRigMaterials, readShadowBindings, type RigMaterialOptions } from '../shared/deformer/materials.ts';
+import { POSE_AXES } from '../shared/deformer/parameter-catalog.js';
+import { bodyVtubeStep, bodyPhysicsStep, type bodyShadingStep, type NativeBodyStep } from '../shared/body-nine-axis.ts';
+import { loadRigMaterials, type RigMaterialOptions } from '../shared/deformer/materials.ts';
 import { openSnapshotStage } from '../shared/deformer/snapshot-chain.ts';
-import { projectPhysicsShadows } from '../shared/tools/edit_physics/projection.ts';
-import { seedPhysics, physicsParts, type PhysicsContext } from '../shared/tools/edit_physics/author.ts';
+import { seedPhysics, type PhysicsContext } from '../shared/tools/edit_physics/author.ts';
 import { readRig } from '../shared/tools/rig-context.ts';
 import { bodyModels } from './physics-stage.ts';
 import { bodyAxes, drivers, finishBodyPose, seedBodyPose } from './body-poses.ts';
@@ -19,24 +19,29 @@ export async function prepareBodyStage(taskRoot: string, id: Exclude<NativeBodyS
   const context: PhysicsContext | import('../shared/tools/rig-context.ts').RigToolContext = id === bodyPhysicsStep
     ? { ...baseContext, drivers }
     : baseContext;
-  const parts = id === bodyPhysicsStep ? physicsParts(context as PhysicsContext, await readShadowBindings(taskRoot, stepDir)) : undefined;
   if (id === bodyPhysicsStep) {
     if (!base.physics?.groups.some(g => g.id === 'BodyDriveX') || !base.physics) {
       await seed(seedPhysics({ base: seedBodyDrives(base) }));
     } else if (!await readRig(context).then(r => Boolean(r.snapshot.physics?.groups.some(g => g.id === 'BodyDriveX')))) {
       await seed(seedPhysics({ base }));
     }
-  } else if (!base.parameters.parameters.some(p => p.id === bodyAxes[id])) {
+  } else if (id !== bodyVtubeStep && !base.parameters.parameters.some(p => p.id === bodyAxes[id])) {
     await seed(seedBodyPose(base, id));
   }
   context.assertEdit?.((await readRig(context)).snapshot);
   const verify = async (final = true) => {
     const { snapshot } = await readRig(context);
     context.assertEdit?.(snapshot);
-    if (id !== bodyPhysicsStep) {
+    if (id === bodyVtubeStep) {
+      if (!final) return;
+      const targets = new Set(snapshot.vtube?.ParameterSettings.map(row => row.OutputLive2D));
+      const missing = [...Object.values(POSE_AXES.head), ...Object.values(POSE_AXES.body)]
+        .map(axis => axis.driver).filter(driver => !targets.has(driver));
+      if (missing.length) throw Error('vtube.json 缺少头身输入映射：' + missing.join('、'));
+    } else if (id !== bodyPhysicsStep) {
       const finished = finishBodyPose(snapshot, id);
       if (final) await repairTables(finished);
     }
   };
-  return { context, verify, physics: parts && { context: context as PhysicsContext, project: projectPhysicsShadows(parts) } };
+  return { context, verify, physics: 'drivers' in context ? context : undefined };
 }

@@ -1,0 +1,23 @@
+{
+  "main": {
+    "initial": [
+      "prompts/日常远近.md"
+    ],
+    "then": [
+      {
+        "id": "self_check",
+        "prompts": [
+          "prompts/远近自查.md"
+        ]
+      }
+    ],
+    "tools": [
+      "inspect_rig",
+      "inspect_paramaters",
+      "view_rig",
+      "edit_parameter",
+      "edit_form",
+      "edit_deformer"
+    ]
+  }
+}

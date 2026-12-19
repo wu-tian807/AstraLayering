@@ -23,7 +23,7 @@ const videoEnvironment = () => loadWorkflowEnvironment({ video_base_url: 'https:
 const mockInput = async () => ({ color: '/unused/character.png', parts: [], source: { id: 'fixture', directory: '/unused' } });
 const mockFFmpeg = async () => process.execPath;
 
-for (const step of ['step01_video', 'step07_jaw-line', 'step04_hair']) {
+for (const step of ['step01_video', 'step08_jaw-line', 'step04_hair']) {
   test(`completed ${step} rejects a missing delivery without rerunning production`, async t => {
     const root = await fixture(t), folder = join(root, 'case/nine-axis', step);
     const task = await managedTask(join(root, 'case'));

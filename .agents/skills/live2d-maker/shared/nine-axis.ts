@@ -5,8 +5,8 @@ import { kraFileNames } from './kra-paths.ts';
 export const headAngleModelStep = 'step03_angles';
 export const headHairStep = 'step04_hair';
 export const headAccessoriesStep = 'step05_head-accessories';
-export const headJawStep = 'step07_jaw-line';
-export const headPhysicsStep = 'step08_head-physics';
+export const headPhysicsStep = 'step07_head-physics';
+export const headJawStep = 'step08_jaw-line';
 export const headRollStep = 'step06_head-roll';
 export const finishingSteps = [headAccessoriesStep, headJawStep] as const;
 export type FinishingStep = typeof finishingSteps[number];
@@ -17,22 +17,13 @@ export const hairBindingId = 'hairXY';
 export const headModels = defineSnapshotChain('nine-axis', [
   { id: headAngleModelStep, artwork: kraFileNames.characterNineAxis },
   { id: headHairStep },
-  { id: headAccessoriesStep, artwork: kraFileNames.characterNineAxis, shadows: true },
+  { id: headAccessoriesStep, artwork: kraFileNames.characterNineAxis },
   { id: headRollStep },
-  { id: headJawStep, artwork: kraFileNames.characterNineAxis, shadows: true },
   { id: headPhysicsStep, writes: ['physics'] },
+  { id: headJawStep, artwork: kraFileNames.characterNineAxis, shadows: true },
 ]);
 export const headModelSteps = headModels.ids;
-export const nineAxisSteps = [
-  'step01_video',
-  'step02_frames',
-  'step03_angles',
-  headHairStep,
-  headAccessoriesStep,
-  headRollStep,
-  headJawStep,
-  headPhysicsStep,
-] as const;
+export const nineAxisSteps = ['step01_video', 'step02_frames', ...headModelSteps] as const;
 export const nineAxisAngleRounds = ['left', 'up', 'down'] as const;
 export const nineAxisModelRounds = [...nineAxisAngleRounds, 'xy'] as const;
 export const hairYawRounds = ['front', 'side', 'back', 'remaining'] as const;

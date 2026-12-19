@@ -3,7 +3,7 @@ import type { PhysicsGroupDef } from '../deformer/types.js';
 
 /** 所有头身动态驱动输入参数（由 body-drives 预置）。 */
 export const POSE_DRIVER_PARAM_IDS: ReadonlySet<string> = new Set(
-  Object.values(POSE_AXES).flatMap(group => Object.values(group).map(axis => axis.driver)),
+  Object.values(POSE_AXES).flatMap(group => Object.values(group).flatMap(axis => axis.driver ? [axis.driver] : [])),
 );
 
 /** 归一化本地关键形名，使 "head-physics" 与 "forms/head-physics.json" 等价匹配；跨步骤路径保持原样。 */

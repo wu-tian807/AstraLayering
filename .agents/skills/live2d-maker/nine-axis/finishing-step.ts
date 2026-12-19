@@ -41,12 +41,12 @@ export async function prepareFinishingStep(root: string,
   const read = async (path: string) => readFile(await safeTaskPath(root, path));
   const catalog = parseKraCatalog(await read(stage.artwork!));
   const { check: assertEdit } = await openSnapshotStage(root, stage, catalog);
-  const shadowPath = stage.shadowPath!;
-  if (!await hasFile(join(root, shadowPath))) {
+  const shadowPath = stage.shadowPath;
+  if (shadowPath && !await hasFile(join(root, shadowPath))) {
     if (stage.previous?.shadowPath || (await readStep(join(root, 'shadow/step01_mask'))).status === 'completed') {
       throw Error('模型缺少 ' + shadowPath);
     }
-    await writeAtomic(join(root, shadowPath), '{"version":2,"shadows":[],"excluded":[]}\n');
+    await writeAtomic(join(root, shadowPath), '{"version":3,"shadows":[]}\n');
   }
   const context = { taskRoot: root, stepDir: root, kraPath, assertEdit };
   return { context, async verify() {
@@ -54,6 +54,6 @@ export async function prepareFinishingStep(root: string,
     const { canvas, layers } = parseKraCatalog(bytes);
     const result = await loadStepSnapshot(root, '.', layers, { canvas });
     assertEdit(result);
-    validateProjectionLayers(kraLayers(kraContents(bytes).xml), JSON.parse((await read(shadowPath)).toString()));
+    if (shadowPath) validateProjectionLayers(kraLayers(kraContents(bytes).xml), JSON.parse((await read(shadowPath)).toString()));
   } };
 }

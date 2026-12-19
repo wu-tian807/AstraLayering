@@ -26,6 +26,7 @@ seedFacialBrows, seedFacialEyes, seedFacialMouth, type FacialRigStage,
 import { reserveOutputs } from '../workflow/executions.ts';
 import { writeAtomic } from '../shared/write-atomic.ts';
 import type { AgentStep } from '../shared/agents/models.ts';
+import { createEditShadowsTool } from '../shared/tools/edit_shadows/index.ts';
 import { createKritaTool } from '../shared/krita/tool.ts';
 import { withArtwork } from '../nine-axis/finishing-step.ts';
 import { discoverFacialUpstream, readFacialModel, prepareFacialArtwork, finalizeFacialArtwork, type FacialPartsManifest } from './preparation.ts';
@@ -37,7 +38,7 @@ import type { FunctionTool } from '../shared/harness/function-tools.ts';
 export const help = `facial-rig — 五官绑定
 pnpm facial-rig --name <任务名> [--dir <绝对运行根目录>] [--krita <可执行文件>] [--knowledge <先验知识目录>]
   [--step <步骤> | --from-step <步骤> --to-step <步骤>] [--continue | --resume | --retry] [--to-eye-round <initial|smile|gaze>] [--dry-run]
-step01_artwork：继承上游九轴轻量表，复制上游最新 KRA 与 shadows.json，由 Krita agent 审计眼/眉/嘴基础部件、嘴唇内部构型与睫毛投影，并按需补绘（不新增五官参数）。
+step01_artwork：继承上游九轴轻量表，沿用当前 KRA 与投影关系，由 Krita agent 审计眼/眉/嘴基础部件、嘴唇内部构型与睫毛投影，并按需补绘（不新增五官参数）。
 step02_clean-overlays：继承 step01_artwork 轻量表与画稿，由 Krita agent 关掉非基础特殊表情图案（星星眼、流汗、脸红等）的默认显隐开关（不新增五官参数）。
 step03_mouth：继承 step02_clean-overlays 画稿与累计模型，制作 4×4 精细二维嘴形（ParamMouthForm × ParamMouthOpenY，不写 vtube.json）。
 step04_brows：继承 step03_mouth 累计模型，制作左右眉六轴（ParamBrowLY/RY、Angle、Form，不写 vtube.json）。
@@ -172,7 +173,7 @@ async function runFacialSection(task: string, root: string, sectionDir: string, 
             const context = { taskRoot: task, stepDir: task, previewDir: output, exporter };
             await turn(role, title, [createKritaTool(instance, task), bitmap(),
               ...id === 'step05_eye-detail' ? [createUpscaleImageTool()] : [],
-              ...edit ? [createInspectRigTool(context), createInspectParametersTool(context),
+              ...edit ? [createEditShadowsTool(task), createInspectRigTool(context), createInspectParametersTool(context),
                 createEditDeformerTool(context), createViewRigTool(context)] : []], async () => {
               const { snapshot } = await finalizeFacialArtwork(task, key(id), parent);
               if (!edit || !initial.deformers.deformers.length) return;
@@ -214,10 +215,10 @@ async function runFacialSection(task: string, root: string, sectionDir: string, 
           } else {
             const data: FacialPartsManifest = JSON.parse(await readFile(join(task, manifest), 'utf8'));
             const prepared = await prepareEyePhysics(task, key(id), parent, { ...rigOptions, manifest: data });
-            const { context, project } = prepared;
+            const { context } = prepared;
             context.previewDir = output;
             tools = [createInspectPhysicsTool(context), createEditPhysicsTool(context), createEditParameterTool(context),
-              createEditFormTool(context, project), createInspectRigTool(context), createInspectParametersTool(context),
+              createEditFormTool(context), createInspectRigTool(context), createInspectParametersTool(context),
               createViewRigTool(context, { editablePhysics: true }), bitmap()];
             verify = prepared.verify;
           }

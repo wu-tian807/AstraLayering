@@ -2,29 +2,31 @@
 
 ## 累计模型流程
 
-从已完成的头部 `nine-axis/step08_head-physics` 接续。工作目录为本 skill 根目录。
+从已完成的头部 `nine-axis/step08_jaw-line` 接续。工作目录为本 skill 根目录。
 
 ```sh
-pnpm nine-axis --name <任务名> --dir <绝对运行根目录> --step step08_head-physics
+pnpm nine-axis --name <任务名> --dir <绝对运行根目录> --step step08_jaw-line
 pnpm body-nine-axis --name <任务名> --dir <绝对运行根目录> --krita <可执行文件> --from-step step01 --to-step step08
 ```
 
-用 `--step` 选择一步，`--dry-run` 查看实际提示。身体 X、Y、Z 共用 `body_nine_axis_xyz_agent_model`。角色横移、阴影、物理和头身面捕映射各用一个[独立模型配置](../references/model-presets.md#默认配置)。
+用 `--step` 选择一步，`--dry-run` 查看实际提示。身体 X、Y、Z 共用 `body_nine_axis_xyz_agent_model`。日常远近、角色横移、阴影、物理和头身面捕各用一个[独立模型配置](../references/model-presets.md#默认配置)。
 
 步骤状态、Agent 请求和过程图见[运行目录与恢复](../workflow/README.md#输入产物与续跑)。继续保留原会话，恢复从当前进度换会话，重试只撤回目标及受影响的交付。
 
-[bodyModels](physics-stage.ts) 定义[模型交接](../shared/README.md#累计模型快照)。身体步骤使用根目录的画稿和累计模型表，各步按形变应用自由创建 `forms/*.json`。Step07 在 `physics.json` 添加身体物理。
+[bodyModels](physics-stage.ts) 定义[模型交接](../shared/README.md#累计模型快照)。身体步骤使用根目录的画稿和累计模型表，各步按形变应用自由创建 `forms/*.json`。Step06 在 `physics.json` 添加身体物理。
 
 | 步骤 | 交付 | 验收重点 |
 | --- | --- | --- |
 | `step01_body-x` | bodyX | 原地转身、近远肩臂与腰胯透视，头颈和支撑连贯 |
 | `step02_body-y` | bodyY | 髋膝与胸腰共同起落，胸肩俯仰带动整臂，露颈变化由头部 Y 负责。按原站姿区分膝盖内收与屈伸，自查单轴及转身组合 |
 | `step03_body-z` | bodyZ | 侧倾、承重和肩颈衔接 |
+| `step04_zpos` | `ParamBodyPosZ` 及其关键形 | 日常靠近与退远的透视，肩颈、衣物遮挡和支撑连贯 |
 | `step05_xpos` | bodyPosX | 固定画幅看角色整体移位，站姿向移动侧迈开一步。依托固定支撑、无法挪位时可留空 |
-| `step06_body-shading` | bodyShading、KRA 和投影 | 修补运动露底，按实际姿态调整明暗和投影 |
-| `step07_body-physics` | physics、physics.json 与内部输入 | 俯仰、转身、侧倾、已有的横移、联合运动 |
+| `step06_body-physics` | physics、physics.json 与内部输入 | 躯干四肢与动态迈步、衣裙垂饰与附肢、局部软组织、联合验收 |
+| `step07_body-shading` | 沿用当前画稿与投影，按需修画、调整投影关系或补充关键形 | 按遮挡修正袖影与裙下投影，另据站姿、服装和下沉幅度判断是否需要从脚底向上渐隐的下蹲暗部 |
+| `step08_body-vtube` | `vtube.json` | 日常面捕行程、头身转向与侧倾的独立正反向、回正与位置响应 |
 
-Step03 直接交给 Step05。前倾的制作资料保存在 [step94_body-distance](../knowledge/body-nine-axis/step94_body-distance)，留给后续独立快捷键动作设计。它不参加调度、快照继承或导出。
+Step04 在 Step03 的姿势上制作日常远近，Step05 继承这份快照。
 
 身体 X 先组织可以独立随动的部位。Y 和 Z 沿用已有层级，各自在本步叠加姿势。各步按实际姿势选择范围、默认值与键位，联合修形按需建立，只记录组合时需要的差异。
 
@@ -34,18 +36,23 @@ Step03 直接交给 Step05。前倾的制作资料保存在 [step94_body-distanc
 
 身体姿势范围保存在当前参数表。`ParamBodyAngleX/Y/Z` 正值依次表示右转、胸肩微仰、右倾。可选的 `ParamBodyPosX` 正值向右。它改变角色在画面中的整体位置。全身站姿朝移动侧迈开一步，另一只脚留在原处支撑，头肩和腰胯随步子移过去。单独横移时朝向和肩线稳定，叠加转身和侧倾时保留各自的姿态。转身与横移的组合 只记录转身与横移同时生效的局部差异。留空的组合绑定在收尾时移除。
 
+Step04 的 `ParamBodyPosZ` 从原位向负方向靠近，向正方向退远。两端按原画各自决定幅度。靠近时头肩略放大下沉，衣物沿身体下落，腿脚或坐靠位置稳固。退远时头肩轻收，人物高度几乎不变。
+
 Step05 的 [draw_step_guide](../knowledge/body-nine-axis/step05_xpos/tools/draw_step_guide/description.md) 用同一画幅对照中位和移动中的髋、膝与脚掌落点。原站距、腿根位置、衣着和角色气质共同决定步幅。
 
-横移的 `left`、`right` 表示两侧站定的姿势。站姿在整个行程内都能双脚着地。参照图的左右半程用于观察插值，和中位、两端共用同一取景。移动过程中短暂的提脚留待后续物理制作。
+横移的 `left`、`right` 表示两侧站定的姿势。站姿在整个行程内都能双脚着地。参照图的左右半程用于观察插值，和中位、两端共用同一取景。Step06 只在脚掌有明显横移的站姿补移动中的提脚，按横移位置区分迈步侧，停在任意位置都落回 Step05 的姿势。
 
-若坐姿、倚靠或构图只适合整幅跟随，Step05 保留空的本地关键形组，移除横移参数和绑定，Step06 相应省略横移明暗，Step07 省略横移驱动与该轮。
+若坐姿、倚靠或构图只适合整幅跟随，Step05 保留空的本地关键形组，移除横移参数和绑定。Step06 按角色已有的自由度制作物理，Step07 按实际姿势处理明暗。
 
-Step07 用 `ParamHeadInputX/Y/Z`、`ParamBodyInputX/Y/Z` 和已有横移对应的 `ParamBodyPosInputX` 驱动姿势，再求解末梢链。本地形变按各自的原始来源叠加。只调时序或输入时保留已有形状。流程只制作无源物理。
+Step06 用 `ParamHeadInputX/Y/Z`、`ParamBodyInputX/Y/Z` 和已有横移对应的 `ParamBodyPosInputX` 驱动姿势，再求解末梢链。本地形变按各自的原始来源叠加。只调时序或输入时保留已有形状。流程只制作无源物理。
 
-Step08 将 `FaceAngleX/Y/Z` 同时送往头身输入。仅反转所选身体 X、Z 的输出区间。横移有三种互斥选择。
+Step06 同一会话共用累计模型，按已完成轮次续跑。每轮独立判断，已有运动满足目标或没有适用部件时可原样交付。
 
-- `model` 通过 `FacePositionX` 驱动 `ParamBodyPosInputX`，要求已有横移。
-- `host` 只启用 VTube Studio 的 `ModelPositionMovement.X`，整幅轻移，包括模型内的座椅、道具和背景。
-- `off` 保持构图固定。
+1. `initial` 核对头身、手臂与长发等联动，按实际脚掌位移补横移迈步。
+2. `garments` 制作衣裙、垂饰及尾巴、翅膀等附肢的分层惯性。
+3. `soft-tissue` 分别判断胸部和大腿。贴身袜下可辨的大腿轮廓也要有局部受力与回弹。落脚联动在提脚组之后求解。
+4. `combined` 穿戴完整复看原有物理、半程站定、收脚换脚与落脚回弹，检查单独头部动作与全身复合动作。
 
-位置 Y、Z 不生成姿势或宿主移动。工作台可直接绑定模型参数，面捕信号则经已有映射驱动参数。固定画幅预览不模拟宿主移动。
+Step07 在同一会话分两轮。先核对已有衣物、手臂与挂饰的投影关系、父级随动和受影裁切，修正局部偏差。再补齐动作露底与姿态明暗，按衣着和屈膝表现决定是否增加由脚底向上渐隐的暗部。两轮共用画稿与关键形，接续时从未完成的轮次开始。
+
+Step08 在同一会话制作并自查头身映射，只交付 `vtube.json`。转头、俯仰和歪头分别驱动头身输入，横移按已有姿势选用。位置 Y 暂不制作。日常远近由 `FacePositionZ` 直接驱动 `ParamBodyPosZ`，自然坐距对应角色原位，靠近与退远带动已有的身体物理。五官面捕可在这份表上继续添加映射。工作台可直接绑定模型参数，面捕信号则经已有映射驱动参数。固定画幅预览不模拟宿主移动。

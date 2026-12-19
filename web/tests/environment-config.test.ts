@@ -29,12 +29,21 @@ test('preview masks multiline and inherited credentials while exposing resolved 
  assert.deepEqual(data.fields.filter(f=>f.section==='llm').map(f=>f.key), modelSlots.map(modelSlotKey));
  assert.equal(data.fields.find(f=>f.key==='part_draw_agent_model')?.label,'分层 SVG 提取与修刻');
  assert.equal(data.fields.find(f=>f.key==='part_groups_agent_model')?.label,'部件分组与拆分');
- assert.deepEqual(data.fields.filter(f=>f.section==='llm'&&f.key.startsWith('nine_axis_')).map(f=>f.key),['nine_axis_head_agent_model','nine_axis_head_physics_agent_model']);
+ assert.deepEqual(data.fields.filter(f=>f.section==='llm'&&f.key.startsWith('nine_axis_')).map(f=>[f.key,f.label,f.effective]),[
+  ['nine_axis_view_frames_agent_model','头部参考选帧','gpt-6.3-astra-medium'],
+  ['nine_axis_head_agent_model','头部脸部九轴','gpt-6.3-astra-high'],
+  ['nine_axis_head_hair_agent_model','头部头发九轴','gpt-6.3-astra-high'],
+  ['nine_axis_head_accessories_agent_model','头部饰品九轴','gpt-6.3-astra-medium'],
+  ['nine_axis_head_physics_agent_model','头部物理制作','gpt-6.3-astra-high'],
+  ['nine_axis_head_jaw_agent_model','头部投影与下颌线','gpt-6.3-astra-high'],
+ ]);
  assert.deepEqual(data.fields.filter(f=>f.section==='llm'&&f.key.startsWith('body_nine_axis_')).map(f=>[f.key,f.label,f.effective]),[
   ['body_nine_axis_xyz_agent_model','身体几何 X/Y/Z','gpt-6.3-astra-high'],
-  ['body_nine_axis_xpos_agent_model','角色横移','gpt-6.2-sol-medium'],
-  ['body_nine_axis_shading_agent_model','身体阴影','gpt-6.2-sol-medium'],
-  ['body_nine_axis_physics_agent_model','身体物理','gpt-6.2-sol-medium'],
+  ['body_nine_axis_zpos_agent_model','日常远近','gpt-6.3-astra-high'],
+  ['body_nine_axis_xpos_agent_model','角色横移','gpt-6.3-astra-high'],
+  ['body_nine_axis_shading_agent_model','身体阴影','gpt-6.3-astra-medium'],
+  ['body_nine_axis_physics_agent_model','身体物理','gpt-6.3-astra-high'],
+  ['body_nine_axis_vtube_agent_model','头身面捕','gpt-6.3-astra-medium'],
  ]);
  assert.deepEqual(data.fields.filter(f=>f.section==='image').map(f=>f.key), ['default_image_model', ...new Set(imageSteps().map(imageModelKey))]);
  for (const id of [
@@ -162,7 +171,8 @@ test('saving body models keeps geometry linked and independent from body physics
  assert.deepEqual(stepModels.body_nine_axis_vertical,stepModels.body_nine_axis_turn);
  assert.deepEqual(stepModels.body_nine_axis_tilt,stepModels.body_nine_axis_turn);
  assert.equal(stepModels.body_nine_axis_physics.effort,'high');
- assert.equal(stepModels.nine_axis_head_physics.model,'gpt-6.2-sol');
+ assert.equal(stepModels.nine_axis_head_physics.model,'gpt-6.3-astra');
+ assert.equal(stepModels.nine_axis_head_physics.effort,'high');
 });
 
 test('removed model roles and image keys are absent from the configuration schema and cannot be edited', async t => {
@@ -330,10 +340,12 @@ test('head configuration names the shared maker role and exposes the actual vide
  assert.deepEqual(models.map(field=>field.key),['nine_axis_view_video_model']);
  assert.equal(services[2].secret,true);assert.equal(models[0].type,'video');assert.deepEqual(data.videoModels,[...videoModels]);
  assert.ok(!data.fields.some(field=>field.section==='advanced'&&['video_base_url','video_api_key','nine_axis_view_video_model'].includes(field.key)));
- const saved=await f.environment.save({revision:data.revision,changes:{nine_axis_head_agent_model:'gpt-6-astra-high',video_base_url:'https://video.example/v1',video_api_key:'video-test-secret',nine_axis_view_video_model:'seedance-2-fast'}});
+ const saved=await f.environment.save({revision:data.revision,changes:{nine_axis_head_agent_model:'gpt-6-astra-high',nine_axis_head_hair_agent_model:'gpt-6.3-astra-xhigh',video_base_url:'https://video.example/v1',video_api_key:'video-test-secret',nine_axis_view_video_model:'seedance-2-fast'}});
  assert.ok(!JSON.stringify(saved).includes('video-test-secret'));
  const settings=loadWorkflowEnvironment({},f.directory);
- for(const step of ['nine_axis_head','nine_axis_head_hair','nine_axis_head_accessories'] as const)assert.equal(settings.stepModels[step].model,'gpt-6-astra');
+ assert.equal(settings.stepModels.nine_axis_head.model,'gpt-6-astra');
+ assert.equal(settings.stepModels.nine_axis_head_hair.effort,'xhigh');
+ assert.equal(settings.stepModels.nine_axis_head_accessories.effort,'medium');
  assert.equal(settings.videoApi?.model,'seedance-2-fast');
 });
 

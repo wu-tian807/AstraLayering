@@ -1,0 +1,37 @@
+{
+  "main": {
+    "initial": [
+      "prompts/躯干与四肢联动.md"
+    ],
+    "then": [
+      {
+        "id": "garments",
+        "prompts": [
+          "prompts/衣裙与垂饰物理.md"
+        ]
+      },
+      {
+        "id": "soft-tissue",
+        "prompts": [
+          "prompts/局部软组织物理.md"
+        ]
+      },
+      {
+        "id": "combined",
+        "prompts": [
+          "prompts/联合运动.md"
+        ]
+      }
+    ],
+    "tools": [
+      "inspect_physics",
+      "edit_physics",
+      "edit_deformer",
+      "edit_parameter",
+      "edit_form",
+      "inspect_rig",
+      "inspect_paramaters",
+      "view_rig"
+    ]
+  }
+}

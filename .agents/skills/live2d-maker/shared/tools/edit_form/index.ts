@@ -23,7 +23,7 @@ type BrushOp = Space & Density & {
   pinInset?: number;
   pinContour?: PinContour;
 };
-type ApplyDeformationOp = { op: 'apply_deformation'; sourcePose: string; targetId?: string };
+type ApplyDeformationOp = { op: 'apply_deformation'; sourcePose: string; targetId?: string; factor?: number };
 type Operation =
   | ApplyDeformationOp
   | ({ targetId: string } & (
@@ -295,39 +295,44 @@ function mirrorPose(snapshot: StepSnapshot, args: Args, op: Extract<Operation, {
 
 function applyDeformation(snapshot: StepSnapshot, args: Args, op: ApplyDeformationOp, touched: Set<string>) {
   const { source, pose } = args;
+  const { factor = 1 } = op;
+  if (!Number.isFinite(factor)) throw Error('Expected a finite deformation factor');
   const forms = own(groupFor(snapshot, source).poses, op.sourcePose);
   if (!forms) throw Error('Unknown deformation source pose: ' + op.sourcePose);
   const entries = Object.entries(forms).filter(([id, form]) =>
     (op.targetId === undefined || op.targetId === id) && (form.points || form.rotation));
   if (!entries.length) throw Error('No geometry in deformation source pose: ' + op.sourcePose + (op.targetId ? '/' + op.targetId : ''));
+  if (factor === 0) return snapshot;
 
   let next = snapshot;
   for (const [id, from] of entries) {
     const current = poseAt(next, source, pose, id) ?? {};
     const form = from.points
-      ? addLatticeDeformation(snapshot, id, current, from)
-      : { ...current, rotation: addRotationDeformation(snapshot, id, current.rotation, from.rotation!) };
+      ? addLatticeDeformation(snapshot, id, current, from, factor)
+      : { ...current, rotation: addRotationDeformation(snapshot, id, current.rotation, from.rotation!, factor) };
     next = putPose(next, source, pose, id, form);
     touched.add(id);
   }
   return next;
 }
 
-function addLatticeDeformation(snapshot: StepSnapshot, id: string, current: NodePoseForm, from: NodePoseForm): NodePoseForm {
-  if (!current.points) return { ...current, cols: from.cols, rows: from.rows, points: from.points };
+function addLatticeDeformation(snapshot: StepSnapshot, id: string, current: NodePoseForm, from: NodePoseForm,
+  factor: number): NodePoseForm {
+  if (!current.points && factor === 1) return { ...current, cols: from.cols, rows: from.rows, points: from.points };
   const { bbox, quad } = latticeTarget(snapshot, id);
-  const cols = current.cols!, rows = current.rows!;
+  const cols = current.cols ?? from.cols!, rows = current.rows ?? from.rows!;
   const sourcePoints = from.cols === cols && from.rows === rows ? pairs(from.points!)
     : pairs(resampleGrid(from.points!, from.cols!, from.rows!, cols, rows, quad));
   const rest = buildRestLattice(bbox, cols, rows);
-  const points = pairs(current.points).map(([x, y], i): Vec2 =>
-    [x + sourcePoints[i][0] - rest[2 * i], y + sourcePoints[i][1] - rest[2 * i + 1]]);
-  return { ...current, points };
+  const points = pairs(current.points ?? rest).map(([x, y], i): Vec2 =>
+    [x + factor * (sourcePoints[i][0] - rest[2 * i]), y + factor * (sourcePoints[i][1] - rest[2 * i + 1])]);
+  return { ...current, cols, rows, points };
 }
 
 function addRotationDeformation(snapshot: StepSnapshot, id: string, current: RotationPoseForm | undefined,
-  from: RotationPoseForm): RotationPoseForm {
-  if (!current) return from;
+  from: RotationPoseForm, factor: number): RotationPoseForm {
+  if (!current && factor === 1) return from;
+  current ??= {};
   const deformer = snapshot.deformers.deformers.find(item => item.id === id);
   if (deformer?.kind !== 'rotation') throw Error('Expected a rotation deformer: ' + id);
   const [x, y] = deformer.pivot;
@@ -335,9 +340,11 @@ function addRotationDeformation(snapshot: StepSnapshot, id: string, current: Rot
     origin ? [origin[0] - x, origin[1] - y] : translate ?? [0, 0];
   const [ax, ay] = offset(current), [bx, by] = offset(from);
   return {
-    ...(current.origin || from.origin ? { origin: [x + ax + bx, y + ay + by] } : { translate: [ax + bx, ay + by] }),
-    angle: (current.angle ?? 0) + (from.angle ?? 0),
-    scale: (current.scale ?? 1) * (from.scale ?? 1),
+    ...(current.origin || from.origin
+      ? { origin: [x + ax + factor * bx, y + ay + factor * by] }
+      : { translate: [ax + factor * bx, ay + factor * by] }),
+    angle: (current.angle ?? 0) + factor * (from.angle ?? 0),
+    scale: (current.scale ?? 1) * (from.scale ?? 1) ** factor,
     reflectX: Boolean(current.reflectX) !== Boolean(from.reflectX),
     reflectY: Boolean(current.reflectY) !== Boolean(from.reflectY),
   };
@@ -407,8 +414,7 @@ function apply(snapshot: StepSnapshot, args: Args, op: Operation, contours: Map<
   }
 }
 
-export function createEditFormTool(context: RigToolContext,
-  afterPose?: (snapshot: StepSnapshot, source: string, pose: string, touched: ReadonlySet<string>) => void) {
+export function createEditFormTool(context: RigToolContext) {
   return rigTool<Args | Batch>('edit_form', async (args, signal) => {
     if ('poses' in args && ('pose' in args || 'operations' in args || 'params' in args)) {
       throw Error('Use either one pose or the poses batch');
@@ -429,7 +435,6 @@ export function createEditFormTool(context: RigToolContext,
       const results = requested.map(item => {
         const touched = new Set<string>();
         snapshot = item.operations.reduce((state, op) => apply(state, item, op, contours, touched), snapshot);
-        afterPose?.(snapshot, item.source, item.pose, touched);
         const nodes = Array.from(touched, targetId => {
           const form = poseAt(snapshot, item.source, item.pose, targetId);
           if (form) checkLattice(snapshot, targetId, form, context.latticeJacobianFloors?.get(targetId));
