@@ -72,11 +72,7 @@ sam_veirfy/outputs/** -text whitespace=blank-at-eol,blank-at-eof,space-before-ta
 demos/black-white-doll/** -text
 
 # Preserve the workflow export bytes recorded in the Pink Doll manifest.
-demos/pink-doll/** -text whitespace=cr-at-eol,-blank-at-eof
-demos/pink-doll-v2/** -text
+demos/pink-doll/** -text
 
 # Preserve the workflow export bytes recorded in the Black Pink Doll manifest.
 demos/black-pink-doll/** -text
-
-# Preserve byte-for-byte checksums of the historical Pink Doll export.
-demos/pink-doll-old/** -text
