@@ -99,11 +99,11 @@ nine_axis_view_video_model=MiniMax-H3
 
 转动模型、拖动参数或播放动作时，两侧共用同一帧的参数和取景。物理只在工作台计算一次。对照使用工作台的 WebGL 绘制路径，适合检查导出的网格、裁切、绘制顺序和贴图。VTube Studio 的实际面捕、按键输入、抗锯齿和最终混合效果仍需在应用中确认。未匹配的参数会在画布下方列出。
 
-对照功能仅限本机，需 Python 3 和支持 `csmHasMocConsistency` 的本地 Cubism Core。工作台优先使用托管 Python，并查找 macOS 或 Windows 上 Steam 默认安装位置的 VTube Studio。其他位置可在启动工作台前将环境变量 `ASTRA_CUBISM_CORE` 指向自己的原生动态库绝对路径。工作台不分发 Core。请选择可信模型，单个 MOC3 上限为 256 MiB。只有模型二进制与参数传到本机服务，图集由浏览器读取。点击「结束对照」释放模型。
+对照功能仅限本机，需 Python 3 和支持 `csmHasMocConsistency` 的本地 Cubism Core。工作台优先使用托管 Python。点击「MOC3 对照」会先检查已保存的运行库和 Steam 各库的 VTube Studio，再查找常见 Cubism Editor 安装位置以及 Spotlight 或 Windows 注册表。匹配后直接选择模型文件夹。未找到时，在「全局设置 → Cubism Core」选择可信的 VTubeStudio.app、VTS、Cubism Editor 或 Cubism Native SDK 目录，也可手动启动扫描。只有可加载并通过接口检查的动态库才会保存到 `.web/settings.json` 的 `cubismCore`，下一次打开对照立即生效。留空恢复自动查找。工作台不分发 Core。请选择可信模型，单个 MOC3 上限为 256 MiB。只有模型二进制与参数传到本机服务，图集由浏览器读取。点击「结束对照」释放模型。
 
 ### 触发姿势
 
-「动画」面板根据当前快照的 `vtube.json` 识别已启用的 `TriggerAnimation`。开启 `StopsOnLastFrame` 的非循环姿势播完后显示「保持中」，再次点击同一姿势取消。手动切换和取消优先采用热键的 `FadeSecondsAmount`，设为 0 即直接替换。未设置时按动作的淡入淡出时间过渡。新旧动作共用的参数从当前姿势过渡到新姿势，其余参数淡回实时输入。待机和表情可继续独立调整。未配置热键的普通短片仍按动作清单播放。
+「动画」面板根据当前快照的 `vtube.json` 识别已启用的 `TriggerAnimation`。匹配时忽略目录、路径分隔符与大小写，导出时使用包内文件名的实际大小写。开启 `StopsOnLastFrame` 的非循环姿势播完后显示「保持中」，再次点击同一姿势取消。手动切换和取消优先采用热键的 `FadeSecondsAmount`，设为 0 即直接替换。未设置时按动作的淡入淡出时间过渡。新旧动作共用的参数从当前姿势过渡到新姿势，其余参数淡回实时输入。待机和表情可继续独立调整。未配置热键的普通短片仍按动作清单播放。
 
 ## 配置与版本
 

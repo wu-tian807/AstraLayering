@@ -1,6 +1,11 @@
-import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
+import { execFile, spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
+import { stat } from 'node:fs/promises';
+import { isAbsolute } from 'node:path';
+import { promisify } from 'node:util';
+import { coreCandidates } from './cubism-core.ts';
+import { knownCores } from './software-scan.ts';
 import type { IncomingMessage } from 'node:http';
 import { fileURLToPath } from 'node:url';
 import { managedPythonExecutable, pythonReleases } from '../.agents/skills/live2d-maker/shared/python.ts';
@@ -30,20 +35,62 @@ export async function readMoc(request: AsyncIterable<Uint8Array> & Pick<Incoming
   return packet;
 }
 
+function command(path: string) {
+  const managed = pythonReleases[process.platform + '-' + process.arch] && managedPythonExecutable();
+  const python = managed && existsSync(managed) ? managed : process.platform === 'win32' ? 'python' : 'python3';
+  const env = Object.fromEntries(Object.entries(process.env).filter(([key]) =>
+    /^(PATH|HOME|USERPROFILE|SYSTEMROOT|WINDIR)$/i.test(key)));
+  return { python, args: ['-I', '-X', 'utf8', bridge, '--core', path], env };
+}
+
+async function probe(path: string) {
+  const { python, args, env } = command(path);
+  try {
+    await promisify(execFile)(python, [...args, '--check'], { windowsHide: true, env, timeout: 4000 });
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') throw Error('请安装 Python 3 或使用工作台托管的 Python');
+    return false;
+  }
+  return true;
+}
+
+// Only probe a selected installation or a known location. A full scan never
+// loads arbitrary libraries. Revalidate on replacement and on server restart.
+export function createCoreLocator(check = probe, discover: () => AsyncIterable<string> = knownCores) {
+  let verified: { path: string; stamp: string } | undefined;
+  async function valid(path: string) {
+    const file = await stat(path).catch(() => undefined);
+    if (!file?.isFile() || !file.size) return false;
+    const stamp = [file.dev, file.ino, file.size, file.ctimeMs, file.mtimeMs].join(':');
+    if (verified?.path === path && verified.stamp === stamp) return true;
+    if (!await check(path)) return false;
+    verified = { path, stamp };
+    return true;
+  }
+  async function selected(path: string) {
+    if (!isAbsolute(path)) throw Error('Cubism Core 需要绝对路径');
+    for await (const file of coreCandidates(path)) if (await valid(file)) return file;
+    throw Error('未找到可加载且支持 csmHasMocConsistency 的 Cubism Core，请选择本机 VTube Studio、Cubism Editor 或 Native SDK 目录');
+  }
+  async function find(saved?: string) {
+    if (saved && isAbsolute(saved)) {
+      for await (const file of coreCandidates(saved)) if (await valid(file)) return file;
+    }
+    for await (const file of discover()) if (file !== saved && await valid(file)) return file;
+  }
+  return { selected, find };
+}
+
 class Core {
   private child: ChildProcessWithoutNullStreams;
   private pending?: { resolve: (data: Buffer) => void; reject: (error: Error) => void };
   private timer?: NodeJS.Timeout;
   private remove: () => void;
 
-  constructor(remove: () => void) {
+  constructor(path: string, remove: () => void) {
     this.remove = remove;
-    const managed = pythonReleases[process.platform + '-' + process.arch] && managedPythonExecutable();
-    const python = managed && existsSync(managed) ? managed : process.platform === 'win32' ? 'python' : 'python3';
-    // The native process needs no account credentials or workbench configuration.
-    const env = Object.fromEntries(Object.entries(process.env).filter(([key]) =>
-      /^(PATH|HOME|USERPROFILE|SYSTEMROOT|WINDIR|ProgramFiles\(x86\)|ASTRA_CUBISM_CORE)$/i.test(key)));
-    const child = this.child = spawn(python, ['-I', '-X', 'utf8', bridge], { windowsHide: true, env });
+    const { python, args, env } = command(path);
+    const child = this.child = spawn(python, args, { windowsHide: true, env });
     let stderr = '';
     child.stderr.setEncoding('utf8').on('data', data => { stderr = (stderr + data).slice(-1200); });
     child.once('error', err => this.close(err));
@@ -91,11 +138,13 @@ class Core {
 export class Moc3Sessions {
   private cores = new Map<string, Core>();
 
-  async open(request: IncomingMessage) {
+  async open(request: IncomingMessage, locate: () => Promise<string | undefined>) {
     const bytes = await readMoc(request);
+    const path = await locate();
+    if (!path) throw Error('未找到可用的 Cubism Core，请重新点击「MOC3 对照」选择安装目录');
     if (this.cores.size >= 4) throw Error('请先关闭其他 MOC3 对照');
     const session = randomUUID();
-    const core = new Core(() => this.cores.delete(session));
+    const core = new Core(path, () => this.cores.delete(session));
     this.cores.set(session, core);
     try {
       const data = await core.exchange(bytes);

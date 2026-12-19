@@ -1383,3 +1383,19 @@ dialog select {
 .rig-pad .rig-pad-key:hover, .rig-pad .rig-pad-key.active { background: #f3cb88; outline: 1px solid #fff; }
 .rig-pad .rig-pad-handle { z-index: 1; }
 .rig-key-target { font-size: 11px; text-align: left; }
+
+#settings-dialog { width: min(610px, 94vw); background: var(--panel); color: inherit; border: 1px solid var(--line); border-radius: 10px; padding: 22px; }
+#settings-dialog .settings-form { display: block; }
+#settings-dialog::backdrop { background: #0b0d1480; }
+#settings-dialog .modal-heading, #settings-dialog .path-field, #settings-dialog .modal-footer { display: flex; align-items: center; gap: 8px; }
+#settings-dialog .modal-heading { justify-content: space-between; align-items: flex-start; }
+#settings-dialog h2 { font-size: 16px; margin: 4px 0; }
+#settings-dialog .eyebrow, #settings-dialog p, #settings-dialog .field-label span, #settings-dialog small { color: var(--muted); }
+#settings-dialog .field-label { display: block; margin: 16px 0 6px; }
+#settings-dialog .path-field input, #settings-dialog select { background: #1d2028; padding: 7px; border: 1px solid var(--line); border-radius: 4px; min-width: 0; flex: 1; }
+#settings-dialog .scan-status { display: grid; gap: 6px; margin-top: 8px; overflow-wrap: anywhere; }
+#settings-dialog .found-dropdown { min-width: 0; }
+#settings-dialog select { width: 100%; margin-top: 5px; }
+#settings-dialog .form-error, #settings-dialog .status-error { color: #f0ada4; }
+#settings-dialog .modal-footer { justify-content: flex-end; margin-top: 18px; }
+#settings-dialog .primary { background: var(--accent); color: #181d29; }

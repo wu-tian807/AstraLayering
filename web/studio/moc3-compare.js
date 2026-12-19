@@ -118,7 +118,29 @@ export class Moc3Compare {
   constructor(panel, signal) {
     this.panel = panel;
     this.epoch = 0;
-    $('open').addEventListener('click', () => $('files').click(), { signal });
+    $('open').addEventListener('click', async () => {
+      const epoch = this.epoch;
+      $('open').disabled = true;
+      try {
+        const { available } = await post('locate', {});
+        if (epoch !== this.epoch || signal.aborted) return;
+        if (!available && !await panel.configureCore()) return;
+        if (epoch !== this.epoch || signal.aborted) return;
+        if (navigator.userActivation?.isActive === false) {
+          $('status').hidden = false;
+          $('status').textContent = '运行库已就绪，请再点一次「MOC3 对照」选择文件夹';
+          return;
+        }
+        $('files').click();
+      } catch (error) {
+        if (epoch === this.epoch) {
+          $('status').hidden = false;
+          $('status').textContent = error.message;
+        }
+      } finally {
+        if (epoch === this.epoch) $('open').disabled = false;
+      }
+    }, { signal });
     $('files').addEventListener('change', e => {
       const files = [...e.target.files];
       e.target.value = '';

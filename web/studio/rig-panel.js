@@ -84,12 +84,13 @@ function mappingText(m) {
  * All pose panels share one evaluator and WebGL2 renderer.
  */
 export class RigPanel {
-  constructor({ stage, layers, headVisibility, toolbarChanged, requestDraw, onMotionsChanged }) {
+  constructor({ stage, layers, headVisibility, toolbarChanged, requestDraw, onMotionsChanged, configureCore }) {
     this.stage = stage;
     this.layers = layers;
     this.headVisibility = headVisibility;
     this.toolbarChanged = toolbarChanged;
     this.requestDraw = requestDraw;
+    this.configureCore = configureCore;
     this.onMotionsChanged = onMotionsChanged ?? null;
 
     this.renderer = new RigRenderer(stage.canvas, stage.renderer);

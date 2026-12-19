@@ -16,6 +16,7 @@ import { MotionPanel } from './motion-panel.js';
 import { buildDriveGraph } from './drive-graph.js';
 import { CameraFocus, artworkFullBodyRect, artworkHalfBodyRect } from './camera-focus.js';
 import { validateVTube } from './deformer/index.js';
+import { createSettings } from '../settings-dialog.js';
 import { pickServerPath } from '../server-picker.js';
 import {
   defaults,
@@ -870,7 +871,22 @@ const syncDriveGraph = (force = false) => {
   physics?.setDriveGraph(graph);
   motionsPanel?.setDriveGraph(graph);
 };
+const pickerIcon = name => ({ folder: '▸', close: '×', file: '·' })[name] ?? '';
+const coreSettings = createSettings({
+  get, esc, icon: pickerIcon, onSaved: () => {},
+  async post(path, values) {
+    const response = await fetch('./api/' + path, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ dir: coreSettings.current().directory, ...values }),
+    });
+    const result = await response.json();
+    if (!response.ok) throw Error(result.error || response.statusText);
+    return result;
+  },
+});
 rig = new RigPanel({
+  configureCore: () => coreSettings.show({ focus: 'cubismCore', coreOnly: true,
+    error: '未找到可用的 Cubism Core。请选择安装目录，或点击自动扫描。' }),
   stage,
   layers,
   headVisibility,
@@ -1261,7 +1277,7 @@ function setProjectBase(folder) {
 }
 async function chooseProjectBase() {
   if (state.busy || state.layerBusy) return;
-  const folder = await pickServerPath({ get, esc, icon: (name) => name === 'folder' ? '▸' : name === 'close' ? '×' : '·', kind: 'dir',
+  const folder = await pickServerPath({ get, esc, icon: pickerIcon, kind: 'dir',
     path: $('#project-directory').textContent, title: '选择基准文件夹', note: '列出该文件夹下的任务（含 run.json），进入后点「选择此目录」。' });
   if (!folder) return;
   setProjectBase(folder);

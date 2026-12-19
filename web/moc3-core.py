@@ -1,31 +1,12 @@
 """Local, single-model Cubism Core bridge. The application supplies the library."""
+import argparse
 import ctypes as ct
 import json
 import os
-from pathlib import Path
 import struct
 import sys
 
 V, I, U, F, S, P = ct.c_void_p, ct.c_int, ct.c_uint, ct.c_float, ct.c_char_p, ct.POINTER
-
-
-def library():
-    override = os.environ.get('ASTRA_CUBISM_CORE')
-    if override:
-        path = Path(override)
-        if not path.is_absolute():
-            raise ValueError('ASTRA_CUBISM_CORE 需要绝对路径')
-    elif sys.platform == 'darwin':
-        path = Path.home() / ('Library/Application Support/Steam/steamapps/common/VTube Studio/'
-                              'VTubeStudio.app/Contents/PlugIns/Live2DCubismCore.bundle')
-    elif sys.platform == 'win32':
-        path = Path(os.environ.get('ProgramFiles(x86)', r'C:\Program Files (x86)')) / (
-            'Steam/steamapps/common/VTube Studio/VTube Studio_Data/Plugins/x86_64/Live2DCubismCore.dll')
-    else:
-        path = None
-    if path is None or not path.exists():
-        raise ValueError('未找到本机 Cubism Core，请设置 ASTRA_CUBISM_CORE 后重新启动工作台')
-    return ct.CDLL(str(path))
 
 
 def aligned(size):
@@ -33,13 +14,11 @@ def aligned(size):
     return block, (ct.addressof(block) + 63) & ~63
 
 
-def run(output):
+def run(output, core):
     def send(data):
         output.write(struct.pack('<I', len(data)))
         output.write(data)
         output.flush()
-
-    core = library()
 
     def call(name, result, types, *args):
         fn = getattr(core, 'csm' + name)
@@ -52,7 +31,7 @@ def run(output):
     storage, addr = aligned(size)
     if stream.readinto((ct.c_ubyte * size).from_address(addr)) != size:
         raise ValueError('MOC3 数据不完整')
-    if not hasattr(core, 'csmHasMocConsistency') or not call('HasMocConsistency', I, [V, U], addr, size):
+    if not call('HasMocConsistency', I, [V, U], addr, size):
         raise ValueError('本机 Core 无法验证此 MOC3，请核对文件和运行库版本')
     moc = call('ReviveMocInPlace', V, [V, U], addr, size)
     if not moc:
@@ -111,7 +90,16 @@ if __name__ == '__main__':
         # and other writes to stdout must never become a frame length prefix.
         with os.fdopen(os.dup(sys.stdout.fileno()), 'wb') as output:
             os.dup2(sys.stderr.fileno(), sys.stdout.fileno())
-            run(output)
+            parser = argparse.ArgumentParser()
+            parser.add_argument('--core', required=True)
+            parser.add_argument('--check', action='store_true')
+            args = parser.parse_args()
+            core = ct.CDLL(args.core)
+            for name in ('csmHasMocConsistency', 'csmGetDrawableDynamicFlags', 'csmReviveMocInPlace'):
+                if not hasattr(core, name):
+                    raise ValueError('本机 Cubism Core 缺少 ' + name)
+            if not args.check:
+                run(output, core)
     except Exception as error:
         print(str(error), file=sys.stderr, flush=True)
         sys.exit(1)

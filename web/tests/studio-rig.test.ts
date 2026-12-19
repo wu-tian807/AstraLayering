@@ -9,7 +9,7 @@ import { strToU8, zipSync } from 'fflate';
 import sharp from 'sharp';
 import { openPage } from './browser-page.ts';
 import { startWorkbench } from './workbench-server.ts';
-import { readMoc } from '../moc3.ts';
+import { createCoreLocator, readMoc } from '../moc3.ts';
 import { isStudioPath, studioProject } from '../studio-project.ts';
 import { initialAngleSnapshot } from '../../.agents/skills/live2d-maker/nine-axis/tests/head-fixture.ts';
 import { createViewRigTool } from '../../.agents/skills/live2d-maker/shared/tools/view_rig/index.ts';
@@ -1249,7 +1249,13 @@ test('MOC3 comparison loads a folder, draws the matched frame in each mode and c
   const page = await openPage(t);
   if (!page) return;
   const f = await createCubismFixture(t);
-  const { url } = await startWorkbench(t, { defaultDir: f.dir, settingsPath: join(f.root, 'settings.json') });
+  const folder = join(f.root, 'VTube Studio');
+  await mkdir(folder);
+  const library = join(folder, process.platform === 'win32' ? 'Live2DCubismCore.dll'
+    : process.platform === 'darwin' ? 'Live2DCubismCore.bundle' : 'libLive2DCubismCore.so');
+  await writeFile(library, 'test');
+  const coreLocator = createCoreLocator(async file => file === library, async function* () {});
+  const { url } = await startWorkbench(t, { defaultDir: f.dir, settingsPath: join(f.root, 'settings.json'), coreLocator });
   const pack = join(f.root, 'runtime');
   await mkdir(pack);
   await writeFile(join(pack, 'runtime.model3.json'), JSON.stringify({ FileReferences: {
@@ -1267,7 +1273,18 @@ test('MOC3 comparison loads a folder, draws the matched frame in each mode and c
   await page.route('**/api/studio/moc3/frame', route => route.fulfill({ body: Buffer.from(frame.buffer) }));
   await page.goto(url + '/studio?folder=' + encodeURIComponent(f.project) + '&workspace=rig');
   await page.waitForSelector('#moc3-open');
-  await page.locator('#moc3-files').setInputFiles(pack);
+  await page.click('#moc3-open');
+  await page.waitForSelector('#settings-dialog[open] #settings-cubismCore');
+  assert.ok(await page.locator('[data-scan="cubismCore"]').isVisible());
+  await page.fill('#settings-cubismCore', folder);
+  await page.click('[data-pick="cubismCore"]');
+  await page.waitForSelector('#picker-dialog .picker-path');
+  await page.click('#picker-dialog [data-choose]');
+  const picker = page.waitForEvent('filechooser');
+  await page.click('#settings-dialog .primary');
+  await (await picker).setFiles(pack);
+  const saved = await (await page.request.get(url + '/api/settings')).json();
+  assert.equal(saved.cubismCore, library);
   await page.waitForSelector('#moc3-output', { state: 'visible' });
   await page.selectOption('#moc3-mode', 'overlay');
   await page.locator('#moc3-opacity').fill('100');
@@ -1285,6 +1302,10 @@ test('MOC3 comparison loads a folder, draws the matched frame in each mode and c
   await page.click('#moc3-close');
   assert.equal((await close).postDataJSON().session, 'stub');
   assert.ok(await page.locator('#moc3-output').isHidden());
+  const next = page.waitForEvent('filechooser');
+  await page.click('#moc3-open');
+  await next;
+  assert.ok(await page.locator('#settings-dialog').isHidden());
 });
 
 test('Studio plays inherited idle, toggles it independently and triggers and auditions clips on the live rig', async t => {

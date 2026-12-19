@@ -4,11 +4,12 @@ import { homedir } from 'node:os';
 import { dirname, join, posix, win32 } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
+import { coreApp, coreCandidates, coreFolder, coreLocations, coreName, steamInstalls } from './cubism-core.ts';
 
 const execFileAsync = promisify(execFile);
 
 // Discovery finds executable files; saving settings validates the chosen program.
-export type Software = 'krita';
+export type Software = 'krita' | 'cubism-core';
 export type ScanCandidate = { path: string; version?: string };
 export type SoftwareScanState = {
   running: boolean;
@@ -59,12 +60,18 @@ const MACOS_BUNDLE_RE = /\.(app|framework|bundle|photoslibrary|xcodeproj|xcarchi
 const MACOS_KRITA_APP_RE = /krita.*\.app$/i;
 const INSTALL_DIR_RE = /krita|bin|app|program|tool|soft|portable|opt|usr|local|contents|macos/i;
 
-export const softwareName = (software: Software, name: string, platform = process.platform) => platform === 'win32'
+export const softwareName = (software: Software, name: string, platform = process.platform) => software === 'cubism-core'
+  ? coreName(name, platform) : platform === 'win32'
   ? name.toLowerCase() === software + '.exe'
   : name === software || /^krita.*\.appimage$/i.test(name);
 
 export function defaultPlan(software: Software, { platform = process.platform, home = homedir(), env = process.env }: PlanEnvironment = {}): ScanPlan {
   const isWindows = platform === 'win32', path = isWindows ? win32 : posix;
+  if (software === 'cubism-core') {
+    const { steam, editors } = coreLocations(platform, home, env);
+    const roots = isWindows ? 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('').map(letter => letter + ':\\') : ['/'];
+    return { known: [...steam.map(root => path.join(root, 'steamapps/common/VTube Studio')), ...editors], roots, depth: 14, native: true };
+  }
   const searchPath = env.PATH ?? (isWindows ? Object.entries(env).find(([key]) => key.toLowerCase() === 'path')?.[1] : '') ?? '';
   const known = [...searchPath.split(path.delimiter).filter(Boolean), path.join(home, 'Downloads'), path.join(home, 'Desktop')];
   if (isWindows) {
@@ -327,6 +334,47 @@ async function queryWindowsRegistry(env: NodeJS.ProcessEnv = process.env): Promi
   return parseWindowsRegistryOutput([...appPathOutputs, ...subkeyOutputs].join('\n'), env);
 }
 
+async function nativeCoreLocations(platform: NodeJS.Platform, env: NodeJS.ProcessEnv, probes?: ScanProbes) {
+  if (platform === 'darwin') {
+    if (probes?.spotlight) return probes.spotlight();
+    const query = 'kMDItemFSName == "VTubeStudio.app"c || kMDItemFSName == "Live2D*Cubism*.app"c';
+    return execFileAsync('mdfind', [query], { timeout: 800 }).then(r => parseSpotlightOutput(r.stdout), () => []);
+  }
+  if (platform !== 'win32') return [];
+  if (probes?.windowsRegistry) return probes.windowsRegistry();
+  const hives = ['HKLM\\SOFTWARE', 'HKLM\\SOFTWARE\\WOW6432Node', 'HKCU\\SOFTWARE'];
+  const paths = await Promise.all(hives.flatMap(hive => {
+    const uninstall = hive + '\\Microsoft\\Windows\\CurrentVersion\\Uninstall';
+    return [runRegQuery([hive + '\\Valve\\Steam']),
+      runRegQuery([uninstall + '\\Steam App 1325860', '/v', 'InstallLocation']),
+      runRegQuery([uninstall, '/s', '/f', '*Cubism*', '/d', '/v', 'InstallLocation'])];
+  }));
+  const roots: string[] = [], installs: string[] = [];
+  for (const [, field, type, raw] of paths.join('\n').matchAll(/^\s*(SteamPath|InstallPath|InstallLocation)\s+(REG_EXPAND_SZ|REG_SZ)\s+(.+)$/gim)) {
+    const value = normalizeRegistryPath(raw, type.toUpperCase() === 'REG_EXPAND_SZ', env);
+    if (win32.isAbsolute(value)) (/^InstallLocation$/i.test(field) ? installs : roots).push(value);
+  }
+  return [...await steamInstalls([...new Set(roots)], platform), ...installs];
+}
+
+// Shared by the compare button and the known-locations phase of explicit scans.
+export async function* knownCores(plan = defaultPlan('cubism-core'), options: ScanOptions = {}) {
+  const { platform = process.platform, home = homedir(), env = process.env } = options;
+  const native = options.nativeProbes ?? plan.native;
+  const { steam, editors } = coreLocations(platform, home, env);
+  const seen = new Set<string>();
+  async function* visit(directories: string[]) {
+    for (const directory of directories) {
+      if (seen.has(directory)) continue;
+      seen.add(directory);
+      yield* coreCandidates(directory, platform, editors.includes(directory));
+    }
+  }
+  if (native) yield* visit(await steamInstalls(steam, platform));
+  yield* visit(plan.known);
+  if (native) yield* visit(await nativeCoreLocations(platform, env, options.probes).catch(() => []));
+}
+
 async function queryLinuxDesktop(home: string): Promise<string[]> {
   const dirs = [
     '/usr/share/applications',
@@ -482,7 +530,7 @@ export async function scan(
   let scanned = 0, last = 0;
 
   const reportNow = async (filePath: string) => {
-    const real = await executable(filePath, isWin);
+    const real = await executable(filePath, isWin || software === 'cubism-core');
     const key = isWin ? real?.toLowerCase() : real;
     if (!real || !key || seen.has(key)) return;
     seen.add(key);
@@ -521,8 +569,10 @@ export async function scan(
     } catch { /* absent or unreadable */ }
   };
 
-  for (const directory of plan.known) {
-    await checkKnownDirectory(directory);
+  if (software === 'cubism-core') {
+    for await (const path of knownCores(plan, options)) await reportNow(path);
+  } else {
+    for (const directory of plan.known) await checkKnownDirectory(directory);
   }
 
   // Phase 1b: Instant OS-native lookups (< 200ms typical) for Krita.
@@ -645,7 +695,9 @@ export async function scan(
         if (entry.isDirectory()) {
           const lower = entry.name.toLowerCase();
           if (platform === 'darwin' && MACOS_BUNDLE_RE.test(entry.name)) {
-            if (software === 'krita' && MACOS_KRITA_APP_RE.test(entry.name)) {
+            if (software === 'cubism-core' && (coreApp.test(entry.name) || coreName(entry.name, platform))) {
+              for await (const file of coreCandidates(child, platform)) scheduleReport(file);
+            } else if (software === 'krita' && MACOS_KRITA_APP_RE.test(entry.name)) {
               scheduleReport(join(child, 'Contents', 'MacOS', 'krita'));
             }
             continue;
@@ -659,7 +711,8 @@ export async function scan(
             continue;
           }
           if (depth + 1 >= plan.depth) continue;
-          if (depth >= 4 && !INSTALL_DIR_RE.test(entry.name)) continue;
+          if (depth >= 4 && !INSTALL_DIR_RE.test(entry.name)
+            && !(software === 'cubism-core' && (coreFolder(entry.name) || /^(Steam|SteamLibrary|steamapps|common)$/i.test(entry.name)))) continue;
           enqueue(next, child, depth + 1);
         } else if (softwareName(software, entry.name, platform)) {
           scheduleReport(child);
