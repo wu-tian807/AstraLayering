@@ -22,7 +22,7 @@ import { currentAgentCalls, throttled } from './agent-progress.ts';
 import { readTaskLog } from '../.agents/skills/live2d-maker/workflow/log.ts';
 import { projectDisplayName } from './project-metadata.ts';
 import { canStopTask } from '../.agents/skills/live2d-maker/workflow/control.ts';
-import { completeRun } from '../.agents/skills/live2d-maker/workflow/export.ts';
+import { exportableRun } from '../.agents/skills/live2d-maker/workflow/export.ts';
 import { kritaRecordFile, kritaSlotsInUse, readKritaRecord } from '../.agents/skills/live2d-maker/shared/krita/section-krita.ts';
 import { nineAxisProgress } from './nine-axis-progress.ts';
 import { bodyNineAxisProgress } from './body-nine-axis-progress.ts';
@@ -178,6 +178,7 @@ export async function snapshot(directory: string, name: string, dir: string, kno
     const summary = aggregateStatus(sectionSteps);
     let status: Status = summary === 'done' ? 'done' : active ? summary === 'throttled' ? 'throttled' : 'running'
       : failed ? 'failed' : summary;
+    if (record.run?.archive && saved?.status === 'completed') status = 'done';
     // A clothing lane skipped for lack of a dress-up is complete with nothing to make.
     const skipped = !active && (saved?.skipped || markedNoClothing && id.startsWith('clothing-'));
     if (skipped) {
@@ -248,7 +249,7 @@ export async function snapshot(directory: string, name: string, dir: string, kno
     && (fileSet.has('clothing.png') || fileSet.has(kraTaskPaths.clothingSoftEdges)
       || !!record.run?.activeSections?.some(id => id.startsWith('clothing-')))));
   return { ...record, clothingModeLocked: clothesLocked, clothingSkipReason, clothingRequired, subjectSelection, files: servedFiles, ...(kritaInUse !== undefined ? { kritaInUse } : {}), fileVersions: servedVersions, sections: observedSections, errors, logs: log.text,
-    canExport: completeRun(record.run) && !record.runnerAlive && !record.lockHeld,
+    canExport: stopped && !!await exportableRun(directory, record.run),
     logPath: log.path, logUpdatedAt: log.updatedAt, lastLogMessage: log.message, preparations: log.preparations,
     canStop: canStopTask(record.run?.runner, record.runnerAlive, record.lockHeld),
     original: files.find(path => /^input\/original\.(png|jpe?g|webp)$/i.test(path)),

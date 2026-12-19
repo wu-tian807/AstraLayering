@@ -1,8 +1,9 @@
 import { readFile } from 'node:fs/promises';
 import { unzipSync, strFromU8 } from 'fflate';
-import { sourceFile } from '../workflow/export.ts';
+import { requireFile } from '../workflow/export.ts';
 import type { TaskRun } from '../workflow/state.ts';
 import { delivery } from '../workflow/delivery.ts';
+import { headOutlines } from '../shared/portrait.ts';
 import type { validateHeadNineAxis } from '../shared/nine-axis-model.js';
 import type { validatePhysics } from '../shared/physics.js';
 import { kraLayers } from '../shadow/delivery.ts';
@@ -19,14 +20,16 @@ export const inheritsAlpha = (layer: Record<string, string>) =>
 export const supportedPaint = new Set(['paintlayer', 'shapelayer', 'filelayer', 'clonelayer', 'generatorlayer']);
 export const supportedBlend = (blend?: string) => !blend || ['normal', 'over', 'multiply', 'add', 'linear_dodge'].includes(blend);
 
-async function requireFile(root: string, path: string) {
-  const file = await sourceFile(root, path);
-  if (!file) throw Error('完成记录缺少正式产物：' + path);
-  return file;
-}
-
 export async function readCubismSources(root: string, run: TaskRun) {
-  const { modelRoot, files } = await delivery(root, run);
+  const { modelRoot, files, read } = await delivery(root, run);
+  // The cached model version only holds the rig and KRA. Outlines come from
+  // the same commit (or the archive manifest), even with local SVG drafts.
+  async function outline(path: string) {
+    if (files.has(path)) return await read(path) ?? readFile(await requireFile(root, path));
+  }
+  async function readOutlines() {
+    return { face: await outline(headOutlines.face), hair: await outline(headOutlines.hair), accessories: await outline(headOutlines.accessories) };
+  }
   const shadows: Shadow[] = files.has('shadows.json')
     ? JSON.parse(await readFile(await requireFile(modelRoot, 'shadows.json'), 'utf8')).shadows ?? [] : [];
   const document = await requireFile(modelRoot, 'character.kra');
@@ -41,7 +44,8 @@ export async function readCubismSources(root: string, run: TaskRun) {
   const width = Number(image?.getAttribute('width')), height = Number(image?.getAttribute('height'));
   if (!Number.isSafeInteger(width) || !Number.isSafeInteger(height) || width < 1 || height < 1) throw Error('KRA 画布尺寸无效');
   const layers = kraLayers(xml);
-  const rig = files.has('deformers.json') ? await loadStepSnapshot(modelRoot, '.', parseRigCatalog(xml, layers).layers, { canvas: [width, height] }) : undefined;
+  const rig = files.has('deformers.json') ? await loadStepSnapshot(modelRoot, '.', parseRigCatalog(xml, layers).layers,
+    { canvas: [width, height], allowedFiles: files }) : undefined;
   const diagnostics: Diagnostic[] = [];
   const add = (code: string, message: string, objectId?: string, severity: Diagnostic['severity'] = 'loss') =>
     diagnostics.push({ code, message, objectId, severity });
@@ -79,10 +83,10 @@ export async function readCubismSources(root: string, run: TaskRun) {
       add('KRA_GROUP_MASK_SAMPLED', `组蒙版 ${layer.name} 的运动使用组内绑定部件近似`, id, 'info');
     }
   }
-  return { document, width, height, layers, shadows, diagnostics, rig };
+  return { document, width, height, layers, shadows, diagnostics, rig, readOutlines };
 }
 
 type TaskSources = Awaited<ReturnType<typeof readCubismSources>>;
-export type Sources = Omit<TaskSources, 'rig'> & {
+export type Sources = Omit<TaskSources, 'rig' | 'readOutlines'> & {
   rig?: TaskSources['rig']; head?: ReturnType<typeof validateHeadNineAxis>; physics?: ReturnType<typeof validatePhysics>;
 };

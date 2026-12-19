@@ -164,7 +164,7 @@ pnpm start --name my-character --retry --section raster-layering --step step02 -
 
 ## 导出成果
 
-任务完成并停止运行后，在工作台点击「导出成果」下载 ZIP，或在本技能目录使用 CLI。静态路线须完成到阴影。启用法线和深度的任务还须完成贴图交付。原生头部九轴路线须完成 Step08 头部物理。身体 Step08 交付头身面捕映射。头部九轴已有单轴视频和下颌线或更后一步的完成标记时，纳入该阶段的已完成步骤。身体九轴从已完成的 Body Y 开始，按已完成步骤打包。身体九轴无需为导出额外启动。
+任务完成并停止运行后，在工作台点击「导出成果」下载含单个任务文件夹的 ZIP，或在本技能目录使用 CLI。静态路线须完成到阴影。启用法线和深度的任务还须完成贴图交付。原生头部九轴路线须完成头部物理。身体、五官和动画随已交付的最终模型一起导出，无需额外启动制作。
 
 Agent 代跑任务时，启动前确认是否导出以及放在哪里。默认建议把目录包保存到当前安装的 `.run` 同级的 `demos/<任务名>`。用户给的是存放目录时，在其中创建 `<任务名>` 子目录。用户给出明确的输出目录或 `.zip` 文件路径时，使用该路径。启动前核对最终目标是否已存在，已存在时请用户指定新的目标。
 
@@ -176,11 +176,15 @@ pnpm export --name my-character
 pnpm export --name my-character --dir "/绝对路径/运行根目录" --output "/绝对路径/my-character.zip" --json
 ```
 
-`--dir` 指运行根目录，沿用启动任务时的值。`--output` 省略时在当前目录创建 `<任务名>.zip`（文件名以 `.zip` 结尾时生成 ZIP，其余路径创建目录）。输出路径必须尚不存在。合并过的旧任务可重复传 `--alias <旧任务目录>`，将报告和 JSON 中指向这些目录的路径转成包内相对路径。
+`--dir` 指运行根目录，沿用启动任务时的值。省略 `--output` 时，普通导出在运行根目录的同级创建 `demos/<任务名>/`。显式指定以 `.zip` 结尾的路径时生成 ZIP，其余路径创建目录。输出路径必须尚不存在。
 
-导出以任务 Git 的 `HEAD` 树选择正式产物，排除建仓属性和原始输入。未提交的草稿不会进入交付。工程包的步骤卡片另外按执行索引保留展示信息。只读包按交付清单再导出，包含正式文件和可用于浏览的 `run.json`。`agents/`、`workspace/`、本地 Git 仓库、缓存与私有会话数据留在原任务。交付包支持查看与再导出，接续制作使用原任务。
+普通导出只保留一个版本。原任务以任务 Git 的 `HEAD` 为准，只读包以交付清单为准。两者使用同一份白名单。
 
-目录和 ZIP 导出均将 JSON 写成单行，保留原任务文件。ZIP 对 JSON 额外使用 Deflate 压缩。`manifest.json` 记录包内成果路径、解压后的字节数和 SHA-256。`--json` 返回 `output`、`files`、`bytes` 和 `warnings`。`files` 计入清单，`bytes` 是清单所列成果解压后的字节总数。
+- 保留已有的人物、服装、最终角色 KRA 及其合成预览，人物与服装分组、分件 SVG、遮挡关系和预览，阴影与光照贴图。
+- 保留最终模型表、物理、面捕映射及参数、动画、表情表实际引用的文件。组装起步的任务可以单独携带脸、头发、头饰的取景轮廓。
+- `run.json` 仅保留工作台识别交付包所需的任务信息和完成状态。原始输入、草稿、Git、`agents/`、`workspace/`、执行索引、会话、缓存、过程视频、选帧及过程报告留在原任务。
+
+ZIP 对 JSON 使用 Deflate 压缩。`manifest.json` 记录包内成果路径、解压后的字节数和 SHA-256。`--json` 返回 `output`、`files`、`bytes` 和 `warnings`。`files` 计入清单，`bytes` 是清单所列成果解压后的字节总数。
 
 解压后，把工作台追踪目录切到任务文件夹的上一级即可浏览。继续制作使用原任务目录。
 
@@ -189,15 +193,15 @@ pnpm export --name my-character --dir "/绝对路径/运行根目录" --output "
 在任务页选择「导出 Cubism」，或在本技能目录运行以下命令。编辑器工程面向 Cubism 5.3 及以上版本，运行时包使用 MOC3 v5。工作台使用全局设置中的 Krita，CLI 使用任务记录的 Krita，也可通过 `--krita` 指定。
 
 ```sh
-pnpm export:cmo3 --name my-character --dir "/绝对路径/.run" --inspect-only --json
-pnpm export:cmo3 --name my-character --dir "/绝对路径/.run" --output "/绝对路径/my-character.cmo3"
-pnpm export:cmo3 --name my-character --dir "/绝对路径/.run" --format moc3 --output "/绝对路径/my-character.zip"
+pnpm export --format moc3 --name my-character --dir "/绝对路径/.run" --inspect-only --json
+pnpm export --format moc3 --name my-character --dir "/绝对路径/demos" --output "/绝对路径/my-character-VTS"
+pnpm export --format cmo3 --name my-character --dir "/绝对路径/.run" --output "/绝对路径/my-character.cmo3"
 ```
 
 预检读取已完成的模型、物理和 KRA 元数据。正常采样和插值直接导出。发现明显形变偏差时应修复导出链路并复验。遇到无法保留的内容时，导出会停止并列出具体原因。CLI 默认写入当前目录。`--format moc3` 的输出可指定 ZIP 或新目录。
 
 默认 `--deformer-mode hybrid` 保留旋转变形器，简单变形可拟合为 Warp，其余采样为 ArtMesh 关键形。`bake` 使用 ArtMesh 烘焙，`fit` 扩大 Warp 拟合范围。`--keep-native-ranges` 保留源参数区间。Cubism 工程保留可编辑部件、网格、变形器和参数。需要修改源画时使用任务内保存的 KRA。
 
-已完成的 v3 Rig 快照采用 ArtMesh 烘焙，保留源参数区间，并将摆锤配置写入 Cubism 的物理设置。可编辑格式无法保留 Y 物理通道时预检会阻止生成不完整的 `.cmo3`。运行时 ZIP 附带完整的 `.physics3.json`，并随源快照交付可用的 `.vtube.json`。参见 [Cubism 导出说明](../../../../docs/cubism-export.md#v3-快照)。
+运行时包自动生成 512 × 512 透明半身图标 `icon.png`，并写入 `.vtube.json` 的 `FileReferences.Icon`。有物理时附带 `.physics3.json`。可编辑格式无法保留 Y 物理通道时预检会阻止生成不完整的 `.cmo3`。原 `pnpm export:cmo3` 入口仍可用。参见 [Cubism 导出说明](../../../../docs/cubism-export.md#v3-快照)。
 
 物理摆锤、垂直运动、组蒙版和程序化阴影可能产生近似，见预检。动态光照和自动轴联动由原工作台预览提供。Cubism FREE 版的模型与图集数量上限也适用于导出的工程，超过上限的工程需要相应版本才能保存或再次导出。

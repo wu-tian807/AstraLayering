@@ -185,7 +185,7 @@ test('completed v3 KRA, group masking, native parameters and physics reach the C
   );
   assert.equal(mocRead.blendConstraints, 2);
   for (const asset of ir.model.assets) ir.pngs.set(asset.id, png);
-  const zip = unzipSync(packageRuntime('physics', ir, moc).bytes);
+  const zip = unzipSync(packageRuntime('physics', ir, moc, png).bytes);
   const json = (path: string) => JSON.parse(Buffer.from(zip[path]).toString());
   const idleFile = 'animations/idle.motion3.json', waveFile = 'animations/wave.motion3.json';
   assert.equal(json(idleFile).Meta.Duration, 4);
@@ -200,6 +200,8 @@ test('completed v3 KRA, group masking, native parameters and physics reach the C
     { Name: 'Angry', File: angryFile },
   ]);
   const vts = json('physics.vtube.json');
+  assert.equal(vts.FileReferences.Icon, 'icon.png');
+  assert.deepEqual(Buffer.from(zip[vts.FileReferences.Icon]), png);
   assert.equal(vts.FileReferences.IdleAnimation, 'idle.motion3.json');
   assert.deepEqual(vts.Hotkeys[0], existing);
   assert.equal(vts.Hotkeys[1].Action, 'TriggerAnimation');
@@ -508,6 +510,18 @@ test('Cubism uses the completed model even when current parameters are missing o
   assert.equal(sources.document, assembly);
   assert.equal(sources.rig?.parameters.bindings[0].id, 'headXY');
   assert.ok(sources.rig?.forms.has('head-xy'));
+  const files = ['character.kra', 'deformers.json', 'parameters.json', 'forms/head-xy.json'];
+  const archive = { ...task.state, archive: true };
+  const manifest = () => writeFile(join(root, 'manifest.json'), JSON.stringify({
+    format: 'live2d-export', files: Object.fromEntries(files.map(path => [path, {}])),
+  }));
+  await manifest();
+  await writeFile(join(root, 'motions.json'), 'unlisted draft');
+  assert.deepEqual((await readCubismSources(root, archive)).rig?.parameters, sources.rig?.parameters);
+  files.pop();
+  await manifest();
+  await assert.rejects(readCubismSources(root, archive), /published snapshot/);
+  await rm(join(root, 'motions.json'));
   await rm(join(root, 'parameters.json'));
   const saved = await readCubismSources(root, task.state);
   assert.deepEqual(saved.rig?.parameters, sources.rig?.parameters);

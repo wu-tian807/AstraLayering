@@ -212,12 +212,12 @@ test('the single-axis videos and frame-selection stages run in sequence', async 
   }
   const list = JSON.parse(await readFile(join(folder, 'selected-frames.json'), 'utf8'));
   assert.equal(list.frames.left.references[0].video, '../videos/left.mp4');
-  // Step deliveries, not all files an agent tried, enter both history and the ordinary export.
+  // Production references remain in task history, outside the portable project.
   const { entries } = await manager.run(() => exportFiles(task, manager.state));
   const head = await manager.history.head();
   for (const path of ['videos/left.mp4', 'videos/crop.json', 'videos/videos.json', 'frames/selected-frames.json',
     'frames/views.json', 'frames/left.png', 'frames/references/left/transition.png', 'frames/frames/left.png']) {
-    assert.ok(entries.has(path), path);
+    assert.ok(!entries.has(path), path);
     assert.deepEqual(await manager.history.read(head, path), await readFile(join(task, path)));
   }
   assert.ok(!entries.has('frames/overlays/left.png'));

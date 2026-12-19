@@ -1,7 +1,7 @@
 import { linkDirectory, linkFile } from '../../shared/tests/link-fixture.ts';
 import assert from 'node:assert/strict';
 import { readFile, readdir, rm } from 'node:fs/promises';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { test } from 'node:test';
 import { createHash } from 'node:crypto';
 import { unzipSync } from 'fflate';
@@ -10,9 +10,14 @@ import { parseExportArguments } from '../export-run.ts';
 import { configureRun, acquireTaskLock } from '../state.ts';
 import { exportFixture } from './export-fixture.ts';
 import { steps } from '../executions.ts';
+import { nineAxisSteps, headPhysicsStep } from '../../shared/nine-axis.ts';
+import { runsDirectory } from '../../shared/paths.ts';
 
 test('CLI arguments follow --name/--dir and provide directory/ZIP output without starting models', () => {
-  assert.equal(parseExportArguments(['--name', 'case'])?.output.endsWith('case.zip'), true);
+  assert.equal(parseExportArguments(['--name', 'case'])?.output, resolve(runsDirectory, '../demos/case'));
+  const custom = resolve(runsDirectory, '../custom/runs');
+  assert.equal(parseExportArguments(['--name', 'case', '--dir', custom])?.output, resolve(custom, '../demos/case'));
+  assert.equal(parseExportArguments(['--name', 'case', '--output', 'case.zip'])?.output, resolve('case.zip'));
   assert.equal(parseExportArguments(['--help']), undefined);
   assert.throws(() => parseExportArguments(['--name', '../escape']), Error);
   assert.throws(() => parseExportArguments([]), Error);
@@ -27,8 +32,7 @@ test('directory and ZIP exports contain only completed artifacts and portable fa
   const run = JSON.parse(await readFile(join(output, 'run.json'), 'utf8'));
   assert.ok(completeRun(run));
   assert.equal(run.archive, true);
-  assert.deepEqual(run.delivered['shadow/step01_mask'], ['character.kra', 'shadows.json']);
-  for (const key of ['executions', 'krita', 'runner']) assert.ok(!(key in run));
+  for (const key of ['executions', 'delivered', 'krita', 'runner']) assert.ok(!(key in run));
   assert.ok(!JSON.stringify(run).includes(f.base));
   await assert.rejects(configureRun({ name: f.name }, output), /交付包/);
   const manifest = JSON.parse(await readFile(join(output, 'manifest.json'), 'utf8'));
@@ -53,13 +57,13 @@ test('directory and ZIP exports contain only completed artifacts and portable fa
   assert.deepEqual(await readFile(join(copy, 'character.kra')), f.kra);
 });
 
-test('归档按 HEAD 交付，缺失的步骤展示记录不会让已提交的产物消失', async t => {
+test('只读交付按 HEAD 选取文件，不依赖步骤展示记录', async t => {
   const f = await exportFixture(t), output = join(f.base, 'head-export');
   const key = 'shadow/step01_mask';
   await rm(join(f.root, 'agents', 'progress', f.manager.state.executions![key] + '.json'));
   await f.put('shadows.json', 'draft');
   const result = await exportCompletedRun({ name: f.name, dir: f.dir, output });
-  assert.ok(result.warnings.some(warning => warning.includes(key)));
+  assert.deepEqual(result.warnings, []);
   assert.deepEqual(JSON.parse(await readFile(join(output, 'shadows.json'), 'utf8')), { version: 2, shadows: [] });
   assert.equal(await readFile(join(f.root, 'shadows.json'), 'utf8'), 'draft');
 });
@@ -86,9 +90,19 @@ test('configured maps and completed post-shadow files follow their declarations'
   await f.manager.seed('normal-depth', ['lighting/normal.png', 'lighting/depth.png'], 'step01_normal-depth');
   const files = ['forms/body-physics.json', 'animations/idle.motion3.json', 'expressions/smile.exp3.json'];
   for (const path of files) await f.put(path, '{}');
-  await f.manager.seed('body-nine-axis', files, 'step07_body-physics');
+  await f.put('parameters.json', JSON.stringify({ version: 1, kind: 'parameters',
+    parameters: [{ id: 'ParamAngleX', min: -1, default: 0, max: 1 }], bindings: [{ id: 'turn', mode: 'primary',
+      source: 'body-physics', axes: [{ parameterId: 'ParamAngleX', keys: [-1, 0, 1] }], keyforms: { 0: 'l', 1: 'rest', 2: 'r' } }] }));
+  await f.put('motions.json', JSON.stringify({ version: 1, kind: 'motions', motions: [{ id: 'idle', source: 'idle', role: 'idle' }] }));
+  await f.put('expressions.json', JSON.stringify({ version: 1, kind: 'expressions', expressions: [{ id: 'smile', source: 'smile' }] }));
+  const extras = ['parts/character/orphan.svg', 'parts/character/rear.png', 'debug.json', 'frames/views.json',
+    'videos/left.mp4', 'face-review.png', 'motion-plan.json', 'forms/old.json', 'animations/old.motion3.json', 'expressions/old.exp3.json'];
+  for (const path of extras) await f.put(path, 'unused');
+  await f.manager.seed('body-nine-axis', [...files, ...extras, 'parameters.json', 'motions.json', 'expressions.json'], 'step07_body-physics');
+  await f.put('parameters.json', 'uncommitted draft');
   await exportCompletedRun({ name: f.name, dir: f.dir, output });
   for (const path of files) assert.equal(await readFile(join(output, path), 'utf8'), '{}');
+  for (const path of extras) await assert.rejects(readFile(join(output, path)), { code: 'ENOENT' });
   for (const name of ['normal', 'depth']) assert.deepEqual(await readFile(join(output, 'lighting', name + '.png')), f.png);
   const run = JSON.parse(await readFile(join(output, 'run.json'), 'utf8'));
   assert.ok(run.normalDepth);
@@ -109,6 +123,24 @@ test('live export requires completed physics and the selected route, including o
   await f.manager.seed('nine-axis', ['physics.json'], 'step08_head-physics');
   await publish();
   assert.equal(await readFile(join(output, 'physics.json'), 'utf8'), '{}');
+});
+
+test('单独重做模型后须完成全部头部步骤才能导出，导出不改写任务状态', async t => {
+  const f = await exportFixture(t), output = join(f.base, 'ready');
+  f.run.status = 'ready';
+  f.run.from = 'character-assembly';
+  f.run.to = 'nine-axis';
+  delete f.run.sections['nine-axis'];
+  const publish = () => exportCompletedRun({ name: f.name, dir: f.dir, output });
+  await f.put('physics.json', '{}');
+  for (const id of nineAxisSteps) {
+    if (id === headPhysicsStep) await assert.rejects(publish(), /九轴/);
+    await f.manager.seed('nine-axis', id === headPhysicsStep ? ['physics.json'] : [], id);
+  }
+  const original = await readFile(join(f.root, 'run.json'));
+  await publish();
+  assert.deepEqual(await readFile(join(f.root, 'run.json')), original);
+  assert.ok(completeRun(JSON.parse(await readFile(join(output, 'run.json'), 'utf8'))));
 });
 
 test('locks, incomplete tasks, broken records and embedded destinations leave no partial output', async t => {
@@ -133,6 +165,7 @@ test('an aliased runs directory is portable but links inside delivered files are
   const f = await exportFixture(t), link = join(f.base, 'linked-runs');
   await linkDirectory(f.dir, link);
   const publish = (name: string) => exportCompletedRun({ name: f.name, dir: link, output: join(f.base, name) });
+  await assert.rejects(publish('linked-runs/case/nested'), /覆盖/);
   await publish('ok');
   assert.deepEqual(await readFile(join(f.base, 'ok/character.kra')), f.kra);
   await rm(join(f.root, 'character.kra'));

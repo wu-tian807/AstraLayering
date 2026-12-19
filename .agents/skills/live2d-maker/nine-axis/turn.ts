@@ -4,8 +4,9 @@ import { readFile, rm } from 'node:fs/promises';
 import { savedVideoBytes } from './video-inputs.ts';
 import { nineAxisAngleRounds } from '../shared/nine-axis.ts';
 import { setTimeout as delay } from 'node:timers/promises';
-import { dirname, join, relative, resolve, sep } from 'node:path';
+import { basename, dirname, join, relative, resolve, sep } from 'node:path';
 import sharp from 'sharp';
+import { headOutlines, portraitCrop, type HeadOutlines, type Box } from '../shared/portrait.ts';
 import { kraContents } from '../shadow/delivery.ts';
 import { readStep, type ChainStep } from '../shared/step-chain.ts';
 import { runStepBatch } from '../shared/step-dispatch.ts';
@@ -22,46 +23,29 @@ export { extractVideoFrame, normalizeView, translateFrame } from '../shared/tool
 // Video production and frame selection have separate step directories. Left crops
 // the front once; pitch and corners reuse that registration without recropping.
 const profileAngle = 90, turnSeconds = '5';
-const margin = 0.06, neckFaces = 0.5;
 const terminal = new Set(['completed','succeeded','failed','cancelled','expired']);
 const atomicWriteOptions = { cleanupTemporary: false };
 
 export type TurnInput = { color: string; document?: string; source: ChainStep; parts: string[] };
-export type Box = { x: number; y: number; size: number };
+export type { Box } from '../shared/portrait.ts';
 
 export async function resolveTurnInput(name: string, root: string): Promise<TurnInput> {
-  const task = taskDirectory(name, root), directory = join(task, 'parts/character');
-  const optional = ['hair.svg', 'head_accessories.svg'].map(file => join(directory, file));
+  const task = taskDirectory(name, root);
+  const optional = [headOutlines.hair, headOutlines.accessories].map(file => join(task, file));
   const shadowed = (await readStep(join(task, 'shadow/step01_mask'))).status === 'completed';
   const source = { id: shadowed ? 'shadow/step01_mask' : 'character-assembly/step01', directory: task };
   return { document: join(task, 'character.kra'), color: join(task, 'character.png'), source,
-    parts: [join(directory, 'face.svg'), ...(await Promise.all(optional.map(async path => await exists(path, { ignoreErrors: true }) ? path : ''))).filter(Boolean)] };
+    parts: [join(task, headOutlines.face), ...(await Promise.all(optional.map(async path => await exists(path, { ignoreErrors: true }) ? path : ''))).filter(Boolean)] };
 }
 
-async function alphaBounds(svg: string, width: number, height: number) {
-  const { data, info } = await sharp(await readFile(svg)).resize(width, height, { fit: 'fill' }).ensureAlpha()
-    .extractChannel(3).raw().toBuffer({ resolveWithObject: true });
-  let x0 = info.width, y0 = info.height, x1 = -1, y1 = -1;
-  for (let y = 0; y < info.height; y++) for (let x = 0; x < info.width; x++) {
-    if (data[y * info.width + x] < 128) continue;
-    if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
-  }
-  return x1 < 0 ? undefined : { x0, y0, x1: x1 + 1, y1: y1 + 1 };
-}
-
-// A head close-up: from the top of the head to the shoulder line half a face
-// below the chin, centred on the face; the shoulders stay as the turn's reference. Long hair does
-// not widen it; only the face and head accessories must fit.
+// The turn reference ends at the shoulders, half a face below the chin.
 export async function upperBodyCrop(input: TurnInput, width: number, height: number): Promise<{ box: Box; axis: number }> {
-  const [face, ...rest] = await Promise.all(input.parts.map(path => alphaBounds(path, width, height)));
-  if (!face) throw new Error(`脸部形状为空：${input.parts[0]}`);
-  const head = [face, ...rest].filter(b => !!b);
-  const sides = [face, ...rest.filter((b, i) => b && !input.parts[i + 1].endsWith('/hair.svg'))].filter(b => !!b);
-  const top = Math.min(...head.map(b => b.y0)), left = Math.min(...sides.map(b => b.x0)), right = Math.max(...sides.map(b => b.x1));
-  // A bust drawn to the canvas edge has nothing below it; the crop stops at the canvas.
-  const bottom = Math.min(height, face.y1 + neckFaces * (face.y1 - face.y0)), axis = (face.x0 + face.x1) / 2;
-  const size = Math.ceil(Math.max(bottom - top, 2 * Math.max(axis - left, right - axis)) / (1 - 2 * margin));
-  return { box: { x: Math.round(axis - size / 2), y: Math.round(top - size * margin), size }, axis };
+  const [face, ...rest] = input.parts;
+  const parts: HeadOutlines = { face: await readFile(face) };
+  for (const path of rest) parts[basename(path) === 'hair.svg' ? 'hair' : 'accessories'] = await readFile(path);
+  const crop = await portraitCrop(parts, width, height, 0.5);
+  if (!crop) throw new Error(`脸部形状为空：${face}`);
+  return crop;
 }
 
 export async function upperBodyBox(input: TurnInput, width: number, height: number): Promise<Box> {

@@ -1,15 +1,16 @@
 import { createHash } from 'node:crypto';
 import { link, lstat, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { zipSync } from 'fflate';
 import { acquireTaskLock, directoryFor, readRun, type TaskRun } from '../workflow/state.ts';
-import { assertExportReady, completeRun, sourceFile } from '../workflow/export.ts';
+import { assertExportReady, exportableRun, exportDestination, sourceFile } from '../workflow/export.ts';
 import { workflowKrita } from '../workflow/krita.ts';
 import { buildCubismIR } from './ir-builder.ts';
 import { readCubismSources, type Diagnostic } from './sources.ts';
 import { runCubismWasm, type Format } from './wasm-runner.ts';
 import { packCubismTextures } from './texture-atlas.ts';
+import { runtimeIcon } from './runtime-icon.ts';
 import { mergeIdleMotions } from '../shared/deformer/motion.js';
 import { resolveExpressionFade } from '../shared/deformer/expression.js';
 import type { VTubeDocument } from '../shared/deformer/types.js';
@@ -50,8 +51,8 @@ async function withTask<T>(options: CubismOptions, action: (root: string, run: T
   await assertExportReady(root, 'Cubism 导出需要已完成的正式任务');
   const unlock = await acquireTaskLock(root);
   try {
-    const run = await readRun(root);
-    if (!run || !completeRun(run)) throw Error('任务状态已改变，请刷新后再导出');
+    const run = await exportableRun(root, await readRun(root));
+    if (!run) throw Error('任务状态已改变，请刷新后再导出');
     return await action(root, run);
   } finally {
     await unlock();
@@ -140,6 +141,7 @@ export function lowerModelForMoc3V5(model: Awaited<ReturnType<typeof buildCubism
 type RuntimeIR = Awaited<ReturnType<typeof buildCubismIR>>;
 type RuntimeMotions = { idle?: string; triggers: { file: string; name: string }[] };
 type RuntimeExpressions = { file: string; name: string }[];
+const iconFile = 'icon.png';
 
 function packageMotions(ir: RuntimeIR, files: Record<string, Uint8Array>): RuntimeMotions {
   const entries = ir.motions ?? [];
@@ -204,7 +206,7 @@ export function runtimeVtube(name: string, vtube: VTubeDocument, hasPhysics: boo
     ...vtube,
     Hotkeys: hotkeys,
     Name: vtube.Name || name,
-    FileReferences: { Icon: '', Model: name + '.model3.json', IdleAnimation: basename(motions.idle ?? ''), IdleAnimationWhenTrackingLost: '' },
+    FileReferences: { Icon: iconFile, Model: name + '.model3.json', IdleAnimation: basename(motions.idle ?? ''), IdleAnimationWhenTrackingLost: '' },
   };
 }
 async function encode(root: string, run: TaskRun, options: CubismOptions): Promise<Package> {
@@ -229,14 +231,15 @@ async function encode(root: string, run: TaskRun, options: CubismOptions): Promi
     if (!final.ok) throw new CubismPolicyError(final);
     if (!result.bytes.length) throw Error('Cubism 编码器未返回产物');
     if (options.format === 'cmo3') return { files: { [options.name + '.cmo3']: result.bytes }, bytes: result.bytes, report: final };
-    return packageRuntime(options.name, ir, result, final);
+    const icon = await runtimeIcon(sources, ir.materials!, await sources.readOutlines());
+    return packageRuntime(options.name, ir, result, icon, final);
   } finally {
     await rm(temporary, { recursive: true, force: true });
   }
 }
 
 export function packageRuntime(name: string, ir: RuntimeIR, result: Awaited<ReturnType<typeof runCubismWasm>>,
-  report = reportFor(ir.diagnostics, ir.model)): Package {
+  icon: Uint8Array, report = reportFor(ir.diagnostics, ir.model)): Package {
   if (result.bytes.toString('ascii', 0, 4) !== 'MOC3' || result.bytes[4] !== 5) throw Error('需要 MOC3 v5 编码');
   const files: Record<string, Uint8Array> = { [name + '.moc3']: result.bytes };
   const metadata = JSON.parse(result.model3!);
@@ -265,38 +268,18 @@ export function packageRuntime(name: string, ir: RuntimeIR, result: Awaited<Retu
   if (expressions.length) {
     references.Expressions = expressions.map(({ name: expName, file }) => ({ Name: expName, File: file }));
   }
-  if (ir.vtube || ir.motions?.length || expressions.length) {
-    const vts = runtimeVtube(name, ir.vtube ?? { ParameterSettings: [] }, Boolean(ir.physics), motions, expressions);
-    files[name + '.vtube.json'] = Buffer.from(JSON.stringify(vts, null, 2));
-  }
+  const vts = runtimeVtube(name, ir.vtube ?? { ParameterSettings: [] }, Boolean(ir.physics), motions, expressions);
+  files[iconFile] = icon;
+  files[name + '.vtube.json'] = Buffer.from(JSON.stringify(vts, null, 2));
   files[name + '.model3.json'] = Buffer.from(JSON.stringify(metadata, null, 2));
   return { files, bytes: zipSync(files, { level: 0 }), report };
 }
 
 export const buildCubism = (options: CubismOptions) => withTask(options, (root, run) => encode(root, run, options));
 
-const inside = (root: string, file: string) => {
-  const local = relative(root, file);
-  return !isAbsolute(local) && local !== '..' && !local.startsWith('..' + sep);
-};
-async function resolvedDestination(path: string): Promise<string> {
-  const parent = dirname(path);
-  if (parent === path) return realpath(path);
-  try { return await realpath(path); }
-  catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
-    if (await lstat(path).then(() => true, () => false)) throw Error('导出路径不能经过失效的符号链接');
-    return resolve(await resolvedDestination(parent), relative(parent, path));
-  }
-}
-
 export async function exportCubism(options: CubismOptions & { output: string }) {
   return withTask(options, async (root, run) => {
-    const output = resolve(options.output), physical = await resolvedDestination(output);
-    if ([output, physical].some(path => inside(root, path) || inside(path, root))) throw Error('导出位置不能覆盖或嵌入原任务目录');
-    if (await lstat(output).then(() => true, error => { if (error.code !== 'ENOENT') throw error; return false; })) {
-      throw Error('导出位置已存在：' + output);
-    }
+    const { output, physical } = await exportDestination(root, options.output);
     if (options.format === 'cmo3' && !output.toLowerCase().endsWith('.cmo3')) throw Error('编辑器工程须使用 .cmo3 扩展名');
     const artifact = await encode(root, run, options);
     await mkdir(dirname(physical), { recursive: true });
