@@ -1,7 +1,7 @@
 import { facialStepPreviews, processFileList } from './process-files.js';
-import { sectionSteps as stepTemplates, groupLayers, stepArtifacts, groupArtifacts,
+import { workflowView, groupLayers, groupArtifacts,
  groupSummary, groupPreviewArtifacts, groupStageNodes, replacementGroupDraft,
- statusNames, displayStatus, statusLabel, workflowSectionHasProducts, workflowSectionVisible } from './progress.js';
+ statusNames, displayStatus, statusLabel, workflowSectionHasProducts } from './progress.js';
 import { selectedTask, rememberTask } from './task-selection.js';
 import { renderReport } from './report-markdown.js';
 import { morph } from './dom-morph.js';
@@ -12,7 +12,7 @@ import { RigPreview } from './rig-preview.js';
 import { nineAxisStepCard } from './nine-axis-flow.js';
 import { unitProgress } from './unit-progress.js';
 import { flowStepHeading, flowStepList } from './flow-step-ui.js';
-import { partFiles, groupStepId, stepNeedsRecovery, defaultTaskEnd, modelSectionIds } from './step-paths.js';
+import { partFiles, groupStepId, stepNeedsRecovery, defaultTaskEnd } from './step-paths.js';
 import { openCubismExport } from './cubism-export-dialog.js';
 import { headVisibilityButtons } from './studio/head-visibility.js';
 const rigPanels = {
@@ -53,6 +53,8 @@ const errorBox = (message, cls='', copy='复制错误') => `<div class="error-bo
 const waitBox = message => message ? errorBox(message, 'wait-box', '复制原文') : '';
 async function get(path) { const response = await fetch(path); const value = await response.json(); if(!response.ok) throw new Error(value.error); return value; }
 const initial = await get('./api/tasks');
+const {stages, stepTemplates, stepArtifacts, mergeStages, liveRoute, workflowSectionVisible} =
+ workflowView(initial.modelSections, initial.sections);
 let tasks = initial.tasks, data = { files:[], sections:[] }, sectionSteps = structuredClone(stepTemplates);
 const state = {
  page:new URLSearchParams(location.search).get('page')||'project', name:selectedTask(initial.directory,tasks,new URLSearchParams(location.search).get('name')), loading:true,
@@ -61,15 +63,7 @@ const state = {
  collapsedSections:new Set(), collapsedSteps:new Set(),
  details:new Map(),
 };
-const stages = [
- {name:'人物分块',id:'part-layering'}, {name:'人物绘制',id:'raster-layering'},
- {name:'衣服分块',id:'clothing-part-layering'}, {name:'衣服绘制',id:'clothing-raster-layering'},
- {name:'穿戴组装',id:'character-assembly'}, {name:'阴影蒙版',id:'shadow'},
- {name:'头部九轴',id:'nine-axis'}, {name:'身体九轴',id:'body-nine-axis'},
- {name:'五官绑定',id:'facial-rig'}, {name:'模拟光照',id:'normal-depth'},
- {name:'默认动画与有源物理',id:'default-motion'},
-];
-const runnableStages=(initial.sections||stages.slice(0,6).map(stage=>stage.id)).map(id=>stages.find(stage=>stage.id===id)).filter(Boolean);
+const runnableStages=initial.sections.map(id=>stages.find(stage=>stage.id===id)).filter(Boolean);
 const routeIndex=id=>runnableStages.findIndex(stage=>stage.id===id);
 const visibleStage=index=>{
  const section=data.sections[index];
@@ -80,7 +74,7 @@ const visibleStage=index=>{
  return workflowSectionVisible(id,data.run,observed);
 };
 // After the character preparation the character and clothing lanes run side by side; both merge into the assembly.
-const flowLanes = [{name:'人物线',stages:[0,1]}, {name:'衣服线',stages:[2,3]}], mergeStages = [4,5,9,6,7,8,10];
+const flowLanes = [{name:'人物线',stages:[0,1]}, {name:'衣服线',stages:[2,3]}];
 const [assemblyStage, shadowStage, lightingStage, ...modelStages] = mergeStages;
 const laneOf = index => flowLanes.findIndex(lane=>lane.stages.includes(index));
 const isRasterSection = index => ['raster-layering','clothing-raster-layering'].includes(stages[index]?.id);
@@ -313,7 +307,7 @@ const stepActionHelp={
 function stepTargets() {
  return (data.sections||[]).flatMap((section,index)=>{
   if(!runnableStages.some(stage=>stage.id===section.id))return [];
-  if((section.id==='normal-depth'||modelSectionIds.includes(section.id))&&!workflowSectionVisible(section.id,data.run,false))return [];
+  if((section.id==='normal-depth'||initial.modelSections.some(model=>model.id===section.id))&&!workflowSectionVisible(section.id,data.run,false))return [];
   return (section.steps||[]).map(step=>({...step,index}));
  });
 }
@@ -626,13 +620,14 @@ function laneRange(lane=state.lane) {
  const viewport=document.querySelector('.flow-scroll'),top=laneScrollTop(lane);
  return [top,top+Math.max(0,(laneMetrics.heights[lane]??0)*state.zoom-viewport.clientHeight)];
 }
-function nineAxisConnection(run,source='shadow',target='nine-axis') {
+function modelConnection(run,source='shadow',target=liveRoute[0]) {
  const enabled=run?.live===true;
- const start=modelSectionIds.indexOf(run?.from),end=modelSectionIds.indexOf(run?.to);
- const serial=!(source==='shadow'&&run?.from==='normal-depth')
-  &&start<=modelSectionIds.indexOf(source)&&end>=modelSectionIds.indexOf(target);
+ const start=liveRoute.indexOf(run?.from),end=liveRoute.indexOf(run?.to);
+ const serial=liveRoute.includes(target)&&(source==='shadow'||liveRoute.includes(source))
+  &&!(source==='shadow'&&run?.from==='normal-depth')
+  &&start<=liveRoute.indexOf(source)&&end>=liveRoute.indexOf(target);
  const label=serial&&enabled?'自动接续':serial?'按序执行':source==='shadow'&&run?.to==='shadow'?'止于阴影':'独立入口';
- const names=modelSectionIds.slice(Math.max(0,start),end+1).map(id=>stages.find(stage=>stage.id===id).name);
+ const names=liveRoute.slice(Math.max(0,start),end+1).map(id=>stages.find(stage=>stage.id===id).name);
  const detail=!run?'尚未保存执行范围':run.to==='shadow'?'本次止于阴影':end<0?'本次范围未含模型制作'
   :(serial&&enabled?'阴影完成后自动接续':'本次制作范围为')+names.join(' → ');
  return {enabled,serial,label,detail};
@@ -700,16 +695,17 @@ function connectFlow() {
   link(assembly,maps,'组装 PNG',finished(stages[4]),(assembly.x+assembly.w+maps.x-6)/2,
    assembly.y+assembly.h*.75,undefined,'assembly-normal-depth');
  }
- if(cards[5]&&cards[6]){
-  const connection=nineAxisConnection(data.run),done=connection.serial&&finished(stages[5]);
-  link(cards[5],cards[6],connection.label,done,(cards[5].x+cards[5].w+cards[6].x-6)/2,undefined,undefined,'shadow-nine-axis');
+ const first=modelStages[0];
+ if(cards[5]&&cards[first]&&liveRoute.length){
+  const connection=modelConnection(data.run),done=connection.serial&&finished(stages[5]);
+  link(cards[5],cards[first],connection.label,done,(cards[5].x+cards[5].w+cards[first].x-6)/2,undefined,undefined,'shadow-'+stages[first].id);
  }
  // Standalone facial and motion work can also follow the latest available head or body model.
  const models=modelStages.filter(index=>cards[index]);
  for(let i=1;i<models.length;i++){
   const source=models[i-1],target=models[i];
-  const id=`${rigPanels[source].name}-${stages[target].id}`;
-  const connection=nineAxisConnection(data.run,stages[source].id,stages[target].id);
+  const id=`${rigPanels[source]?.name??stages[source].id}-${stages[target].id}`;
+  const connection=modelConnection(data.run,stages[source].id,stages[target].id);
   link(cards[source],cards[target],connection.label,finished(stages[source])&&(connection.serial||finished(stages[target])),
    (cards[source].x+cards[source].w+cards[target].x-6)/2,undefined,undefined,id);
  }
@@ -973,7 +969,7 @@ function bindExecutionFields(form,run) {
   let to=form.elements.to.value;
   if(!rangeEdited){
    const changed=live.checked!==(run?.live===true);
-   to=defaultTaskEnd(from,run?.to,changed?live.checked:undefined);
+   to=defaultTaskEnd(from,run?.to,changed?live.checked:undefined,liveRoute);
   }
   for(const option of toField.options)option.disabled=routeIndex(option.value)<routeIndex(from)||clothesOff&&option.value.startsWith('clothing-');
   if(clothesOff&&to.startsWith('clothing-')){to='';rangeEdited=true;}
@@ -982,7 +978,7 @@ function bindExecutionFields(form,run) {
   const includesMask=from&&to&&routeIndex(from)<=routeIndex('shadow')&&routeIndex(to)>=routeIndex('shadow');
   form.elements.normalDepth.disabled=!includesMask||to==='normal-depth';
   form.elements.size.disabled=startupLocked;
-  const connection=nineAxisConnection({from,to,live:live.checked}).detail;
+  const connection=modelConnection({from,to,live:live.checked}).detail;
   form.querySelector('.live-detail').textContent=connection+'。';
  };
  form.querySelectorAll('[name=from],[name=to]').forEach(select=>select.onchange=()=>{

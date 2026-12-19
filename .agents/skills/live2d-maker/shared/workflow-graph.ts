@@ -1,20 +1,17 @@
-import { isModelSection, modelSectionIds, stepPattern } from './step-paths.js';
+import { stepPattern } from './step-paths.js';
+import { isModelSection, modelSectionIds, type ModelSectionId } from './model-sections.ts';
 
-export const sectionIds = ['part-layering', 'raster-layering', 'clothing-part-layering', 'clothing-raster-layering', 'character-assembly', 'shadow', 'normal-depth', ...modelSectionIds] as const;
-export type SectionId = typeof sectionIds[number];
-
+export type SectionId = keyof typeof baseDependencies | ModelSectionId;
 export type WorkflowSectionId = SectionId;
 export type SectionDependency<T extends string = SectionId> = { id: T; prepared?: true };
 export type WorkflowSectionNode = {
   id: WorkflowSectionId;
-  dependsOn: readonly SectionDependency<WorkflowSectionId>[];
+  dependsOn: readonly SectionDependency[];
   orchestrated: boolean;
-  model?: boolean;
+  model: boolean;
 };
 
-// Single source of truth for cross-section workflow dependencies.
-// The character and clothing lanes consume the same prepared character.
-export const sectionDependencies: Record<SectionId, readonly SectionDependency[]> = {
+const baseDependencies = {
   'part-layering': [],
   'raster-layering': [{ id: 'part-layering' }],
   'clothing-part-layering': [{ id: 'part-layering', prepared: true }],
@@ -22,15 +19,29 @@ export const sectionDependencies: Record<SectionId, readonly SectionDependency[]
   'character-assembly': [{ id: 'raster-layering' }, { id: 'clothing-raster-layering' }],
   'shadow': [{ id: 'character-assembly' }],
   'normal-depth': [{ id: 'character-assembly' }],
-  'nine-axis': [{ id: 'shadow' }],
-  'body-nine-axis': [{ id: 'nine-axis' }],
-  'facial-rig': [{ id: 'body-nine-axis' }],
-  'default-motion': [{ id: 'facial-rig' }],
-};
+} as const;
 
-export const workflowGraph: readonly WorkflowSectionNode[] = sectionIds.map(id => ({
-  id, dependsOn: sectionDependencies[id], orchestrated: true, model: isModelSection(id),
-}));
+// A section can be invoked independently before it joins a workflow.
+// Only this ordered list wires model runners into the post-shadow route.
+export const liveRoute: readonly ModelSectionId[] = ['nine-axis', 'body-nine-axis', 'facial-rig', 'default-motion'];
+
+export function buildWorkflow(route: readonly ModelSectionId[]) {
+  const base = Object.keys(baseDependencies) as (keyof typeof baseDependencies)[];
+  const sectionIds: SectionId[] = [...base, ...route];
+  const sectionDependencies: Record<SectionId, readonly SectionDependency[]> = {
+    ...baseDependencies,
+    ...Object.fromEntries(modelSectionIds.map(id => {
+      const index = route.indexOf(id);
+      return [id, index < 0 ? [] : [{ id: route[index - 1] ?? 'shadow' }]];
+    })) as Record<ModelSectionId, SectionDependency[]>,
+  };
+  const registeredSectionIds: SectionId[] = [...base, ...modelSectionIds];
+  const workflowGraph: WorkflowSectionNode[] = registeredSectionIds.map(id => ({
+    id, dependsOn: sectionDependencies[id], orchestrated: sectionIds.includes(id), model: isModelSection(id),
+  }));
+  return { sectionIds, registeredSectionIds, sectionDependencies, workflowGraph };
+}
+export const { sectionIds, registeredSectionIds, sectionDependencies, workflowGraph } = buildWorkflow(liveRoute);
 
 export function isModelStep(key: string) {
   const parts = key.split('/');

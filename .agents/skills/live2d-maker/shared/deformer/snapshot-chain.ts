@@ -1,6 +1,5 @@
 import { lstat } from 'node:fs/promises';
 import { join, posix } from 'node:path';
-import { reserveOutputs } from '../../workflow/executions.ts';
 import { loadStepSnapshot, saveStepSnapshot, stepExpressionFiles, stepFormFiles, stepMotionFiles, STEP_FILES } from './snapshot.js';
 import type { StepSnapshot } from './types.js';
 
@@ -114,6 +113,7 @@ export async function openSnapshotStage(root: string, stage: SnapshotStage, cata
   };
   async function publish(next: StepSnapshot) {
     check(next);
+    const { reserveOutputs } = await import('../../workflow/executions.ts');
     await saveStepSnapshot(root, '.', next, {
       beforeWrite: reserveOutputs,
       writeMotions: stage.writes.includes('motions'), writeExpressions: stage.writes.includes('expressions'),

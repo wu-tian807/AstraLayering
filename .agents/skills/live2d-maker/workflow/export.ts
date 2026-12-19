@@ -6,13 +6,13 @@ import { once } from 'node:events';
 import { finished } from 'node:stream/promises';
 import { Zip, ZipDeflate, ZipPassThrough, unzipSync } from 'fflate';
 import { isModelStep, sectionIds } from '../shared/workflow-graph.ts';
-import { isModelSection, stepNumber, partFiles } from '../shared/step-paths.js';
+import { stepNumber, partFiles } from '../shared/step-paths.js';
 import { normalizeGroups, walkGroups } from '../shared/part/groups.ts';
 import { publishDepthPreview } from '../shared/part/depth-preview.ts';
 import { stepFormFiles, stepMotionFiles, stepExpressionFiles, STEP_FILES } from '../shared/deformer/snapshot.js';
 import { kraFileNames, companionPngPath } from '../shared/kra-paths.ts';
 import { headOutlines } from '../shared/portrait.ts';
-import { nineAxisSteps } from '../shared/nine-axis.ts';
+import { isModelSection, modelSections } from '../shared/model-sections.ts';
 import { sectionDeliveryAvailable } from './readiness.ts';
 import { delivery } from './delivery.ts';
 import { readExecution } from './executions.ts';
@@ -38,23 +38,22 @@ export async function exportableRun(root: string, run?: TaskRun): Promise<TaskRu
   if (run.archive || run.status !== 'ready' || run.error || run.activeSections?.length) return;
   const models = Object.entries(run.executions ?? {}).filter(([key]) => isModelStep(key));
   if (!models.length) return;
-  const head = new Set<number>();
-  let physics = false;
+  const completed = new Set<string>(), outputs = new Set<string>();
   for (const [key, id] of models) {
     const entry = await readExecution(root, id).catch(error => {
       if (error.code !== 'ENOENT') throw error;
     });
     if (entry?.step !== key || entry.state !== 'completed') return;
-    if (key.startsWith('nine-axis/')) {
-      head.add(stepNumber(key.split('/')[1])!);
-      if (entry.outputs?.includes(STEP_FILES.physics)) physics = true;
-    }
+    const [section, step] = key.split('/');
+    completed.add(section + '/' + stepNumber(step));
+    for (const file of entry.outputs ?? []) outputs.add(section + '/' + file);
   }
   const sections = { ...run.sections };
   for (const id of selectedExtras(run)) {
     if (!isModelSection(id) || sections[id]) continue;
-    if (id === 'nine-axis') {
-      if (!physics || !nineAxisSteps.every(step => head.has(stepNumber(step)!))) return;
+    const { steps, historyOutput } = modelSections[id];
+    if (historyOutput) {
+      if (!outputs.has(id + '/' + historyOutput) || !steps.every(step => completed.has(id + '/' + stepNumber(step)))) return;
     } else if (!await sectionDeliveryAvailable(root, id)) return;
     sections[id] = { status: 'completed', updatedAt: run.updatedAt };
   }

@@ -5,9 +5,8 @@ import { safeTaskPath } from '../shared/task-paths.ts';
 import { steps } from './executions.ts';
 import { historyReader } from './task-history.ts';
 import type { TaskRun } from './state.ts';
-import { isModelSection } from '../shared/step-paths.js';
+import { isModelSection, modelSections } from '../shared/model-sections.ts';
 import { selectedSections } from './state.ts';
-import { modelSectionOutput } from './readiness.ts';
 import { extractModel } from './model-files.ts';
 
 // The committed tree is authoritative. Worktree files are a fast path only
@@ -23,9 +22,11 @@ export async function delivery(root: string, run: TaskRun) {
   function checkRequired() {
     if (!files.has('character.kra')) throw Error('缺少已完成的正式画稿 character.kra');
     for (const id of selectedSections(run.from, run.to, run.normalDepth, run.clothingMode).filter(isModelSection)) {
-      if (id === 'nine-axis') {
-        if (!files.has('physics.json')) throw Error('头部九轴路线缺少完成的物理模型');
-      } else if (!files.has(modelSectionOutput[id])) throw Error(id + ' 路线缺少正式交付 ' + modelSectionOutput[id]);
+      const model = modelSections[id], file = model.historyOutput ?? model.output;
+      if (!files.has(file)) {
+        const description = file === 'physics.json' ? '物理模型 ' : '';
+        throw Error(model.name + ' 路线缺少正式交付 ' + description + file);
+      }
     }
   }
   if (run.archive) {

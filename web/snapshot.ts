@@ -6,7 +6,7 @@ import { mapSteps, maskSteps } from '../.agents/skills/live2d-maker/shadow/steps
 import { partFiles, shadowStep } from '../.agents/skills/live2d-maker/shared/step-paths.js';
 import { clothingModeLocked, readClothingDecision } from '../.agents/skills/live2d-maker/shared/part/dressup.ts';
 import { kraTaskPaths } from '../.agents/skills/live2d-maker/shared/kra-paths.ts';
-import { isModelSection, type ModelSectionId } from '../.agents/skills/live2d-maker/shared/step-paths.js';
+import { isModelSection, modelSectionIds, type ModelSectionId } from '../.agents/skills/live2d-maker/shared/model-sections.ts';
 import { sectionIds } from '../.agents/skills/live2d-maker/shared/workflow-graph.ts';
 import { visibleTaskFile } from '../.agents/skills/live2d-maker/shared/run-layout.ts';
 import { listSteps } from '../.agents/skills/live2d-maker/workflow/step-actions.ts';
@@ -25,9 +25,7 @@ import { canStopTask } from '../.agents/skills/live2d-maker/workflow/control.ts'
 import { exportableRun } from '../.agents/skills/live2d-maker/workflow/export.ts';
 import { kritaRecordFile, kritaSlotsInUse, readKritaRecord } from '../.agents/skills/live2d-maker/shared/krita/section-krita.ts';
 import { nineAxisProgress } from './nine-axis-progress.ts';
-import { bodyNineAxisProgress } from './body-nine-axis-progress.ts';
-import { facialRigProgress } from './facial-rig-progress.ts';
-import { defaultMotionProgress } from './default-motion-progress.ts';
+import { modelProgress } from './model-progress.ts';
 import { executionIndex } from './execution-index.ts';
 import { executionStatus, aggregateStatus, type ExecutionStatus } from './execution-state.js';
 
@@ -56,7 +54,7 @@ export async function summary(directory: string, name: string) {
 // parallel dispatch reports its actual members instead of a guessed plan.
 function plannedRounds(section: string, steps: string[], knowledge?: string) {
   const plans: Record<string, { id: string; title: string }[]> = {};
-  if (!['body-nine-axis', 'facial-rig', 'default-motion'].includes(section)) return plans;
+  if (!isModelSection(section) || section === 'nine-axis') return plans;
   for (const step of steps) {
     try {
       const rounds = stepKnowledge(section, step, knowledge).rounds('main');
@@ -205,12 +203,12 @@ export async function snapshot(directory: string, name: string, dir: string, kno
     return { index, active, failed: !active && failed, since: standalone ? undefined : record.run?.runner?.startedAt,
       reason: failed ? saved?.summary : undefined };
   };
-  const nineSaved = record.run?.sections['nine-axis'];
-  sections.push({ ...await nineAxisProgress(directory, fileSet, errors, modelActivity('nine-axis')),
-    summary: nineSaved?.summary, ...(nineSaved?.skipped ? { skipped: true } : {}) });
-  sections.push(await bodyNineAxisProgress(directory, fileSet, errors, modelActivity('body-nine-axis')));
-  sections.push(await facialRigProgress(directory, fileSet, errors, modelActivity('facial-rig')));
-  sections.push(await defaultMotionProgress(directory, fileSet, errors, modelActivity('default-motion')));
+  for (const id of modelSectionIds) {
+    const saved = record.run?.sections[id], activity = modelActivity(id);
+    const section = id === 'nine-axis' ? await nineAxisProgress(directory, fileSet, errors, activity)
+      : (await modelProgress(directory, fileSet, errors, id, activity)).section;
+    sections.push({ ...section, summary: saved?.summary, ...(saved?.skipped ? { skipped: true } : {}) });
+  }
   // Every section, including nine-axis, reads the existing machine-wide slot
   // record. Artifacts and runner history cannot establish a Krita reservation.
   const blocked = new Set(Object.entries(record.run?.sections ?? {}).filter(([, saved]) => saved?.status === 'blocked').map(([id]) => id));

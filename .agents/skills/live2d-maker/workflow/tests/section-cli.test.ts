@@ -8,18 +8,38 @@ import { defaultKnowledgeDirectory, knowledgeDirectory } from '../../shared/know
 import { readStep } from '../../shared/step-chain.ts';
 import { rangeSummary, runSection } from '../../shared/step-section.ts';
 import { runSectionCommand } from '../section-cli.ts';
-import type { SectionDefinition } from '../sections.ts';
+import { sections, type SectionDefinition } from '../sections.ts';
+import { buildWorkflow } from '../../shared/workflow-graph.ts';
+import { defaultTaskEnd } from '../../shared/step-paths.js';
+import { modelSectionIds, modelSections } from '../../shared/model-sections.ts';
+import { validStepId } from '../step-actions.ts';
 
-test('总入口注册的身体、五官、动画都能调用实际 section 并只预览第一步', async t => {
+test('缩短总调度路线只改变依赖和终点，独立模型入口和步骤仍可用', async t => {
   const dir = await mkdtemp(join(tmpdir(), 'live-sections-'));
   t.after(() => rm(dir, { recursive: true, force: true }));
-  for (const [id, first] of [
-    ['body-nine-axis', 'step01_body-x'], ['facial-rig', 'step01_artwork'], ['default-motion', 'step01_plan'],
-  ]) {
+  const route = ['nine-axis', 'facial-rig'] as const;
+  const { sectionIds, sectionDependencies, workflowGraph } = buildWorkflow(route);
+  assert.deepEqual(sectionIds.slice(sectionIds.indexOf('shadow') + 1), ['normal-depth', ...route]);
+  assert.deepEqual(sectionDependencies['facial-rig'], [{ id: 'nine-axis' }]);
+  assert.equal(defaultTaskEnd('part-layering', undefined, true, route), 'facial-rig');
+  assert.equal(defaultTaskEnd('part-layering', 'nine-axis', true, route), 'nine-axis');
+  for (const id of modelSectionIds) {
+    const definition = modelSections[id], first = definition.steps[0];
+    assert.equal(workflowGraph.find(node => node.id === id)?.orchestrated, sectionIds.includes(id));
+    assert.ok(definition.steps.every(step => validStepId(id, step)));
+    assert.equal(validStepId(id, 'step99_unknown'), false);
     const messages: string[] = [];
+    await runSectionCommand([id, '--help'], sections, message => messages.push(message));
+    assert.equal(messages[0], (await definition.load()).help);
+    messages.length = 0;
+    const invoked = t.mock.method(sections[id], 'run');
     await runSectionCommand([id, '--name', 'case', '--dir', dir, '--knowledge', defaultKnowledgeDirectory,
-      '--to-step', first, '--dry-run'], undefined, message => messages.push(message), async () => ({ supported: true }));
-    assert.ok(messages.some(message => message.includes(id + '/' + first)));
+      '--to-step', first, '--dry-run'], sections, message => messages.push(message), async () => ({ supported: true }));
+    assert.equal(invoked.mock.callCount(), 1);
+    const [options] = invoked.mock.calls[0].arguments;
+    assert.equal(options.dryRun, true);
+    assert.equal(options.selection?.toStep, first);
+    assert.ok(messages.some(Boolean));
     assert.equal((await readStep(join(dir, 'case', id, first))).status, 'absent');
   }
 });

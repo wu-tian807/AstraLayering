@@ -16,14 +16,11 @@ export const stepNeedsRecovery = ({ status, missing = [] }, action) => status ==
   || action === 'resume' && status === 'unmarked'
   || action === 'retry' && !!missing?.length;
 
-export const modelSectionIds = ['nine-axis', 'body-nine-axis', 'facial-rig', 'default-motion'];
-export const isModelSection = id => modelSectionIds.includes(id);
-
 // Preserve explicit ranges and saved endpoints when resuming older tasks.
-export function defaultTaskEnd(from, savedEnd, live) {
-  const end = modelSectionIds.at(-1);
+export function defaultTaskEnd(from, savedEnd, live, liveRoute) {
+  const end = liveRoute.at(-1) ?? 'shadow';
   if (!savedEnd) return live ? end : 'shadow';
-  if (!isModelSection(from) && from !== 'normal-depth') {
+  if (!liveRoute.includes(from) && from !== 'normal-depth') {
     if (live && savedEnd === 'shadow') return end;
     if (live === false && (savedEnd === end || savedEnd === 'nine-axis')) return 'shadow';
   }

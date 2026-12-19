@@ -10,21 +10,14 @@ import { section as clothingPart } from '../clothing-part-layering/run.ts';
 import { runWorkflow as characterRaster, help as characterRasterHelp } from '../raster-layering/run.ts';
 import { runWorkflow as clothingRaster, help as clothingRasterHelp } from '../clothing-raster-layering/run.ts';
 import { runWorkflow as assemble, help as assemblyHelp } from '../character-assembly/run.ts';
-import { runWorkflow as nineAxis, help as nineAxisHelp, selectsNineAxisVideo } from '../nine-axis/run.ts';
-import { runWorkflow as body, help as bodyHelp } from '../body-nine-axis/run.ts';
-import { runWorkflow as facial, help as facialHelp } from '../facial-rig/run.ts';
-import { runWorkflow as motion, help as motionHelp } from '../default-motion/run.ts';
-import { modelSectionOutput, sectionDeliveryAvailable } from './readiness.ts';
-import type { ModelSectionId } from '../shared/step-paths.js';
+import { sectionDeliveryAvailable } from './readiness.ts';
+import { modelSectionIds, modelSections, type ModelSectionId } from '../shared/model-sections.ts';
 import { resolveInput, taskDirectory } from '../shared/paths.ts';
 import type { SectionId } from '../shared/workflow-graph.ts';
 import { taskOriginal, type TaskOptions, type TaskRun } from './state.ts';
-import { missingDeliveries, nativeHeadStep } from '../shared/step-deliveries.ts';
 import { readStep } from '../shared/step-chain.ts';
-import { headModelSteps, headPhysicsStep, headJawStep } from '../shared/nine-axis.ts';
 import type { SectionRun } from '../shared/step-section.ts';
 import type { StepAction } from './step-actions.ts';
-import { preflightTaskInputs } from './preflight-inputs.ts';
 import { checkKrita } from '../shared/raster/krita.ts';
 import { loadWorkflowEnvironment } from '../shared/harness/environment.ts';
 import { defaultAgentConcurrency, shareAgentSlots, type AgentSlots } from '../shared/agents/runtime.ts';
@@ -45,7 +38,7 @@ type SectionStartup = Pick<SectionRun, 'selection' | 'dryRun' | 'signal' | 'prog
 export type SectionInvocation = SectionStartup & { size: SectionSize };
 type SectionEvents = { prepared?(): void };
 export type SectionDefinition = {
-  help?: string;
+  help?: string | (() => Promise<string>);
   dryRun?: boolean;
   targetedSteps?: boolean;
   checkRecovery?(options: SectionInvocation, action: StepAction): Promise<void>;
@@ -99,19 +92,33 @@ function kritaSection(help: string, run: (options: SectionInvocation) => Promise
   } };
 }
 
-function modelDefinition(id: ModelSectionId, help: string, execute: (options: SectionInvocation) => Promise<string>): SectionDefinition {
+function modelDefinition(id: ModelSectionId): SectionDefinition {
+  const model = modelSections[id];
   return {
-    help, dryRun: true, targetedSteps: true,
-    async checkRecovery(options) {
-      if (options.krita) await checkKrita(resolveInput(options.name, options.krita, options.dir), loadWorkflowEnvironment().env);
+    help: async () => (await model.load()).help, dryRun: true, targetedSteps: true,
+    async checkRecovery(options, action) {
+      if (model.video && await model.video.selected(options)) {
+        const retry = action === 'retry' ? options.step ? 'step' : 'task' : undefined;
+        await model.video.check(taskDirectory(options.name, options.dir), loadWorkflowEnvironment(), retry);
+      }
+      if (options.krita && !model.noKritaSteps?.includes(options.step ?? '')) {
+        await checkKrita(resolveInput(options.name, options.krita, options.dir), loadWorkflowEnvironment().env);
+      }
     },
     async run(options) {
-      const summary = await execute(options);
+      const { runWorkflow } = await model.load();
+      const summary = await runWorkflow(options);
       if (options.dryRun || options.selection || options.step) return { summary };
-      if (!await sectionDeliveryAvailable(taskDirectory(options.name, options.dir), id, true)) {
-        return { summary: id + ' 未完成全部交付。' + summary, completed: false };
+      const directory = taskDirectory(options.name, options.dir);
+      if (await sectionDeliveryAvailable(directory, id, true)) {
+        return { summary, completed: true, output: model.output };
       }
-      return { summary, completed: true, output: modelSectionOutput[id] };
+      for (const step of model.intermediateSteps ?? []) {
+        if ((await readStep(join(directory, id, step))).status === 'completed') {
+          return { summary, output: model.output, completed: false };
+        }
+      }
+      return { summary: id + ' 未完成全部交付。' + summary, completed: false };
     },
   };
 }
@@ -126,37 +133,7 @@ export const sections = {
   'character-assembly': kritaSection(assemblyHelp, assemble, kraTaskPaths.characterAssembled),
   shadow: kritaSection(shadowHelp, shadow, shadowArtifacts.maskDocument),
   'normal-depth': kritaSection(normalDepthHelp, options => shadow({ ...options, shadowMode: 'normal-depth' }), shadowArtifacts.draftNormal),
-  'nine-axis': {
-    help: nineAxisHelp, dryRun: true, targetedSteps: true,
-    async checkRecovery(options, action) {
-      const environment = loadWorkflowEnvironment();
-      const retryVideo = action === 'retry' ? options.step ? 'step' : 'task' : undefined;
-      await preflightTaskInputs({ ...options, from: 'nine-axis', to: 'nine-axis' }, environment,
-        { video: selectsNineAxisVideo(options), retryVideo });
-      const noKrita = ['step01_video', 'step02_frames', headPhysicsStep];
-      if (options.krita && !noKrita.includes(options.step ?? '')) await checkKrita(resolveInput(options.name, options.krita, options.dir), environment.env);
-    },
-    async run(options) {
-      const summary = await nineAxis(options);
-      if (options.dryRun || options.selection || options.step) return { summary };
-      const nineDir = join(taskDirectory(options.name, options.dir), 'nine-axis');
-      const id = headJawStep;
-      if ((await readStep(join(nineDir, id))).status === 'completed' && await nativeHeadStep(nineDir, id)) {
-        const missing = await missingDeliveries(nineDir, 'nine-axis', id, { includeChildren: false });
-        if (missing.length) throw Error(`九轴步骤 ${id} 缺少非空交付文件：${missing.join('、')}。请恢复文件，或对该步骤重试。`);
-        return { summary, output: modelSectionOutput['nine-axis'], completed: true };
-      }
-      for (const id of headModelSteps.slice(1, -1).reverse()) {
-        if ((await readStep(join(nineDir, id))).status === 'completed') {
-          return { summary, output: 'deformers.json', completed: false };
-        }
-      }
-      return { summary, completed: false };
-    },
-  },
-  'body-nine-axis': modelDefinition('body-nine-axis', bodyHelp, body),
-  'facial-rig': modelDefinition('facial-rig', facialHelp, facial),
-  'default-motion': modelDefinition('default-motion', motionHelp, motion),
+  ...Object.fromEntries(modelSectionIds.map(id => [id, modelDefinition(id)])) as Record<ModelSectionId, SectionDefinition>,
 } satisfies Record<SectionId, SectionDefinition> & Record<string, SectionDefinition>;
 
 export async function executeSection(id: SectionId, directory: string, run: TaskRun,

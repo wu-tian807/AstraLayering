@@ -1,5 +1,5 @@
 import { prepareCodexRuntime, mergeEnvironment, type WorkflowEnvironment } from '../harness/environment.ts';
-import { isModelSection } from '../step-paths.js';
+import { isModelSection } from '../model-sections.ts';
 import type { SectionId } from '../workflow-graph.ts';
 import { stepModelSlots, type AgentStep } from './models.ts';
 import { cliExecutable, verifyAgySubscriptionLogin } from './cli.ts';

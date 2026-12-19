@@ -4,8 +4,9 @@ import { mkdir, readdir, rename, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import lockfile from 'proper-lockfile';
 import { resolveInput, resolveRunsDirectory, taskDirectory } from '../shared/paths.ts';
-import { sectionIds, type SectionId } from '../shared/workflow-graph.ts';
-import { defaultTaskEnd, isModelSection } from '../shared/step-paths.js';
+import { liveRoute, registeredSectionIds, sectionIds, type SectionId } from '../shared/workflow-graph.ts';
+import { isModelSection } from '../shared/model-sections.ts';
+import { defaultTaskEnd } from '../shared/step-paths.js';
 import { defaultAgentConcurrency } from '../shared/agents/runtime.ts';
 import { readTaskLog } from './log.ts';
 import { checkNewDirectory, requireCurrentLayout, runVersion } from './layout.ts';
@@ -48,11 +49,17 @@ export type TaskRun = {
 };
 
 export const now = () => new Date().toISOString();
+export function registeredSectionId(value: string): SectionId {
+  if (!(registeredSectionIds as readonly string[]).includes(value)) throw new Error('未知 section：' + value);
+  return value as SectionId;
+}
 export function sectionId(value: string): SectionId {
   if (!(sectionIds as readonly string[]).includes(value)) throw new Error('未知管线：' + value + '；可选：' + sectionIds.join(', '));
   return value as SectionId;
 }
 export function selectedSections(from: SectionId, to: SectionId, normalDepth = false, clothingMode: ClothingMode = 'auto'): SectionId[] {
+  // A new standalone task records its own section, even without a scheduled route.
+  if (from === to && !sectionIds.includes(from) && registeredSectionIds.includes(from)) return [from];
   const start = sectionIds.indexOf(from), end = sectionIds.indexOf(to);
   if (start < 0 || end < start) throw new Error('--from 必须位于 --to 之前或与其相同。');
   if (clothingMode === 'off' && (from.startsWith('clothing-') || to.startsWith('clothing-'))) {
@@ -80,7 +87,7 @@ export async function readRun(directory: string): Promise<TaskRun | undefined> {
     || !['ready', 'running', 'completed', 'failed', 'blocked', 'interrupted'].includes(run.status)) {
     throw new Error('无效的总控记录：' + join(directory, 'run.json'));
   }
-  selectedSections(sectionId(run.from), sectionId(run.to), run.normalDepth, parseClothingMode(run.clothingMode));
+  selectedSections(registeredSectionId(run.from), registeredSectionId(run.to), run.normalDepth, parseClothingMode(run.clothingMode));
   if (run.size !== undefined) sectionSize(run.size);
   return run;
 }
@@ -139,7 +146,7 @@ export const usesKrita = (selected: SectionId[]) => selected.some(id => id.inclu
 export function taskRoute(options: Pick<TaskOptions, 'from' | 'to' | 'live' | 'normalDepth' | 'clothingMode'>, saved?: Pick<TaskRun, 'from' | 'to' | 'live' | 'normalDepth' | 'clothingMode'>) {
   const live = options.live ?? saved?.live ?? false;
   const from = options.from ?? saved?.from ?? 'part-layering';
-  const to = options.to ?? defaultTaskEnd(from, saved?.to, options.live);
+  const to = options.to ?? defaultTaskEnd(from, saved?.to, options.live, liveRoute);
   const clothingMode = parseClothingMode(options.clothingMode ?? saved?.clothingMode);
   selectedSections(from, to, false, clothingMode);
   return { from, to, live, clothingMode, normalDepth: options.normalDepth ?? saved?.normalDepth ?? false };
@@ -170,7 +177,10 @@ export const liveOptionsMessage = '已有任务请在工作台「执行参数」
 
 export function taskExecutionRoute(options: TaskOptions, saved?: TaskRun) {
   if (saved && options.live !== undefined) throw new Error(liveOptionsMessage);
-  return taskPreparationRoute(options, saved);
+  const route = taskPreparationRoute(options, saved);
+  sectionId(route.from);
+  sectionId(route.to);
+  return route;
 }
 
 export async function configureRun(options: TaskOptions, directory: string, { execution = false } = {}): Promise<TaskRun> {

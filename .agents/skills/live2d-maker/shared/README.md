@@ -12,7 +12,13 @@
 
 ## 注册 section
 
-在 [工作流图](workflow-graph.ts) 中定义 Section 依赖，在[注册表](../workflow/sections.ts) 提供入口。独立模型命令共用 [modelSection](../workflow/model-section.ts)。调度器不推断步骤内部流程。
+模型 Section 可以先独立开发，确定要自动运行时再接入总调度。
+
+1. 在 [模型登记表](model-sections.ts) 中用 ID 登记名称、步骤列表、交付文件、逐步交付检查和执行模块。步骤列表直接引用模块自己的定义。末步完成且交付齐全后才能复用。
+2. 通过 `pnpm section <id> --help` 查看独立入口，用 `--dry-run` 检查范围。通用入口从登记表加载模块，独立运行仍要满足该模块的输入要求。工作台会展示已有执行记录。
+3. 要接入 `--live`，将 ID 放进 [工作流图](workflow-graph.ts) 的 `liveRoute`。第一项接在阴影后，其余项依次读取上一阶段的模型。最后一项是默认终点。单独登记不会改变总调度的范围和依赖。
+
+人物、服装和组装等并行分支在 [工作流图](workflow-graph.ts) 声明依赖，在[执行入口](../workflow/sections.ts) 绑定各自的运行方式。
 
 在已有 Section 添加普通步骤时，局部声明四项内容。
 

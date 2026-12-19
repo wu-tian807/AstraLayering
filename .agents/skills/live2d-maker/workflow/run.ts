@@ -1,3 +1,5 @@
+import { modelSections, sectionVideo } from '../shared/model-sections.ts';
+import { liveRoute, sectionIds } from '../shared/workflow-graph.ts';
 import { parseClothingMode } from '../shared/part/dressup.ts';
 import { sectionSize } from '../shared/section-size.ts';
 import { fork } from 'node:child_process';
@@ -35,12 +37,12 @@ export const help = [
   '--knowledge <目录> 用该目录完整替换 skill 自带的 knowledge/ 先验知识，不回退；记录在 run.json，续跑省略沿用。',
   '  启动、继续、恢复、重试前先检查其中全部文件，缺失则拒绝运行并写入 workflow.log。',
   '--from / --to <管线> 选择连续范围，默认从人物 part 到阴影制作；只制作一个管线时两者相同。',
-  '--live 与 --standard 一起使用，在阴影后依次制作头部九轴、身体九轴、五官绑定和默认动画。默认关闭。',
+  '--live 与 --standard 一起使用，在阴影后依次制作' + liveRoute.map(id => modelSections[id].name).join('、') + '。默认关闭。',
   '  继续、恢复和重试沿用保存的设置。已有任务可在工作台「执行参数」中修改。',
   '  新版任务使用独立目录，旧任务请使用对应版本查看。',
   '  九轴所需 FFmpeg 由管线自动准备，无需手动配置。',
   '  显式 --from / --to 仍优先限制本次范围。不会另启调度系统。',
-  '管线：part-layering、raster-layering、clothing-part-layering、clothing-raster-layering、character-assembly、shadow、normal-depth、nine-axis、body-nine-axis、facial-rig、default-motion',
+  '管线：' + sectionIds.join('、'),
   '--clothing auto|off 设置衣服拆分，默认 auto。off 照常制作人物素体，组装直接交付人物线的 KRA 和 PNG。',
   '--normal-depth 在制作 Live2D 蒙版的同时生成法线和深度图，默认关闭。--no-normal-depth 关闭，续跑省略沿用保存值。',
   '--jobs <正整数> 整次运行所有管线（含 raster、组装、阴影）共用的 agent 名额，默认 3；并行管线不增加总并发。',
@@ -171,7 +173,7 @@ export async function main(args = process.argv.slice(2)): Promise<void> {
   if (parsed.action) {
     const { action, section, step } = parsed.action;
     const retryVideo = action !== 'retry' ? undefined : section === undefined ? 'task'
-      : section === 'nine-axis' && step === 'step01_video' ? 'step' : undefined;
+      : step === sectionVideo(section)?.step ? 'step' : undefined;
     await preflightTaskInputs(options, undefined, { retryVideo });
     // Complete startup checks before a recovery action changes any step.
     await preflightKrita(options);

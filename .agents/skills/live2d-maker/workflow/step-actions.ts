@@ -4,18 +4,15 @@ import { readNativeSession } from '../shared/agents/session-data.ts';
 import { runLayout } from '../shared/run-layout.ts';
 import { taskRootOf } from '../shared/task-paths.ts';
 import { hasFile } from '../shared/step-section.ts';
-import { isModelSection, groupDepth, layerItem, partSteps, stepNeedsRecovery, stepNumber, stepPattern } from '../shared/step-paths.js';
+import { groupDepth, layerItem, partSteps, stepNeedsRecovery, stepNumber, stepPattern } from '../shared/step-paths.js';
 import { readClothingDecision } from '../shared/part/dressup.ts';
 import { sectionIds, type SectionId } from '../shared/workflow-graph.ts';
-import { isNativeBodyStep } from '../shared/body-nine-axis.ts';
-import { facialRigSteps } from '../shared/facial-rig.ts';
-import { defaultMotionSteps } from '../shared/default-motion.ts';
-import { nineAxisProgressSteps } from '../shared/nine-axis.ts';
+import { isModelSection, modelSections } from '../shared/model-sections.ts';
 import { readExecution } from './executions.ts';
 import { recoverExecution } from './recovery.ts';
 import { historyReader } from './task-history.ts';
 import { requireCurrentLayout } from './layout.ts';
-import { acquireTaskLock, directoryFor, readRun, sectionId, selectedSections, taskRoute, type TaskOptions } from './state.ts';
+import { acquireTaskLock, directoryFor, readRun, registeredSectionId, selectedSections, taskRoute, type TaskOptions } from './state.ts';
 
 export const stepActions = ['continue', 'resume', 'retry'] as const;
 export type StepAction = typeof stepActions[number];
@@ -28,10 +25,7 @@ const safeSegment = (segment: string) => !!segment && segment !== '.' && segment
 const itemSteps: readonly string[] = [partSteps.outline, partSteps.children];
 export function validStepId(section: SectionId, id: string): boolean {
   if (typeof id !== 'string' || !id.split('/').every(safeSegment)) return false;
-  if (section === 'nine-axis') return nineAxisProgressSteps.includes(id);
-  if (section === 'body-nine-axis') return isNativeBodyStep(id);
-  if (section === 'facial-rig') return facialRigSteps.some(step => step === id);
-  if (section === 'default-motion') return defaultMotionSteps.some(step => step === id);
+  if (isModelSection(section)) return modelSections[section].steps.includes(id);
   const [step, ...items] = id.split('/'), item = items.join('/');
   if (!stepPattern.test(step)) return false;
   if (!partSections.includes(section)) return !items.length;
@@ -74,7 +68,7 @@ export async function listSteps(root: string, section: SectionId): Promise<StepE
 }
 
 export async function applyStepAction(options: Pick<TaskOptions, 'name' | 'dir'> & { section: string; step: string; action: string }): Promise<string> {
-  const section = sectionId(options.section);
+  const section = registeredSectionId(options.section);
   if (!(stepActions as readonly string[]).includes(options.action)) throw new Error('未知操作：' + options.action + '；可选：' + stepActions.join(', '));
   const whole = options.step === '';
   if (whole ? options.action !== 'continue' : !validStepId(section, options.step)) throw new Error(`${section} 没有步骤 ${options.step}`);
@@ -113,7 +107,7 @@ export async function applyTaskAction(options: Pick<TaskOptions, 'name' | 'dir' 
     const clothing = !options.section || options.section.startsWith('clothing-')
       ? await readClothingDecision(directory, options.section ? undefined : route.clothingMode)
       : undefined;
-    for (const section of options.section ? [sectionId(options.section)] : sectionIds) {
+    for (const section of options.section ? [registeredSectionId(options.section)] : sectionIds) {
       if (!options.section && (section === 'normal-depth' || isModelSection(section)) && !selected.includes(section)) continue;
       if (clothing?.dressed === false && clothing.source && section.startsWith('clothing-')) {
         if (options.section) throw new Error('此任务的衣服管线无需执行。');

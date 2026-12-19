@@ -41,5 +41,12 @@ export const nativeBodySteps: ProgressStep[];
 export const stepArtifacts: Record<string, Artifact[]>[];
 
 export function workflowSectionHasProducts(id: string, files: ReadonlySet<string>, versions?: Record<string, string>): boolean;
-export function workflowSectionVisible(id: string,
-  run: { from: string; to: string; live?: boolean; normalDepth?: boolean; clothingMode?: 'auto' | 'off' } | undefined, observed: boolean): boolean;
+export function workflowView(models: readonly { id: string; name: string; steps: readonly string[]; output: string }[], sections: readonly string[]): {
+  stages: { id: string; name: string }[];
+  stepTemplates: ProgressStep[][];
+  stepArtifacts: Record<string, Artifact[]>[];
+  mergeStages: number[];
+  liveRoute: string[];
+  workflowSectionVisible(id: string,
+    run: { from: string; to: string; live?: boolean; normalDepth?: boolean; clothingMode?: 'auto' | 'off' } | undefined, observed: boolean): boolean;
+};

@@ -1,3 +1,5 @@
+import { modelSections, type ModelSectionId } from '../.agents/skills/live2d-maker/shared/model-sections.ts';
+import { liveRoute } from '../.agents/skills/live2d-maker/shared/workflow-graph.ts';
 import { jsonFile } from './files.ts';
 import { executionIndex, type Observation } from './execution-index.ts';
 import { aggregateStatus } from './execution-state.js';
@@ -8,8 +10,9 @@ import { requireCurrentLayout } from '../.agents/skills/live2d-maker/workflow/la
 
 export type Activity = { active?: boolean; failed?: boolean; since?: string; reason?: string; index?: Observation | null };
 
-export async function modelProgress(directory: string, files: Set<string>, errors: string[], section: string,
-  ids: readonly string[], activity: Activity = {}) {
+export async function modelProgress(directory: string, files: Set<string>, errors: string[], section: ModelSectionId,
+  activity: Activity = {}) {
+  const ids = modelSections[section].steps;
   const index = activity.index === undefined
     ? (await executionIndex(directory, (await requireCurrentLayout(directory))?.executions ?? {}, files, errors)).get(section) : activity.index;
   const calls = await currentAgentCalls(directory, section, files, errors, activity.since, true, index?.requests);
@@ -62,7 +65,7 @@ export async function modelProgress(directory: string, files: Set<string>, error
       round === next && entry.units.some(unit => unit.id === round && unit.state !== 'pending') ? states[id] : 'pending'])) as Record<T, Status>;
     return { rounds, next, awaitingContinue: next !== 'done' && done.size > 0 && states[id] === 'interrupted' && rounds[next] === 'pending' };
   }
-  return { progress, section: { id: section, status, states, messages, products, steps, groups: [], orchestrator: true,
+  return { progress, section: { id: section, status, states, messages, products, steps, groups: [], orchestrator: liveRoute.includes(section),
     threadId: index?.threadId ?? null,
     summary: undefined as string | undefined, skipped: undefined as boolean | undefined } };
 }

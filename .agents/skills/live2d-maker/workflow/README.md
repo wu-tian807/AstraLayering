@@ -55,7 +55,7 @@ Agent 启动新任务前确认用户选择的分辨率。下表用于推荐档�
 
 ## 单独运行一个 section
 
-开发调试前先停止同一任务的总调度。每次传入所需的 `--knowledge` 和软件路径，并沿用同一运行根目录 `--dir`。总调度包含的阶段可用 `pnpm section <section-id>`。身体九轴、五官绑定和默认动画也可分别使用 `pnpm body-nine-axis`、`pnpm facial-rig` 和 `pnpm default-motion`。
+开发调试前先停止同一任务的总调度。每次传入所需的 `--knowledge` 和软件路径，并沿用同一运行根目录 `--dir`。运行 `pnpm section --help` 查看已登记的独立入口。`pnpm section <section-id>` 可单独执行尚未接入[总调度路线](../shared/workflow-graph.ts)的模型阶段。身体九轴、五官绑定和默认动画也可分别使用 `pnpm body-nine-axis`、`pnpm facial-rig` 和 `pnpm default-motion`。
 
 ```sh
 pnpm section raster-layering --name my-character --dir /绝对路径/运行根目录 --knowledge /绝对路径/knowledge --krita /绝对路径/krita --from-step step02 --to-step step03

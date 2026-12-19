@@ -8,9 +8,8 @@ import { AgentBlocked, findBlocker } from '../shared/agents/system-tools.ts';
 import { fromTaskPath, toTaskPath } from '../shared/task-paths.ts';
 import { sectionDependencies, sectionIds, type SectionDependency, type SectionId } from '../shared/workflow-graph.ts';
 import { deliveryTargets, pendingDeliveries } from '../shared/artifact-plan.ts';
-import { isModelSection } from '../shared/step-paths.js';
-import { characterReferencesAvailable, modelSectionOutput, sectionDeliveryAvailable } from './readiness.ts';
-import { preflightTurnVideo } from '../nine-axis/video-inputs.ts';
+import { isModelSection, modelSections, sectionVideo } from '../shared/model-sections.ts';
+import { characterReferencesAvailable, sectionDeliveryAvailable } from './readiness.ts';
 import { checkKrita, type KritaInstallation } from '../shared/raster/krita.ts';
 import type { SectionResult } from './sections.ts';
 import { acquireTaskLock, configureRun, directoryFor, now, saveRun, selectedSections, type TaskOptions, type TaskRun } from './state.ts';
@@ -206,7 +205,8 @@ export async function runTask(options: TaskOptions, dependencies: {
       }
     }
 
-    if (environment && planned.includes('nine-axis')) await preflightTurnVideo(directory, environment);
+    const videos = planned.map(sectionVideo).filter(video => video !== undefined);
+    if (environment) for (const video of videos) await video.check(directory, environment);
     // Downstream sections check their own model when the preparation outcome is still unknown.
     const pendingBase = !dressup && planned.includes('part-layering');
     const copyAssembly = run.clothingMode === 'off' || dressup?.dressed === false && dressup.source !== undefined;
@@ -231,7 +231,7 @@ export async function runTask(options: TaskOptions, dependencies: {
     if (planned.length && run.size !== '1K' && (!dependencies.execute || dependencies.prepareUpscale)) {
       await (dependencies.prepareUpscale ?? ensureUpscayl)({ signal, report, preparing: () => dependencies.preparing?.(run!) });
     }
-    if (planned.includes('nine-axis') && (!dependencies.execute || dependencies.prepareFFmpeg)) {
+    if (videos.length && (!dependencies.execute || dependencies.prepareFFmpeg)) {
       await (dependencies.prepareFFmpeg ?? ensureFFmpeg)({ signal, report, preparing: () => dependencies.preparing?.(run!) });
     }
     let catalog: SharedCatalog | undefined;
@@ -250,7 +250,7 @@ export async function runTask(options: TaskOptions, dependencies: {
     const errors: unknown[] = [];
     const reused = models.filter(id => available.has(id) && !demanded.has(id)).at(-1);
     let delivered = reused ? sectionIds.indexOf(reused) : -1;
-    if (reused) run.output = modelSectionOutput[reused];
+    if (reused) run.output = modelSections[reused].output;
     // All model sections edit the same files. A reusable intermediate stage
     // must not let two remaining writers start together or bypass a failure.
     const waitingOn = (id: SectionId): readonly SectionDependency[] => edges(id).flatMap(edge =>
