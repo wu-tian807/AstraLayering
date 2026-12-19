@@ -1,8 +1,8 @@
 # 总流程、工作台与恢复
 
-人物分块准备完成后，人物绘制与衣服分块／绘制并行，随后组装角色、制作 Live2D 阴影蒙版。加 `--normal-depth` 可在组装后并行制作法线和深度，默认关闭。`--live`（自动接续[头部九轴](../nine-axis/README.md)）当前因内核迁移至 Cubism 原生原语暂不可用。所有管线共用 `--jobs` 个 agent 名额，默认 3。
+人物分块准备完成后，人物绘制与衣服分块／绘制并行，随后组装角色、制作 Live2D 阴影蒙版。加 `--normal-depth` 可在组装后并行制作法线和深度，默认关闭。`--live`（自动接续[头部九轴](../nine-axis/README.md)）暂未启用。所有管线共用 `--jobs` 个 agent 名额，默认 3。
 
-新建全流程任务时，先确认是否开启姿态标准化。用户明确要求身体九轴时，另用[身体九轴独立入口](../body-nine-axis/README.md)。
+新建全流程任务时，先确认是否开启姿态标准化。制作动态角色时，使用下方[独立入口](#单独运行一个-section)接续头部、身体、五官和默认动画。
 
 ## 总入口
 
@@ -70,7 +70,10 @@ pnpm section raster-layering --name my-character --dir /绝对路径/运行根�
 | [character-assembly](../character-assembly/README.md) | 人物与衣服组装 |
 | [shadow](../shadow/README.md) | Live2D 阴影蒙版 |
 | [normal-depth](../shadow/README.md) | 可选的法线和深度贴图，与阴影蒙版并行 |
-| [nine-axis](../nine-axis/README.md) | 头部九轴 |
+| [nine-axis](../nine-axis/README.md) | 转头、俯仰、歪头、头发和头饰随动 |
+| [body-nine-axis](../body-nine-axis/README.md) | 头身联动、远近、横移、衣物物理和面捕映射 |
+| [facial-rig](../facial-rig/README.md) | 嘴、眉、眼部几何与物理、面捕和基础表情 |
+| [default-motion](../default-motion/README.md) | 有源物理、全身呼吸与待机循环 |
 
 ## 生效配置核对
 

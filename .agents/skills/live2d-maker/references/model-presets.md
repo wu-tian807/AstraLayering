@@ -26,18 +26,38 @@
 | raster step03（仅人物） | `gpt-6.3-astra-medium` | `raster_step03_agent_model` |
 | 穿戴组装 | `gpt-6.3-astra-high` | `assembly_agent_model` |
 | 阴影 | `gpt-6.3-astra-medium` | `shadow_agent_model` |
+
+### 九轴、五官与默认动画
+
+四个模块共 27 步。25 步调用语言模型，身体 X、Y、Z 共用一个选择，合计 23 个配置键。同一步的多轮制作沿用该步配置。
+
+头部 `step01_video` 使用[视频模型与服务](#九轴视频模型与服务)，三段参考视频齐全时可复用。`step06_head-roll` 由程序生成头部 Z 轴，不调用模型。
+
+| 职责与步骤 | 模型与力度 | `.env` 配置键 |
+| --- | --- | --- |
 | 头部参考选帧（`step02_frames`） | `gpt-6.3-astra-medium` | `nine_axis_view_frames_agent_model` |
 | 头部脸部九轴（`step03_angles`） | `gpt-6.3-astra-high` | `nine_axis_head_agent_model` |
 | 头部头发九轴（`step04_hair`） | `gpt-6.3-astra-high` | `nine_axis_head_hair_agent_model` |
 | 头部其他物件九轴（`step05_head-accessories`） | `gpt-6.3-astra-high` | `nine_axis_head_accessories_agent_model` |
 | 头部物理（`step07_head-physics`） | `gpt-6.3-astra-high` | `nine_axis_head_physics_agent_model` |
 | 头部投影与下颌线（`step08_jaw-line`） | `gpt-6.3-astra-high` | `nine_axis_head_jaw_agent_model` |
-| 身体几何 X/Y/Z | `gpt-6.3-astra-high` | `body_nine_axis_xyz_agent_model` |
-| 日常远近 | `gpt-6.3-astra-high` | `body_nine_axis_zpos_agent_model` |
-| 角色横移 | `gpt-6.3-astra-high` | `body_nine_axis_xpos_agent_model` |
-| 身体阴影 | `gpt-6.3-astra-medium` | `body_nine_axis_shading_agent_model` |
-| 身体物理 | `gpt-6.3-astra-high` | `body_nine_axis_physics_agent_model` |
-| 头身面捕 | `gpt-6.3-astra-medium` | `body_nine_axis_vtube_agent_model` |
+| 身体几何 X/Y/Z（`step01_body-x`、`step02_body-y`、`step03_body-z`） | `gpt-6.3-astra-high` | `body_nine_axis_xyz_agent_model` |
+| 日常远近（`step04_zpos`） | `gpt-6.3-astra-high` | `body_nine_axis_zpos_agent_model` |
+| 角色横移（`step05_xpos`） | `gpt-6.3-astra-high` | `body_nine_axis_xpos_agent_model` |
+| 身体物理（`step06_body-physics`） | `gpt-6.3-astra-high` | `body_nine_axis_physics_agent_model` |
+| 身体阴影（`step07_body-shading`） | `gpt-6.3-astra-medium` | `body_nine_axis_shading_agent_model` |
+| 头身面捕（`step08_body-vtube`） | `gpt-6.3-astra-medium` | `body_nine_axis_vtube_agent_model` |
+| 五官画稿补全（`step01_artwork`） | `gpt-6.3-astra-high` | `facial_rig_artwork_agent_model` |
+| 五官隐藏非基础图案（`step02_clean-overlays`） | `gpt-6.3-astra-low` | `facial_rig_clean_overlays_agent_model` |
+| 五官嘴部绑定（`step03_mouth`） | `gpt-6.3-astra-medium` | `facial_rig_mouth_agent_model` |
+| 五官眉毛绑定（`step04_brows`） | `gpt-6.3-astra-medium` | `facial_rig_brows_agent_model` |
+| 五官眼部晶体精修（`step05_eye-detail`） | `gpt-6.3-astra-high` | `facial_rig_eye_detail_agent_model` |
+| 五官眼部几何绑定（`step06_eyes`） | `gpt-6.3-astra-medium` | `facial_rig_eyes_agent_model` |
+| 五官眼部物理制作（`step07_eye-physics`） | `gpt-6.3-astra-high` | `facial_rig_eye_physics_agent_model` |
+| 五官面捕映射（`step08_facial-vtube`） | `gpt-6.3-astra-medium` | `facial_rig_vtube_agent_model` |
+| 五官基础表情预设（`step09_expressions`） | `gpt-6.3-astra-medium` | `facial_rig_expressions_agent_model` |
+| 默认动画与有源物理盘点规划（`step01_plan`） | `gpt-6.3-astra-medium` | `default_motion_plan_agent_model` |
+| 有源物理与默认动画制作（`step02_active-idle`） | `gpt-6.3-astra-high` | `default_motion_active_idle_agent_model` |
 
 模板设置 `default_image_model=codex-native`，步骤覆盖键默认留空。支持原生生图的步骤可继承宿主 Codex 内置工具，但必须实际走 ChatGPT 订阅路线。人物和服装的 `step09_outline` 同样可以继承全局配置或为步骤单独配置。逐步骤键与服务配置见下方[生图表](#生图模型与配置键)。图片数 compact 留空时关闭。
 
@@ -105,6 +125,10 @@ OpenAI 兼容服务的 base URL 通常包含 `/v1`，程序追加 `/images/gener
 | 衣服 raster step01 返修 | `clothing_raster_step01_repair_image_model` | 继承默认 |
 | 阴影法线／深度贴图 | `shadow_maps_image_model` | 继承默认 |
 | 头部九轴 `step03_angles` 单轴轮廓提取 | `nine_axis_head_image_model` | 留空，继承可用的默认生图模型 |
+| 头部九轴头发轮廓（`step04_hair`） | `nine_axis_head_hair_image_model` | 继承默认 |
+| 头部九轴其他物件轮廓（`step05_head-accessories`） | `nine_axis_head_accessories_image_model` | 继承默认 |
+| 五官画稿补全（`step01_artwork`） | `facial_rig_artwork_image_model` | 继承默认 |
+| 五官眼部晶体精修（`step05_eye-detail`） | `facial_rig_eye_detail_image_model` | 继承默认 |
 
 这些键只选择已声明生图能力的 agent 使用的模型，实际调用按对应步骤的任务要求执行，reviewer 仍只提交反馈。姿态标准化在开启 `standard` 且判断需要调整时执行；阴影 `mask` 分支在 Krita 制作原生蒙版，`shadow_maps_image_model` 用于 `normal-depth` 分支。法线／深度按数据纹理原样返回 RGB，完成时按原画恢复 alpha。
 
@@ -212,7 +236,7 @@ AGV 的 GenAI 网关 base URL 可以包含 `/v1beta`，转发会保留供应商�
 
 Nano Banana 的 `google_image_protocol` 可选择 Gemini API Key、OpenAI 兼容 API Key 或 Vertex ADC。选择 `vertex` 时，使用 Vertex 的 `generateContent` 路径，本次请求以本机 ADC 鉴权。可沿用 `GOOGLE_CLOUD_PROJECT`、`GOOGLE_CLOUD_LOCATION`（默认 `global`）和 `GOOGLE_APPLICATION_CREDENTIALS`。未明确指定项目时，可使用 ADC 文件中的项目或配额项目。配额设置由本机 Google 客户端处理。
 
-人物和衣服轮廓使用 `gemini-nano-banana-3` 且未设置 Google 生图连接时，使用本机 ADC。Vertex 请求使用 `global`，单张提取返回 2K 原生 RGBA PNG。 [Google Cloud Nano Banana 3](https://docs.cloud.google.com/gemini/platform/models/guides/gemini-nano-banana-3)
+人物、衣服或头部脸部轮廓使用 `gemini-nano-banana-3` 且未设置 Google 生图连接时，可自动读取本机 ADC。若仅给头发或头饰选择此模型并希望使用 ADC，请显式选择 `google_image_protocol=vertex`。此设置会应用到其他 Google 生图步骤。Vertex 请求使用 `global`，单张提取返回 2K 原生 RGBA PNG。 [Google Cloud Nano Banana 3](https://docs.cloud.google.com/gemini/platform/models/guides/gemini-nano-banana-3)
 
 GPT Image API 的生成和编辑请求使用 `moderation: low`。Nano Banana 通过 Gemini 或 Vertex API 请求时，将 Google 四项可调内容过滤设为 `OFF`。通过 OpenAI 兼容协议调用 Nano Banana 时，内容过滤由网关决定。服务端内置保护继续生效。
 
@@ -243,7 +267,14 @@ Web 分别提供“视频模型”和“视频服务”。模型支持预设和�
 | `openrouter` | `https://openrouter.ai/api/v1` | OpenRouter `/videos` |
 | `openai` | 服务提供的 `/v1` 地址 | OpenAI 视频兼容接口，包含 LiteLLM |
 
-同时填写 `video_base_url` 和 `video_api_key`；`nine_axis_view_video_model` 为模型 ID，默认 `MiniMax-H3`。火山预设另含 `doubao-seedance-2-5-260628`、`doubao-seedance-2-0-260128`、`doubao-seedance-2-0-fast-260128`、`doubao-seedance-2-0-mini-260615`；OpenRouter 可用 `minimax/hailuo-3`、`minimax/hailuo-3-max`、`bytedance/seedance-2.0`，其他 ID 以服务实际支持为准。切换服务时同步选择对应模型。
+在 `video_base_url` 和 `video_api_key` 填写服务地址和密钥，在 `nine_axis_view_video_model` 填写模型 ID。切换服务时，请同步核对模型名。工作台提供以下预设。
+
+| 模型系列 | 模型 ID |
+| --- | --- |
+| MiniMax | `MiniMax-H3`（默认） |
+| 火山方舟 | `doubao-seedance-2-5-260628`、`doubao-seedance-2-0-260128`、`doubao-seedance-2-0-fast-260128`、`doubao-seedance-2-0-mini-260615` |
+| OpenRouter | `minimax/hailuo-3`、`minimax/hailuo-3-max`、`bytedance/seedance-2.0` |
+| Seedance 短名称（按服务支持选用） | `seedance-2.5`、`seedance-2`、`seedance-2-fast`、`seedance-2-mini` |
 
 九轴自动按服务和模型设置 H3 的请求分辨率。下面的组合可直接填入工作台或 `.env`：
 

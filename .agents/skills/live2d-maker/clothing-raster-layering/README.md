@@ -1,20 +1,18 @@
-# clothing-raster-layering
+# 衣服栅格分层与修画
 
-运行根目录默认是 `<仓库>/.run`，独立安装时为 `<skill上一级>/.run`；`--dir <绝对路径>` 可更换根目录，显式路径不再额外套 `.run`。下文 `<运行根目录>/<name>/` 为任务目录。后续管线和续跑使用同一 `--name` 与运行根目录；相对输入从该任务目录解析。模型在 skill 根目录的 `.env` 配置，默认值见 [example.env](../example.env) 与[模型方案](../references/model-presets.md)。
+读取[衣服分件](../clothing-part-layering/README.md)的分组、轮廓和遮挡关系。绘制和修画两步共同更新任务根目录的 `clothing.kra`，供[穿戴组装](../character-assembly/README.md)使用。
 
-读取[衣服分件](../clothing-part-layering/README.md)交付的分组、轮廓和遮挡关系，两步共同更新根目录的 `clothing.kra`。
-
-顺序调度、上游产物读取、会话及进度恢复使用 `../shared/raster/` 的公共实现；本目录保留衣服步骤定义和提示词。仅有两步，模型按职责读取 `.env`，默认值见 [模型方案](../references/model-presets.md)。
+沿用同一任务名和运行根目录。模型按职责配置，默认值见[模型方案](../references/model-presets.md)。
 
 ## 单独运行本 section
 
 需要 Node 24.12+、pnpm、已安装的 Krita，以及所配置模型对应 harness（Codex、Claude Code 或 AGV）的 CLI 与登录；`krita` 等流程工具由工作流注册。先准备同名衣服 part 的轮廓、参考、分组与深度，停止同任务总调度，再从 skill 根目录执行本 section：
 
 ```bash
-pnpm clothing-raster-layering --name jianma --krita /path/to/krita --knowledge /path/to/knowledge
+pnpm clothing-raster-layering --name my-character --krita /path/to/krita --knowledge /path/to/knowledge
 
 # 续跑沿用绘制会话；独立 section 不保存配置，仍须带 --krita 与 --knowledge
-pnpm clothing-raster-layering --name jianma --krita /path/to/krita --knowledge /path/to/knowledge
+pnpm clothing-raster-layering --name my-character --krita /path/to/krita --knowledge /path/to/knowledge
 ```
 
 素体未换装（`dressed: false`）时总控把本管线记为“完成（跳过）”，见 [总控](../workflow/README.md#姿态与参考)；此时上游衣服 part 没有产物，单独运行会因缺少输入而失败。
@@ -36,7 +34,7 @@ pnpm clothing-raster-layering --name jianma --krita /path/to/krita --knowledge /
 
 画师与审阅者分别使用独立的持久会话。审阅意见和证据由系统工具保存到对应请求的 `review.json`。首轮通过即结束，要求修改时由原画师逐项修复并复核。最多两轮审阅，第二轮所需修复完成后结束。阻断会暂停工作流。
 
-步骤状态、Agent 请求和过程图见[运行目录与恢复](../workflow/README.md#输入产物与续跑)。继续保留原会话，恢复从当前进度换会话，重试只撤回目标及受影响的交付。
+[运行目录与步骤记录](../workflow/README.md#输入产物与续跑) · [继续、恢复与重试](../workflow/README.md#恢复方式)
 
 ## 验证与代码入口
 
@@ -48,7 +46,7 @@ pnpm check
 
 自动测试模拟 App Server 响应，覆盖上游产物读取、路径补全、同线程续跑、两轮反馈全部修复及最终完成标记。
 
-现已完成 [2026-10-19 真实实跑](https://github.com/wu-tian807/AstraLayering/blob/main/demos/jianma/clothing-raster-layering/README.md)：两步及两轮 review／修复结束，保存并重开核对 69 个普通绘画层，导出透明合成 PNG。该运行由外部交接接受前襟跨深度拆层及合理的色块修正，并使用专用 Codex 的临时图片计数压缩补丁；案例说明保留这些边界，关键 KRA 与过程图片可直接查看，LLM 中间记录保留本地。本次已接入通用多深度与 step01 拆层、写回协议；自定义 API 的可选图片预算见[共享网关说明](../patches/README.md#图片容量保护)。
+自定义 API 的可选图片预算见[共享网关说明](../patches/README.md#图片容量保护)。
 
 共享安装、路径规则、工具配置和临时错误恢复见 [live2d-maker 使用说明](../SKILL.md)。所有相对输入路径从 `<运行根目录>/<name>/` 解析；本管线管理自身步骤目录，step01 绘制／返修通过 `edit_groups`、`edit_occlusion` 校验并保存对应上游结构，工具失败会直接反馈到当前绘制会话。
 

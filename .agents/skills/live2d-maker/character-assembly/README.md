@@ -1,6 +1,8 @@
-# character-assembly
+# 穿戴组装
 
-在人物和衣服 raster 都完成后，用一个绘制 agent 将两份 KRA 组装成穿戴工程，尽可能贴近简化穿衣角色参考。读取 skill 根目录 `.env` 的 `assembly_agent_model`，默认值统一见 [模型方案](../references/model-presets.md)，组装后由绘制者自检。
+将[人物画稿](../raster-layering/README.md)和[衣服画稿](../clothing-raster-layering/README.md)组装成 `character.kra`，对照简化穿衣参考自检，再交给[阴影制作](../shadow/README.md)。未拆衣时直接沿用人物画稿和合成图。
+
+拆衣路线使用 `assembly_agent_model`，默认值见[模型方案](../references/model-presets.md)。
 
 ## 单独运行本 section
 
@@ -8,13 +10,13 @@
 
 ```bash
 # 先检查输入、Krita 和提示词
-pnpm character-assembly --name jianma --krita /绝对路径/krita --knowledge /绝对路径/knowledge --dry-run
+pnpm character-assembly --name my-character --krita /绝对路径/krita --knowledge /绝对路径/knowledge --dry-run
 # 开始组装
-pnpm character-assembly --name jianma --krita /绝对路径/krita --knowledge /绝对路径/knowledge
+pnpm character-assembly --name my-character --krita /绝对路径/krita --knowledge /绝对路径/knowledge
 # 续跑（独立 section 不保存配置，仍须带 --krita 与 --knowledge）
-pnpm character-assembly --name jianma --krita /绝对路径/krita --knowledge /绝对路径/knowledge
+pnpm character-assembly --name my-character --krita /绝对路径/krita --knowledge /绝对路径/knowledge
 # 自定义运行根目录时，首次和续跑均加 --dir
-pnpm character-assembly --name jianma --dir /绝对路径/运行根目录 --krita /绝对路径/krita --knowledge /绝对路径/knowledge
+pnpm character-assembly --name my-character --dir /绝对路径/运行根目录 --krita /绝对路径/krita --knowledge /绝对路径/knowledge
 ```
 
 默认任务目录是 `<仓库>/.run/<name>/`，独立安装时为 `<skill上一级>/.run/<name>/`；显式 `--dir` 则使用 `<dir>/<name>/`。本入口只读取同名任务的这三个输入，不复制文件，不自动运行上游：
@@ -31,6 +33,6 @@ pnpm character-assembly --name jianma --dir /绝对路径/运行根目录 --krit
 
 交付 `character.kra`、`character.png`，可选 `final-overall-comparison.jpg`。保存后重开检查图层及合成效果。阴影和法线流程按本步骤的提交读取组装稿。
 
-步骤状态、Agent 请求和过程图见[运行目录与恢复](../workflow/README.md#输入产物与续跑)。继续保留原会话，恢复从当前进度换会话，重试只撤回目标及受影响的交付。
+[运行目录与步骤记录](../workflow/README.md#输入产物与续跑) · [继续、恢复与重试](../workflow/README.md#恢复方式)
 
 `--dry-run` 检查上游和指定的 Krita、显示本次完整提示词，不调用模型、不写文件。配置与安装见 [SKILL.md](../SKILL.md)。

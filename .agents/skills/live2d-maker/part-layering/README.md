@@ -1,6 +1,8 @@
 # 人物分件与遮挡补全
 
-从参考图准备标准参考、简化图和换装素体，逐层生成部件控制 SVG 与遮挡深度表，交给 [raster-layering](../raster-layering/README.md) 绘制 KRA。模型与默认力度统一见 [模型方案](../references/model-presets.md)，首次安装见 [setup](../references/setup.md)。
+从立绘准备标准参考、简化图和换装素体。逐层生成部件轮廓 SVG 与遮挡深度表，交给[人物绘制](../raster-layering/README.md)。需要拆衣时，[衣服分件](../clothing-part-layering/README.md)复用简化图和素体。
+
+[安装与前置](../references/setup.md) · [模型与默认力度](../references/model-presets.md)
 
 ## 单独运行本 section
 
@@ -60,7 +62,7 @@ preparation 完成后，总控同时推进人物线（本管线逐层制作 → 
 
 人物、衣服与其他同时执行的管线共用总调度的 `--jobs` 名额。设为 `1` 时串行绘制。一个根组失败后，停止派发新的根组，等已启动的根组收尾后报告失败，保留已提交的节点。全部轮廓完成后才开始本层直属拆分。
 
-步骤状态、Agent 请求和过程图见[运行目录与恢复](../workflow/README.md#输入产物与续跑)。继续保留原会话，恢复从当前进度换会话，重试只撤回目标及受影响的交付。
+[运行目录与步骤记录](../workflow/README.md#输入产物与续跑) · [继续、恢复与重试](../workflow/README.md#恢复方式)
 
 合并只渲染终止部件，保留逻辑分组并隔离 SVG 资源 ID。合并预览、深度候选和最终深度预览都按排序后的终止部件 ID 分配识别色，同一组部件在三张预览中颜色一致。绘画控制 SVG 使用三态配色。
 

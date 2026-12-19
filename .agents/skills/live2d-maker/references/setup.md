@@ -52,7 +52,7 @@ pnpm env:check
 pnpm character-assembly --name my-character --dir /绝对路径/运行根目录 --knowledge /绝对路径/knowledge --krita /绝对路径/krita
 ```
 
-默认制作目录是 `.run/`，导出案例放在 `demos/`。相对路径以任务目录为基准，绝对路径直接使用。自定义 knowledge 使用完整目录；启动时检查必要文件，缺失或空文件会直接报错。
+默认制作目录是 `.run/`。源码中的安魂曲只读示例位于 `demos/black-pink-doll/`，带安魂曲的安装包将它放在 `.run/black-pink-doll/`。在角色工作台打开示例时，选择它所在的父目录作为基准文件夹。相对路径以任务目录为基准，绝对路径直接使用。自定义 knowledge 使用完整目录；启动时检查必要文件，缺失或空文件会直接报错。
 
 ## 超分环境与自动安装
 

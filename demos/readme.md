@@ -1,44 +1,58 @@
-# 人物分层成果
+# 示例工程
 
-从角色原图制作人物与衣服的独立图层，补全遮挡，组装角色并绘制阴影。带有 `-old` 的目录保存差异，构建方法见[九轴工程](#九轴工程)。Pink Doll 和 Black Pink Doll 附头部与身体九轴工程，狸猫女孩为新版 4K 人物部件拆分（`part-layering`）。
+## 试玩安魂曲
 
-| 案例 | 成果 | 文件 |
-| --- | --- | --- |
-| 狸猫女孩 | 新版 4K 人物部件拆分（77 个终止件，三态贝塞尔轮廓 + 5 件直复用 PNG） | [案例](tanuki-girl/README.md) · [矢量预览](tanuki-girl/part-layering/preview.svg) |
-| Pink Doll | 60 层人物、11 层衣服，组装、阴影与完整头部九轴 | [案例](pink-doll/README.md) · [KRA](pink-doll/shadow/step01_mask/character-shadowed.kra) |
-| Black Pink Doll | 完整头身九轴、五官表情、身体物理、面捕与呼吸待机 | [只读成果](black-pink-doll/) · [KRA](black-pink-doll/character.kra) · [物理](black-pink-doll/physics.json) · [面捕](black-pink-doll/vtube.json) |
-| Pink Doll (old) | 前倾、后仰及依赖的身体 Z 轴差异 | [案例](pink-doll-old/README.md) · [前倾模型](pink-doll-old/body-nine-axis/step06_body-lean/deformers.json) |
-| Pink Elf | 70 层人物、32 层衣服，组装与阴影 | [案例](pink-elf/README.md) · [KRA](pink-elf/shadow/step01_mask/character-shadowed.kra) |
-| Jianma | 人物与衣服分层、穿戴组装与阴影 | [案例](jianma/README.md) · [KRA](jianma/shadow/step01_mask/character-shadowed.kra) |
-| Closed Face | 半身闭眼闭嘴角色，49 个绘画层与阴影 | [案例](closed-face-full-20261026/README.md) · [KRA](closed-face-full-20261026/shadow/step01_mask/character-shadowed.kra) |
+[安魂曲](black-pink-doll/)（`black-pink-doll`）是可在 Studio 直接预览的只读成果。打开即可试表情、看物理、调面捕，无需从头制作或配置生成服务。
 
-KRA 保留可编辑图层，PNG 展示合成结果。下面依次是 Jianma、Pink Doll 和 Pink Elf 的原图、成品与分层展开。
+1. 参照[工作台指南](../web/README.md#启动)启动工作台。在「全局设置」中选好带 Python 插件的 Krita，首次载入模型时等待工作台准备贴图。
+2. 进入「角色工作台」→「打开项目」。使用源码时，把基准文件夹切到仓库的 `demos/`。如果使用带安魂曲的安装包，选解压目录内的 `.run/`。旧版安装包只有 Pink Doll 时，请用当前源码试玩。
+3. 选择 `black-pink-doll`，切到「模型参数」，勾选「鼠标 2DOF 随动」。移动鼠标试试转头和侧移，再打开「物理效果」和「待机动画」。
 
-![Jianma 分层展示](../showcase/jianma-reference-composite-exploded.png)
+| 在 Studio 里试一试 | 对应文件 |
+| --- | --- |
+| 用「快速显隐」依次打开脸、头发、头饰，再点一次恢复。原画为 2736 × 4096，有 213 个绘画层 | [分层 KRA](black-pink-doll/character.kra) · [合成 PNG](black-pink-doll/character.png) |
+| 在「物理」查看眼睛、发梢和衣摆的输入与响应 | [物理分组](black-pink-doll/physics.json) |
+| 关闭鼠标随动，在「模型参数 → 面捕信号」试转头、歪头和横移，在「VTuber 参数」看同一信号怎样带动多个部位 | [面捕映射](black-pink-doll/vtube.json) · [真人录制数据](../showcase/requiem/mocap/README.md) |
+| 在「表情」单选或叠加 12 种基础表情 | [表情清单](black-pink-doll/expressions.json) |
+| 在「动画」开启或关闭八秒待机「舒缓的全身呼吸」 | [动作清单](black-pink-doll/motions.json) · [呼吸曲线](black-pink-doll/animations/breath.motion3.json) |
 
-![Pink Doll 分层展示](../showcase/pink-doll-reference-composite-exploded.png)
+[观看完整九轴演示（MP4）](../showcase/requiem/tracking.mp4) · [查看首页动图的录制方法](../docs/showcase-maintenance.md)
 
-![Pink Elf 分层展示](../showcase/pink-elf-reference-composite-exploded.png)
+示例不含任务执行历史。要继续制作，请回到原任务。要自行编辑画稿，请先另存 KRA，避免改变只读归档的校验结果。
 
-## 九轴工程
+## 导出到 VTube Studio
 
-[Black Pink Doll](black-pink-doll/) 是当前工作台可直接打开的只读成果，包含完整模型及其实际引用的关键形、表情与动画。[Pink Doll v2](pink-doll-v2/) 提供静态画稿、预览和投影关系。
-
-在工作台把基准目录设为 `demos`，选择 `black-pink-doll` 即可查看模型、面捕映射和待机动画。也可以在仓库根目录运行以下命令，直接从只读成果生成 VTube Studio 运行包。请使用尚不存在的输出路径。
+在源码仓库根目录安装依赖后，使用尚不存在的 ZIP 路径执行以下命令。工作台也可从「导出 Cubism」选择运行时包。
 
 ```sh
 cd .agents/skills/live2d-maker
 pnpm export --format moc3 --dir ../../../demos --name black-pink-doll --output ../../../black-pink-doll-VTS.zip
 ```
 
-[Pink Doll](pink-doll/README.md) 保留到身体 Body Z，使用旧版任务格式，打开或重新导出时请使用对应版本的程序。
+解压运行时包，将包含 `.model3.json` 和 `.vtube.json` 的角色文件夹放入 VTube Studio 的 `Live2DModels` 目录。详见 [Cubism 导出说明](../docs/cubism-export.md)。
 
-[Pink Doll (old)](pink-doll-old/README.md) 在仓库只保存新增动作、不同的上游模型和必要的回放依赖。在仓库根目录安装项目依赖后运行以下命令，输出目录需要是新目录。
+## 历史案例与署名
+
+历史工程适合查看各阶段产物。旧任务请用对应版本的程序打开。
+
+| 案例 | 资料 |
+| --- | --- |
+| 狸娘 | [头部九轴与表情演示](../showcase/tanuki-head-nine-axis.gif)，感谢形象原创 **@楓山狸** |
+| 狸猫女孩 | [4K 人物拆分](tanuki-girl/README.md) · [矢量预览](tanuki-girl/part-layering/preview.svg) |
+| Black White Doll | [4K 衣片](../showcase/black-white-doll-clothing-4k.png) · [原尺寸合成](../showcase/black-white-doll-clothing-4k-composite.png) · [分层展开](../showcase/black-white-doll-reference-composite-exploded.png) |
+| Pink Doll | [工程](pink-doll/README.md) · [分层展开](../showcase/pink-doll-reference-composite-exploded.png) · [静态成果](pink-doll-v2/) · [旧版差异](pink-doll-old/README.md) |
+| Pink Elf | [工程](pink-elf/README.md) · [分层展开](../showcase/pink-elf-reference-composite-exploded.png) |
+| Jianma | [工程](jianma/README.md) · [分层展开](../showcase/jianma-reference-composite-exploded.png) |
+| Closed Face | [半身画稿与阴影](closed-face-full-20261026/README.md) |
+
+第三方素材和依赖遵循各自许可。
+
+## 九轴工程
+
+Pink Doll 旧版只保存新增动作、不同的上游模型和回放依赖。在仓库根目录安装依赖后，用新目录重建两个版本。
 
 ```sh
 node scripts/build-demo-versions.mjs --output .run/demo-versions
 ```
 
-将旧版工作台的基准文件夹选为 `.run/demo-versions`，即可分别打开两版 Pink Doll。构建后的工程可单独移动。
-
-构建脚本只读取清单内的文件。它会验证共享依赖和差异文件的 SHA-256，再按原始字节重建旧版归档和清单。如果新版画稿或动作变化导致依赖不一致，需要核对对应的 `delta.json`。新版补齐动作后，可移除旧版中已被替代的差异，同时保留其他旧动作仍在使用的依赖。
+将对应旧版工作台的基准文件夹选为 `.run/demo-versions`。脚本校验共享依赖与差异文件的 SHA-256，再按原始字节重建。若上游画稿或动作变动，请检查对应的 `delta.json`。

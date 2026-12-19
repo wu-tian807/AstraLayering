@@ -1,22 +1,20 @@
-# clothing-part-layering
+# 衣服分件与遮挡补全
 
-启动条件见 [安装与前置](../references/setup.md)。生图返回真实 alpha 时直接保留。使用双背景差分时由 Node／Sharp 恢复透明度。续跑沿用已有参考，后续 raster 的 Krita 前置条件由其管线检查。
+对照[人物分件](../part-layering/README.md)的简化穿衣图与素体图，按原画布、比例和位置提取衣装。输出可独立控制的衣片三态 SVG 和深度表，交给[衣服绘制](../clothing-raster-layering/README.md)。
 
-运行根目录默认是 `<仓库>/.run`，独立安装时为 `<skill上一级>/.run`；`--dir <绝对路径>` 可更换根目录，显式路径不再额外套 `.run`。下文 `<运行根目录>/<name>/` 为任务目录。后续管线和续跑使用同一 `--name` 与运行根目录；相对输入从该任务目录解析。模型表列出默认值，可在 skill 根目录的 `.env` 配置。
+沿用同一任务名和运行根目录。续跑复用已有参考。生图返回真实透明通道时直接保留，双背景差分时由 Sharp 恢复透明度。
 
-从**简化穿衣图和同一角色的素体图**提取互补的主体衣装，再生成可独立控制的衣服 part 三态 SVG 及深度表，交给 [clothing-raster-layering](../clothing-raster-layering/README.md) 绘制分层 KRA。提取时沿用穿衣图的画布、衣装比例和位置。
-
-调度、agent 适配及文件恢复使用 `../shared/` 的公共实现。本目录保留衣服 preparation、提示词和专项配置，不加载人物先验。各职责默认值与覆盖键以 [模型方案](../references/model-presets.md) 为准。
+[安装与前置](../references/setup.md) · [模型方案](../references/model-presets.md) · [运行目录](../workflow/README.md#输入产物与续跑)
 
 ## 单独运行本 section
 
 需要 Node 24.12+、pnpm，以及外部已配置好的 Codex。先准备同名人物 part 的简化穿衣图与素体图，停止同任务总调度，再从 skill 根目录执行本 section；制作结果保存在衣服 part 目录：
 
 ```bash
-pnpm clothing-part-layering --name jianma --knowledge /绝对路径/knowledge
+pnpm clothing-part-layering --name my-character --knowledge /绝对路径/knowledge
 
 # 已有首次分组时，跑完当前层并停在子组登记
-pnpm section clothing-part-layering --name jianma --knowledge /绝对路径/knowledge --from-step step09 --to-step step12 --max-recursive-counts 0
+pnpm section clothing-part-layering --name my-character --knowledge /绝对路径/knowledge --from-step step09 --to-step step12 --max-recursive-counts 0
 ```
 
 preparation 使用当前配置的生图工具，将两张参考按顺序放入同一次请求；模型与接口配置见[模型与生图通道](../references/model-presets.md)。工具不可用或生成结果无效时明确失败，保留输入供重试，不以原图或脚本结果冒充生图。
@@ -40,7 +38,7 @@ preparation 使用当前配置的生图工具，将两张参考按顺序放入�
 
 衣服分组保存在 `clothing-groups.json`。各层更新同一份树，正式轮廓与复用图位于 `parts/clothing/<id>.svg` 和同名 PNG。工作台按当前执行索引聚合各层的请求进度和草稿。
 
-步骤状态、Agent 请求和过程图见[运行目录与恢复](../workflow/README.md#输入产物与续跑)。继续保留原会话，恢复从当前进度换会话，重试只撤回目标及受影响的交付。
+[运行目录与步骤记录](../workflow/README.md#输入产物与续跑) · [继续、恢复与重试](../workflow/README.md#恢复方式)
 
 ## 验证与代码入口
 

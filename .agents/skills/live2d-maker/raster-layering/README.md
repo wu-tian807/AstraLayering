@@ -1,6 +1,8 @@
 # 人物栅格分层与修画
 
-读取同名人物 part 的轮廓、参考、分组与深度，在 Krita 中交付三步工程。模型按职责读取 skill 的 `.env`，默认值见 [模型方案](../references/model-presets.md)；启动环境见 [setup](../references/setup.md)。
+读取[人物分件](../part-layering/README.md)的轮廓、参考、分组与深度。在 Krita 完成绘制、修画和换装素体，交给[穿戴组装](../character-assembly/README.md)。
+
+[安装与前置](../references/setup.md) · [模型方案](../references/model-presets.md)
 
 ## 单独运行本 section
 
@@ -55,4 +57,4 @@ step02 沿用已确认结构，先把整图与原图并排看，列出部件瑕�
 
 画师与审阅者分别使用独立的持久会话。审阅意见和证据由系统工具保存到对应请求的 `review.json`。首轮通过即结束，要求修改时由原画师逐项修复并复核。最多两轮审阅，第二轮所需修复完成后结束。阻断会暂停工作流。
 
-步骤状态、Agent 请求和过程图见[运行目录与恢复](../workflow/README.md#输入产物与续跑)。继续保留原会话，恢复从当前进度换会话，重试只撤回目标及受影响的交付。
+[运行目录与步骤记录](../workflow/README.md#输入产物与续跑) · [继续、恢复与重试](../workflow/README.md#恢复方式)

@@ -1,14 +1,16 @@
 # Live2D 蒙版与法线／深度
 
+读取[组装稿](../character-assembly/README.md)，在 Krita 内制作投影与受影蒙版。可并行生成法线和深度贴图，供 Studio「光照」页调整灯位、对照原画。
+
 ## 单独运行本 section
 
 先准备同名任务的组装成果及下表所需参考，停止同任务总调度，再从 skill 根目录运行。
 
 ```sh
-pnpm shadow --name jianma --krita /path/to/krita --knowledge /path/to/knowledge
-pnpm section normal-depth --name jianma --knowledge /path/to/knowledge
+pnpm shadow --name my-character --krita /path/to/krita --knowledge /path/to/knowledge
+pnpm section normal-depth --name my-character --knowledge /path/to/knowledge
 # 总入口可以让蒙版与贴图同时制作
-pnpm start --name jianma --from shadow --to shadow --normal-depth
+pnpm start --name my-character --from shadow --to shadow --normal-depth
 ```
 
 `--dir` 指定运行根目录；输入从 `<dir>/<name>` 的固定产物读取。总入口范围包含 `shadow` 时固定制作蒙版。贴图由 `--normal-depth` 开启，续跑时可用 `--no-normal-depth` 关闭。两个独立入口都需要 `--knowledge`。蒙版阶段还需要 `--krita`，可用 `krita`、`inspect_rig` 和 `edit_shadows`。私有 Krita 见 [Krita 与显示环境](../references/setup.md#krita-与显示环境)。`--dry-run` 检查输入与提示词，不写任务或调用模型。
@@ -22,7 +24,7 @@ pnpm start --name jianma --from shadow --to shadow --normal-depth
 
 Krita 阴影采用隔离组和透明度继承，投影关系以保存后的图层 UUID 为准。重叠发束优先正常阴影色层，避免叠底重复压暗。KRA 是可编辑素材，`shadows.json` 是供后续绑定消费的关系，供后续头部九轴等步骤读取。
 
-步骤状态、Agent 请求和过程图见[运行目录与恢复](../workflow/README.md#输入产物与续跑)。继续保留原会话，恢复从当前进度换会话，重试只撤回目标及受影响的交付。
+[运行目录与步骤记录](../workflow/README.md#输入产物与续跑) · [继续、恢复与重试](../workflow/README.md#恢复方式)
 
 检查原尺寸、KRA 合成与 PNG 一致、真实图层引用、原生裁切和模式；地图检查原尺寸、深度灰度、原画 alpha。通过 `inspect_rig` 核对已保存工程的图层、蒙版和透明度继承。画法与偏移后的覆盖余量由 agent 看图判断。
 
