@@ -135,7 +135,7 @@ test('Pink Doll keeps its historical head model and is rejected by the current w
   assert.ok((await stat(join(root, base, model.source.document))).size > 0);
 });
 
-test('the packaged Pink Doll archive opens its own KRA and shadow relations in Studio and Cubism', async () => {
+test('the archived Pink Doll v2 example opens its own KRA and shadow relations in Studio and Cubism', async () => {
   const name = 'pink-doll-v2', directory = join(root, 'demos'), task = join(directory, name);
   const project = await studioProject(task, name, directory, 'mask');
   assert.equal(project.rig.available, false);
@@ -253,6 +253,6 @@ async function verifyExport(task) {
   assert.equal(run.executions, undefined);
 }
 
-test('the packaged Pink Doll archive re-exports all its verified files', async () => {
+test('the archived Pink Doll v2 example re-exports all its verified files', async () => {
   await verifyExport(join(root, 'demos/pink-doll-v2'));
 });

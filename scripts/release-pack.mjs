@@ -2,7 +2,7 @@
 // or .release/AstraLayering-<tag>-full-<platform>.zip (with bundled platform runtimes).
 // The tag is the version: package.json at that tag must carry the same number, and the archive
 // is taken from the tagged commit (not the working tree), with .gitattributes export-ignore applied.
-// The tagged Pink Doll archive is placed in .run/pink-doll for the default workbench directory.
+// The tagged Requiem archive is placed in .run/black-pink-doll for the default workbench directory.
 //   pnpm release:pack                                      -> portable zip for v<package.json version>
 //   pnpm release:pack v0.1.0                               -> portable zip for v0.1.0
 //   pnpm release:pack --variant full --platform darwin-arm64 v0.1.0
@@ -337,11 +337,13 @@ export function packRelease({
   const writeTree = entries => gitExec(['mktree', '-z'], { input: entries.join('\0') + '\0' });
 
   try {
-    const example = gitExec(['rev-parse', `${tag}:demos/pink-doll-v2`]);
-    const runs = writeTree([`040000 tree ${example}\tpink-doll`]);
+    const example = gitExec(['rev-parse', `${tag}:demos/black-pink-doll`]);
+    const runs = writeTree([`040000 tree ${example}\tblack-pink-doll`]);
+    // The repository README links to the online gallery and demos, both excluded from the ZIP.
+    const guide = gitExec(['rev-parse', `${tag}:showcase/requiem/package-readme.md`]);
     const entries = gitExec(['ls-tree', '-z', tag]).split('\0').filter(Boolean)
-      .filter(entry => !['demos', '.run'].includes(entry.slice(entry.indexOf('\t') + 1)));
-    let tree = writeTree([...entries, `040000 tree ${runs}\t.run`]);
+      .filter(entry => !['demos', '.run', 'readme.md'].includes(entry.slice(entry.indexOf('\t') + 1)));
+    let tree = writeTree([...entries, `100644 blob ${guide}\treadme.md`, `040000 tree ${runs}\t.run`]);
 
     if (variant === 'full') {
       const allRegularFiles = runtimeCollections.flatMap(item => item.collected.files);
@@ -377,12 +379,15 @@ export function packRelease({
   // Inspect ZIP central directory without decompressing artwork/binaries or requiring an unzip command.
   const zipEntries = readZipEntries(output);
   const fileNames = new Set(zipEntries.map(entry => entry.name));
-  for (const required of ['start-workbench.sh', 'web/server.ts', '.agents/skills/live2d-maker/SKILL.md', '.run/pink-doll/run.json', '.run/pink-doll/manifest.json', '.run/pink-doll/character.kra', 'LICENSE', 'COPYING']) {
+  const exampleFiles = ['run.json', 'manifest.json', 'character.kra', 'character.png', 'deformers.json',
+    'parameters.json', 'physics.json', 'vtube.json', 'expressions.json', 'motions.json'];
+  for (const required of ['readme.md', 'start-workbench.sh', 'web/server.ts', '.agents/skills/live2d-maker/SKILL.md',
+    ...exampleFiles.map(file => '.run/black-pink-doll/' + file), 'LICENSE', 'COPYING']) {
     if (!fileNames.has(`${name}/${required}`)) throw new Error(`发布包缺少 ${required}`);
   }
   const stray = zipEntries.find(({ name: file }) =>
     /^[^/]+\/(tutorial|rigging|sam_veirfy|archive|svg-previewer|demos|showcase)\//.test(file)
-    || /^[^/]+\/\.run\/(?!pink-doll\/)./.test(file));
+    || /^[^/]+\/\.run\/(?!black-pink-doll\/)./.test(file));
   if (stray) throw new Error(`发布包含有应排除的文件：${stray.name}`);
 
   const dataPrefix = `${name}/${DATA_PATH_SEGMENTS.join('/')}/`;

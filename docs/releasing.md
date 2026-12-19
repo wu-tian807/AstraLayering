@@ -24,15 +24,18 @@
 
 ## 本地打包
 
-已有标签可直接打包：
+在对应版本的源码中，用已有标签构建便携版或当前平台的完整版。完整版要求本地已准备该平台的运行环境。
 
 ```sh
 pnpm release:pack vX.Y.Z
+pnpm release:pack vX.Y.Z --variant full
 ```
 
-输出 `.release/AstraLayering-vX.Y.Z.zip`。打包器读取标签中的 Git tree 和 `.gitattributes`，包含工作台、完整 skill、展示图、许可证，以及映射到 `.run/pink-doll` 的默认案例。其他案例、教程和历史资料保留在仓库。
+输出位于 `.release/`，文件名为 `AstraLayering-vX.Y.Z-portable.zip` 或 `AstraLayering-vX.Y.Z-full-<platform>.zip`。打包器读取标签中的 Git 文件树，按 `.gitattributes` 过滤。两版都包含工作台、skill 和许可证。
 
-解压后核对版本、默认案例和启动入口。升级安装保留原目录的 `.run/`、`.web/settings.json` 与 skill `.env`。
+- 只带安魂曲。将标签中的 `demos/black-pink-doll/` 原样映射到 `.run/black-pink-doll/`，不读取本地任务。按 `manifest.json` 核对归档内文件的 SHA-256。
+- 安装包首页使用 `showcase/requiem/package-readme.md`。其余展示素材、面捕记录、历史案例和教程留在仓库。
+- 解压后核对版本和启动入口，打开安魂曲检查头身、表情、物理与待机。升级时保留原目录的用户任务、`.web/settings.json` 与 skill 的 `.env`。
 
 ## 同版本重建
 

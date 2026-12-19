@@ -429,11 +429,19 @@ jobs:
               with zipfile.ZipFile(zip_path) as archive:
                   entries = archive.infolist()
                   names = set(entry.filename for entry in entries)
-                  required = ['package.json', 'CHANGELOG.md', 'start-workbench.sh', 'start-workbench.cmd',
+                  required = ['package.json', 'CHANGELOG.md', 'readme.md', 'start-workbench.sh', 'start-workbench.cmd',
                               'start-workbench.command', 'web/server.ts', '.agents/skills/live2d-maker/SKILL.md',
-                              '.run/pink-doll/run.json', 'LICENSE', 'COPYING']
+                              'LICENSE', 'COPYING']
+                  demo = '.run/black-pink-doll/'
+                  required.extend(demo + name for name in ('run.json', 'manifest.json', 'character.kra', 'character.png',
+                                                           'deformers.json', 'parameters.json',
+                                                           'physics.json', 'vtube.json', 'expressions.json', 'motions.json'))
                   if any(prefix + name not in names for name in required):
                       raise SystemExit(f'Published ZIP is missing application files: {canonical}')
+                  manifest = json.loads(archive.read(prefix + demo + 'manifest.json'))
+                  for name, info in manifest['files'].items():
+                      if hashlib.sha256(archive.read(prefix + demo + name)).hexdigest() != info['sha256']:
+                          raise SystemExit(f'Demo checksum mismatch in {canonical}: {name}')
                   if json.loads(archive.read(prefix + 'package.json'))['version'] != tag[1:]:
                       raise SystemExit(f'Published ZIP has the wrong version: {canonical}')
                   data_prefix = prefix + '.agents/skills/live2d-maker/data/'
@@ -447,7 +455,7 @@ jobs:
                           raise SystemExit(f'Unexpected runtime or temporary file in {canonical}: {relative}')
                       if parts and parts[-1] == '.env':
                           raise SystemExit(f'Private environment file in {canonical}')
-                      if len(parts) > 1 and parts[0] == '.run' and parts[1] != 'pink-doll':
+                      if len(parts) > 1 and parts[0] == '.run' and parts[1] != 'black-pink-doll':
                           raise SystemExit(f'Unexpected task in {canonical}')
                       if entry.filename.startswith(data_prefix) and not entry.filename.endswith('/'):
                           has_data = True
