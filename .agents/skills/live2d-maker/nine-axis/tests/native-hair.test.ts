@@ -658,9 +658,13 @@ test('native hair continues the same seven-round snapshot after interruption wit
         await poseStep(step);
         assert.equal(await statusOf(step[0]), 'completed');
       }
-      let turns = 0;
+      const attempts: string[] = [];
+      let softRevision: string | undefined;
       const agents = { async run(task: AgentTask) {
-        turns++;
+        const unit = task.scope!.unit;
+        const retrying = attempts.includes(unit);
+        attempts.push(unit);
+        assert.equal(!!task.resumeContext, unit !== 'initial');
         assert.equal(task.step, 'body_nine_axis_physics');
         assert.ok(!task.tools?.some(tool => tool.name === 'edit_shadows'));
         assert.ok(task.outputDirectory?.startsWith(join(taskRoot, 'workspace', 'body-nine-axis', bodyPhysicsStep)));
@@ -677,7 +681,7 @@ test('native hair continues the same seven-round snapshot after interruption wit
         };
         const { revision, groups, drivers } = await call({}, 'inspect_physics');
         assert.deepEqual(drivers, { x: 'ParamBodyAngleX', y: 'ParamBodyAngleY', angle: 'ParamBodyAngleZ' });
-        if (turns === 1) {
+        if (unit === 'initial' && !retrying) {
           const source = 'cloth-sway';
           assert.deepEqual(groups.slice(7).map((g: {id: string}) => g.id), dynamic.physics!.groups.map(g => g.id));
           const param = 'ParamCloth';
@@ -696,13 +700,20 @@ test('native hair continues the same seven-round snapshot after interruption wit
           throw Error('interrupt body physics');
         }
         assert.ok(groups.some((group: { id: string }) => group.id === 'cloth'));
-        if (turns === 3) {
-          assert.ok(task.resumeContext);
-          throw Error('interrupt body physics self check');
+        if (unit === 'garments' && !retrying) throw Error('interrupt garments');
+        if (unit === 'soft-tissue') {
+          if (!retrying) throw Error('interrupt soft tissue');
+          // The model needs no local bounce. Finish without any authoring call.
+          softRevision = revision;
+          return { text: '无需局部变形', threadId: task.step, images: [], harness: 'codex' as const };
         }
-        assert.equal(!!task.resumeContext, turns >= 4);
+        if (unit === 'combined') {
+          assert.ok(softRevision);
+          assert.equal(revision, softRevision);
+          if (!retrying) throw Error('interrupt combined');
+        }
         await view(task, ['ParamHeadInputX', 'ParamHeadInputZ', 'ParamBodyInputY', 'ParamBodyInputX',
-          'ParamBodyInputZ', 'ParamBodyPosInputX'], turns === 2);
+          'ParamBodyInputZ', 'ParamBodyPosInputX'], unit === 'initial');
         const text = '制作完成';
         return { text, threadId: task.step, images: [], harness: 'codex' as const };
       } };
@@ -711,13 +722,18 @@ test('native hair continues the same seven-round snapshot after interruption wit
       assert.equal(await statusOf(bodyPhysicsStep), 'absent');
       await assert.rejects(runBody(input, deps), /interrupt body physics/);
       await continueBody(bodyPhysicsStep);
-      await assert.rejects(runBody({ ...input, step: 'step06' }, deps), /interrupt body physics self check/);
+      await assert.rejects(runBody({ ...input, step: 'step06' }, deps), /interrupt garments/);
       assert.deepEqual(await progressOf(bodyPhysicsStep), ['initial']);
+      await assert.rejects(runBody({ ...input, recovery: 'resume' }, deps), /interrupt soft tissue/);
+      assert.deepEqual(await progressOf(bodyPhysicsStep), ['initial', 'garments']);
+      await assert.rejects(runBody({ ...input, recovery: 'continue' }, deps), /interrupt combined/);
+      assert.deepEqual(await progressOf(bodyPhysicsStep), ['initial', 'garments', 'soft-tissue']);
       await runBody({ ...input, recovery: 'resume' }, deps);
       await runBody(input, deps);
-      assert.equal(turns, 5);
+      assert.deepEqual(attempts, ['initial', 'initial', 'garments', 'garments',
+        'soft-tissue', 'soft-tissue', 'combined', 'combined']);
       assert.deepEqual(await progressOf(bodyPhysicsStep),
-        ['initial', 'garments', 'combined']);
+        ['initial', 'garments', 'soft-tissue', 'combined']);
       assert.equal(await statusOf(bodyPhysicsStep), 'completed');
       const shade = taskRoot;
       const kra = join(shade, 'character.kra'), shadows = join(shade, 'shadows.json');
@@ -851,7 +867,7 @@ test('native hair continues the same seven-round snapshot after interruption wit
         'bodyPosX');
       await rm(join(body, 'forms/cloth-sway.json'));
       await assert.rejects(runBody(input, deps), /cloth-sway\.json/);
-      turns = 0;
+      attempts.length = 0;
       await assert.rejects(runBody({ ...input, recovery: 'retry' }, deps), /interrupt body physics/);
       assert.deepEqual(await progressOf(bodyPhysicsStep), []);
       assert.equal(await statusOf(bodyShadingStep), 'absent');
@@ -871,9 +887,9 @@ test('native hair continues the same seven-round snapshot after interruption wit
       assert.equal(await statusOf(bodyPhysicsStep), 'absent');
       await runBody({ ...input, step: undefined }, fixed);
       assert.deepEqual(steps, ['body_nine_axis_xpos', 'body_nine_axis_xpos',
-        ...Array(3).fill('body_nine_axis_physics'), 'body_nine_axis_shading', 'body_nine_axis_shading', 'body_nine_axis_vtube']);
+        ...Array(4).fill('body_nine_axis_physics'), 'body_nine_axis_shading', 'body_nine_axis_shading', 'body_nine_axis_vtube']);
       assert.deepEqual(await progressOf(bodyPhysicsStep),
-        ['initial', 'garments', 'combined']);
+        ['initial', 'garments', 'soft-tissue', 'combined']);
       const fixedSources = await readCubismSources(taskRoot, { ...run.run, to: 'nine-axis' });
       assert.ok(fixedSources.rig);
       assert.equal(fixedSources.rig.vtube?.ParameterSettings.length, 6);

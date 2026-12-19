@@ -47,7 +47,7 @@ export const knowledgeSteps: readonly KnowledgeStep[] = [
   { section: 'body-nine-axis', step: bodyTiltStep, mainContinuation: ['self_check'], required: ['inspect_paramaters', 'edit_parameter', 'edit_form', 'view_rig'] },
   { section: 'body-nine-axis', step: bodyZposStep, mainContinuation: ['self_check'], required: ['inspect_paramaters', 'edit_parameter', 'edit_form', 'view_rig'] },
   { section: 'body-nine-axis', step: bodyXposStep, mainContinuation: ['self_check'], required: ['inspect_paramaters', 'edit_parameter', 'edit_form', 'view_rig'] },
-  { section: 'body-nine-axis', step: bodyPhysicsStep, mainContinuation: ['garments', 'combined'], required: ['inspect_physics', 'edit_physics', 'edit_deformer', 'view_rig'] },
+  { section: 'body-nine-axis', step: bodyPhysicsStep, mainContinuation: ['garments', 'soft-tissue', 'combined'], required: ['inspect_physics', 'edit_physics', 'edit_deformer', 'view_rig'] },
   { section: 'body-nine-axis', step: bodyShadingStep, mainContinuation: ['shading'], required: ['krita', 'edit_shadows', 'edit_deformer', 'inspect_physics', 'view_rig', 'edit_form'] },
   { section: 'body-nine-axis', step: bodyVtubeStep, required: ['inspect_paramaters', 'inspect_physics', 'edit_vtube', 'view_rig'] },
   { section: 'facial-rig', step: 'step01_artwork', required: ['krita', 'edit_shadows', 'view_bitmap', 'inspect_rig', 'edit_deformer', 'view_rig'] },
