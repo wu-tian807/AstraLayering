@@ -618,25 +618,32 @@ test('view_rig composites KRA group opacity and inherited alpha once, as in Stud
   assert.ok(Math.abs(a - 64) <= 1 && Math.min(r, g, b) > 245, 'white inherits the base alpha without a second mesh clip');
 });
 
-test('view_rig selects linked shadows and removes them with either endpoint or an explicit hide', async t => {
-  const { taskRoot, context } = await fixture(t);
-  const directory = taskRoot;
-  await mkdir(directory, { recursive: true });
-  await writeFile(join(directory, 'shadows.json'), JSON.stringify({
+test('view_rig clips a linked shadow to its receiver and removes it with either endpoint or an explicit hide', async t => {
+  const { taskRoot, context, kra } = await fixture(t);
+  // The red patch extends past the white receiver on all sides. The green
+  // caster is separate so it cannot cover either sample.
+  const xml = `<DOC><IMAGE width="128" height="128"><layers>
+    <layer uuid="{left}" name="shadow" nodetype="paintlayer"/>
+    <layer uuid="{mask}" name="receiver" nodetype="paintlayer"/>
+    <layer uuid="{right}" name="caster" nodetype="paintlayer"/>
+  </layers></IMAGE></DOC>`;
+  await writeFile(kra, zipSync({ 'maindoc.xml': strToU8(xml) }));
+  await writeFile(join(taskRoot, 'shadows.json'), JSON.stringify({
     version: 2,
-    shadows: [{ id: 'fixture-shadow', shadowLayerUuid: 'right',
-      casterLayerUuids: ['left'], receiverLayerUuids: ['body'] }],
+    shadows: [{ id: 'fixture-shadow', shadowLayerUuid: 'left',
+      casterLayerUuids: ['right'], receiverLayerUuids: ['mask'] }],
   }));
   const view = createViewRigTool(context);
-  const visible = async (hidden: string[]) => {
-    const result = await call(view, { frames: [{ params: {} }], only: ['left', 'body'], hidden, size: 64 });
-    // The linked shadow occupies the right layer's bounds in the rendered image.
-    return (await alphaAt(result.savedPath, 46, 18))[3] > 0;
+  const sample = async (hidden: string[]) => {
+    const result = await call(view, { frames: [{ params: {} }], only: ['right', 'mask'], hidden, size: 128 });
+    assert.equal((await alphaAt(result.savedPath, 26, 34))[3], 0, 'no shadow outside the receiver');
+    return alphaAt(result.savedPath, 34, 34);
   };
-  assert.ok(await visible([]));
-  assert.ok(!await visible(['left']));
-  assert.ok(!await visible(['body']));
-  assert.ok(!await visible(['right']));
+  const [r, g, b, a] = await sample([]);
+  assert.ok(r > 200 && g < 100 && b < 100 && a === 255, 'linked shadow over the receiver');
+  assert.deepEqual(await sample(['right']), [255, 255, 255, 255], 'caster hidden');
+  assert.equal((await sample(['mask']))[3], 0, 'receiver hidden');
+  assert.deepEqual(await sample(['left']), [255, 255, 255, 255], 'shadow hidden');
 });
 
 test('edit_form applies existing geometry to a pose before local refinements', async t => {
