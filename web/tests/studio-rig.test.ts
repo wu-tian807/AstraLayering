@@ -9,6 +9,7 @@ import { strToU8, zipSync } from 'fflate';
 import sharp from 'sharp';
 import { openPage } from './browser-page.ts';
 import { startWorkbench } from './workbench-server.ts';
+import { createCoreLocator, readMoc } from '../moc3.ts';
 import { isStudioPath, studioProject } from '../studio-project.ts';
 import { initialAngleSnapshot } from '../../.agents/skills/live2d-maker/nine-axis/tests/head-fixture.ts';
 import { createViewRigTool } from '../../.agents/skills/live2d-maker/shared/tools/view_rig/index.ts';
@@ -1178,6 +1179,133 @@ test('Studio lists both upstream groups on a mixed physics input', async t => {
   assert.match(await page.locator('#physics-group-kind').textContent() ?? '', /混合/);
   const input = await page.locator('#physics-inputs').innerText();
   for (const label of ['ParamShared', '混合', '呼吸', '转头']) assert.ok(input.includes(label), input);
+});
+
+test('Studio reads hold and toggle from the snapshot and matches native geometry to the same solved input', async t => {
+  const page = await openPage(t);
+  if (!page) return;
+  const f = await createCubismFixture(t, { withPhysics: true });
+  f.snapshot.motions = { version: 1, kind: 'motions', motions: [
+    { id: 'pose', name: 'Pose', role: 'trigger', source: 'sample', fadeIn: 0 },
+  ] };
+  f.snapshot.animations = new Map([['sample', {
+    Version: 3 as const, Meta: { Duration: .1, Fps: 30, Loop: false, AreBeziersRestricted: true, CurveCount: 1,
+      TotalSegmentCount: 1, TotalPointCount: 2, UserDataCount: 0, TotalUserDataSize: 0 },
+    Curves: [{ Target: 'Parameter' as const, Id: 'ParamBlush', Segments: [0, 0, 0, .1, 1] }],
+  }]]);
+  f.snapshot.vtube = { ...f.snapshot.vtube, ParameterSettings: [], Hotkeys: [
+    { Action: 'TriggerAnimation', File: 'pose.motion3.json', StopsOnLastFrame: true },
+  ] };
+  await saveStepSnapshot(f.project, f.stepDir, f.snapshot);
+  const { url } = await startWorkbench(t, { defaultDir: f.dir, settingsPath: join(f.root, 'settings.json') });
+  await page.goto(url + '/studio?folder=' + encodeURIComponent(f.project) + '&workspace=rig');
+  await page.waitForSelector('#moc3-open');
+  await page.click('#motions-tab');
+  const pose = page.locator('#rig-triggers [data-motion-id="pose"]');
+  await pose.getByRole('button', { name: 'Pose' }).click();
+  await pose.getByText('保持中').waitFor();
+  assert.equal(await page.evaluate(() => (window as any).studioDiagnostics().rig.params.ParamBlush), 1);
+  await pose.getByRole('button', { name: 'Pose' }).click();
+  await page.waitForFunction(() => (window as any).studioDiagnostics().rig.params.ParamBlush === 0);
+
+  const native = await page.evaluate(async () => {
+    const path = '/studio/moc3-compare.js';
+    const { nativeFrame, physicsCopies } = await import(path);
+    const output = (Id: string) => ({ Destination: { Id }, VertexIndex: 2, Type: 'X', Weight: 100, Scale: 1 });
+    const links = physicsCopies({ PhysicsSettings: [{ Output: [output('A'), output('ParamBlendLink1')] }] }, new Set(['A']));
+    const data = new Float32Array([1, 0, 1, 1, 1, 1, 0, 0, 0, 0, 0, -.25, .125]);
+    new Uint32Array(data.buffer)[10] = 2;
+    const frame = nativeFrame({ origin: [32, 32], ppu: 64, drawables: [
+      { id: 'mask', uvs: [0, 0], masks: ['other'], flags: 10 },
+    ] }, data.buffer);
+    const d = frame.drawables[0];
+    return { links, xy: [...d.positions], visible: d.visible, opacity: d.opacity, mask: d.maskOpacity, blend: d.blendMode, clip: d.clip };
+  });
+  assert.deepEqual(native, { links: [['ParamBlendLink1', 'A']], xy: [16, 24], visible: false, opacity: 1, mask: 1,
+    blend: 'multiply', clip: { by: ['other'], invert: true } });
+  const invalid = await page.request.post(url + '/api/studio/moc3/open', { data: Buffer.from('invalid'),
+    headers: { 'Content-Type': 'application/octet-stream' } });
+  assert.equal(invalid.status(), 400);
+});
+
+test('MOC3 input packet accepts large keyform tables and still bounds chunked uploads', async () => {
+  const block = Buffer.alloc(1024 * 1024);
+  const upload = (blocks: number) => ({
+    headers: { 'content-type': 'application/octet-stream' },
+    async *[Symbol.asyncIterator]() {
+      yield Buffer.from('MO');
+      yield Buffer.from('C3');
+      for (let i = 0; i < blocks; i++) yield block;
+    },
+  });
+  const packet = await readMoc(upload(82));
+  assert.equal(packet.length, 82 * block.length + 8);
+  assert.equal(packet.readUInt32LE(), packet.length - 4);
+  assert.equal(packet.toString('ascii', 4, 8), 'MOC3');
+  await assert.rejects(readMoc(upload(256)), /256 MiB/);
+});
+
+test('MOC3 comparison loads a folder, draws the matched frame in each mode and closes the Core session', async t => {
+  const page = await openPage(t);
+  if (!page) return;
+  const f = await createCubismFixture(t);
+  const folder = join(f.root, 'VTube Studio');
+  await mkdir(folder);
+  const library = join(folder, process.platform === 'win32' ? 'Live2DCubismCore.dll'
+    : process.platform === 'darwin' ? 'Live2DCubismCore.bundle' : 'libLive2DCubismCore.so');
+  await writeFile(library, 'test');
+  const coreLocator = createCoreLocator(async file => file === library, async function* () {});
+  const { url } = await startWorkbench(t, { defaultDir: f.dir, settingsPath: join(f.root, 'settings.json'), coreLocator });
+  const pack = join(f.root, 'runtime');
+  await mkdir(pack);
+  await writeFile(join(pack, 'runtime.model3.json'), JSON.stringify({ FileReferences: {
+    Moc: 'runtime.moc3', Textures: ['page.png'],
+  } }));
+  await writeFile(join(pack, 'runtime.moc3'), 'stub');
+  await writeFile(join(pack, 'page.png'), await pngBytes('#00ff00'));
+  // Keep the browser test independent of the optional, locally installed SDK.
+  await page.route('**/api/studio/moc3/open', route => route.fulfill({ json: { session: 'stub', model: {
+    canvas: [64, 64], origin: [32, 32], ppu: 64, params: f.snapshot.parameters.parameters.map(p => p.id),
+    drawables: [{ id: 'part', flags: 4, textureId: 0, masks: [], uvs: [0, 0, 1, 0, .5, 1], indices: [0, 1, 2] }],
+  } } }));
+  const frame = new Float32Array([1, 0, 1, 1, 1, 1, 0, 0, 0, 0, 0, -.5, -.5, .5, -.5, 0, .5]);
+  new Uint32Array(frame.buffer)[10] = 1;
+  await page.route('**/api/studio/moc3/frame', route => route.fulfill({ body: Buffer.from(frame.buffer) }));
+  await page.goto(url + '/studio?folder=' + encodeURIComponent(f.project) + '&workspace=rig');
+  await page.waitForSelector('#moc3-open');
+  await page.click('#moc3-open');
+  await page.waitForSelector('#settings-dialog[open] #settings-cubismCore');
+  assert.ok(await page.locator('[data-scan="cubismCore"]').isVisible());
+  await page.fill('#settings-cubismCore', folder);
+  await page.click('[data-pick="cubismCore"]');
+  await page.waitForSelector('#picker-dialog .picker-path');
+  await page.click('#picker-dialog [data-choose]');
+  const picker = page.waitForEvent('filechooser');
+  await page.click('#settings-dialog .primary');
+  await (await picker).setFiles(pack);
+  const saved = await (await page.request.get(url + '/api/settings')).json();
+  assert.equal(saved.cubismCore, library);
+  await page.waitForSelector('#moc3-output', { state: 'visible' });
+  await page.selectOption('#moc3-mode', 'overlay');
+  await page.locator('#moc3-opacity').fill('100');
+  await page.waitForFunction(() => {
+    const canvas = document.querySelector<HTMLCanvasElement>('#moc3-output')!;
+    const [r, g, b] = canvas.getContext('2d')!.getImageData(canvas.width / 2, canvas.height / 2, 1, 1).data;
+    return r < 10 && g > 245 && b < 10;
+  });
+  await page.selectOption('#moc3-mode', 'diff');
+  await page.waitForFunction(() => {
+    const canvas = document.querySelector<HTMLCanvasElement>('#moc3-output')!;
+    return canvas.getContext('2d')!.getImageData(0, 0, 1, 1).data[0] === 0;
+  });
+  const close = page.waitForRequest('**/api/studio/moc3/close');
+  await page.click('#moc3-close');
+  assert.equal((await close).postDataJSON().session, 'stub');
+  assert.ok(await page.locator('#moc3-output').isHidden());
+  const next = page.waitForEvent('filechooser');
+  await page.click('#moc3-open');
+  await next;
+  assert.ok(await page.locator('#settings-dialog').isHidden());
 });
 
 test('Studio plays inherited idle, toggles it independently and triggers and auditions clips on the live rig', async t => {

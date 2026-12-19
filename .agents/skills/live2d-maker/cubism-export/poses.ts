@@ -11,7 +11,7 @@ export type Axis = { parameter: string; keys: number[]; native: number[]; index:
 export type Form = { keys: number[]; positions: Point[]; opacity?: number; drawOrder?: number;
   multiplyColor?: [number, number, number]; screenColor?: [number, number, number] };
 type RotationForm = { keys: number[]; origin: Point; angle: number; scale: number };
-type DeformerMorph<T> = { parameter: string; keys: number[]; baseIndex: number; deltas: T[] };
+type DeformerMorph<T> = { parameter: string; keys: number[]; baseIndex: number; deltas: T[]; opacityDeltas?: number[] };
 type Parent = { id: string; pivot: Point };
 type DeformerBase = { id: string; runtimeId: string; name: string; partId: string; parentId: string; axes: Axis[] };
 export type Deformer = DeformerBase & (

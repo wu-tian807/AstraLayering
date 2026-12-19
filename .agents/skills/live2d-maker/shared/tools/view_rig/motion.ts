@@ -124,7 +124,7 @@ export function planPreview(snapshot: StepSnapshot, keys: Key[], scope: PreviewS
     (i > 0 && ticks[i] <= ticks[i - 1]))) throw Error('Use increasing times from 0 to at most 12 seconds, at least one frame apart');
   const solver = snapshot.physics && createPhysicsRuntime(snapshot.physics, snapshot.parameters);
   const player = snapshot.motions?.motions.some(ref => ref.role === 'idle')
-    ? createMotionPlayer(snapshot.motions, snapshot.animations!) : undefined;
+    ? createMotionPlayer(snapshot.motions, snapshot.animations!, snapshot.vtube) : undefined;
   function animated(input: Values, dt: number) {
     let raw = drivers(input, 1 / fps);
     if (player) {

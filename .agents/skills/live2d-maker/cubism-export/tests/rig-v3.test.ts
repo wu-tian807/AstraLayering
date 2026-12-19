@@ -230,11 +230,11 @@ test('completed v3 KRA, group masking, native parameters and physics reach the C
   assert.equal(vts.Hotkeys[2].Action, 'ToggleExpression');
   assert.equal(vts.Hotkeys[2].File, 'angry.exp3.json');
   assert.equal(vts.Hotkeys[2].Name, 'Angry');
-  const previous = { ...vts.Hotkeys[1], File: waveFile, Name: 'Existing shortcut' };
+  const previous = { ...vts.Hotkeys[1], File: 'Folder\\WAVE.Motion3.JSON', Name: 'Existing shortcut', IsActive: false, FadeSecondsAmount: .3 };
   const updated = runtimeVtube('physics', { ...ir.vtube!, Hotkeys: [existing, previous] }, true,
     { triggers: [{ file: waveFile, name: 'Wave' }] });
   assert.deepEqual(updated.Hotkeys, [existing, { ...previous, File: 'wave.motion3.json' }]);
-  assert.equal(previous.File, waveFile);
+  assert.equal(previous.File, 'Folder\\WAVE.Motion3.JSON');
   assert.equal(vts.Hotkeys[1].Name, 'Wave');
   assert.deepEqual(driven.vtube.Hotkeys, [existing]);
   for (const id of ['ParamBodyPosX', 'ParamBodyPosInputX', 'ParamBodyPosZ']) {
@@ -272,6 +272,32 @@ test('completed v3 KRA, group masking, native parameters and physics reach the C
   const native = await runCubismWasm({ ...request, model: hybridModel, format: 'moc3', operation: 'encode' }, textures);
   assert.equal(native.bytes[4], 5);
   assert.ok(native.bytes.includes(Buffer.from(roll.runtimeId + '\0')));
+
+  // Author a child before its parent. Its translation rotates with the
+  // parent and a pure additive joint has just one rest form.
+  const joints = structuredClone(rotated);
+  joints.deformers.deformers[0].parent = 'Wrist';
+  joints.deformers.deformers.unshift({ id: 'Wrist', parent: 'Roll', kind: 'rotation', pivot: [36, 33] });
+  joints.parameters.parameters.push({ id: 'Drive', min: 0, max: 1, default: 0 });
+  joints.parameters.bindings.push({ id: 'drive', mode: 'blend', source: 'motion',
+    axes: [{ parameterId: 'Drive', keys: [0, 1] }], keyforms: { 0: 'rest', 1: 'forward' } });
+  joints.forms.get('motion')!.poses.forward = { Wrist: { rotation: { translate: [7, 5], angle: -30 } } };
+  const chain = prepareRigPoses(joints, [], 'hybrid');
+  const tip: typeof hairMesh = { ...hairMesh, parentId: '', morphs: [], axes: [], forms: [], clipBy: [] };
+  chain.bake(new Map([[hair, { ...target, bounds: [...target.bounds], paintBounds: [...target.paintBounds],
+    mesh: tip, groupMask: false }]]), true);
+  const [shoulder, wrist] = chain.deformers;
+  assert.ok(shoulder.kind === 'rotation' && wrist.kind === 'rotation');
+  assert.equal(wrist.parentId, shoulder.id);
+  assert.equal(tip.parentId, wrist.id);
+  assert.deepEqual(wrist.forms[0].origin, [8, 12]);
+  assert.deepEqual(wrist.morphs![0].deltas[1].origin, [7, -5]);
+  assert.ok(Math.abs(wrist.morphs![0].deltas[1].angle - 30) < 1e-6);
+  assert.deepEqual(tip.vertices[0], [-36, 33]);
+  const encodedChain = await runCubismWasm({ ...request, format: 'moc3', operation: 'encode',
+    model: { ...hybridModel, meshes: [tip], parameters: chain.parameters, deformers: chain.deformers,
+      physics: chain.physics?.persistent } }, textures);
+  assert.ok(encodedChain.bytes.includes(Buffer.from(wrist.runtimeId + '\0')));
 
   // A moving aperture and its contents must share the same native root even
   // when an independent BlendShape changes the pivot in parent coordinates.
@@ -415,6 +441,27 @@ test('completed v3 KRA, group masking, native parameters and physics reach the C
     hidden: false, groupMask: false }]]), true);
   assert.deepEqual(shadowMesh.axes.map(axis => axis.parameter), [withShade.parameters.at(-1)!.id]);
   assert.deepEqual(shadowMesh.forms.map(f => f.opacity), [.8, 0, 0]);
+  const draft = prepareRigPoses(shaded, [], 'bake');
+  const placeholder = { ...hairMesh, axes: [], forms: [], parentId: '', morphs: [] } as typeof hairMesh;
+  draft.bake(new Map([[hair, { mesh: placeholder, bounds: [0, 0, 64, 64], paintBounds: [0, 0, 64, 64],
+    hidden: false, groupMask: false }]]), false);
+  assert.deepEqual(placeholder.forms.map(f => f.opacity), shadowMesh.forms.map(f => f.opacity));
+  assert.equal(draft.deformers.length, 0);
+  // A local shape can close at the center while its four corners stay fixed.
+  const detail = structuredClone(shaded);
+  detail.deformers.layerOverrides = { [hair]: { mesh: [2, 2] } };
+  detail.forms.get('motion')!.poses.right = { [hair]: {
+    cols: 2, rows: 2, points: [[0, 0], [32, 0], [64, 0], [0, 32], [32, 37], [64, 32], [0, 64], [32, 64], [64, 64]],
+  } };
+  const detailed = prepareRigPoses(detail, [], 'hybrid');
+  detailed.bake(new Map([[hair, { mesh: structuredClone(placeholder), bounds: [0, 0, 64, 64],
+    paintBounds: [0, 0, 64, 64], hidden: false, groupMask: false }]]), true);
+  const surface = detailed.deformers.find(d => d.kind === 'warp' && d.axes.length === 2);
+  assert.ok(surface?.kind === 'warp' && surface.columns === 2 && surface.rows === 2);
+  const rest = surface.forms.find(f => f.keys.every(k => k === 0))!;
+  const changed = surface.forms.find(f => f.keys.every(k => k === 6))!;
+  assert.deepEqual(rest.positions[0], changed.positions[0]);
+  assert.notDeepEqual(rest.positions[4], changed.positions[4]);
   // Without a physics boundary the same grid must remain fully materialized.
   const flat = prepareRigPoses({ ...layered, physics: undefined }, [], 'bake');
   const unparented = { ...hairMesh, parentId: '', morphs: [] };

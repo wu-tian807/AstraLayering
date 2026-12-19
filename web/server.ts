@@ -33,6 +33,7 @@ import { exportCompletedRun } from '../.agents/skills/live2d-maker/workflow/expo
 import { buildCubism, CubismPolicyError, cubismChoices, inspectCubism } from '../.agents/skills/live2d-maker/cubism-export/export-cubism.ts';
 import { LayerCompositor } from './layer-compositor.ts';
 import { artifactVersion, isStudioPath, studioProject, studioFile } from './studio-project.ts';
+import { createCoreLocator, Moc3Sessions } from './moc3.ts';
 import { RigMaterials, type RigLayerExporter } from './rig-materials.ts';
 import { studioCatalog, studioAsset, studioReviews, saveStudioReview } from './studio.ts';
 import { createUpdateCheck } from './update-check.ts';
@@ -91,7 +92,7 @@ function sizeFromImage({ width, height }: { width?: number; height?: number }) {
 }
 
 // Global web settings supply defaults for new tasks.
-type Settings = { directory: string; krita?: string; knowledge?: string };
+type Settings = { directory: string; krita?: string; cubismCore?: string; knowledge?: string };
 export async function createWorkbench({ settingsPath = join(root, '.web/settings.json'), defaultDir = runsDirectory,
   start = launch, environment = createEnvironmentConfig(), kritaCheck = workflowKrita,
   upscale = createUpscaleEnvironmentCheck(),
@@ -100,15 +101,17 @@ export async function createWorkbench({ settingsPath = join(root, '.web/settings
     await preflightTaskInputs(options, undefined, { retryVideo: retry ? 'task' : undefined });
   },
   kritaScan = createSoftwareScan('krita'),
+  cubismCoreScan = createSoftwareScan('cubism-core'), coreLocator = createCoreLocator(),
   rigExporter,
   updates = createUpdateCheck({ cachePath: join(dirname(settingsPath), 'update-check.json') }) }: {
   settingsPath?: string; defaultDir?: string; start?: typeof launch; environment?: ReturnType<typeof createEnvironmentConfig>;
   kritaCheck?: KritaCheck; preflight?: (options: TaskOptions, retry?: boolean) => Promise<unknown>;
   kritaScan?: ReturnType<typeof createSoftwareScan>;
+  cubismCoreScan?: ReturnType<typeof createSoftwareScan>; coreLocator?: ReturnType<typeof createCoreLocator>;
   rigExporter?: RigLayerExporter;
   upscale?: UpscaleEnvironmentCheck;
   updates?: ReturnType<typeof createUpdateCheck> } = {}) {
-  const scans = new Map([['/api/krita-scan', kritaScan]]);
+  const scans = new Map([['/api/krita-scan', kritaScan], ['/api/cubism-core-scan', cubismCoreScan]]);
   async function validateDir(path: string) {
     if (typeof path !== 'string' || !isAbsolute(path)) throw new Error('运行目录必须是绝对路径');
     await mkdir(path, { recursive: true });
@@ -131,7 +134,7 @@ export async function createWorkbench({ settingsPath = join(root, '.web/settings
   // An empty string clears an optional field; an absent one keeps it.
   async function validateSettings(value: any, previous?: Settings): Promise<Settings> {
     const next: Settings = { directory: await validateDir(value.directory) };
-    for (const [key, validate] of [['krita', validateKrita], ['knowledge', validateKnowledge]] as const) {
+    for (const [key, validate] of [['krita', validateKrita], ['knowledge', validateKnowledge], ['cubismCore', coreLocator.selected]] as const) {
       const given = value[key];
       if (given === undefined) { if (previous?.[key]) next[key] = previous[key]; continue; }
       if (typeof given !== 'string') throw new Error(key + ' 必须是路径');
@@ -146,6 +149,7 @@ export async function createWorkbench({ settingsPath = join(root, '.web/settings
     const saved = JSON.parse(await readFile(settingsPath, 'utf8'));
     settings = { directory: await validateDir(saved.directory),
       ...(typeof saved.krita === 'string' && saved.krita ? { krita: saved.krita } : {}),
+      ...(typeof saved.cubismCore === 'string' && saved.cubismCore ? { cubismCore: saved.cubismCore } : {}),
       ...(typeof saved.knowledge === 'string' && saved.knowledge ? { knowledge: saved.knowledge } : {}) };
   }
   catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error; }
@@ -192,10 +196,31 @@ export async function createWorkbench({ settingsPath = join(root, '.web/settings
   const thumbnails = new SVGThumbnails();
   const kraPreviews = new KRAPreviews();
   const rigMaterials = new RigMaterials(studioKrita, rigExporter);
+  // Serialize automatic cache updates with manual saves, including changes
+  // to other settings made during discovery.
+  let writing = Promise.resolve();
+  function saveSettings(update: () => Promise<Settings>) {
+    const save = writing.then(async () => {
+      const next = await update();
+      if (next !== settings) { await atomicJSON(settingsPath, next); settings = next; }
+    });
+    writing = save.catch(() => {});
+    return save;
+  }
+  async function locateCore() {
+    const saved = settings.cubismCore;
+    const path = await coreLocator.find(saved);
+    if (path && path !== saved) {
+      await saveSettings(async () => settings.cubismCore === saved ? { ...settings, cubismCore: path } : settings);
+    }
+    return settings.cubismCore === saved ? path : settings.cubismCore;
+  }
+  const moc3 = new Moc3Sessions();
   const rigSnapshotJson = new WeakMap<object, Buffer>();
   const server = createServer(async (request, response) => {
     const url = new URL(request.url ?? '/', 'http://localhost'), path = url.pathname;
     const requestDir = settings.directory;
+    const local = ['::1', '127.0.0.1', '::ffff:127.0.0.1'].includes(request.socket.remoteAddress ?? '');
     response.setHeader('Cache-Control', 'no-store');
     response.setHeader('X-Content-Type-Options', 'nosniff');
     const json = (value: unknown, status = 200) => { response.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8' }); response.end(JSON.stringify(value)); };
@@ -206,6 +231,26 @@ export async function createWorkbench({ settingsPath = join(root, '.web/settings
         const origin = request.headers.origin;
         if ((origin && new URL(origin).host !== request.headers.host) || request.headers['sec-fetch-site'] === 'cross-site') {
           json({ error: '不接受跨站运行操作' }, 403); return;
+        }
+        if (path.startsWith('/api/studio/moc3/')) {
+          if (!local) {
+            json({ error: 'MOC3 对照仅限本机' }, 403); return;
+          }
+          if (path === '/api/studio/moc3/open') {
+            const data = await moc3.open(request, locateCore);
+            if (response.destroyed) { moc3.close(data.session); return; }
+            response.once('close', () => { if (!response.writableFinished) moc3.close(data.session); });
+            json(data, 201); return;
+          }
+          const { session, params } = await body(request);
+          if (path === '/api/studio/moc3/locate') { json({ available: Boolean(await locateCore()) }); return; }
+          if (path === '/api/studio/moc3/close') { moc3.close(session); json({}); return; }
+          if (path === '/api/studio/moc3/frame') {
+            const data = await moc3.frame(session, params);
+            response.writeHead(200, { 'Content-Type': 'application/octet-stream' });
+            response.end(data); return;
+          }
+          json({ error: 'Not found' }, 404); return;
         }
         if (path.startsWith('/api/studio/layers/')) {
           if (path === '/api/studio/layers/open') {
@@ -242,8 +287,12 @@ export async function createWorkbench({ settingsPath = join(root, '.web/settings
           return;
         }
         if (path === '/api/settings') {
-          const next = await validateSettings(value, settings);
-          await atomicJSON(settingsPath, next); settings = next; json({ ...settings, defaults }); return;
+          if (!local && value.cubismCore !== undefined) {
+            if (value.cubismCore !== (settings.cubismCore ?? '')) { json({ error: 'Cubism Core 设置仅限本机' }, 403); return; }
+            delete value.cubismCore;
+          }
+          await saveSettings(() => validateSettings(value, settings));
+          json({ ...settings, defaults }); return;
         }
         const scan = scans.get(path);
         if (scan) {
@@ -421,6 +470,9 @@ export async function createWorkbench({ settingsPath = join(root, '.web/settings
             if (path.endsWith('/inspect')) { json(await inspectCubism(options)); return; }
             const result = await buildCubism(options);
             const editor = options.format === 'cmo3', filename = name + (editor ? '.cmo3' : '-moc3.zip');
+            const shadows = new Set(result.report.diagnostics.filter(item => item.code === 'SHADOW_INDEPENDENT_SOURCES')
+              .map(item => item.objectId));
+            if (shadows.size) response.setHeader('X-Astra-Shadow-Review', String(shadows.size));
             if (result.report.diagnostics.some(item => item.code === 'ICON_SKIPPED')) response.setHeader('X-Astra-Icon', 'skipped');
             response.writeHead(200, {
               'Content-Type': editor ? 'application/octet-stream' : 'application/zip', 'Content-Length': result.bytes.length,
@@ -615,7 +667,7 @@ export async function createWorkbench({ settingsPath = join(root, '.web/settings
       for (const name of ['index.js', 'uv-grid.js', 'glue.js', 'validate.js', 'physics.js', 'motion.js', 'expression.js', 'evaluate.js', 'vtube.js', 'mutate.js', 'paint.js', 'render.js', 'shadow-visibility.js']) {
         staticFiles['/studio/deformer/' + name] = '../.agents/skills/live2d-maker/shared/deformer/' + name;
       }
-      for (const name of ['document-loader.js', 'document-worker.js', 'layer-panel.js', 'layer-model.js', 'head-visibility.js', 'surface-preview.js', 'surface-worker.js', 'surface-coverage.js', 'part-maps.js', 'harmonic-fill.js', 'projection-model.js', 'projection-panel.js', 'drive-graph.js', 'motion-panel.js', 'rig-renderer.js', 'rig-paint.js', 'rig-panel.js', 'vtuber-panel.js', 'physics-panel.js', 'camera-focus.js', 'nine-axis-follow.js', 'project-discovery.js', 'project-document.js', 'presentation.js']) staticFiles['/studio/' + name] = 'studio/' + name;
+      for (const name of ['moc3-compare.js', 'document-loader.js', 'document-worker.js', 'layer-panel.js', 'layer-model.js', 'head-visibility.js', 'surface-preview.js', 'surface-worker.js', 'surface-coverage.js', 'part-maps.js', 'harmonic-fill.js', 'projection-model.js', 'projection-panel.js', 'drive-graph.js', 'motion-panel.js', 'rig-renderer.js', 'rig-paint.js', 'rig-panel.js', 'vtuber-panel.js', 'physics-panel.js', 'camera-focus.js', 'nine-axis-follow.js', 'project-discovery.js', 'project-document.js', 'presentation.js']) staticFiles['/studio/' + name] = 'studio/' + name;
       if (!staticFiles[path]) { json({ error: 'Not found' }, 404); return; }
       const type = path.endsWith('.js') ? 'text/javascript' : path.endsWith('.css') ? 'text/css' : 'text/html';
       // The shell is identical for every project. Allow history navigation to
@@ -631,7 +683,7 @@ export async function createWorkbench({ settingsPath = join(root, '.web/settings
   });
   const stopScans = () => { for (const scan of scans.values()) scan.stop(); };
   const disposeLayers = () => Promise.allSettled([compositor.dispose(), rigMaterials.dispose()]);
-  server.once('close', () => { void disposeLayers(); stopScans(); });
+  server.once('close', () => { moc3.dispose(); void disposeLayers(); stopScans(); });
   return Object.assign(server, { disposeLayers, stopScans });
 }
 if (import.meta.main) {

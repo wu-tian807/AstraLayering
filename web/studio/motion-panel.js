@@ -159,7 +159,7 @@ export class MotionPanel {
       head.className = 'motion-card-head';
       const title = document.createElement('strong');
       title.textContent = desc.name;
-      const badge = makeChip('trigger · 触发', 'chip-trigger');
+      const badge = makeChip(desc.hold ? '保持末帧' : 'trigger · 触发', 'chip-trigger');
       head.append(title, badge);
 
       const meta = document.createElement('div');
@@ -173,7 +173,7 @@ export class MotionPanel {
       const playBtn = document.createElement('button');
       playBtn.type = 'button';
       playBtn.textContent = desc.name;
-      playBtn.title = `触发播放 ${desc.name}`;
+      playBtn.title = desc.hold ? '再按一次取消，切换时按动作配置过渡' : `触发播放 ${desc.name}`;
       playBtn.onclick = () => {
         this.runtime.triggerMotion(desc.id);
         this.sync();
@@ -189,7 +189,7 @@ export class MotionPanel {
 
       card.append(head, meta, actions);
       triggerList.append(card);
-      this.triggerCards.set(desc.id, { card, stopBtn });
+      this.triggerCards.set(desc.id, { card, stopBtn, playBtn, badge, hold: desc.hold });
     }
 
     droppedList.replaceChildren();
@@ -248,7 +248,14 @@ export class MotionPanel {
         }
       } else {
         const entry = this.triggerCards.get(s.id);
-        if (entry) entry.stopBtn.disabled = !s.playing;
+        if (entry) {
+          entry.stopBtn.disabled = !s.playing;
+          if (entry.hold) {
+            entry.playBtn.setAttribute('aria-pressed', String(s.playing));
+            const label = s.held ? '保持中' : s.playing ? '播放中' : '保持末帧';
+            if (entry.badge.textContent !== label) entry.badge.textContent = label;
+          }
+        }
       }
     }
     const idleCount = $('#motions-idle-count');

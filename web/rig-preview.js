@@ -259,7 +259,7 @@ export class RigPreview {
       this.applyHeadVisibility();
       const isolated = this.sectionPrefix === 'body-nine-axis' || this.sectionPrefix === 'facial-rig';
       this.motionPlayer = !isolated && data.motions?.motions.some(ref => ref.role === 'idle')
-        ? createMotionPlayer(data.motions, new Map(Object.entries(data.animations))) : null;
+        ? createMotionPlayer(data.motions, new Map(Object.entries(data.animations)), data.vtube) : null;
       this.expressionPlayer = !isolated && data.expressions?.expressions.some(ref => ref.defaultActive)
         ? createExpressionPlayer(data.expressions, new Map(Object.entries(data.expressionDocs ?? {}))) : null;
       this.motionDefaults = Object.fromEntries(parameters.parameters.map(p => [p.id, p.default]));

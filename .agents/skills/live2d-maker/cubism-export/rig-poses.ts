@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { constants } from 'node:buffer';
 import { isDeepStrictEqual } from 'node:util';
-import { createRigEvaluator } from '../shared/deformer/evaluate.js';
+import { createRigEvaluator, topologicalOrder } from '../shared/deformer/evaluate.js';
 import { resolveGroup, rigGeometry } from '../shared/deformer/mutate.js';
 import type { Bbox, EvaluatedDrawable, ParameterBinding, StepSnapshot, Vec2 } from '../shared/deformer/types.js';
 import { groupMaskGeometry } from '../shared/deformer/uv-grid.js';
@@ -52,11 +52,33 @@ export function prepareRigPoses(source: StepSnapshot, diagnostics: Diagnostic[],
   const meshes = new Set(snapshot.layers.filter(l => l.nodeType === 'paintlayer').map(l => l.uuid));
   const opacityByMesh = new Map<string, Set<string>>();
   const appearanceParamIds = new Set<string>();
+  const tracksByNode = new Map<string, Set<ParameterBinding>>();
+  const visibilityNodes = new Set<string>();
+  const appearanceAxes = new Map<string, Set<string>>();
+  const pointAxes = new Map<string, Set<string>>();
+  const targetsByBinding = new Map<ParameterBinding, Set<string>>();
   for (const binding of bindings) {
-    if (binding.mode !== 'blend') continue;
+    const targets = new Set<string>();
+    targetsByBinding.set(binding, targets);
     const group = resolveGroup(snapshot.forms, binding.source);
     for (const name of new Set(Object.values(binding.keyforms))) {
       for (const [id, form] of Object.entries(group.poses[name] ?? {})) {
+        targets.add(id);
+        if (!tracksByNode.has(id)) tracksByNode.set(id, new Set());
+        tracksByNode.get(id)!.add(binding);
+        if (form.visible !== undefined) visibilityNodes.add(id);
+        if (form.points && meshes.has(id)) {
+          if (!pointAxes.has(id)) pointAxes.set(id, new Set());
+          for (const axis of binding.axes) pointAxes.get(id)!.add(axis.parameterId);
+        }
+        if (form.visible !== undefined || form.opacity !== undefined || form.drawOrder !== undefined
+          || form.multiplyColor || form.screenColor) {
+          if (!appearanceAxes.has(id)) appearanceAxes.set(id, new Set());
+          for (const { parameterId } of binding.axes) {
+            appearanceAxes.get(id)!.add(parameterId);
+          }
+        }
+        if (binding.mode !== 'blend') continue;
         if (form.visible !== undefined || form.drawOrder !== undefined || form.multiplyColor || form.screenColor ||
           (form.opacity !== undefined && !meshes.has(id))) {
           for (const axis of binding.axes) appearanceParamIds.add(axis.parameterId);
@@ -74,6 +96,27 @@ export function prepareRigPoses(source: StepSnapshot, diagnostics: Diagnostic[],
   for (const ids of opacityByMesh.values()) {
     for (const id of ids) if (!separateOpacity.has(id)) appearanceParamIds.add(id);
   }
+  const definitions = new Map(snapshot.deformers.deformers.map(node => [node.id, node]));
+  // A constrained rotation needs its weight in local space, before the next
+  // joint rotates. Use the joint's own existing grid when it covers every
+  // controlling axis. Leave shared mesh/physics BlendShapes unchanged.
+  const localConstraints = new Set<ParameterBinding>();
+  if (mode === 'hybrid' && !snapshot.deformers.glues?.length) {
+    const shared = new Set<string>();
+    for (const [id, tracks] of tracksByNode) {
+      if (definitions.get(id)?.kind === 'rotation') continue;
+      for (const track of tracks) for (const axis of track.axes) shared.add(axis.parameterId);
+    }
+    for (const [track, targets] of targetsByBinding) {
+      if (!track.constraints?.length || track.axes.length !== 1 || !targets.size) continue;
+      const driver = track.axes[0].parameterId;
+      if (shared.has(driver)) continue;
+      const covered = track.constraints.every(c => ordinary.has(c.parameterId) && [...targets].every(id =>
+        [...tracksByNode.get(id)!].some(t => t.axes.some(a => a.parameterId === c.parameterId))));
+      if (covered) localConstraints.add(track);
+    }
+    for (const track of localConstraints) ordinary.add(track.axes[0].parameterId);
+  }
   const parameters = specs.map((spec): Parameter => ({
     id: randomUUID(), runtime_id: spec.id, name: spec.name ?? spec.id,
     minimum: spec.min, maximum: spec.max, default_value: spec.default, repeat: spec.repeat,
@@ -84,33 +127,12 @@ export function prepareRigPoses(source: StepSnapshot, diagnostics: Diagnostic[],
   }));
   const byParameter = new Map(parameters.map(parameter => [parameter.runtime_id, parameter]));
   const layers = new Map(snapshot.layers.map(layer => [layer.uuid, layer]));
-  const definitions = new Map(snapshot.deformers.deformers.map(node => [node.id, node]));
   const glueByMesh = new Map<string, typeof glues>();
   const glues = snapshot.deformers.glues ?? [];
   for (const glue of glues) {
     for (const id of [glue.meshA, glue.meshB]) {
       if (!glueByMesh.has(id)) glueByMesh.set(id, []);
       glueByMesh.get(id)!.push(glue);
-    }
-  }
-  const tracksByNode = new Map<string, Set<ParameterBinding>>();
-  const visibilityNodes = new Set<string>();
-  const appearanceAxes = new Map<string, Set<string>>();
-  for (const binding of bindings) {
-    const group = resolveGroup(snapshot.forms, binding.source);
-    for (const name of new Set(Object.values(binding.keyforms))) {
-      for (const [id, form] of Object.entries(group.poses[name] ?? {})) {
-        if (!tracksByNode.has(id)) tracksByNode.set(id, new Set());
-        tracksByNode.get(id)!.add(binding);
-        if (form.visible !== undefined) visibilityNodes.add(id);
-        if (form.visible !== undefined || form.opacity !== undefined || form.drawOrder !== undefined
-          || form.multiplyColor || form.screenColor) {
-          if (!appearanceAxes.has(id)) appearanceAxes.set(id, new Set());
-          for (const { parameterId } of binding.axes) {
-            appearanceAxes.get(id)!.add(parameterId);
-          }
-        }
-      }
     }
   }
   const maskSources = new Set(Object.values(snapshot.deformers.layerOverrides ?? {}).flatMap(override => override.clip?.by ?? []));
@@ -123,7 +145,7 @@ export function prepareRigPoses(source: StepSnapshot, diagnostics: Diagnostic[],
     if (!track.constraints?.length) return track;
     if (track.axes.length !== 1 || byParameter.get(track.axes[0].parameterId)?.kind !== 'blend_shape') {
       // Grid constraints are sampled by the original evaluator, exactly once.
-      if (gridWeighted(track)) return track;
+      if (gridWeighted(track) || localConstraints.has(track)) return track;
       diagnostics.push({ severity: 'loss', code: 'RIG_V3_BLEND_CONSTRAINT', objectId: track.id,
         message: `${track.id} 无法作为原生单轴 BlendShape 保留约束。` });
       return track;
@@ -173,6 +195,9 @@ export function prepareRigPoses(source: StepSnapshot, diagnostics: Diagnostic[],
       const parameter = byParameter.get(runtimeId)!;
       // Corrective tracks may introduce their own transition keys between primary poses.
       const keys = new Set(axes.flatMap(axis => axis.keys));
+      for (const track of tracks) if (localConstraints.has(track)) {
+        for (const c of track.constraints!) if (c.parameterId === runtimeId) for (const k of c.keys) keys.add(k);
+      }
       keys.add(parameter.default_value);
       // Core hides an ArtMesh outside its key table, even when the source
       // binding clamps. Sample both endpoints through the source evaluator.
@@ -196,14 +221,22 @@ export function prepareRigPoses(source: StepSnapshot, diagnostics: Diagnostic[],
     }).filter(axis => axis.keys.length > 1);
   }
 
-  // Sample an animated root once, in parent space. Splitting its translation,
-  // scale and roll across nested per-mesh warps rotates the translations too.
-  function extractRoots() {
+  // Sample each joint once in its parent's rest space. Baking a chain
+  // into additive per-mesh offsets loses rotation of child translations.
+  function extractNativeDeformers() {
     if (mode !== 'hybrid' || glues.length) return;
-    for (const def of definitions.values()) {
-      if (def.parent || appearanceAxes.has(def.id)) continue;
+    // Definitions can be authored child first. Stop at the first ancestor
+    // that must stay baked. Never skip a moving node or apply a parent twice.
+    for (const def of topologicalOrder(snapshot.deformers.deformers)) {
+      if (appearanceAxes.has(def.id)) continue;
+      let ancestor = def.parent;
+      while (ancestor && !tracksByNode.has(ancestor) && definitions.get(ancestor)?.kind === 'rotation') {
+        ancestor = definitions.get(ancestor)!.parent;
+      }
+      const parent = ancestor ? roots.get(ancestor) : undefined;
+      if (ancestor && (!parent || definitions.get(ancestor)?.kind !== 'rotation' || def.kind !== 'rotation')) continue;
       const tracks = [...tracksByNode.get(def.id) ?? []];
-      if (!tracks.length || tracks.some(track => track.constraints?.length
+      if (!tracks.length || tracks.some(track => (track.constraints?.length && !localConstraints.has(track))
         || track.axes.some(axis => axis.interpolation === 'step'))) continue;
       const authored = tracks.flatMap(track => {
         const { poses } = resolveGroup(snapshot.forms, track.source);
@@ -213,13 +246,14 @@ export function prepareRigPoses(source: StepSnapshot, diagnostics: Diagnostic[],
       const axes = axesFor(def.id);
       const ordinary = axes.filter(a => a.parameter.kind !== 'blend_shape');
       const additive = axes.filter(a => a.parameter.kind === 'blend_shape');
-      if (!ordinary.length || ordinary.some(a => a.parameter.default_value !== 0) ||
+      if ((!ordinary.length && (def.kind !== 'rotation' || !additive.length)) || ordinary.some(a => a.parameter.default_value !== 0) ||
         ordinary.reduce((n, a) => n * a.keys.length, 1) > 4096) continue;
 
-      const local = { ...snapshot, physics: undefined, parameters: { ...snapshot.parameters, bindings: tracks } };
+      const local = { ...snapshot, physics: undefined, parameters: { ...snapshot.parameters, bindings: tracks },
+        deformers: { ...snapshot.deformers, deformers: [{ ...def, parent: null }] } };
       const space = (values: Pose) => rigGeometry(local, values).deformerSpace(def.id);
       const id = randomUUID();
-      const common = { id, name: def.id, parentId: '', partId: '',
+      const common = { id, name: def.id, parentId: parent?.id ?? '', partId: '',
         axes: ordinary.map(({ parameter, keys }, index) => ({ parameter: parameter.id, keys, native: keys, index })) };
       function sample<T>(read: (s: ReturnType<typeof space>) => T, subtract: (a: T, b: T) => T) {
         const rest = read(space({}));
@@ -236,7 +270,7 @@ export function prepareRigPoses(source: StepSnapshot, diagnostics: Diagnostic[],
       if (def.kind === 'rotation') {
         const { forms, morphs } = sample(s => {
           const [x, y] = s.point(def.pivot);
-          const origin: Vec2 = [x - snapshot.canvas[0] / 2, snapshot.canvas[1] / 2 - y];
+          const origin: Vec2 = parent?.point(x, y) ?? [x - snapshot.canvas[0] / 2, snapshot.canvas[1] / 2 - y];
           return { origin, angle: -s.angle(def.pivot), scale: s.scale };
         }, (a, b) => ({
           origin: [a.origin[0] - b.origin[0], a.origin[1] - b.origin[1]] as Vec2,
@@ -276,7 +310,7 @@ export function prepareRigPoses(source: StepSnapshot, diagnostics: Diagnostic[],
       // The KRA groups carry their own opacity in the Offscreen stack.
       return { ...layer, effectiveOpacity: layer.opacity, bbox: bounds ? bbox(bounds) : layer.bbox };
     });
-    if (materialized) extractRoots();
+    if (materialized) extractNativeDeformers();
     const tree = snapshot.deformers;
     const localTree = roots.size ? { ...tree,
       deformers: tree.deformers.map(d => d.parent && roots.has(d.parent) ? { ...d, parent: null } : d),
@@ -312,42 +346,50 @@ export function prepareRigPoses(source: StepSnapshot, diagnostics: Diagnostic[],
         drawOrder: frame.drawOrder, multiplyColor: frame.multiplyColor, screenColor: frame.screenColor,
       });
       if (rest) Object.assign(mesh, appearance(rest));
-      const axes = axesFor(groupMask && anchorBox ? anchor! : id);
+      const trackOwner = groupMask && anchorBox ? anchor! : id;
+      let axes = axesFor(trackOwner);
       if (groupMask && anchor && !anchorBox && relevantTracks(anchor).length) {
         diagnostics.push({ severity: 'loss', code: 'RIG_V3_STATIC_GROUP_MASK', objectId: id,
           message: `${mesh.name} 的跟随图层没有可用贴图，组蒙版将固定在原位。` });
       }
+      // Preflight needs the actual visibility keys for inherited clips and
+      // shadow switches. Reuse the same sampling jobs on placeholder quads.
+      if (!materialized) {
+        const appearance = new Set<string>();
+        relevantTracks(trackOwner, appearance);
+        axes = axes.filter(a => appearance.has(a.parameter.runtime_id));
+        if (!axes.length || groupMask) continue;
+      }
       let primary = axes.filter(axis => axis.parameter.kind !== 'blend_shape');
-      // The KRA metadata is sufficient for the policy check. Actual texture
-      // bounds and vertex keyforms are evaluated only for an accepted export.
-      if (!materialized) continue;
       const neutral = geometry(base);
-      const trackOwner = groupMask && anchorBox ? anchor! : id;
       const root = nativeParent(trackOwner);
       if (root) mesh.parentId = root.id;
       const localPoint = root?.point ?? ((x: number, y: number): Vec2 => [x - width / 2, height / 2 - y]);
       const positions = (drawable: Pick<EvaluatedDrawable, 'positions'>) =>
         Array.from({ length: drawable.positions.length / 2 }, (_, i): Vec2 =>
           localPoint(drawable.positions[i * 2], drawable.positions[i * 2 + 1]));
-      mesh.vertices = positions(neutral);
-      mesh.uvs = Array.from({ length: neutral.uvs.length / 2 }, (_, index) =>
-        [(px - x + pw * neutral.uvs[index * 2]) / w, 1 - (py - y + ph * neutral.uvs[index * 2 + 1]) / h]);
-      mesh.triangles = Array.from({ length: neutral.indices.length / 3 }, (_, index): Triangle =>
-        [neutral.indices[index * 3], neutral.indices[index * 3 + 1], neutral.indices[index * 3 + 2]]);
+      if (materialized) {
+        mesh.vertices = positions(neutral);
+        mesh.uvs = Array.from({ length: neutral.uvs.length / 2 }, (_, index) =>
+          [(px - x + pw * neutral.uvs[index * 2]) / w, 1 - (py - y + ph * neutral.uvs[index * 2 + 1]) / h]);
+        mesh.triangles = Array.from({ length: neutral.indices.length / 3 }, (_, index): Triangle =>
+          [neutral.indices[index * 3], neutral.indices[index * 3 + 1], neutral.indices[index * 3 + 2]]);
+      }
       // Partition independent primary parameter grids into connected components by shared tracks.
       // Independent geometry-only components compose through parent Warp deformers instead of
       // multiplying their key counts into a Cartesian product on a single ArtMesh.
       const unusedHidden = hidden && !groupMask && !maskSources.has(id);
-      let project = positions;
+      let project = materialized ? positions : () => mesh.vertices;
       const totalForms = primary.reduce((n, axis) => n * axis.keys.length, 1);
       const hasMultiAxisDriven = primary.some(a => outputs.has(a.parameter.runtime_id) && multiAxisBlendIds.has(a.parameter.runtime_id));
-      if (!unusedHidden && primary.length > 1 && (hasMultiAxisDriven || (mode !== 'bake' && totalForms > 64))) {
+      if (materialized && !unusedHidden && primary.length > 1 && (hasMultiAxisDriven || (mode !== 'bake' && totalForms > 64))) {
         const groups = primary.map(a => [a]);
         const appearance = new Set<string>();
         const paramDepth = new Map<string, number>();
         const tracks = relevantTracks(trackOwner, appearance, paramDepth);
         for (const track of tracks) {
           const ids = new Set(track.axes.map(a => a.parameterId));
+          if (localConstraints.has(track)) for (const c of track.constraints!) ids.add(c.parameterId);
           const touched = groups.filter(group => group.some(a => ids.has(a.parameter.runtime_id)));
           if (touched.length < 2) continue;
           for (const other of touched.slice(1)) {
@@ -408,11 +450,15 @@ export function prepareRigPoses(source: StepSnapshot, diagnostics: Diagnostic[],
           const cornerIndices = (!regular || (pw < 320 && ph < 320 && (columns > 1 || rows > 1)))
             ? [0, columns, rows * (columns + 1), rows * (columns + 1) + columns]
             : null;
-          const warpCols = cornerIndices ? 1 : columns;
-          const warpRows = cornerIndices ? 1 : rows;
-          const sampleWarp = (pts: Vec2[]) => cornerIndices ? cornerIndices.map(i => pts[i]) : pts;
           for (const grid of groups) {
             if (onMesh.includes(grid)) continue;
+            // A small mesh may have a stationary outline and animate only
+            // interior points. Four corners would discard that local motion.
+            const localPoints = regular && grid.some(axis => pointAxes.get(id)?.has(axis.parameter.runtime_id));
+            const corners = localPoints ? null : cornerIndices;
+            const warpCols = corners ? 1 : columns;
+            const warpRows = corners ? 1 : rows;
+            const sampleWarp = (pts: Vec2[]) => corners ? corners.map(i => pts[i]) : pts;
             const warpId = randomUUID(), toParent = project;
             const forms = Array.from(samples(grid), keys => ({ keys, positions: [] as Vec2[] }));
             const view = corrections.get(grid);

@@ -58,7 +58,9 @@ export function createShadowVisibility(layers, document) {
     }];
   });
 
-  function hidden(isVisible = () => true, enabled = true) {
+  const receivers = new Map(relations.filter(r => r.receiver).map(r => [r.id, new Set(r.receiver)]));
+
+  function hidden(isVisible = () => true, enabled = true, frameVisibility = false) {
     const visibility = new Map();
     function visible(id) {
       if (visibility.has(id)) return visibility.get(id);
@@ -68,7 +70,7 @@ export function createShadowVisibility(layers, document) {
       visibility.set(id, value);
       return value;
     }
-    const anyVisible = ids => !ids || ids.some(id => visible(id) && isVisible(id));
+    const anyVisible = ids => !ids || ids.some(id => (frameVisibility || visible(id)) && isVisible(id));
     const result = new Set();
     for (const { id, caster, receiver, clipBase } of relations) {
       if (!enabled || !anyVisible(caster) || !anyVisible(receiver) || (clipBase && !visible(clipBase))) result.add(id);
@@ -80,16 +82,58 @@ export function createShadowVisibility(layers, document) {
     if (!relations.length && !selected) return frame;
     const allowed = id => !selected || selected.has(id);
     const drawables = new Map(frame.drawables.map(row => [shadowUuid(row.id), row]));
-    const suppressed = hidden(id => {
+    function shown(id) {
       const drawable = drawables.get(id);
-      return !!(drawable?.visible && drawable.enabled && drawable.opacity > 0 && allowed(drawable.id));
-    }, enabled);
-    if (!selected && !suppressed.size) return frame;
-    return { ...frame, drawables: frame.drawables.map(row =>
-      row.visible && (!allowed(row.id) || suppressed.has(shadowUuid(row.id))) ? { ...row, visible: false } : row) };
+      if (!drawable?.visible || !drawable.enabled || drawable.opacity <= 0 || !allowed(drawable.id)) return false;
+      // The evaluated leaf already includes animated visibility and opacity.
+      // KRA group visibility is applied separately by the paint stack.
+      for (let ancestor = parent(byUuid.get(id)); ancestor; ancestor = parent(ancestor)) {
+        if (ancestor.visible === false || ancestor.opacity === 0) return false;
+      }
+      return true;
+    }
+    const suppressed = hidden(shown, enabled, true);
+    // The renderer already multiplies a clip by the receiver opacity. If
+    // caster and receiver share a switch, count that transition only once.
+    const fades = new Map();
+    for (const { id, caster, receiver } of relations) {
+      if (!caster || suppressed.has(id)) continue;
+      const clip = drawables.get(id)?.clip?.by ?? receiver ?? [];
+      const live = clip.map(shadowUuid).filter(shown);
+      let strongest = 0;
+      for (const source of caster) {
+        if (!shown(source)) continue;
+        let weight = 1;
+        for (const [key, value] of drawables.get(source).opacityFades ?? []) {
+          if (live.length && live.every(raw => drawables.get(raw).opacityFades?.get(key) === value)) continue;
+          weight *= value;
+        }
+        strongest = Math.max(strongest, weight);
+        if (strongest === 1) break;
+      }
+      if (strongest < 1) fades.set(id, strongest);
+    }
+    const clips = new Map();
+    for (const [id, ids] of receivers) {
+      const row = drawables.get(id);
+      if (!row?.visible || suppressed.has(id)) continue;
+      // A shared projection cannot keep a hidden sleeve as a mask. Keep
+      // explicitly authored mask-only layers and overrides outside the relation.
+      const clip = row.clip;
+      const sources = clip?.by ?? [...ids];
+      const by = sources.filter(raw => !ids.has(shadowUuid(raw)) || shown(shadowUuid(raw)));
+      if (!clip || sources.length !== by.length) clips.set(id, { ...clip, by });
+    }
+    if (!selected && !suppressed.size && !clips.size && !fades.size) return frame;
+    return { ...frame, drawables: frame.drawables.map(row => {
+      const id = shadowUuid(row.id);
+      if (row.visible && (!allowed(row.id) || suppressed.has(id))) return { ...row, visible: false };
+      if (fades.has(id)) row = { ...row, opacity: row.opacity * fades.get(id) };
+      return clips.has(id) ? { ...row, clip: clips.get(id) } : row;
+    }) };
   }
 
-  return { hidden, apply, casters: new Map(relations.map(({ id, caster }) => [id, [...new Set(caster)]])) };
+  return { hidden, apply, relations, casters: new Map(relations.map(({ id, caster }) => [id, [...new Set(caster)]])) };
 }
 
 // A component preset selects paint, then lets linked projections join at their

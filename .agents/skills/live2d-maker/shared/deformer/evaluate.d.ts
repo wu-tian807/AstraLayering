@@ -1,6 +1,9 @@
 import type { StepSnapshot, EvaluatedRigFrame } from './types.js';
 import type { PhysicsRuntime } from './physics.js';
 
+type Definitions = StepSnapshot['deformers']['deformers'];
+export function topologicalOrder(defs: Definitions): Definitions;
+
 type Values = Record<string, number>;
 export interface EvaluateOptions {
   /** Elapsed seconds. An omitted dt reads a persistent solver's current angles. */
