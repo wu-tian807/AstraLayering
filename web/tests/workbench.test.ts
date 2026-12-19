@@ -119,7 +119,10 @@ test('参数保存沿用现有范围，字段未提交时保留原值，明确�
   assert.equal(saved.value.live, false);
   const independent = await f.post('task-options', { name: 'test', from: 'nine-axis', to: 'nine-axis' });
   assert.equal(independent.status, 200);
-  assert.equal((await f.post('task-options', { name: 'test', live: true })).status, 400);
+  const enabled = await f.post('task-options', { name: 'test', live: true });
+  assert.equal(enabled.status, 200);
+  assert.equal(enabled.value.live, true);
+  assert.equal(enabled.value.from, 'nine-axis'); assert.equal(enabled.value.to, 'nine-axis');
   const narrow = await f.post('task-options', { name: 'test', from: 'part-layering', to: 'shadow', live: false });
   assert.equal(narrow.status, 200); assert.equal(narrow.value.to, 'shadow'); assert.equal(narrow.value.live, false);
 });
@@ -651,17 +654,15 @@ test('existing task-action accepts the nine-axis section ID and keeps another la
   assert.equal(started.length, 1);
 });
 
-test('新建人物任务必须选择姿态，且 --live 在内核迁移期暂不可用', async t => {
+test('新建人物任务必须选择姿态，保留原姿态时不能开启自动九轴', async t => {
   const f = await fixture(t, async () => assert.fail('无效路线不能启动'));
   const name = 'pose-choice', upload = await imageUpload();
   const missing = await f.post('tasks', { name, upload });
   assert.equal(missing.status, 400);
   assert.match(missing.value.error, /--standard.*--no-standard/);
-  for (const standard of [false, true]) {
-    const unavailable = await f.post('tasks', { name, upload, standard, live: true });
-    assert.equal(unavailable.status, 400);
-    assert.match(unavailable.value.error, /--live.*暂不可用/);
-  }
+  const invalid = await f.post('tasks', { name, upload, standard: false, live: true });
+  assert.equal(invalid.status, 400);
+  assert.match(invalid.value.error, /--live.*--standard/);
   await assert.rejects(readFile(join(f.dir, name, 'run.json')), { code: 'ENOENT' });
   assert.equal((await f.post('tasks', { name, upload, standard: false })).status, 201);
   assert.equal((await f.post('task-options', { name, live: true })).status, 400);
@@ -671,42 +672,62 @@ test('新建人物任务必须选择姿态，且 --live 在内核迁移期暂不
   assert.equal(recorded?.live, false);
 });
 
-test('web rejects --live while allowing legacy live tasks to turn live off or run explicit routes', async t => {
-  const starts: { options: any; live?: boolean }[] = [];
+test('工作台新建任务按姿态启用自动九轴，用户指定的终点优先', async t => {
+  const page = await openPage(t);
+  if (!page) return;
+  const f = await fixture(t, async () => assert.fail('编辑选项不启动制作'));
+  await page.goto(f.url);
+  await page.locator('[data-action="new"]').first().click();
+  const pose = page.locator('#task-standard'), live = page.locator('#new-task-form [name=live]');
+  const end = page.locator('#task-to');
+  assert.equal(await live.isDisabled(), true);
+  await pose.selectOption('true');
+  await live.check();
+  assert.equal(await end.inputValue(), 'nine-axis');
+  await pose.selectOption('false');
+  assert.equal(await live.isChecked(), false);
+  assert.equal(await live.isDisabled(), true);
+  assert.equal(await end.inputValue(), 'shadow');
+  await pose.selectOption('true');
+  await end.selectOption('part-layering');
+  await live.check();
+  assert.equal(await end.inputValue(), 'part-layering');
+});
+
+test('工作台新建和续跑沿用自动九轴设置，执行参数可单独修改', async t => {
+  const starts: { live?: boolean; to: string }[] = [];
   const f = await fixture(t, async options => {
     const configured = await configureRun(options, join(f.dir, options.name), { execution: true });
-    starts.push({ options, live: configured.live });
+    starts.push({ live: configured.live, to: configured.to });
     return 456;
   });
-  const name = 'live-off';
-  assert.equal((await f.post('tasks', { standard: true, name, upload: await imageUpload(), live: false })).status, 201);
-  const directory = join(f.dir, name);
-  const run = await readRun(directory);
-  assert.equal(run?.live, false); assert.equal(run?.to, 'shadow');
-  const previous = await readFile(join(directory, 'run.json'), 'utf8');
-  assert.equal((await f.post('start', { name, live: true })).status, 409);
-  for (const action of ['continue', 'resume', 'retry']) {
-    await recordStep(directory, 'raster-layering/step02','running');
-    assert.equal((await f.post('task-action', { name, action, live: true })).status, 409);
-    const recovery = await f.post('task-action', { name, action });
-    assert.equal(recovery.status, 202, recovery.value.error);
-    assert.equal(starts.at(-1)?.live, false);
+  for (const live of [false, true]) {
+    const name = live ? 'live-on' : 'live-off', to = live ? 'nine-axis' : 'shadow';
+    assert.equal((await f.post('tasks', { standard: true, name, upload: await imageUpload(), live })).status, 201);
+    const directory = join(f.dir, name);
+    const run = await readRun(directory);
+    assert.equal(run?.live, live); assert.equal(run?.to, to);
+    assert.equal((await f.post('start', { name, live: !live })).status, 409);
+    for (const action of ['continue', 'resume', 'retry']) {
+      await recordStep(directory, 'raster-layering/step02', 'running');
+      assert.equal((await f.post('task-action', { name, action, live: !live })).status, 409);
+      const recovery = await f.post('task-action', { name, action });
+      assert.equal(recovery.status, 202, recovery.value.error);
+      assert.deepEqual(starts.at(-1), { live, to });
+    }
+    assert.equal((await readRun(directory))?.live, live);
+    assert.equal((await f.post('start', { name })).status, 202);
+    assert.deepEqual(starts.at(-1), { live, to });
   }
-  assert.equal((await readRun(directory))?.live, false);
-  assert.equal((await f.post('start', { name })).status, 202);
-  assert.equal(starts.at(-1)?.options.live, undefined);
-  assert.equal(starts.at(-1)?.live, false);
+  const name = 'live-on';
   assert.equal((await f.post('start', { name, live: 'true' })).status, 400);
-  // A legacy saved live:true run pointing to nine-axis cannot start until live is turned off or narrowed.
-  await saveRun(directory, { ...run!, to: 'nine-axis', live: true });
-  assert.equal((await f.post('start', { name })).status, 400);
   assert.equal((await f.post('start', { name, from: 'shadow', to: 'shadow' })).status, 202);
-  assert.equal(starts.at(-1)?.options.to, 'shadow');
+  assert.deepEqual(starts.at(-1), { live: true, to: 'shadow' });
   const saved = await f.post('task-options', { name, live: false });
   assert.equal(saved.status, 200);
   assert.equal(saved.value.to, 'shadow');
   assert.equal((await f.post('start', { name })).status, 202);
-  assert.equal(starts.at(-1)?.live, false);
+  assert.deepEqual(starts.at(-1), { live: false, to: 'shadow' });
 });
 
 test('衣服拆分开关保存后生效，自动判断标记在素体参考完成后展示', async t => {

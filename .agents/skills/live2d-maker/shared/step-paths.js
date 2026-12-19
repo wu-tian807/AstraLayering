@@ -16,6 +16,14 @@ export const stepNeedsRecovery = ({ status, missing = [] }, action) => status ==
   || action === 'resume' && status === 'unmarked'
   || action === 'retry' && !!missing?.length;
 
+// The form and scheduler follow the live switch only for a default range.
+// An omitted switch keeps the saved range, including a standalone head run.
+export function defaultTaskEnd(from, savedEnd, live) {
+  const automatic = !savedEnd || savedEnd === 'shadow' || savedEnd === 'nine-axis' && from !== savedEnd;
+  if (automatic && live !== undefined) return live ? 'nine-axis' : 'shadow';
+  return savedEnd ?? 'shadow';
+}
+
 // The part sections' steps. Clothing parts use the same numbers; their single
 // preparation step leaves 02–07 unused.
 export const partSteps = {

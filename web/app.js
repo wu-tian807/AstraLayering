@@ -12,7 +12,7 @@ import { RigPreview } from './rig-preview.js';
 import { nineAxisStepCard } from './nine-axis-flow.js';
 import { unitProgress } from './unit-progress.js';
 import { flowStepHeading, flowStepList } from './flow-step-ui.js';
-import { partFiles, groupStepId, stepNeedsRecovery } from './step-paths.js';
+import { partFiles, groupStepId, stepNeedsRecovery, defaultTaskEnd } from './step-paths.js';
 import { openCubismExport } from './cubism-export-dialog.js';
 import { headVisibilityButtons } from './studio/head-visibility.js';
 const rigPanels = {
@@ -625,8 +625,8 @@ function laneRange(lane=state.lane) {
 }
 function nineAxisConnection(run) {
  const enabled=run?.live===true,serial=run?.to==='nine-axis'&&run?.from!=='nine-axis';
- const label=serial?'按序执行':run?.to==='shadow'?'止于阴影':'独立入口';
- const detail=!run?'尚未保存执行范围':serial?'按所选范围串行':run.to==='nine-axis'?'本次独立九轴':run.to==='shadow'?'本次止于阴影':'本次范围未含九轴';
+ const label=serial&&enabled?'自动接续':serial?'按序执行':run?.to==='shadow'?'止于阴影':'独立入口';
+ const detail=!run?'尚未保存执行范围':serial&&enabled?'阴影完成后自动制作头部九轴':serial?'按所选范围串行':run.to==='nine-axis'?'本次独立九轴':run.to==='shadow'?'本次止于阴影':'本次范围未含九轴';
  return {enabled,serial,label,detail};
 }
 function connectFlow() {
@@ -922,7 +922,7 @@ function executionFields(run) {
    <option value="false" ${run?.standard===false?'selected':''}>保留原姿态</option>
  </select>
  <p id="task-standard-note" class="pose-detail">标准化姿态时，模型会先判断是否需要调整，必要时重绘正面站姿、眼口开合或手部位置，立绘细节也可能变化。保留原姿态时按需去背景。如果输入是同一主体的多视图，两种选项都会先融合为一张正面参考。</p>
- <label class="standard-option live-option"><div><b>阴影完成后自动制作头部九轴（暂不可用）</b><p>内核已升级至 Cubism 原生原语，头部九轴流程迁移中；旧任务可用根目录迁移脚本转换预览。</p></div><input type="checkbox" name="live" ${run?.live?'checked':''} disabled role="switch" aria-label="阴影完成后自动制作头部九轴（暂不可用）" aria-describedby="task-live-note"></label><p id="task-live-note" class="live-detail" aria-live="polite"></p>
+ <label class="standard-option live-option"><div><b>阴影完成后自动制作头部九轴</b><p>需要标准化姿态。手动选择的执行范围优先。</p></div><input type="checkbox" name="live" ${run?.live?'checked':''} role="switch" aria-label="阴影完成后自动制作头部九轴" aria-describedby="task-live-note"></label><p id="task-live-note" class="live-detail" aria-live="polite"></p>
  <label class="field-label" for="task-clothing">衣服拆分</label>
  <select id="task-clothing" name="clothingMode" aria-describedby="task-clothing-note"><option value="auto">自动判断</option><option value="off" ${run?.clothingMode==='off'?'selected':''}>关闭</option></select>
  <p id="task-clothing-note" class="dialog-note">关闭后仍照常制作人物素体，组装直接交付人物线的分层稿。${data.clothingModeLocked&&run?' 任务已启动，设置已锁定。':' 启动前可调整。'}</p>
@@ -958,12 +958,13 @@ function bindExecutionFields(form,run) {
   standard.required=!standard.disabled;
   const created=form.id==='new-task-form'&&startupLocked;
   clothingMode.disabled=created||form.id==='task-options-form'&&data.clothingModeLocked===true;
-  live.disabled=true;
-  if(!run?.live)live.checked=false;
+  const standardEnabled=standard.value==='true'&&(startupLocked||!standard.disabled);
+  live.disabled=created||!standardEnabled&&!(run?.live&&live.checked);
+  if(live.disabled&&!created)live.checked=false;
   let to=form.elements.to.value;
   if(!rangeEdited){
-   to=run?.to||'shadow';
-   form.elements.to.value=to;
+   const changed=live.checked!==(run?.live===true);
+   to=defaultTaskEnd(from,run?.to,changed?live.checked:undefined);
   }
   for(const option of toField.options)option.disabled=routeIndex(option.value)<routeIndex(from)||clothesOff&&option.value.startsWith('clothing-');
   if(clothesOff&&to.startsWith('clothing-')){to='';rangeEdited=true;}
@@ -973,7 +974,7 @@ function bindExecutionFields(form,run) {
   form.elements.normalDepth.disabled=!includesMask||to==='normal-depth';
   form.elements.size.disabled=startupLocked;
   const connection=nineAxisConnection({from,to,live:live.checked}).detail;
-  form.querySelector('.live-detail').textContent='--live 暂不可用：头部九轴流程正在迁移至新版原生原语内核。'+connection+'。';
+  form.querySelector('.live-detail').textContent=connection+'。';
  };
  form.querySelectorAll('[name=from],[name=to]').forEach(select=>select.onchange=()=>{
   rangeEdited=true;
@@ -1007,8 +1008,9 @@ function showRunOptions() {
    if(form.elements.krita.value.trim()!==(run?.krita||''))payload.krita=form.elements.krita.value.trim();
    if(form.elements.knowledge.value.trim()!==(run?.knowledge||''))payload.knowledge=form.elements.knowledge.value.trim();
    if(form.elements.displayName.value.trim()!==displayName)payload.displayName=form.elements.displayName.value.trim();
-   if(rangeEdited()&&(form.elements.from.value!==from||form.elements.to.value!==to)){payload.from=form.elements.from.value;payload.to=form.elements.to.value;}
-   if(form.elements.live.checked!==(run?.live===true))payload.live=form.elements.live.checked;
+   const liveChanged=form.elements.live.checked!==(run?.live===true);
+   if(rangeEdited()&&(liveChanged||form.elements.from.value!==from||form.elements.to.value!==to)){payload.from=form.elements.from.value;payload.to=form.elements.to.value;}
+   if(liveChanged)payload.live=form.elements.live.checked;
    if(!form.elements.clothingMode.disabled&&form.elements.clothingMode.value!==(run?.clothingMode||'auto'))payload.clothingMode=form.elements.clothingMode.value;
    if(!form.elements.normalDepth.disabled&&form.elements.normalDepth.checked!==!!run?.normalDepth)payload.normalDepth=form.elements.normalDepth.checked;
    if(Number(form.elements.jobs.value)!==(run?.jobs||3))payload.jobs=Number(form.elements.jobs.value);

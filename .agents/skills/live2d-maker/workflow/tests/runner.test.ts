@@ -471,13 +471,14 @@ test('首次显式选择姿态，总控续跑沿用自己的记录', async t => 
   const originalPose = await configureRun({ ...f.options, standard: false }, f.directory);
   await saveRun(f.directory, originalPose);
   assert.equal((await configureRun(f.options, f.directory)).standard, false);
-  await assert.rejects(configureRun({ ...f.options, live: true }, f.directory), /--live.*暂不可用/);
-  await assert.rejects(configureRun({ ...f.options, live: true, standard: true }, f.directory), /--live.*暂不可用/);
+  await assert.rejects(configureRun({ ...f.options, live: true }, f.directory), /--live.*--standard/);
+  await assert.rejects(configureRun({ ...f.options, live: true, standard: true }, f.directory), /新建任务/);
   assert.equal((await configureRun({ ...f.options, from: 'nine-axis', to: 'nine-axis' }, f.directory)).to, 'nine-axis');
   await saveRun(f.directory, { ...originalPose, to: 'nine-axis', live: true });
-  assert.equal((await configureRun(f.options, f.directory)).live, true, '只读配置保留旧 live 标记以便查看或关闭');
-  assert.equal((await configureRun({ ...f.options, live: false }, f.directory)).live, false, '可将旧任务 live 显式关闭');
-  await assert.rejects(configureRun(f.options, f.directory, { execution: true }), /--live.*暂不可用/);
+  const inherited = await configureRun(f.options, f.directory, { execution: true });
+  assert.equal(inherited.live, true);
+  assert.equal(inherited.to, 'nine-axis');
+  assert.equal((await configureRun({ ...f.options, live: false }, f.directory)).to, 'shadow');
   await assert.rejects(configureRun({ ...f.options, from: 'character-assembly', standard: true }, f.directory), Error);
   await assert.rejects(configureRun({ ...f.options, from: 'character-assembly', standard: false }, f.directory), Error);
 });
@@ -596,31 +597,53 @@ test('总入口状态使用 Step 03 模型会话，轮次不生成子步骤', as
   ]);
 });
 
-test('--live is temporarily unavailable during Cubism kernel migration while legacy live runs can be disabled', async t => {
-  const f = await fixture(t), first: SectionId[] = [];
-  const execute = async (id: SectionId) => { first.push(id); return { summary: id }; };
+test('自动九轴默认关闭，保存后按依赖接续阴影，显式范围优先', async t => {
+  const f = await fixture(t), called: SectionId[] = [];
+  const execute = async (id: SectionId) => { called.push(id); return { summary: id }; };
   const baseline = await runTask({ ...f.options, standard: true }, { preflight, execute });
-  assert.equal(baseline.to, 'shadow'); assert.equal(baseline.live, false); assert.ok(!first.includes('nine-axis'));
-  first.length = 0;
-  await assert.rejects(runTask({ ...f.options, live: true }, { preflight, execute }), /--live.*暂不可用/);
-  await assert.rejects(configureRun({ ...f.options, live: true }, f.directory), /--live.*暂不可用/);
-  assert.equal(first.length, 0);
-  assert.equal((await readRun(f.directory))?.live, false);
-  // A previously saved live:true run cannot auto-continue into legacy nine-axis until live is turned off.
-  await saveRun(f.directory, { ...baseline, to: 'nine-axis', live: true });
-  await assert.rejects(runTask(f.options, { preflight, execute }), /--live.*暂不可用/);
+  assert.equal(baseline.to, 'shadow'); assert.equal(baseline.live, false);
+  assert.ok(!called.includes('nine-axis'));
+  called.length = 0;
+  await assert.rejects(runTask({ ...f.options, live: true }, { preflight, execute }), /执行参数/);
+  assert.equal(called.length, 0);
+  await saveRun(f.directory, await configureRun({ ...f.options, live: true }, f.directory));
+  const active = await runTask(f.options, { preflight, execute: async (id, run) => {
+    if (id === 'nine-axis') assert.equal(run.sections.shadow?.status, 'completed');
+    return execute(id);
+  } });
+  assert.equal(active.to, 'nine-axis'); assert.equal(active.live, true);
+  assert.equal(called.at(-1), 'nine-axis');
   await assert.rejects(runTask({ ...f.options, live: false }, { preflight, execute }), /执行参数/);
+  const narrow = await configureRun({ ...f.options, to: 'part-layering' }, f.directory);
+  assert.equal(narrow.to, 'part-layering'); assert.equal(narrow.live, true);
+  called.length = 0;
   await saveRun(f.directory, await configureRun({ ...f.options, live: false }, f.directory));
   const closed = await runTask(f.options, { preflight, execute });
-  assert.equal(closed.to, 'shadow'); assert.equal(closed.live, false); assert.ok(!first.includes('nine-axis'));
+  assert.equal(closed.to, 'shadow'); assert.equal(closed.live, false);
+  assert.ok(!called.includes('nine-axis'));
+  assert.equal(closed.sections['nine-axis']?.status, 'completed');
   await saveRun(f.directory, await configureRun({ ...f.options, from: 'nine-axis', to: 'nine-axis' }, f.directory));
   const whole = await configureRun({ ...f.options, from: 'part-layering', live: false }, f.directory);
   assert.equal(whole.to, 'shadow', 'switching a nine-axis-only task to the default whole route keeps live off');
 });
 
-test('CLI rejects --live as temporarily unavailable while preserving --continue inheritance', () => {
+test('--live 阴影失败时不提前启动九轴，续跑时沿用原设置', async t => {
+  const f = await fixture(t), called: SectionId[] = [];
+  await assert.rejects(runTask({ ...f.options, standard: true, live: true }, { preflight, execute: async id => {
+    called.push(id);
+    if (id === 'shadow') throw Error('shadow failed');
+    return { summary: id };
+  } }), /shadow failed/);
+  assert.ok(!called.includes('nine-axis'));
+  assert.equal((await readRun(f.directory))?.live, true);
+  const resumed = await runTask(f.options, { preflight, execute: async id => ({ summary: id }) });
+  assert.equal(resumed.sections['nine-axis']?.status, 'completed');
+});
+
+test('CLI accepts --live at first launch and inherits the saved choice for recovery', () => {
   const args = ['--name', 'case'];
-  assert.throws(() => parseArguments([...args, '--live']), /--live.*暂不可用/);
+  const on = parseArguments([...args, '--standard', '--live', '--background']);
+  assert.equal(on.mode === 'background' && on.options.live, true);
   const inherited = parseArguments([...args, '--continue']);
   assert.equal(inherited.mode !== 'help' && inherited.options.live, undefined);
   assert.throws(() => parseArguments([...args, '--no-live']), { code: 'ERR_PARSE_ARGS_UNKNOWN_OPTION' });

@@ -1,8 +1,8 @@
 # 总流程、工作台与恢复
 
-人物分块准备完成后，人物绘制与衣服分块／绘制并行，随后组装角色、制作 Live2D 阴影蒙版。加 `--normal-depth` 可在组装后并行制作法线和深度，默认关闭。`--live`（自动接续[头部九轴](../nine-axis/README.md)）暂未启用。所有管线共用 `--jobs` 个 agent 名额，默认 3。
+人物分块准备完成后，人物绘制与衣服分块／绘制并行，随后组装角色、制作 Live2D 阴影蒙版。加 `--normal-depth` 可在组装后并行制作法线和深度，默认关闭。首次启动时加 `--standard --live`，可在阴影后自动接续[头部九轴](../nine-axis/README.md)至 Step08。所有管线共用 `--jobs` 个 agent 名额，默认 3。
 
-新建全流程任务时，先确认是否开启姿态标准化。制作动态角色时，使用下方[独立入口](#单独运行一个-section)接续头部、身体、五官和默认动画。
+新建全流程任务时，先确认是否开启姿态标准化。`--live` 默认关闭，显式指定的执行范围优先。保留原姿态时，可在完成阴影后单独制作头部九轴。身体九轴、五官绑定和默认动画使用下方[独立入口](#单独运行一个-section)。
 
 ## 总入口
 
@@ -48,7 +48,7 @@ Agent 启动新任务前确认用户选择的分辨率。下表用于推荐档�
 
 ## 单独运行一个 section
 
-开发调试前先停止同一任务的总调度。每次传入所需的 `--knowledge` 和软件路径，并沿用同一运行根目录 `--dir`。原有的 `pnpm <section-id>` 命令与 `pnpm section <section-id>` 使用同一个入口。
+开发调试前先停止同一任务的总调度。每次传入所需的 `--knowledge` 和软件路径，并沿用同一运行根目录 `--dir`。总调度包含的阶段可用 `pnpm section <section-id>`。身体九轴、五官绑定和默认动画分别使用 `pnpm body-nine-axis`、`pnpm facial-rig` 和 `pnpm default-motion`。
 
 ```sh
 pnpm section raster-layering --name my-character --dir /绝对路径/运行根目录 --knowledge /绝对路径/knowledge --krita /绝对路径/krita --from-step step02 --to-step step03

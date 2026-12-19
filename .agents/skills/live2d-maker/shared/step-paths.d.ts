@@ -1,8 +1,11 @@
+import type { SectionId } from './workflow-graph.ts';
+
 export const stepPattern: RegExp;
 export function stepNumber(name: string): number | undefined;
 export function stepName(number: number, note?: string): string;
 export function stepPath(name: string, ...items: string[]): string;
 export function stepNeedsRecovery(step: { status: string; missing?: readonly string[] }, action: string): boolean;
+export function defaultTaskEnd(from: SectionId, savedEnd: SectionId | undefined, live: boolean | undefined): SectionId;
 export const partSteps: {
   readonly original: 'step01_original'; readonly options: 'step02_options'; readonly subject: 'step03_subject';
   readonly standard: 'step04_standard'; readonly simplified: 'step05_simplified'; readonly base: 'step06_base';
