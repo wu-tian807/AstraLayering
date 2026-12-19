@@ -15,13 +15,15 @@ test('五官进度按执行索引与验证警告生成只读卡片状态', async
   await putFile(root, validation, { diagnostics: [{severity:'warning',message:'组合偏差 1.2 px'}] });
   const files = new Set([validation, 'parameters.json', 'deformers.json']);
   const errors: string[] = [];
-  const progress = await facialRigProgress(root, files, errors, true);
+  const progress = await facialRigProgress(root, files, errors, { active: true });
 
   assert.equal(progress.id, 'facial-rig');
   assert.equal(progress.states.step03_mouth, 'done');
   assert.equal(progress.states.step06_eyes, 'running');
   assert.equal(progress.products.step06_eyes, true);
   assert.equal(progress.messages.step06_eyes, '组合偏差 1.2 px');
-  assert.deepEqual(progress.steps, []);
+  assert.deepEqual(progress.steps.map(step => [step.id, step.status]), [
+    ['step03_mouth', 'completed'], ['step06_eyes', 'running'],
+  ]);
   assert.deepEqual(errors, []);
 });

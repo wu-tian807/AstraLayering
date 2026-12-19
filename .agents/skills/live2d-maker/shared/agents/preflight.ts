@@ -1,4 +1,5 @@
 import { prepareCodexRuntime, mergeEnvironment, type WorkflowEnvironment } from '../harness/environment.ts';
+import { isModelSection } from '../step-paths.js';
 import type { SectionId } from '../workflow-graph.ts';
 import { stepModelSlots, type AgentStep } from './models.ts';
 import { cliExecutable, verifyAgySubscriptionLogin } from './cli.ts';
@@ -59,7 +60,7 @@ export function sectionAgentSteps(section: SectionId): AgentStep[] {
     if (section === 'clothing-part-layering') return step.startsWith('clothing_') && !step.startsWith('clothing_raster_');
     if (section === 'raster-layering') return step.startsWith('raster_');
     if (section === 'clothing-raster-layering') return step.startsWith('clothing_raster_');
-    if (section === 'nine-axis') return step.startsWith('nine_axis_');
+    if (isModelSection(section)) return step.startsWith(section.replaceAll('-', '_') + '_');
     if (section === 'shadow') return step === 'shadow_mask';
     if (section === 'normal-depth') return step === 'shadow_maps';
     return step === 'assembly';

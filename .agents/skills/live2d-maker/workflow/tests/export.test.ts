@@ -5,7 +5,7 @@ import { join, resolve } from 'node:path';
 import { test } from 'node:test';
 import { createHash } from 'node:crypto';
 import { unzipSync } from 'fflate';
-import { completeRun, exportCompletedRun } from '../export.ts';
+import { completeRun, exportCompletedRun, exportFiles } from '../export.ts';
 import { parseExportArguments } from '../export-run.ts';
 import { configureRun, acquireTaskLock } from '../state.ts';
 import { exportFixture } from './export-fixture.ts';
@@ -52,6 +52,13 @@ test('directory and ZIP exports contain only completed artifacts and portable fa
     assert.equal(createHash('sha256').update(bytes).digest('hex'), manifest.files[path].sha256, path);
   }
   assert.equal(Object.keys(content).length, paths.length + 1);
+  // Older v2 archives carried an extra per-step index. Only the manifest
+  // determines the files included when exporting them again.
+  const legacy = { ...run, delivered: { 'shadow/step01_mask': ['character.kra', 'character.png', 'shadows.json'] } };
+  const { entries } = await exportFiles(output, legacy);
+  assert.deepEqual([...entries.keys()].sort(), [...paths].sort());
+  const portable = JSON.parse(entries.get('run.json')!.bytes!.toString());
+  assert.deepEqual(portable, run);
   const copy = join(f.base, 'reexport');
   await exportCompletedRun({ name: f.name, dir: join(f.base, 'archive'), output: copy });
   assert.deepEqual(await readFile(join(copy, 'character.kra')), f.kra);
@@ -124,6 +131,31 @@ test('live export requires completed physics and the selected route, including o
   await f.manager.seed('nine-axis', ['character.kra', 'shadows.json'], 'step08_jaw-line');
   await publish();
   assert.equal(await readFile(join(output, 'physics.json'), 'utf8'), '{}');
+});
+
+test('全流程导出要求正式提交面捕、表情和动画，保留清单引用的文件', async t => {
+  const f = await exportFixture(t), output = join(f.base, 'live-model');
+  f.run.to = 'default-motion';
+  f.run.live = true;
+  const publish = () => exportCompletedRun({ name: f.name, dir: f.dir, output });
+  await f.put('physics.json', '{}');
+  await f.manager.seed('nine-axis', ['physics.json'], 'step07_head-physics');
+  await assert.rejects(publish(), /vtube.json/);
+  await f.put('vtube.json', '{}');
+  await f.manager.seed('body-nine-axis', ['vtube.json'], 'step08_body-vtube');
+  await assert.rejects(publish(), /expressions.json/);
+  await f.put('expressions.json', JSON.stringify({ version: 1, kind: 'expressions', expressions: [{ id: 'smile', source: 'smile' }] }));
+  await f.put('expressions/smile.exp3.json', '{}');
+  await f.manager.seed('facial-rig', ['expressions.json', 'expressions/smile.exp3.json'], 'step09_expressions');
+  await f.put('motions.json', JSON.stringify({ version: 1, kind: 'motions', motions: [{ id: 'idle', source: 'idle', role: 'idle' }] }));
+  await assert.rejects(publish(), /motions.json/);
+  await f.put('animations/idle.motion3.json', '{}');
+  await f.manager.seed('default-motion', ['motions.json', 'animations/idle.motion3.json'], 'step02_active-idle');
+  await publish();
+  for (const file of ['vtube.json', 'expressions/smile.exp3.json', 'animations/idle.motion3.json']) {
+    assert.equal(await readFile(join(output, file), 'utf8'), '{}');
+  }
+  assert.ok(completeRun(JSON.parse(await readFile(join(output, 'run.json'), 'utf8'))));
 });
 
 test('单独重做模型后须完成全部头部步骤才能导出，导出不改写任务状态', async t => {

@@ -8,7 +8,8 @@ import { AgentBlocked, findBlocker } from '../shared/agents/system-tools.ts';
 import { fromTaskPath, toTaskPath } from '../shared/task-paths.ts';
 import { sectionDependencies, sectionIds, type SectionDependency, type SectionId } from '../shared/workflow-graph.ts';
 import { deliveryTargets, pendingDeliveries } from '../shared/artifact-plan.ts';
-import { characterReferencesAvailable, sectionDeliveryAvailable } from './readiness.ts';
+import { isModelSection } from '../shared/step-paths.js';
+import { characterReferencesAvailable, modelSectionOutput, sectionDeliveryAvailable } from './readiness.ts';
 import { preflightTurnVideo } from '../nine-axis/video-inputs.ts';
 import { checkKrita, type KritaInstallation } from '../shared/raster/krita.ts';
 import type { SectionResult } from './sections.ts';
@@ -108,7 +109,7 @@ function routeText(selected: SectionId[]) {
   const after = selected.filter(id => sectionIds.indexOf(id) > sectionIds.indexOf('clothing-raster-layering'));
   const shadow = after.indexOf('shadow');
   const tail = shadow >= 0 && after.includes('normal-depth')
-    ? [...after.slice(0, shadow), after.includes('nine-axis') ? '[shadow → nine-axis ∥ normal-depth]' : '[shadow ∥ normal-depth]']
+    ? [...after.slice(0, shadow), '[' + after.slice(shadow).filter(id => id !== 'normal-depth').join(' → ') + ' ∥ normal-depth]']
     : after;
   const middle = lanes.length > 1 ? '[' + lanes.map(lane => lane.join(' → ')).join(' ∥ ') + ']' : lanes.flat().join(' → ');
   return [...before, middle, ...tail].filter(Boolean).join(' → ');
@@ -189,12 +190,21 @@ export async function runTask(options: TaskOptions, dependencies: {
     const edges = (id: SectionId): readonly SectionDependency[] =>
       id === 'clothing-part-layering' && referencesReady ? [] : sectionDependencies[id];
     const inputs = (id: SectionId) => edges(id).map(edge => edge.id);
-    const targets = deliveryTargets(selected, inputs);
+    // A standalone expression or motion may have used just the head. Its
+    // presence alone cannot satisfy the other selected model sections.
+    const models = selected.filter(isModelSection);
+    const targets = [...new Set([...deliveryTargets(selected, inputs), ...models])];
     // Explicit sections still reach their runner so a targeted step can be
     // redone even if the section's final delivery is already present.
     const demanded = pendingDeliveries(targets.filter(id => options.from === id && options.to === id || !available.has(id)),
       available, inputs, declared);
     const planned = selected.filter(id => demanded.has(id));
+
+    for (const id of models) {
+      if (available.has(id) && !demanded.has(id) && run.sections[id]?.status !== 'completed') {
+        run.sections[id] = { status: 'completed', updatedAt: now(), summary: '沿用已有模型交付。' };
+      }
+    }
 
     if (environment && planned.includes('nine-axis')) await preflightTurnVideo(directory, environment);
     // Downstream sections check their own model when the preparation outcome is still unknown.
@@ -238,7 +248,13 @@ export async function runTask(options: TaskOptions, dependencies: {
     if (!planned.length || planned.every(id => id === 'normal-depth') && selected.includes('shadow')) run.output = previousOutput;
     const done = new Set<SectionId>(), prepared = new Set<SectionId>(), stopped = new Set<SectionId>(), unfinished = new Set<SectionId>();
     const errors: unknown[] = [];
-    let delivered = -1;
+    const reused = models.filter(id => available.has(id) && !demanded.has(id)).at(-1);
+    let delivered = reused ? sectionIds.indexOf(reused) : -1;
+    if (reused) run.output = modelSectionOutput[reused];
+    // All model sections edit the same files. A reusable intermediate stage
+    // must not let two remaining writers start together or bypass a failure.
+    const waitingOn = (id: SectionId): readonly SectionDependency[] => edges(id).flatMap(edge =>
+      isModelSection(edge.id) && available.has(edge.id) && !demanded.has(edge.id) ? waitingOn(edge.id) : [edge]);
     const reached = (dependency: SectionDependency) => !demanded.has(dependency.id)
       || done.has(dependency.id) || (!!dependency.prepared && prepared.has(dependency.id));
     const active = () => { run!.activeSections = sectionIds.filter(id => run!.sections[id]?.status === 'running' || stopped.has(id)); };
@@ -294,10 +310,11 @@ export async function runTask(options: TaskOptions, dependencies: {
       schedule = () => {
         for (const id of planned) {
           if (!waiting.has(id)) continue;
-          if (signal.aborted || edges(id).some(dependency => blocked.has(dependency.id))) {
+          const prerequisites = waitingOn(id);
+          if (signal.aborted || prerequisites.some(dependency => blocked.has(dependency.id))) {
             waiting.delete(id); blocked.add(id); continue;
           }
-          if (!edges(id).every(reached)) continue;
+          if (!prerequisites.every(reached)) continue;
           waiting.delete(id); running++;
           void lane(id).then(() => { if(!unfinished.has(id)) done.add(id); }, error => { blocked.add(id); errors.push(error); })
             .finally(() => { running--; schedule(); });

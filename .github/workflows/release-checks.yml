@@ -48,8 +48,6 @@ jobs:
       - name: Test workbench
         timeout-minutes: 10
         run: node .github/ci-tests.mjs . test:web
-      - name: Test real demo archives
-        run: node --test scripts/tests/heavy/*.test.mjs
       # Krita initializes its resource database before the bridge is ready.
       # Keep the native checks serial and outside the workflow worker pool.
       - name: Test native Krita

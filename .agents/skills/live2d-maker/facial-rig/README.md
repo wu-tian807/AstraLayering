@@ -1,6 +1,6 @@
 # 五官绑定
 
-接续[头部九轴](../nine-axis/README.md)或[身体九轴](../body-nine-axis/README.md)，制作五官参数、眼部物理、面捕映射与基础表情。素材来自最新 KRA，绑定沿用原生图层 UUID 与上游累计快照。默认姿态还原原画；转头时五官继承头部透视，嘴形、眉形、眨眼、笑眼与视线在局部以 `blend` 叠加。
+`--live` 接续[身体九轴](../body-nine-axis/README.md)的头身面捕映射，制作五官参数、眼部物理、面捕映射与基础表情。Step09 交付后进入[默认动画](../default-motion/README.md)。独立运行也可从[头部九轴](../nine-axis/README.md)接续。素材来自最新 KRA，绑定沿用原生图层 UUID 与上游累计快照。默认姿态还原原画；转头时五官继承头部透视，嘴形、眉形、眨眼、笑眼与视线在局部以 `blend` 叠加。
 
 优先使用包含头部的已完成身体模型，或从头部模型接续。在任务根原地更新 `character.kra`、`shadows.json`、模型表与关键形。`facial_parts_manifest.json` 记录当前候选图层。
 

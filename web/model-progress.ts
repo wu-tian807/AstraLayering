@@ -15,7 +15,6 @@ export async function modelProgress(directory: string, files: Set<string>, error
   const calls = await currentAgentCalls(directory, section, files, errors, activity.since, true, index?.requests);
   const states: Record<string, Status> = {}, messages: Record<string, string> = {}, products: Record<string, boolean> = {};
   const steps: StepEntry[] = [];
-  const orchestrator = section === 'nine-axis';
   for (const id of ids) {
     const entry = index?.steps[id];
     const requests = new Set(entry?.units.map(unit => unit.requestId));
@@ -32,11 +31,9 @@ export async function modelProgress(directory: string, files: Set<string>, error
       (entry.units.some(unit => unit.state === 'completed') || [...files].some(path => path.startsWith(index!.workspaces[id] + '/')));
     if (!entry || state === 'pending') continue;
     const threadId = index?.threads[id];
-    if (orchestrator) {
-      const missing = state === 'completed' ? entry.outputs?.filter(path => !files.has(path)) : undefined;
-      steps.push({ id, status: state === 'completed' ? 'completed' : 'running', session: !!threadId,
-        ...(threadId && {threadId}), ...(missing?.length && {missing}) });
-    }
+    const missing = state === 'completed' ? entry.outputs?.filter(path => !entry.optional?.includes(path) && !files.has(path)) : undefined;
+    steps.push({ id, status: state === 'completed' ? 'completed' : 'running', session: !!threadId,
+      ...(threadId && {threadId}), ...(missing?.length && {missing}) });
     const workspace = index?.latest[id];
     if (workspace) {
       const validation = workspace + '/validation.json';
@@ -65,7 +62,7 @@ export async function modelProgress(directory: string, files: Set<string>, error
       round === next && entry.units.some(unit => unit.id === round && unit.state !== 'pending') ? states[id] : 'pending'])) as Record<T, Status>;
     return { rounds, next, awaitingContinue: next !== 'done' && done.size > 0 && states[id] === 'interrupted' && rounds[next] === 'pending' };
   }
-  return { progress, section: { id: section, status, states, messages, products, steps, groups: [], orchestrator,
+  return { progress, section: { id: section, status, states, messages, products, steps, groups: [], orchestrator: true,
     threadId: index?.threadId ?? null,
     summary: undefined as string | undefined, skipped: undefined as boolean | undefined } };
 }

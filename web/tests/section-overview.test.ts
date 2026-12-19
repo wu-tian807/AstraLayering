@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 import { runInNewContext } from 'node:vm';
+import { modelSectionIds } from '../../.agents/skills/live2d-maker/shared/step-paths.js';
 import { displayStatus, sectionSteps, statusLabel, stepArtifacts, workflowSectionHasProducts, workflowSectionVisible } from '../progress.js';
 
 const source = await readFile(new URL('../app.js', import.meta.url), 'utf8');
@@ -45,8 +46,15 @@ test('九轴预览定位到真实步骤，并把唯一缩略头带入视野', ()
 
 test('连线标签读取调度保存的 live 值，并区分显式范围和独立九轴', () => {
   const component = source.slice(source.indexOf('function nineAxisConnection('), source.indexOf('function connectFlow('));
-  const observe = (run: unknown) => runInNewContext(component + '\nnineAxisConnection(run);', { run });
-  const whole = observe({ from: 'part-layering', to: 'nine-axis', live: true });
+  const stages = modelSectionIds.map(id => ({id, name: id}));
+  const observe = (run: unknown, from?: string, to?: string) =>
+    runInNewContext(component + '\nnineAxisConnection(run,from,to);', { run, from, to, stages, modelSectionIds });
+  const live = { from: 'part-layering', to: 'default-motion', live: true };
+  const whole = observe(live);
+  for (let i = 1; i < modelSectionIds.length; i++) {
+    assert.equal(observe(live, modelSectionIds[i - 1], modelSectionIds[i]).serial, true);
+  }
+  assert.equal(observe({ ...live, to: 'body-nine-axis' }, 'body-nine-axis', 'facial-rig').serial, false);
   assert.equal(whole.enabled, true); assert.equal(whole.serial, true);
   const explicit = observe({ from: 'shadow', to: 'nine-axis', live: false });
   assert.equal(explicit.enabled, false); assert.equal(explicit.serial, true);
@@ -181,6 +189,10 @@ test('任务的执行范围与可选贴图决定总览和画布的阶段可见�
   assert.equal(workflowSectionHasProducts('nine-axis', new Set([head]), { [head]: '1:0' }), false);
   assert.deepEqual(visible({ ...base, normalDepth: true }), ['shadow', 'normal-depth']);
   assert.deepEqual(visible({ ...base, live: true }), ['shadow']);
+  const selected = (from: string, to: string) => ['normal-depth', ...modelSectionIds].filter(id =>
+    workflowSectionVisible(id, { from, to, normalDepth: true }, false));
+  assert.deepEqual(selected('part-layering', 'default-motion'), ['normal-depth', ...modelSectionIds]);
+  assert.deepEqual(selected('body-nine-axis', 'facial-rig'), ['body-nine-axis', 'facial-rig']);
   assert.deepEqual(visible({ ...base, live: true, to: 'nine-axis' }), ['shadow', 'nine-axis']);
   assert.deepEqual(visible({ from: 'nine-axis', to: 'nine-axis' }), ['shadow', 'nine-axis']);
   assert.deepEqual(visible({ from: 'normal-depth', to: 'normal-depth' }), ['shadow', 'normal-depth']);

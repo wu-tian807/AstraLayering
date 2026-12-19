@@ -1,6 +1,6 @@
 # 默认动画与有源物理（`default-motion`）
 
-制作全身呼吸、有源物理与常驻循环。优先接续[五官绑定](../facial-rig/README.md)的 `step09_expressions`。没有五官成果时，使用最新完成的身体或头部九轴模型。
+制作全身呼吸、有源物理与常驻循环。`--live` 接续[五官绑定](../facial-rig/README.md)的 `step09_expressions`，在 `step02_active-idle` 完成交付。独立运行时也可使用最新完成的身体或头部九轴模型。
 
 ## 步骤划分与模型分工
 

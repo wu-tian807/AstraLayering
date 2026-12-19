@@ -29,7 +29,7 @@ createViewRigTool,
 import { createBitmapTool } from '../shared/tools/view_bitmap/index.ts';
 import { modelAction, modelSection } from '../workflow/model-section.ts';
 import { modelVersion, modelInputs } from '../workflow/model-files.ts';
-import { stepFormFiles, stepMotionFiles } from '../shared/deformer/snapshot.js';
+import { activeFiles, activeOutputs } from '../shared/model-deliveries.ts';
 import { runModelTurn, modelWorkspace, completedRounds } from '../shared/agents/model-turn.ts';
 import {
 discoverDefaultMotionUpstream,
@@ -64,7 +64,6 @@ type Dependencies = {
   environment?: WorkflowEnvironment;
 };
 
-const activeFiles = ['deformers.json', 'parameters.json', 'physics.json', 'motions.json'];
 export const help = `用法：pnpm default-motion --name <任务名> [选项]
 
 默认动画与有源物理独立入口（位于五官绑定之后，自动沿用最新原生模型与画稿）：
@@ -122,7 +121,7 @@ export async function runWorkflow(options: DefaultMotionOptions, dependencies: D
       { number: 2, id: defaultMotionActiveIdleStep, sources: [source, stepPath(defaultMotionPlanStep)],
         inputs: async () => [...await modelInputs(task, source), { path: 'motion-plan.json', source: stepPath(defaultMotionPlanStep),
           check: async () => { await readDefaultMotionPlan(task); } }],
-        optionalOutputs: activeFiles, outputs: async () => [...new Set([...activeFiles, ...await stepFormFiles(task, '.'), ...await stepMotionFiles(task, '.')])] },
+        optionalOutputs: activeFiles, outputs: () => activeOutputs(task) },
     ];
     let summary = '';
     const plan = await runSection({

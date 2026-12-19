@@ -2,7 +2,7 @@
 
 制作转头、俯仰和歪头，让五官、头发、头饰与下颌随姿态变化。在 Studio 用「快速显隐」逐组查看，再打开「物理效果」观察发梢回摆。
 
-从[阴影](../shadow/README.md)完成的画稿独立运行到 Step08，可接续[身体九轴](../body-nine-axis/README.md)或[五官绑定](../facial-rig/README.md)。主流程的 `--live` 自动接续暂未启用。
+总调度首次启动时加 `--standard --live`。Step08 交付后自动进入[身体九轴](../body-nine-axis/README.md)，再制作[五官绑定](../facial-rig/README.md)和默认动画。只做头部时指定 `--to nine-axis`，也可在[阴影](../shadow/README.md)完成后独立运行。
 
 ## 依赖与视频配置
 
@@ -32,7 +32,7 @@ pnpm nine-axis --name my-character --dir /绝对路径/运行根目录 --knowled
 ```
 
 
-Step03 的第四轮处理脸部斜角。Step04 继承 Step03，负责所有头发角度。步骤顺序、可写表和只读引用由 [headModels](../shared/nine-axis.ts) 声明。Step08 完成后可直接导出或接续[身体九轴](../body-nine-axis/README.md)。在工作台「模型参数」中拖动滑杆，或将可控输入绑定到鼠标 X/Y。`--live` 自动接续仍未开启。
+Step03 的第四轮处理脸部斜角。Step04 继承 Step03，负责所有头发角度。步骤顺序、可写表和只读引用由 [headModels](../shared/nine-axis.ts) 声明。Step08 完成后可直接导出或接续[身体九轴](../body-nine-axis/README.md)。在工作台「模型参数」中拖动滑杆，或将可控输入绑定到鼠标 X/Y。
 
 独立 section 启动无状态，每次传入 knowledge，按需传入运行目录和 Krita 路径。总调度在 `run.json` 中保存本任务参数并传给 section，网页全局设置提供新任务默认值。
 

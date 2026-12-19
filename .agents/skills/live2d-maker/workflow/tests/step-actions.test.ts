@@ -23,6 +23,11 @@ test('步骤 id 只接受管线自己的步骤目录', () => {
   assert.ok(validStepId('part-layering', 'step05_simplified'));
   assert.ok(!validStepId('clothing-part-layering', 'step10_reduce/depth02'));
   assert.ok(validStepId('shadow', 'step01_mask'));
+  assert.ok(validStepId('body-nine-axis', 'step08_body-vtube'));
+  assert.ok(validStepId('facial-rig', 'step09_expressions'));
+  assert.ok(validStepId('default-motion', 'step02_active-idle'));
+  assert.ok(!validStepId('default-motion', 'step09_expressions'));
+  assert.ok(!validStepId('facial-rig', 'step03_mouth/group'));
   assert.ok(!validStepId('part-layering', 'step11_completion'));
   assert.ok(!validStepId('part-layering', 'step11_completion/head/eye'));
   assert.ok(!validStepId('part-layering', 'step13_merge/head'));
@@ -56,6 +61,17 @@ for (const action of ['continue', 'resume', 'retry']) {
     }
   });
 }
+
+test('整任务恢复只接手执行范围内的模型阶段', async t => {
+  const f = await fixture(t);
+  const body = 'body-nine-axis', face = 'facial-rig';
+  f.manager.state.to = body;
+  await f.manager.agent(body + '/step08_body-vtube', 'body-thread', [], false);
+  await f.manager.agent(face + '/step03_mouth', 'face-thread', [], false);
+  await applyTaskAction({ dir: f.dir, name: 'case', action: 'resume' });
+  assert.equal((await listSteps(f.task, body))[0].threadId, undefined);
+  assert.equal((await listSteps(f.task, face))[0].threadId, 'face-thread');
+});
 
 test('缺损的合并交付仅能重试，保留无关分支和历史', async t => {
   const f = await fixture(t);

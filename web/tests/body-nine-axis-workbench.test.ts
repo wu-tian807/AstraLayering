@@ -35,9 +35,8 @@ test('body steps report their own progress without synthesizing artwork previews
   assert.deepEqual(errors, []);
 });
 
-test('web presents body-nine-axis right after head nine-axis without registering it in orchestrator sectionIds', () => {
-  assert.equal(sectionIds.at(-1), 'nine-axis', 'orchestrator sectionIds must not schedule body-nine-axis yet');
-  assert.ok(!(sectionIds as readonly string[]).includes('body-nine-axis'));
+test('web and the orchestrator use the same head, body, face and motion order', () => {
+  assert.deepEqual(sectionIds.slice(-4), ['nine-axis', 'body-nine-axis', 'facial-rig', 'default-motion']);
 
   const steps = sectionSteps[7];
   assert.deepEqual(steps.map(step => step.id), bodyModels.ids);

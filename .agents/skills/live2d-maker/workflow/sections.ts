@@ -11,6 +11,11 @@ import { runWorkflow as characterRaster, help as characterRasterHelp } from '../
 import { runWorkflow as clothingRaster, help as clothingRasterHelp } from '../clothing-raster-layering/run.ts';
 import { runWorkflow as assemble, help as assemblyHelp } from '../character-assembly/run.ts';
 import { runWorkflow as nineAxis, help as nineAxisHelp, selectsNineAxisVideo } from '../nine-axis/run.ts';
+import { runWorkflow as body, help as bodyHelp } from '../body-nine-axis/run.ts';
+import { runWorkflow as facial, help as facialHelp } from '../facial-rig/run.ts';
+import { runWorkflow as motion, help as motionHelp } from '../default-motion/run.ts';
+import { modelSectionOutput, sectionDeliveryAvailable } from './readiness.ts';
+import type { ModelSectionId } from '../shared/step-paths.js';
 import { resolveInput, taskDirectory } from '../shared/paths.ts';
 import type { SectionId } from '../shared/workflow-graph.ts';
 import { taskOriginal, type TaskOptions, type TaskRun } from './state.ts';
@@ -94,6 +99,23 @@ function kritaSection(help: string, run: (options: SectionInvocation) => Promise
   } };
 }
 
+function modelDefinition(id: ModelSectionId, help: string, execute: (options: SectionInvocation) => Promise<string>): SectionDefinition {
+  return {
+    help, dryRun: true, targetedSteps: true,
+    async checkRecovery(options) {
+      if (options.krita) await checkKrita(resolveInput(options.name, options.krita, options.dir), loadWorkflowEnvironment().env);
+    },
+    async run(options) {
+      const summary = await execute(options);
+      if (options.dryRun || options.selection || options.step) return { summary };
+      if (!await sectionDeliveryAvailable(taskDirectory(options.name, options.dir), id, true)) {
+        return { summary: id + ' 未完成全部交付。' + summary, completed: false };
+      }
+      return { summary, completed: true, output: modelSectionOutput[id] };
+    },
+  };
+}
+
 // Both standalone commands and worker processes use this registry. The
 // pipeline order and cross-section prerequisites live in the coordinator.
 export const sections = {
@@ -122,7 +144,7 @@ export const sections = {
       if ((await readStep(join(nineDir, id))).status === 'completed' && await nativeHeadStep(nineDir, id)) {
         const missing = await missingDeliveries(nineDir, 'nine-axis', id, { includeChildren: false });
         if (missing.length) throw Error(`九轴步骤 ${id} 缺少非空交付文件：${missing.join('、')}。请恢复文件，或对该步骤重试。`);
-        return { summary, output: 'deformers.json', completed: true };
+        return { summary, output: modelSectionOutput['nine-axis'], completed: true };
       }
       for (const id of headModelSteps.slice(1, -1).reverse()) {
         if ((await readStep(join(nineDir, id))).status === 'completed') {
@@ -132,6 +154,9 @@ export const sections = {
       return { summary, completed: false };
     },
   },
+  'body-nine-axis': modelDefinition('body-nine-axis', bodyHelp, body),
+  'facial-rig': modelDefinition('facial-rig', facialHelp, facial),
+  'default-motion': modelDefinition('default-motion', motionHelp, motion),
 } satisfies Record<SectionId, SectionDefinition> & Record<string, SectionDefinition>;
 
 export async function executeSection(id: SectionId, directory: string, run: TaskRun,

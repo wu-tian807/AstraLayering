@@ -6,6 +6,7 @@ import { mapSteps, maskSteps } from '../.agents/skills/live2d-maker/shadow/steps
 import { partFiles, shadowStep } from '../.agents/skills/live2d-maker/shared/step-paths.js';
 import { clothingModeLocked, readClothingDecision } from '../.agents/skills/live2d-maker/shared/part/dressup.ts';
 import { kraTaskPaths } from '../.agents/skills/live2d-maker/shared/kra-paths.ts';
+import { isModelSection, type ModelSectionId } from '../.agents/skills/live2d-maker/shared/step-paths.js';
 import { sectionIds } from '../.agents/skills/live2d-maker/shared/workflow-graph.ts';
 import { visibleTaskFile } from '../.agents/skills/live2d-maker/shared/run-layout.ts';
 import { listSteps } from '../.agents/skills/live2d-maker/workflow/step-actions.ts';
@@ -95,7 +96,7 @@ export async function snapshot(directory: string, name: string, dir: string, kno
   // Slots held machine-wide, read once a section of this task holds or awaits one.
   let kritaInUse: number | undefined;
   for (const id of sectionIds) {
-    if (id === 'nine-axis') continue; // Parallel child observation is handled below.
+    if (isModelSection(id)) continue; // Model sections also expose round progress below.
     // The character and clothing lanes run side by side: several sections can be active at once.
     const current = !!record.run?.activeSections?.includes(id);
     const saved = record.run?.sections[id];
@@ -193,17 +194,23 @@ export async function snapshot(directory: string, name: string, dir: string, kno
     sections.push({ id, ...(id === 'shadow' ? { mode: 'mask' } : {}), status, states, messages, products, groups, steps,
       threadId, summary: skipped ? clothing?.reason ?? saved?.summary : saved?.summary, ...(skipped ? { skipped: true } : {}) });
   }
-  const nineSaved = record.run?.sections['nine-axis'];
-  sections.push({ ...await nineAxisProgress(directory, fileSet, errors, {
-    index: indexed.get('nine-axis') ?? null,
-    active: record.runnerAlive && record.lockHeld && record.run?.activeSections?.includes('nine-axis') && nineSaved?.status !== 'failed' && nineSaved?.status !== 'blocked',
-    failed: nineSaved?.status === 'failed' || nineSaved?.status === 'blocked',
-    since: record.run?.runner?.startedAt, reason: nineSaved?.status === 'failed' || nineSaved?.status === 'blocked' ? nineSaved.summary : undefined,
-  }), summary: nineSaved?.summary, ...(nineSaved?.skipped ? { skipped: true } : {}) });
   const bodyKrita = await readKritaRecord(join(directory, 'body-nine-axis', kritaRecordFile));
-  sections.push(await bodyNineAxisProgress(directory, fileSet, errors, !!bodyKrita || record.lockHeld, indexed.get('body-nine-axis') ?? null));
-  sections.push(await facialRigProgress(directory, fileSet, errors, record.lockHeld, indexed.get('facial-rig') ?? null));
-  sections.push(await defaultMotionProgress(directory, fileSet, errors, record.lockHeld, indexed.get('default-motion') ?? null));
+  const modelActivity = (id: ModelSectionId) => {
+    const saved = record.run?.sections[id];
+    const failed = saved?.status === 'failed' || saved?.status === 'blocked';
+    const index = indexed.get(id) ?? null;
+    const standalone = !record.runnerAlive && (id === 'body-nine-axis' && !!bodyKrita ||
+      record.lockHeld && Object.values(index?.steps ?? {}).some(entry => entry.state === 'running' || entry.state === 'saving'));
+    const active = standalone || (record.runnerAlive && record.lockHeld && !failed && !!record.run?.activeSections?.includes(id));
+    return { index, active, failed: !active && failed, since: standalone ? undefined : record.run?.runner?.startedAt,
+      reason: failed ? saved?.summary : undefined };
+  };
+  const nineSaved = record.run?.sections['nine-axis'];
+  sections.push({ ...await nineAxisProgress(directory, fileSet, errors, modelActivity('nine-axis')),
+    summary: nineSaved?.summary, ...(nineSaved?.skipped ? { skipped: true } : {}) });
+  sections.push(await bodyNineAxisProgress(directory, fileSet, errors, modelActivity('body-nine-axis')));
+  sections.push(await facialRigProgress(directory, fileSet, errors, modelActivity('facial-rig')));
+  sections.push(await defaultMotionProgress(directory, fileSet, errors, modelActivity('default-motion')));
   // Every section, including nine-axis, reads the existing machine-wide slot
   // record. Artifacts and runner history cannot establish a Krita reservation.
   const blocked = new Set(Object.entries(record.run?.sections ?? {}).filter(([, saved]) => saved?.status === 'blocked').map(([id]) => id));

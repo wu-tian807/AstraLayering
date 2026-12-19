@@ -4,9 +4,12 @@ import { readNativeSession } from '../shared/agents/session-data.ts';
 import { runLayout } from '../shared/run-layout.ts';
 import { taskRootOf } from '../shared/task-paths.ts';
 import { hasFile } from '../shared/step-section.ts';
-import { groupDepth, layerItem, partSteps, stepNeedsRecovery, stepNumber, stepPattern } from '../shared/step-paths.js';
+import { isModelSection, groupDepth, layerItem, partSteps, stepNeedsRecovery, stepNumber, stepPattern } from '../shared/step-paths.js';
 import { readClothingDecision } from '../shared/part/dressup.ts';
 import { sectionIds, type SectionId } from '../shared/workflow-graph.ts';
+import { isNativeBodyStep } from '../shared/body-nine-axis.ts';
+import { facialRigSteps } from '../shared/facial-rig.ts';
+import { defaultMotionSteps } from '../shared/default-motion.ts';
 import { nineAxisProgressSteps } from '../shared/nine-axis.ts';
 import { readExecution } from './executions.ts';
 import { recoverExecution } from './recovery.ts';
@@ -26,6 +29,9 @@ const itemSteps: readonly string[] = [partSteps.outline, partSteps.children];
 export function validStepId(section: SectionId, id: string): boolean {
   if (typeof id !== 'string' || !id.split('/').every(safeSegment)) return false;
   if (section === 'nine-axis') return nineAxisProgressSteps.includes(id);
+  if (section === 'body-nine-axis') return isNativeBodyStep(id);
+  if (section === 'facial-rig') return facialRigSteps.some(step => step === id);
+  if (section === 'default-motion') return defaultMotionSteps.some(step => step === id);
   const [step, ...items] = id.split('/'), item = items.join('/');
   if (!stepPattern.test(step)) return false;
   if (!partSections.includes(section)) return !items.length;
@@ -103,12 +109,12 @@ export async function applyTaskAction(options: Pick<TaskOptions, 'name' | 'dir' 
     const messages: string[] = [];
     const saved = options.section ? undefined : await readRun(directory);
     const route = taskRoute(options, saved);
-    const mapsSelected = selectedSections(route.from, route.to, route.normalDepth, route.clothingMode).includes('normal-depth');
+    const selected = selectedSections(route.from, route.to, route.normalDepth, route.clothingMode);
     const clothing = !options.section || options.section.startsWith('clothing-')
       ? await readClothingDecision(directory, options.section ? undefined : route.clothingMode)
       : undefined;
     for (const section of options.section ? [sectionId(options.section)] : sectionIds) {
-      if (section === 'normal-depth' && !options.section && !mapsSelected) continue;
+      if (!options.section && (section === 'normal-depth' || isModelSection(section)) && !selected.includes(section)) continue;
       if (clothing?.dressed === false && clothing.source && section.startsWith('clothing-')) {
         if (options.section) throw new Error('此任务的衣服管线无需执行。');
         continue;

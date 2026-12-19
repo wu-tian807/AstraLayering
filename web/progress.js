@@ -1,6 +1,6 @@
 // Display-only definitions, matched to the existing preparation, part and raster runners.
 // Execution states are supplied by the read-only task snapshot; these are labels only.
-import { partFiles, groupStepId } from './step-paths.js';
+import { partFiles, groupStepId, modelSectionIds, isModelSection } from './step-paths.js';
 import { aggregateStatus } from './execution-state.js';
 export const groupPhases = [['outline', '提取与修刻 SVG'], ['children', '直属结构拆分']];
 // throttled: waiting to retry after a 429 or other temporary error; the agent keeps its slot and resumes on its own.
@@ -227,11 +227,11 @@ stepArtifacts.push({
 export function workflowSectionVisible(id, run, observed) {
   if (id.startsWith('clothing-')) return run?.clothingMode !== 'off' && observed;
   if (id === 'normal-depth') return observed || !!run && (run.from === id || run.to === id
-    || run.normalDepth && ['shadow', 'nine-axis'].includes(run.to) && run.from !== 'nine-axis');
-  if (id === 'nine-axis') return observed || run?.to === id;
-  if (id === 'body-nine-axis') return observed;
-  if (id === 'facial-rig') return observed;
-  if (id === 'default-motion') return observed;
+    || run.normalDepth && (run.to === 'shadow' || isModelSection(run.to)) && !isModelSection(run.from));
+  if (isModelSection(id)) {
+    const index = modelSectionIds.indexOf(id);
+    return observed || index >= modelSectionIds.indexOf(run?.from) && index <= modelSectionIds.indexOf(run?.to);
+  }
   return true;
 }
 

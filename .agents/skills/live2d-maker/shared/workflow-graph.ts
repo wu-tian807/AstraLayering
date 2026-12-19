@@ -1,9 +1,9 @@
-import { stepPattern } from './step-paths.js';
+import { isModelSection, modelSectionIds, stepPattern } from './step-paths.js';
 
-export const sectionIds = ['part-layering', 'raster-layering', 'clothing-part-layering', 'clothing-raster-layering', 'character-assembly', 'shadow', 'normal-depth', 'nine-axis'] as const;
+export const sectionIds = ['part-layering', 'raster-layering', 'clothing-part-layering', 'clothing-raster-layering', 'character-assembly', 'shadow', 'normal-depth', ...modelSectionIds] as const;
 export type SectionId = typeof sectionIds[number];
 
-export type WorkflowSectionId = SectionId | 'body-nine-axis' | 'facial-rig' | 'default-motion';
+export type WorkflowSectionId = SectionId;
 export type SectionDependency<T extends string = SectionId> = { id: T; prepared?: true };
 export type WorkflowSectionNode = {
   id: WorkflowSectionId;
@@ -23,17 +23,16 @@ export const sectionDependencies: Record<SectionId, readonly SectionDependency[]
   'shadow': [{ id: 'character-assembly' }],
   'normal-depth': [{ id: 'character-assembly' }],
   'nine-axis': [{ id: 'shadow' }],
+  'body-nine-axis': [{ id: 'nine-axis' }],
+  'facial-rig': [{ id: 'body-nine-axis' }],
+  'default-motion': [{ id: 'facial-rig' }],
 };
 
-export const workflowGraph: readonly WorkflowSectionNode[] = [
-  ...sectionIds.map(id => ({ id, dependsOn: sectionDependencies[id], orchestrated: true, model: id === 'nine-axis' })),
-  { id: 'body-nine-axis', dependsOn: [{ id: 'nine-axis' }], orchestrated: false, model: true },
-  { id: 'facial-rig', dependsOn: [{ id: 'nine-axis' }], orchestrated: false, model: true },
-  { id: 'default-motion', dependsOn: [{ id: 'facial-rig' }], orchestrated: false, model: true },
-];
+export const workflowGraph: readonly WorkflowSectionNode[] = sectionIds.map(id => ({
+  id, dependsOn: sectionDependencies[id], orchestrated: true, model: isModelSection(id),
+}));
 
-const modelSections = new Set<string>(workflowGraph.filter(node => node.model).map(node => node.id));
 export function isModelStep(key: string) {
   const parts = key.split('/');
-  return parts.length === 2 && modelSections.has(parts[0]) && stepPattern.test(parts[1]);
+  return parts.length === 2 && isModelSection(parts[0]) && stepPattern.test(parts[1]);
 }

@@ -1,8 +1,15 @@
 # 总流程、工作台与恢复
 
-人物分块准备完成后，人物绘制与衣服分块／绘制并行，随后组装角色、制作 Live2D 阴影蒙版。加 `--normal-depth` 可在组装后并行制作法线和深度，默认关闭。`--live`（自动接续[头部九轴](../nine-axis/README.md)）暂未启用。所有管线共用 `--jobs` 个 agent 名额，默认 3。
+人物分块准备完成后，人物绘制与衣服分块／绘制并行，随后组装角色、制作 Live2D 阴影蒙版。加 `--normal-depth` 可在组装后并行制作法线和深度，默认关闭。首次启动时加 `--standard --live`，可在阴影后自动制作模型。所有管线共用 `--jobs` 个 agent 名额，默认 3。
 
-新建全流程任务时，先确认是否开启姿态标准化。制作动态角色时，使用下方[独立入口](#单独运行一个-section)接续头部、身体、五官和默认动画。
+`--live` 默认关闭，静态路线在阴影结束。开启后，以下阶段按顺序执行，上一段完成交付后才启动下一段。模拟光照独立并行。
+
+| 阶段 | 接续的交付 | 最后一步 |
+| --- | --- | --- |
+| [头部九轴](../nine-axis/README.md) | 阴影蒙版和角色画稿 | `nine-axis/step08_jaw-line` |
+| [身体九轴](../body-nine-axis/README.md) | 头部模型、物理和明暗 | `body-nine-axis/step08_body-vtube` |
+| [五官绑定](../facial-rig/README.md) | 头身模型和面捕映射 | `facial-rig/step09_expressions` |
+| [默认动画与有源物理](../default-motion/README.md) | 五官绑定和基础表情 | `default-motion/step02_active-idle` |
 
 ## 总入口
 
@@ -15,7 +22,7 @@ pnpm start --name my-character --continue --background
 pnpm start --name my-character --stop
 ```
 
-`--from`、`--to` 指定制作范围，`--dir` 指定运行根目录。总调度在任务 `run.json` 中保存参数，续跑沿用；网页全局设置用于新任务默认值，已有任务在“执行参数”中修改。自动九轴开关也在此处保存，继续、恢复和重试沿用已保存的设置。
+全流程示例可将上面的 `--no-standard` 换成 `--standard --live`。显式指定的 `--from`、`--to` 优先，例如 `--to body-nine-axis` 在头身面捕映射完成后停止。`--dir` 指定运行根目录。总调度把执行范围和选项保存到 `run.json`，继续、恢复和重试沿用保存值。已有任务可在工作台「执行参数」中调整终点，网页全局设置只影响新任务。
 
 启动时校验所选先验知识目录根部的 `version.json`。目录未标版本或版本不兼容时，请从当前发行包复制 `knowledge`，再迁移自定义内容。更改先验知识的目录或配置契约时，同步更新管线和内置目录的兼容版本。
 
@@ -48,7 +55,7 @@ Agent 启动新任务前确认用户选择的分辨率。下表用于推荐档�
 
 ## 单独运行一个 section
 
-开发调试前先停止同一任务的总调度。每次传入所需的 `--knowledge` 和软件路径，并沿用同一运行根目录 `--dir`。原有的 `pnpm <section-id>` 命令与 `pnpm section <section-id>` 使用同一个入口。
+开发调试前先停止同一任务的总调度。每次传入所需的 `--knowledge` 和软件路径，并沿用同一运行根目录 `--dir`。总调度包含的阶段可用 `pnpm section <section-id>`。身体九轴、五官绑定和默认动画也可分别使用 `pnpm body-nine-axis`、`pnpm facial-rig` 和 `pnpm default-motion`。
 
 ```sh
 pnpm section raster-layering --name my-character --dir /绝对路径/运行根目录 --knowledge /绝对路径/knowledge --krita /绝对路径/krita --from-step step02 --to-step step03
@@ -167,7 +174,7 @@ pnpm start --name my-character --retry --section raster-layering --step step02 -
 
 ## 导出成果
 
-任务完成并停止运行后，在工作台点击「导出成果」下载含单个任务文件夹的 ZIP，或在本技能目录使用 CLI。静态路线须完成到阴影。启用法线和深度的任务还须完成贴图交付。头部九轴在 Step07 制作物理，Step08 完成下颌线与头部阴影后交付。身体九轴从转身开始，Step06 制作物理，Step07 完成身体明暗，Step08 校准头身面捕。身体、五官和动画随已交付的最终模型一起导出，无需额外启动制作。
+任务完成并停止运行后，在工作台点击「导出成果」下载含单个任务文件夹的 ZIP，或在本技能目录使用 CLI。静态路线须完成到阴影。启用法线和深度的任务还须完成贴图交付。启用模型制作时，还须完成所选阶段。`--live` 默认完成到 `step02_active-idle`，手动限定终点时只核对所选范围。已单独制作的模型成果也会随最终模型导出。
 
 Agent 代跑任务时，启动前确认是否导出以及放在哪里。默认建议把目录包保存到当前安装的 `.run` 同级的 `demos/<任务名>`。用户给的是存放目录时，在其中创建 `<任务名>` 子目录。用户给出明确的输出目录或 `.zip` 文件路径时，使用该路径。启动前核对最终目标是否已存在，已存在时请用户指定新的目标。
 
