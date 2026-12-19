@@ -435,14 +435,11 @@ export class PhysicsPanel {
     const inputKinds = graph.inputsOfGroup(group.id);
     $('#physics-inputs').textContent = group.inputs.map((input, idx) => {
       const info = inputKinds[idx];
-      const tag = info?.kind === 'active'
-        ? `（有源·${info.sources.join('/')}）`
-        : info?.kind === 'mixed'
-          ? '（混合上游）'
-          : info?.triggerSources?.length
-            ? `（无源·可由触发动画 ${info.triggerSources.join('/')} 驱动）`
-            : '（无源）';
-      return `${input.param}${tag} ${labels[input.type] ?? input.type} ${Math.round(input.weight)}%${input.reflect ? ' 反转' : ''}`;
+      const details = [PHYSICS_KIND_META[info.kind].short];
+      if (info.sources.length) details.push(info.sources.join('、'));
+      if (info.triggerSources.length) details.push(`可由触发动画 ${info.triggerSources.join('、')} 驱动`);
+      const tag = input.weight === 0 ? '未参与' : details.join('·');
+      return `${input.param}（${tag}） ${labels[input.type] ?? input.type} ${Math.round(input.weight)}%${input.reflect ? ' 反转' : ''}`;
     }).join(' · ') || '无输入参数';
 
     const bindingsList = $('#physics-bindings');

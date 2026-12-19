@@ -1154,6 +1154,32 @@ test('RigRenderer, RigPanel, and RigPreview release GPU targets, bitmaps, evalua
   assert.equal(result.partialClosed, result.partialCreated, 'every partially decoded ImageBitmap must be closed on error');
 });
 
+test('Studio lists both upstream groups on a mixed physics input', async t => {
+  const page = await openPage(t);
+  if (!page) return;
+  const f = await createCubismFixture(t, { withPhysics: true });
+  f.snapshot.parameters.parameters.push(
+    { id: 'ParamBreath', min: 0, max: 1, default: 0 },
+    { id: 'ParamShared', min: -1, max: 1, default: 0 },
+  );
+  const physics = f.snapshot.physics!;
+  const [base] = physics.groups;
+  const shared = { ...base.outputs[0], param: 'ParamShared', weight: 50 };
+  physics.groups = [
+    { ...base, id: 'breath', name: '呼吸', inputs: [{ ...base.inputs[0], param: 'ParamBreath' }], outputs: [shared] },
+    { ...base, id: 'turn', name: '转头', outputs: [shared] },
+    { ...base, id: 'ribbon', name: '飘带', inputs: [{ ...base.inputs[0], param: 'ParamShared' }] },
+  ];
+  await saveStepSnapshot(f.project, f.stepDir, f.snapshot);
+  const { url } = await startWorkbench(t, { defaultDir: f.dir, settingsPath: join(f.root, 'settings.json') });
+  await page.goto(url + '/studio?folder=' + encodeURIComponent(f.project) + '&workspace=physics');
+  await page.click('#physics-kind-filter [data-physics-kind="mixed"]');
+  assert.equal(await page.locator('#physics-group').inputValue(), 'ribbon');
+  assert.match(await page.locator('#physics-group-kind').textContent() ?? '', /混合/);
+  const input = await page.locator('#physics-inputs').innerText();
+  for (const label of ['ParamShared', '混合', '呼吸', '转头']) assert.ok(input.includes(label), input);
+});
+
 test('Studio plays inherited idle, toggles it independently and triggers and auditions clips on the live rig', async t => {
   const page = await openPage(t);
   if (!page) return;
