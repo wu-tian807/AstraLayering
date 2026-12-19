@@ -8,7 +8,7 @@ import type { StepEntry } from '../.agents/skills/live2d-maker/workflow/step-act
 import type { Status } from './snapshot.ts';
 import { requireCurrentLayout } from '../.agents/skills/live2d-maker/workflow/layout.ts';
 
-export type Activity = { active?: boolean; failed?: boolean; since?: string; reason?: string; index?: Observation | null };
+export type Activity = { archive?: boolean; active?: boolean; failed?: boolean; since?: string; reason?: string; index?: Observation | null };
 
 export async function modelProgress(directory: string, files: Set<string>, errors: string[], section: ModelSectionId,
   activity: Activity = {}) {
@@ -32,7 +32,7 @@ export async function modelProgress(directory: string, files: Set<string>, error
     else if (['blocked', 'failed', 'interrupted'].includes(states[id]) && activity.reason) messages[id] = activity.reason;
     products[id] = !!entry && state !== 'pending' && state !== 'completed' &&
       (entry.units.some(unit => unit.state === 'completed') || [...files].some(path => path.startsWith(index!.workspaces[id] + '/')));
-    if (!entry || state === 'pending') continue;
+    if (!entry || state === 'pending' || activity.archive) continue;
     const threadId = index?.threads[id];
     const missing = state === 'completed' ? entry.outputs?.filter(path => !entry.optional?.includes(path) && !files.has(path)) : undefined;
     steps.push({ id, status: state === 'completed' ? 'completed' : 'running', session: !!threadId,

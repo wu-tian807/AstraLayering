@@ -1,4 +1,4 @@
-export type ProgressStatus = 'pending' | 'running' | 'throttled' | 'available' | 'done' | 'failed' | 'interrupted' | 'saving' | 'unconfirmed';
+export type ProgressStatus = 'unrecorded' | 'pending' | 'running' | 'throttled' | 'available' | 'done' | 'failed' | 'interrupted' | 'saving' | 'unconfirmed';
 export type GroupPhase = 'outline' | 'children';
 export interface ProgressGroup {
   webPhases?: Partial<Record<GroupPhase, string>>;

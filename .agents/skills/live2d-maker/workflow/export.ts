@@ -15,6 +15,7 @@ import { headOutlines } from '../shared/portrait.ts';
 import { isModelSection, modelSections } from '../shared/model-sections.ts';
 import { sectionDeliveryAvailable } from './readiness.ts';
 import { delivery } from './delivery.ts';
+import { archivedSteps, portableStep } from './layout.ts';
 import { readExecution } from './executions.ts';
 import { acquireTaskLock, directoryFor, readRun, selectedSections, observeRun, type TaskRun } from './state.ts';
 
@@ -69,13 +70,25 @@ export async function assertExportReady(root: string, incomplete: string) {
   if (!await exportableRun(root, run)) throw Error(incomplete);
 }
 
-// The archive describes one published version. Do not copy an execution
-// index, per-step output lists, or any local runner settings.
-function exportedRun(run: TaskRun): TaskRun {
+// The committed tree determines what ships. Progress is optional display metadata.
+// Missing or damaged local logs must never prevent a valid delivery.
+async function completedSteps(root: string, run: TaskRun) {
+  if (run.archive) return archivedSteps(run);
+  const keys: string[] = [];
+  for (const [key, id] of Object.entries(run.executions ?? {})) {
+    if (!portableStep(key)) continue;
+    const entry = await readExecution(root, id).catch(() => undefined);
+    if (entry?.step === key && entry.state === 'completed') keys.push(key);
+  }
+  return keys.sort();
+}
+
+async function exportedRun(root: string, run: TaskRun): Promise<TaskRun> {
   const sections = Object.fromEntries(Object.entries(run.sections)
     .filter(([, saved]) => saved?.status === 'completed')
     .map(([id, value]) => [id, { status: value!.status, updatedAt: value!.updatedAt, ...(value!.skipped ? { skipped: true } : {}) }]));
   return { version: run.version, archive: true, from: run.from, to: run.to, jobs: run.jobs,
+    completedSteps: await completedSteps(root, run), standard: run.standard, live: run.live,
     normalDepth: run.normalDepth, clothingMode: run.clothingMode, status: run.status,
     createdAt: run.createdAt, updatedAt: run.updatedAt, sections };
 }
@@ -168,7 +181,7 @@ export async function exportFiles(root: string, run: TaskRun) {
     const bytes = await version.read(path);
     entries.set(path, bytes ? { bytes } : { source: await requireFile(root, path) });
   }
-  entries.set('run.json', { bytes: Buffer.from(JSON.stringify(exportedRun(run)) + '\n') });
+  entries.set('run.json', { bytes: Buffer.from(JSON.stringify(await exportedRun(root, run)) + '\n') });
   return { entries, warnings };
 }
 

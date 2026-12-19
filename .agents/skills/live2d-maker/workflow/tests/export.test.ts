@@ -32,6 +32,8 @@ test('directory and ZIP exports contain only completed artifacts and portable fa
   const run = JSON.parse(await readFile(join(output, 'run.json'), 'utf8'));
   assert.ok(completeRun(run));
   assert.equal(run.archive, true);
+  assert.deepEqual(run.completedSteps, Object.keys(f.run.executions!).sort());
+  assert.equal(run.standard, true);
   for (const key of ['executions', 'delivered', 'krita', 'runner']) assert.ok(!(key in run));
   assert.ok(!JSON.stringify(run).includes(f.base));
   await assert.rejects(configureRun({ name: f.name }, output), /交付包/);
@@ -54,14 +56,16 @@ test('directory and ZIP exports contain only completed artifacts and portable fa
   assert.equal(Object.keys(content).length, paths.length + 1);
   // Older v2 archives carried an extra per-step index. Only the manifest
   // determines the files included when exporting them again.
-  const legacy = { ...run, delivered: { 'shadow/step01_mask': ['character.kra', 'character.png', 'shadows.json'] } };
+  const { completedSteps, ...metadata } = run;
+  const legacy = { ...metadata, delivered: { 'shadow/step01_mask': ['character.kra', 'character.png', 'shadows.json'] } };
   const { entries } = await exportFiles(output, legacy);
   assert.deepEqual([...entries.keys()].sort(), [...paths].sort());
   const portable = JSON.parse(entries.get('run.json')!.bytes!.toString());
-  assert.deepEqual(portable, run);
+  assert.deepEqual(portable, { ...metadata, completedSteps: ['shadow/step01_mask'] });
   const copy = join(f.base, 'reexport');
   await exportCompletedRun({ name: f.name, dir: join(f.base, 'archive'), output: copy });
   assert.deepEqual(await readFile(join(copy, 'character.kra')), f.kra);
+  assert.deepEqual(JSON.parse(await readFile(join(copy, 'run.json'), 'utf8')).completedSteps, completedSteps);
 });
 
 test('只读交付按 HEAD 选取文件，不依赖步骤展示记录', async t => {
@@ -71,6 +75,9 @@ test('只读交付按 HEAD 选取文件，不依赖步骤展示记录', async t 
   await f.put('shadows.json', 'draft');
   const result = await exportCompletedRun({ name: f.name, dir: f.dir, output });
   assert.deepEqual(result.warnings, []);
+  const { completedSteps } = JSON.parse(await readFile(join(output, 'run.json'), 'utf8'));
+  assert.ok(!completedSteps.includes(key));
+  assert.ok(completedSteps.includes('character-assembly/step01'));
   assert.deepEqual(JSON.parse(await readFile(join(output, 'shadows.json'), 'utf8')), { version: 2, shadows: [] });
   assert.equal(await readFile(join(f.root, 'shadows.json'), 'utf8'), 'draft');
 });
@@ -87,6 +94,8 @@ test('unfinished work is excluded even when it overwrites a delivered KRA', asyn
   await exportCompletedRun({ name: f.name, dir: f.dir, output });
   assert.deepEqual(await readFile(join(output, 'character.kra')), f.kra);
   await assert.rejects(readFile(join(output, 'deformers.json')), { code: 'ENOENT' });
+  const { completedSteps } = JSON.parse(await readFile(join(output, 'run.json'), 'utf8'));
+  assert.ok(!completedSteps.includes('nine-axis/step03_angles'));
   assert.equal(await readFile(join(f.root, 'character.kra'), 'utf8'), 'unfinished');
 });
 

@@ -1,5 +1,5 @@
 import { readExecution } from '../workflow/executions.ts';
-import { requireCurrentLayout } from '../workflow/layout.ts';
+import { archivedSteps, requireCurrentLayout } from '../workflow/layout.ts';
 import { basename, dirname } from 'node:path';
 
 // Managed tasks resolve progress by execution ID. Files and sessions cannot
@@ -13,7 +13,7 @@ export async function readStep(directory: string): Promise<{ status: StepStatus 
   const section = dirname(step), root = dirname(section);
   const key = basename(section) + '/' + basename(step) + (occurrence ? '/' + basename(directory) : '');
   const run = await requireCurrentLayout(root);
-  if (run?.archive) return { status: run.delivered?.[key] ? 'completed' : 'absent' };
+  if (run?.archive) return { status: archivedSteps(run).includes(key) ? 'completed' : 'absent' };
   const id = run?.executions?.[key];
   if (id) {
     const execution = await readExecution(root, id);

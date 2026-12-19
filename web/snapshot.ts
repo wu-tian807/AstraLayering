@@ -11,7 +11,7 @@ import { sectionIds } from '../.agents/skills/live2d-maker/shared/workflow-graph
 import { visibleTaskFile } from '../.agents/skills/live2d-maker/shared/run-layout.ts';
 import { listSteps } from '../.agents/skills/live2d-maker/workflow/step-actions.ts';
 import { observeRun, readRun, type TaskRun } from '../.agents/skills/live2d-maker/workflow/state.ts';
-import { LayoutError } from '../.agents/skills/live2d-maker/workflow/layout.ts';
+import { archivedSteps, LayoutError } from '../.agents/skills/live2d-maker/workflow/layout.ts';
 import { steps as personSteps } from '../.agents/skills/live2d-maker/raster-layering/steps.ts';
 import { steps as clothingSteps } from '../.agents/skills/live2d-maker/clothing-raster-layering/steps.ts';
 import { steps as assemblySteps } from '../.agents/skills/live2d-maker/character-assembly/steps.ts';
@@ -74,7 +74,10 @@ export async function snapshot(directory: string, name: string, dir: string, kno
   });
   const fileVersions: Record<string, string> = {};
   const files = await inventory(directory, fileVersions), fileSet = new Set(files);
-  const indexed = await executionIndex(directory, record.run?.executions ?? {}, fileSet, errors, record.run?.archive ? record.run.delivered : undefined)
+  const archive = record.run?.archive ? record.run : undefined;
+  const completed = archive && new Set(archivedSteps(archive));
+  const indexed = await executionIndex(directory, record.run?.executions ?? {}, fileSet, errors,
+    completed && Object.fromEntries([...completed].map(key => [key, []])))
     .catch(error => { errors.push(String(error)); return new Map<string, never>(); });
   const optional = async (path: string) => jsonFile(directory, path).catch(error => { errors.push(String(error)); return undefined; });
   const exists = async (path: string) => {
@@ -117,7 +120,7 @@ export async function snapshot(directory: string, name: string, dir: string, kno
       try { validateGroups(document?.groups ?? []); groups = document?.groups ?? []; }
       catch (error) { errors.push(id + ': ' + String(error)); }
       const failedSince = !active && failed && current ? record.run?.runner?.startedAt : undefined;
-      const progress = await partProgress(directory, id, groups, fileSet, errors, active ? record.run?.runner?.startedAt : undefined, failedSince, failed, indexed.get(id));
+      const progress = await partProgress(directory, id, groups, fileSet, errors, active ? record.run?.runner?.startedAt : undefined, failedSince, failed, indexed.get(id), completed);
       Object.assign(states, progress.states); Object.assign(messages, progress.messages);
       if (id === 'part-layering' && subject?.mode === 'blocked') {
         states.subject = states.preparation = 'failed';
@@ -147,7 +150,7 @@ export async function snapshot(directory: string, name: string, dir: string, kno
         if ('review' in step && step.review) {
           for (const phase of ['draw', 'review-01', 'repair-01', 'review-02', 'repair-02']) {
             const unit = execution?.units.find(item => item.id === phase);
-            states[phase] = unit?.state === 'completed' ? 'done' : completed ? 'skipped'
+            states[phase] = unit?.state === 'completed' ? 'done' : completed && !archive ? 'skipped'
               : !unit ? 'pending' : unit.state === 'running' ? states[step.id] : statusOf(unit.state);
             if (states[phase] === 'throttled' || settling && states[phase] === 'running') messages[phase] = messages[step.id];
           }
@@ -175,7 +178,6 @@ export async function snapshot(directory: string, name: string, dir: string, kno
     const summary = aggregateStatus(sectionSteps);
     let status: Status = summary === 'done' ? 'done' : active ? summary === 'throttled' ? 'throttled' : 'running'
       : failed ? 'failed' : summary;
-    if (record.run?.archive && saved?.status === 'completed') status = 'done';
     // A clothing lane skipped for lack of a dress-up is complete with nothing to make.
     const skipped = !active && (saved?.skipped || markedNoClothing && id.startsWith('clothing-'));
     if (skipped) {
@@ -200,7 +202,7 @@ export async function snapshot(directory: string, name: string, dir: string, kno
     const standalone = !record.runnerAlive && (id === 'body-nine-axis' && !!bodyKrita ||
       record.lockHeld && Object.values(index?.steps ?? {}).some(entry => entry.state === 'running' || entry.state === 'saving'));
     const active = standalone || (record.runnerAlive && record.lockHeld && !failed && !!record.run?.activeSections?.includes(id));
-    return { index, active, failed: !active && failed, since: standalone ? undefined : record.run?.runner?.startedAt,
+    return { index, archive: !!archive, active, failed: !active && failed, since: standalone ? undefined : record.run?.runner?.startedAt,
       reason: failed ? saved?.summary : undefined };
   };
   for (const id of modelSectionIds) {
@@ -214,6 +216,13 @@ export async function snapshot(directory: string, name: string, dir: string, kno
   const blocked = new Set(Object.entries(record.run?.sections ?? {}).filter(([, saved]) => saved?.status === 'blocked').map(([id]) => id));
   const stopped = !record.runnerAlive && !record.lockHeld;
   const observedSections = await Promise.all(sections.map(async section => {
+    if (archive) {
+      const saved = archive.sections[section.id as keyof typeof archive.sections];
+      if (saved?.status === 'completed') section.status = saved.skipped ? 'skipped' : 'done';
+      for (const [key, status] of Object.entries(section.states)) {
+        if (status === 'pending') section.states[key] = saved?.skipped ? 'skipped' : 'unrecorded';
+      }
+    }
     const record = section.id === 'body-nine-axis' ? bodyKrita : await readKritaRecord(section.id in workflowDefinitions ? join(directory, 'agents', section.id + '-' + kritaRecordFile) : join(directory, section.id, kritaRecordFile));
     const krita = !record ? null : { state: record.state, since: record.since, limit: record.limit,
       ...(record.state === 'running' ? { pid: record.pid, version: record.version, startedAt: record.startedAt } : {}) };

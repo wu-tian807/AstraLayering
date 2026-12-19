@@ -192,7 +192,8 @@ pnpm export --name my-character --dir "/绝对路径/运行根目录" --output "
 
 - 保留已有的人物、服装、最终角色 KRA 及其合成预览，人物与服装分组、分件 SVG、遮挡关系和预览，阴影与光照贴图。
 - 保留最终模型表、物理、面捕映射及参数、动画、表情表实际引用的文件。组装起步的任务可以单独携带脸、头发、头饰的取景轮廓。
-- `run.json` 仅保留工作台识别交付包所需的任务信息和完成状态。原始输入、草稿、Git、`agents/`、`workspace/`、执行索引、会话、缓存、过程视频、选帧及过程报告留在原任务。
+- `run.json` 保留执行范围、阶段完成状态和只读的 `completedSteps` 清单。清单只包含有完成记录的步骤 ID，例如 `shadow/step01_mask`。工作台也能读取旧包中的 `delivered` 记录。没有记录的步骤显示「未记录」。重新导出不会补猜进度。
+- 原始输入、草稿、Git、`agents/`、`workspace/`、执行索引、会话、缓存、过程视频、选帧及过程报告留在原任务。
 
 ZIP 对 JSON 使用 Deflate 压缩。`manifest.json` 记录包内成果路径、解压后的字节数和 SHA-256。`--json` 返回 `output`、`files`、`bytes` 和 `warnings`。`files` 计入清单，`bytes` 是清单所列成果解压后的字节总数。
 

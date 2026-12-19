@@ -43,7 +43,8 @@ export type TaskRun = {
   executions?: Record<string, string>;
   // Published atomically with replacement IDs, cleared before any work resumes.
   restoring?: { step: string; commit: boolean; byBase: Record<string, import('./task-history.ts').FileVersions> };
-  delivered?: Record<string, string[]>; // Portable archive only, no session references.
+  completedSteps?: string[]; // Read-only archives carry step identities, never execution IDs.
+  delivered?: Record<string, string[]>; // Legacy v2 archives included per-step file lists.
   sections: Partial<Record<SectionId, SectionProgress>>;
   error?: string; output?: string;
 };

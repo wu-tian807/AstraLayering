@@ -190,9 +190,11 @@ function applySnapshot(next) {
   sectionSteps[4][0].note='直接沿用人物线的 KRA 与合成图。'+data.clothingSkipReason+'。';
  }
  for(const [index,stage] of stages.entries()) {
-  stage.status=data.sections[index]?.status||'pending';
+  const fallback=data.run?.archive?'unrecorded':'pending';
+  stage.status=data.sections[index]?.status||fallback;
+  if(data.run?.archive&&stage.status==='pending')stage.status=fallback;
   const mark=steps=>steps.forEach(step=>{
-   step.status=data.sections[index]?.states[step.id]||'pending';
+   step.status=data.sections[index]?.states[step.id]||fallback;
    if(index===6&&['step04_hair','step03_angles'].includes(step.id)) {
     const progress=step.id==='step04_hair'?data.sections[index]?.hair:data.sections[index]?.angles;
     if(progress) {
@@ -201,7 +203,7 @@ function applySnapshot(next) {
       return round?[{...round,status:progress.rounds[id]}]:[];
      });
      if(progress.awaitingContinue)step.roundNotice=`继续后制作${step.rounds.find(round=>round.id===progress.next)?.title||'下一轮'}`;
-    } else if(step.status==='done')step.rounds=[];
+    } else if(step.status==='done'||data.run?.archive)step.rounds=[];
    }
    if(index===0&&step.id==='standard')step.note=data.run?.standard===true?'标准化：已开启':data.run?.standard===false?'标准化：未开启':'标准化：未记录';
    mark(step.children);
