@@ -6,7 +6,7 @@
 
 [**下载工作台**](https://github.com/wu-tian807/AstraLayering/releases/latest)　·　[**试玩安魂曲**](demos/readme.md#试玩安魂曲)　·　[**制作自己的角色**](web/README.md#制作与续跑)　·　[**导出到 VTube Studio**](demos/readme.md#导出到-vtube-studio)
 
-AstraLayering 用 AI 拆分立绘、补全遮挡、绑定角色。下面的演示都来自**安魂曲**和角色工作台 Studio。
+AstraLayering 用 AI 拆分立绘、补全遮挡、绑定角色。以下动图均为**安魂曲**在角色工作台 Studio 中的实录。
 
 ## 拆分
 
@@ -50,4 +50,8 @@ AstraLayering 用 AI 拆分立绘、补全遮挡、绑定角色。下面的演�
 
 **用自然语言定制角色个性。** 逐步支持创作者描述自己想要的特殊表情、特殊姿态、偶发动画和触发动画。
 
-> 害羞时抿起嘴，把双手背在身后。发呆时偶尔晃晃脑袋，收到礼物就踮起脚挥手。
+> 发呆时偶尔揉揉眼睛，没听懂就冒个问号。点她一下，她就举起平底锅敲屏幕。
+
+![安魂曲的姿势与表情设计参考，含持锅、番茄酱软袋、扶额、揉眼、疑惑、豆豆眼和蚊香眼](showcase/requiem/pose-references.jpg)
+
+*安魂曲 · 特殊姿势与表情设计参考*
