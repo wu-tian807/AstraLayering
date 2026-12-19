@@ -2,7 +2,7 @@
 
 制作转头、俯仰和歪头，让五官、头发、头饰与下颌随姿态变化。在 Studio 用「快速显隐」逐组查看，再打开「物理效果」观察发梢回摆。
 
-总调度首次启动时加 `--standard --live`，或在[阴影](../shadow/README.md)完成后独立运行头部九轴。两种方式都可做到 Step08，再接续[身体九轴](../body-nine-axis/README.md)或[五官绑定](../facial-rig/README.md)。
+总调度首次启动时加 `--standard --live`。Step08 交付后自动进入[身体九轴](../body-nine-axis/README.md)，再制作[五官绑定](../facial-rig/README.md)和默认动画。只做头部时指定 `--to nine-axis`，也可在[阴影](../shadow/README.md)完成后独立运行。
 
 ## 依赖与视频配置
 

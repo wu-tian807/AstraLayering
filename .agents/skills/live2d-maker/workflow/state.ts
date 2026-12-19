@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import lockfile from 'proper-lockfile';
 import { resolveInput, resolveRunsDirectory, taskDirectory } from '../shared/paths.ts';
 import { sectionIds, type SectionId } from '../shared/workflow-graph.ts';
-import { defaultTaskEnd } from '../shared/step-paths.js';
+import { defaultTaskEnd, isModelSection } from '../shared/step-paths.js';
 import { defaultAgentConcurrency } from '../shared/agents/runtime.ts';
 import { readTaskLog } from './log.ts';
 import { checkNewDirectory, requireCurrentLayout, runVersion } from './layout.ts';
@@ -132,9 +132,9 @@ async function keepOriginal(directory: string, input?: string): Promise<void> {
     await copyAsPng(input, join(directory, 'input', 'original.png'));
   }
 }
-export const usesKrita = (selected: SectionId[]) => selected.some(id => id.includes('raster') || id === 'character-assembly' || id === 'shadow' || id === 'nine-axis');
+export const usesKrita = (selected: SectionId[]) => selected.some(id => id.includes('raster') || id === 'character-assembly' || id === 'shadow' || isModelSection(id));
 // The route is shared by startup and preflight. Explicit ranges still select
-// their own endpoint. Changing the saved automatic nine-axis setting moves
+// their own endpoint. Changing the saved automatic live setting moves
 // the default endpoint of a whole run. Narrow saved ranges remain narrow.
 export function taskRoute(options: Pick<TaskOptions, 'from' | 'to' | 'live' | 'normalDepth' | 'clothingMode'>, saved?: Pick<TaskRun, 'from' | 'to' | 'live' | 'normalDepth' | 'clothingMode'>) {
   const live = options.live ?? saved?.live ?? false;
@@ -161,12 +161,12 @@ export function taskPreparationRoute(options: TaskOptions, saved?: TaskRun) {
   if (preparesCharacter && standard === undefined) throw new Error(standardChoiceRequired);
   // Previously accepted live runs can resume on their recorded route.
   if (route.live && standard !== true && (options.live === true || options.standard !== undefined)) {
-    throw new Error('--live 自动接续头部九轴需要开启 --standard。保留原姿态时可单独指定九轴制作范围。');
+    throw new Error('--live 自动制作模型需要开启 --standard。保留原姿态时可单独指定九轴制作范围。');
   }
   return { ...route, standard };
 }
 
-export const liveOptionsMessage = '已有任务请在工作台「执行参数」中保存自动九轴设置，续跑沿用保存值。';
+export const liveOptionsMessage = '已有任务请在工作台「执行参数」中保存自动制作设置，续跑沿用保存值。';
 
 export function taskExecutionRoute(options: TaskOptions, saved?: TaskRun) {
   if (saved && options.live !== undefined) throw new Error(liveOptionsMessage);

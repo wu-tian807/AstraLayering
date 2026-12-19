@@ -10,6 +10,20 @@ import { rangeSummary, runSection } from '../../shared/step-section.ts';
 import { runSectionCommand } from '../section-cli.ts';
 import type { SectionDefinition } from '../sections.ts';
 
+test('总入口注册的身体、五官、动画都能调用实际 section 并只预览第一步', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'live-sections-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  for (const [id, first] of [
+    ['body-nine-axis', 'step01_body-x'], ['facial-rig', 'step01_artwork'], ['default-motion', 'step01_plan'],
+  ]) {
+    const messages: string[] = [];
+    await runSectionCommand([id, '--name', 'case', '--dir', dir, '--knowledge', defaultKnowledgeDirectory,
+      '--to-step', first, '--dry-run'], undefined, message => messages.push(message), async () => ({ supported: true }));
+    assert.ok(messages.some(message => message.includes(id + '/' + first)));
+    assert.equal((await readStep(join(dir, 'case', id, first))).status, 'absent');
+  }
+});
+
 test('新注册的 section 直接获得起止范围、前置交付检查和续跑', async t => {
   const root = await realpath(await mkdtemp(join(tmpdir(), 'astra-section-scope-')));
   t.after(() => rm(root, { recursive: true, force: true }));

@@ -18,7 +18,8 @@ import { prepareEyePhysics } from './eye-physics.ts';
 import { prepareFacialVtube } from './facial-vtube.ts';
 import { prepareFacialExpressions } from './expressions.ts';
 import { resolveGroup } from '../shared/deformer/mutate.js';
-import { saveStepSnapshot, stepExpressionFiles, stepFormFiles } from '../shared/deformer/snapshot.js';
+import { artworkRoles, facialFiles, facialManifest as manifest, facialOutputs } from '../shared/model-deliveries.ts';
+import { saveStepSnapshot } from '../shared/deformer/snapshot.js';
 import {
 facialScope, facialRigSection, facialRigSteps,
 seedFacialBrows, seedFacialEyes, seedFacialMouth, type FacialRigStage,
@@ -80,22 +81,7 @@ export type FacialRigDependencies = {
   upstream?: typeof discoverFacialUpstream;
 };
 
-const artworkRoles = {
-  step01_artwork: ['facial_rig_artwork', '五官画稿补全'],
-  'step02_clean-overlays': ['facial_rig_clean_overlays', '隐藏非基础表情图案'],
-  'step05_eye-detail': ['facial_rig_eye_detail', '眼部晶体精修与细节分层'],
-} as const;
 const key = (id: string) => facialRigSection + '/' + id;
-const manifest = 'facial_parts_manifest.json';
-const tables = ['deformers.json', 'parameters.json'];
-
-function deliveries(id: string) {
-  if (Object.hasOwn(artworkRoles, id)) return [...tables, 'character.kra', manifest];
-  if (id === 'step07_eye-physics') return [...tables, 'physics.json'];
-  if (id === 'step08_facial-vtube') return [...tables, 'vtube.json'];
-  if (id === 'step09_expressions') return [...tables, 'expressions.json'];
-  return [...tables];
-}
 
 export async function runWorkflow(options: FacialRigOptions, dependencies: FacialRigDependencies = {}): Promise<string> {
   if (options.knowledge) selectKnowledge(options.knowledge);
@@ -124,15 +110,11 @@ async function runFacialSection(task: string, root: string, sectionDir: string, 
   const upstream = options.dryRun ? '' : await (dependencies.upstream ?? discoverFacialUpstream)(task);
   const steps = facialRigSteps.map((id, index) => {
     const parent = index ? key(facialRigSteps[index - 1]) : upstream;
-    const files = deliveries(id);
+    const files = facialFiles(id);
     return { number: index + 1, id, sources: [parent], inputs: async () => [
       ...await modelInputs(task, parent), ...index ? [{ path: manifest, source: parent }] : []],
       optionalOutputs: [...files, ...Object.hasOwn(artworkRoles, id) ? ['shadows.json'] : []],
-      outputs: async () => [...new Set([
-        ...files,
-        ...await stepFormFiles(task, '.'),
-        ...(id === 'step09_expressions' ? await stepExpressionFiles(task, '.') : []),
-      ])] };
+      outputs: () => facialOutputs(task, id) };
   });
   const rigOptions = { krita: options.krita ?? environment.env.ASTRA_STUDIO_KRITA,
     materialBounds: options.materialBounds, injectedAgents: !!dependencies.agents };
@@ -144,7 +126,7 @@ async function runFacialSection(task: string, root: string, sectionDir: string, 
     async finished() { return !partialEyeStep; },
     async step({ id, directory }, status) {
       if (status === 'completed') {
-        if (!options.dryRun) await requireStepInputs(key(id), task, deliveries(id));
+        if (!options.dryRun) await requireStepInputs(key(id), task, facialFiles(id));
         return;
       }
       if (options.dryRun) return async () => { summary = '[dry-run] ' + key(id); };

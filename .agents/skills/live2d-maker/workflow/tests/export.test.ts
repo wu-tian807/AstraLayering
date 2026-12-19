@@ -126,6 +126,31 @@ test('live export requires completed physics and the selected route, including o
   assert.equal(await readFile(join(output, 'physics.json'), 'utf8'), '{}');
 });
 
+test('全流程导出要求正式提交面捕、表情和动画，保留清单引用的文件', async t => {
+  const f = await exportFixture(t), output = join(f.base, 'live-model');
+  f.run.to = 'default-motion';
+  f.run.live = true;
+  const publish = () => exportCompletedRun({ name: f.name, dir: f.dir, output });
+  await f.put('physics.json', '{}');
+  await f.manager.seed('nine-axis', ['physics.json'], 'step07_head-physics');
+  await assert.rejects(publish(), /vtube.json/);
+  await f.put('vtube.json', '{}');
+  await f.manager.seed('body-nine-axis', ['vtube.json'], 'step08_body-vtube');
+  await assert.rejects(publish(), /expressions.json/);
+  await f.put('expressions.json', JSON.stringify({ version: 1, kind: 'expressions', expressions: [{ id: 'smile', source: 'smile' }] }));
+  await f.put('expressions/smile.exp3.json', '{}');
+  await f.manager.seed('facial-rig', ['expressions.json', 'expressions/smile.exp3.json'], 'step09_expressions');
+  await f.put('motions.json', JSON.stringify({ version: 1, kind: 'motions', motions: [{ id: 'idle', source: 'idle', role: 'idle' }] }));
+  await assert.rejects(publish(), /motions.json/);
+  await f.put('animations/idle.motion3.json', '{}');
+  await f.manager.seed('default-motion', ['motions.json', 'animations/idle.motion3.json'], 'step02_active-idle');
+  await publish();
+  for (const file of ['vtube.json', 'expressions/smile.exp3.json', 'animations/idle.motion3.json']) {
+    assert.equal(await readFile(join(output, file), 'utf8'), '{}');
+  }
+  assert.ok(completeRun(JSON.parse(await readFile(join(output, 'run.json'), 'utf8'))));
+});
+
 test('单独重做模型后须完成全部头部步骤才能导出，导出不改写任务状态', async t => {
   const f = await exportFixture(t), output = join(f.base, 'ready');
   f.run.status = 'ready';

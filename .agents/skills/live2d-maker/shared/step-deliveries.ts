@@ -10,6 +10,11 @@ import { steps as clothingSteps } from '../clothing-raster-layering/steps.ts';
 import { steps as assemblySteps } from '../character-assembly/steps.ts';
 import { maskSteps, mapSteps } from '../shadow/steps.ts';
 import { headModels, nineAxisAngleRounds } from './nine-axis.ts';
+import { bodyModels } from '../body-nine-axis/physics-stage.ts';
+import { isNativeBodyStep } from './body-nine-axis.ts';
+import { defaultMotionActiveIdleStep, defaultMotionPlanStep } from './default-motion.ts';
+import { facialRigSteps } from './facial-rig.ts';
+import { activeOutputs, facialOutputs } from './model-deliveries.ts';
 import { STEP_FILES } from './deformer/snapshot.js';
 import { snapshotFiles } from './deformer/snapshot-chain.ts';
 
@@ -54,6 +59,15 @@ async function nineAxisDeliveries(root: string, id: string): Promise<string[]> {
 
 export async function stepDeliveries(root: string, section: SectionId, id: string, { includeChildren = true } = {}): Promise<string[]> {
   if (section === 'nine-axis') return nineAxisDeliveries(root, id);
+  const task = dirname(root);
+  if (section === 'body-nine-axis' && isNativeBodyStep(id)) return snapshotFiles(task, bodyModels.stage(id));
+  if (section === 'facial-rig' && facialRigSteps.some(step => step === id)) {
+    return (await facialOutputs(task, id)).map(file => join(task, file));
+  }
+  if (section === 'default-motion') {
+    if (id === defaultMotionPlanStep) return [join(task, 'motion-plan.json')];
+    if (id === defaultMotionActiveIdleStep) return (await activeOutputs(task)).map(file => join(task, file));
+  }
   const raster = rasterSteps[section];
   if (raster) return raster.find(step => step.id === id)?.requiredFiles.map(file => join(dirname(root), file)) ?? [];
   const [step, ...items] = id.split('/'), item = items.join('/');

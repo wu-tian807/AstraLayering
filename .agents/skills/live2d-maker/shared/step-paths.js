@@ -16,12 +16,18 @@ export const stepNeedsRecovery = ({ status, missing = [] }, action) => status ==
   || action === 'resume' && status === 'unmarked'
   || action === 'retry' && !!missing?.length;
 
-// The form and scheduler follow the live switch only for a default range.
-// An omitted switch keeps the saved range, including a standalone head run.
+export const modelSectionIds = ['nine-axis', 'body-nine-axis', 'facial-rig', 'default-motion'];
+export const isModelSection = id => modelSectionIds.includes(id);
+
+// Preserve explicit ranges and saved endpoints when resuming older tasks.
 export function defaultTaskEnd(from, savedEnd, live) {
-  const automatic = !savedEnd || savedEnd === 'shadow' || savedEnd === 'nine-axis' && from !== savedEnd;
-  if (automatic && live !== undefined) return live ? 'nine-axis' : 'shadow';
-  return savedEnd ?? 'shadow';
+  const end = modelSectionIds.at(-1);
+  if (!savedEnd) return live ? end : 'shadow';
+  if (!isModelSection(from) && from !== 'normal-depth') {
+    if (live && savedEnd === 'shadow') return end;
+    if (live === false && (savedEnd === end || savedEnd === 'nine-axis')) return 'shadow';
+  }
+  return savedEnd;
 }
 
 // The part sections' steps. Clothing parts use the same numbers; their single

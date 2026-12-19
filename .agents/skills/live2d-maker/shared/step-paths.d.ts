@@ -5,6 +5,9 @@ export function stepNumber(name: string): number | undefined;
 export function stepName(number: number, note?: string): string;
 export function stepPath(name: string, ...items: string[]): string;
 export function stepNeedsRecovery(step: { status: string; missing?: readonly string[] }, action: string): boolean;
+export const modelSectionIds: readonly ['nine-axis', 'body-nine-axis', 'facial-rig', 'default-motion'];
+export type ModelSectionId = typeof modelSectionIds[number];
+export function isModelSection(id: string): id is ModelSectionId;
 export function defaultTaskEnd(from: SectionId, savedEnd: SectionId | undefined, live: boolean | undefined): SectionId;
 export const partSteps: {
   readonly original: 'step01_original'; readonly options: 'step02_options'; readonly subject: 'step03_subject';

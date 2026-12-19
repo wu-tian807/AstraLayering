@@ -12,7 +12,7 @@ import { RigPreview } from './rig-preview.js';
 import { nineAxisStepCard } from './nine-axis-flow.js';
 import { unitProgress } from './unit-progress.js';
 import { flowStepHeading, flowStepList } from './flow-step-ui.js';
-import { partFiles, groupStepId, stepNeedsRecovery, defaultTaskEnd } from './step-paths.js';
+import { partFiles, groupStepId, stepNeedsRecovery, defaultTaskEnd, modelSectionIds } from './step-paths.js';
 import { openCubismExport } from './cubism-export-dialog.js';
 import { headVisibilityButtons } from './studio/head-visibility.js';
 const rigPanels = {
@@ -311,8 +311,11 @@ const stepActionHelp={
  retry:['还原相关产物，重做受影响的步骤。已完成的步骤会先追加一条 Git 还原提交。保留会话和提交历史。','适合：结果方向不对，需要从头再来。'],
 };
 function stepTargets() {
- return (data.sections||[]).flatMap((section,index)=>runnableStages.some(stage=>stage.id===section.id)?[
-  ...(section.steps||[]).map(step=>({...step,index}))]:[]);
+ return (data.sections||[]).flatMap((section,index)=>{
+  if(!runnableStages.some(stage=>stage.id===section.id))return [];
+  if((section.id==='normal-depth'||modelSectionIds.includes(section.id))&&!workflowSectionVisible(section.id,data.run,false))return [];
+  return (section.steps||[]).map(step=>({...step,index}));
+ });
 }
 const recoverySteps=(targets,action)=>targets.filter(target=>stepNeedsRecovery(target,action));
 const stepLabel=target=>`${stages[target.index].name} ${target.id}`;
@@ -623,10 +626,15 @@ function laneRange(lane=state.lane) {
  const viewport=document.querySelector('.flow-scroll'),top=laneScrollTop(lane);
  return [top,top+Math.max(0,(laneMetrics.heights[lane]??0)*state.zoom-viewport.clientHeight)];
 }
-function nineAxisConnection(run) {
- const enabled=run?.live===true,serial=run?.to==='nine-axis'&&run?.from!=='nine-axis';
- const label=serial&&enabled?'自动接续':serial?'按序执行':run?.to==='shadow'?'止于阴影':'独立入口';
- const detail=!run?'尚未保存执行范围':serial&&enabled?'阴影完成后自动制作头部九轴':serial?'按所选范围串行':run.to==='nine-axis'?'本次独立九轴':run.to==='shadow'?'本次止于阴影':'本次范围未含九轴';
+function nineAxisConnection(run,source='shadow',target='nine-axis') {
+ const enabled=run?.live===true;
+ const start=modelSectionIds.indexOf(run?.from),end=modelSectionIds.indexOf(run?.to);
+ const serial=!(source==='shadow'&&run?.from==='normal-depth')
+  &&start<=modelSectionIds.indexOf(source)&&end>=modelSectionIds.indexOf(target);
+ const label=serial&&enabled?'自动接续':serial?'按序执行':source==='shadow'&&run?.to==='shadow'?'止于阴影':'独立入口';
+ const names=modelSectionIds.slice(Math.max(0,start),end+1).map(id=>stages.find(stage=>stage.id===id).name);
+ const detail=!run?'尚未保存执行范围':run.to==='shadow'?'本次止于阴影':end<0?'本次范围未含模型制作'
+  :(serial&&enabled?'阴影完成后自动接续':'本次制作范围为')+names.join(' → ');
  return {enabled,serial,label,detail};
 }
 function connectFlow() {
@@ -701,7 +709,8 @@ function connectFlow() {
  for(let i=1;i<models.length;i++){
   const source=models[i-1],target=models[i];
   const id=`${rigPanels[source].name}-${stages[target].id}`;
-  link(cards[source],cards[target],'独立入口',finished(stages[source])&&finished(stages[target]),
+  const connection=nineAxisConnection(data.run,stages[source].id,stages[target].id);
+  link(cards[source],cards[target],connection.label,finished(stages[source])&&(connection.serial||finished(stages[target])),
    (cards[source].x+cards[source].w+cards[target].x-6)/2,undefined,undefined,id);
  }
  // The clothing lane hangs off the character preparation, down the left gutter.
@@ -922,7 +931,7 @@ function executionFields(run) {
    <option value="false" ${run?.standard===false?'selected':''}>保留原姿态</option>
  </select>
  <p id="task-standard-note" class="pose-detail">标准化姿态时，模型会先判断是否需要调整，必要时重绘正面站姿、眼口开合或手部位置，立绘细节也可能变化。保留原姿态时按需去背景。如果输入是同一主体的多视图，两种选项都会先融合为一张正面参考。</p>
- <label class="standard-option live-option"><div><b>阴影完成后自动制作头部九轴</b><p>需要标准化姿态。手动选择的执行范围优先。</p></div><input type="checkbox" name="live" ${run?.live?'checked':''} role="switch" aria-label="阴影完成后自动制作头部九轴" aria-describedby="task-live-note"></label><p id="task-live-note" class="live-detail" aria-live="polite"></p>
+ <label class="standard-option live-option"><div><b>自动制作九轴、五官和默认动画</b><p>需要标准化姿态。手动选择的执行范围优先。</p></div><input type="checkbox" name="live" ${run?.live?'checked':''} role="switch" aria-label="自动制作九轴、五官和默认动画" aria-describedby="task-live-note"></label><p id="task-live-note" class="live-detail" aria-live="polite"></p>
  <label class="field-label" for="task-clothing">衣服拆分</label>
  <select id="task-clothing" name="clothingMode" aria-describedby="task-clothing-note"><option value="auto">自动判断</option><option value="off" ${run?.clothingMode==='off'?'selected':''}>关闭</option></select>
  <p id="task-clothing-note" class="dialog-note">关闭后仍照常制作人物素体，组装直接交付人物线的分层稿。${data.clothingModeLocked&&run?' 任务已启动，设置已锁定。':' 启动前可调整。'}</p>

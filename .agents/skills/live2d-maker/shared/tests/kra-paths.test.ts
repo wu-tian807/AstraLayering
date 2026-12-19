@@ -35,7 +35,9 @@ test('workflowGraph is the single source of truth shared with workflow runner', 
   );
   const body = workflowGraph.find(node => node.id === 'body-nine-axis');
   assert.ok(body);
-  assert.equal(body.orchestrated, false);
+  assert.equal(body.orchestrated, true);
+  assert.deepEqual(sectionDependencies['facial-rig'], [{ id: 'body-nine-axis' }]);
+  assert.deepEqual(sectionDependencies['default-motion'], [{ id: 'facial-rig' }]);
   assert.deepEqual(body.dependsOn, [{ id: 'nine-axis' }]);
 });
 

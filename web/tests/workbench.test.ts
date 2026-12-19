@@ -683,7 +683,7 @@ test('工作台新建任务按姿态启用自动九轴，用户指定的终点�
   assert.equal(await live.isDisabled(), true);
   await pose.selectOption('true');
   await live.check();
-  assert.equal(await end.inputValue(), 'nine-axis');
+  assert.equal(await end.inputValue(), 'default-motion');
   await pose.selectOption('false');
   assert.equal(await live.isChecked(), false);
   assert.equal(await live.isDisabled(), true);
@@ -702,7 +702,7 @@ test('工作台新建和续跑沿用自动九轴设置，执行参数可单独�
     return 456;
   });
   for (const live of [false, true]) {
-    const name = live ? 'live-on' : 'live-off', to = live ? 'nine-axis' : 'shadow';
+    const name = live ? 'live-on' : 'live-off', to = live ? 'default-motion' : 'shadow';
     assert.equal((await f.post('tasks', { standard: true, name, upload: await imageUpload(), live })).status, 201);
     const directory = join(f.dir, name);
     const run = await readRun(directory);
