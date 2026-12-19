@@ -14,6 +14,7 @@ export type Crop = 'head' | 'half' | 'full' | Bbox;
 export type Reference = string | { path: string; bounds?: Bbox };
 export type RenderFrame = { label?: string; params: Record<string, number> };
 export type Rig = Awaited<ReturnType<typeof readRig>>;
+type RenderRig = Pick<Rig, 'snapshot' | 'textures'>;
 
 const origin = 'http://rig-preview.local';
 const modules = new Map([
@@ -121,14 +122,14 @@ export function selectedLayers(snapshot: StepSnapshot, only?: string[], hidden?:
     (!only?.length || visible.has(layer.uuid) || projections.has(shadowUuid(layer.uuid))) && !excluded.has(layer.uuid)).map(layer => layer.uuid);
 }
 
-export async function renderRigFrames(rig: Rig, frames: RenderFrame[], selection: string[], crop: Bbox, size: Vec2, signal: AbortSignal,
+export async function renderRigFrames(rig: RenderRig, frames: RenderFrame[], selection: string[], crop: Bbox, size: Vec2, signal: AbortSignal,
   shadows?: unknown, baseline?: StepSnapshot) {
   const rendered = [];
   for await (const frame of renderSequence(rig, frames, selection, crop, size, signal, shadows, baseline)) rendered.push(frame);
   return rendered;
 }
 
-export async function* renderSequence(rig: Rig, frames: RenderFrame[], selection: string[], crop: Bbox, size: Vec2, signal: AbortSignal,
+export async function* renderSequence(rig: RenderRig, frames: RenderFrame[], selection: string[], crop: Bbox, size: Vec2, signal: AbortSignal,
   shadows?: unknown, baseline?: StepSnapshot) {
   const textures = [...rig.textures.entries()];
   const payload = JSON.stringify({

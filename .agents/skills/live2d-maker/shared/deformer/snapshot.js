@@ -216,10 +216,18 @@ function inferCanvas(layers) {
   return [width, height];
 }
 
-export async function loadStepSnapshot(taskRoot, stepDir, layers, { canvas = inferCanvas(layers), allowEmpty = false, includeLocalForms = false } = {}) {
+export async function loadStepSnapshot(taskRoot, stepDir, layers, { canvas = inferCanvas(layers), allowEmpty = false, includeLocalForms = false, allowedFiles } = {}) {
   const paths = await layout(taskRoot, stepDir), { root, step } = paths;
   await inspect(root, step, 'directory', allowEmpty);
-  const read = (key, optional) => readDocument(root, join(step, STEP_FILES[key]), optional);
+  // Published snapshots can sit beside uncommitted tables and unrelated clips.
+  const readFile = (path, optional = false) => {
+    if (allowedFiles && !allowedFiles.has(relative(root, path).split(sep).join('/'))) {
+      if (optional) return;
+      fail('PATH', path, 'file is missing from the published snapshot');
+    }
+    return readDocument(root, path, optional);
+  };
+  const read = (key, optional) => readFile(join(step, STEP_FILES[key]), optional);
   const [deformers, paramDoc, physics, vtube, motionDoc, exprDoc] = await Promise.all([
     read('deformers', allowEmpty), read('parameters', allowEmpty), read('physics', true), read('vtube', true), read('motions', true), read('expressions', true),
   ]);
@@ -238,21 +246,21 @@ export async function loadStepSnapshot(taskRoot, stepDir, layers, { canvas = inf
   for (const source of sources) {
     const path = formPath(paths, source);
     const key = fileKey(path);
-    if (!byFile.has(key)) byFile.set(key, await readDocument(root, path));
+    if (!byFile.has(key)) byFile.set(key, await readFile(path));
     forms.set(source, byFile.get(key));
   }
   const motions = motionDoc === undefined ? { version: 1, kind: 'motions', motions: [] } : validateMotionDocument(motionDoc);
   const animations = new Map();
   for (const { source } of motions.motions) {
     const path = animationPath(paths, source), key = fileKey(path);
-    if (!byFile.has(key)) byFile.set(key, await readDocument(root, path));
+    if (!byFile.has(key)) byFile.set(key, await readFile(path));
     animations.set(source, byFile.get(key));
   }
   const expressions = exprDoc === undefined ? { version: 1, kind: 'expressions', expressions: [] } : validateExpressionDocument(exprDoc);
   const expressionDocs = new Map();
   for (const { source } of expressions.expressions) {
     const path = expressionPath(paths, source), key = fileKey(path);
-    if (!byFile.has(key)) byFile.set(key, await readDocument(root, path));
+    if (!byFile.has(key)) byFile.set(key, await readFile(path));
     expressionDocs.set(source, byFile.get(key));
   }
   return validateSnapshot({ motions, animations, expressions, expressionDocs, canvas: [...canvas], layers: structuredClone(layers), deformers: tree, parameters, forms,

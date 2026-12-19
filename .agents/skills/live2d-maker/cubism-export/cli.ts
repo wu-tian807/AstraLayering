@@ -28,7 +28,10 @@ export async function main(args = process.argv.slice(2)) {
     if (values.json) console.log(JSON.stringify(result, null, 2));
     else {
       if ('output' in result) console.log('已导出 ' + result.output);
-      for (const item of report.diagnostics) if (item.severity !== 'info') console.log(`[${item.severity}] ${item.code} ${item.message}`);
+      for (const item of report.diagnostics) {
+        if (item.code === 'ICON_SKIPPED') console.warn(item.message);
+        else if (item.severity !== 'info') console.log(`[${item.severity}] ${item.code} ${item.message}`);
+      }
       if (values['inspect-only'] && report.ok) console.log('预检通过');
     }
     if (values['inspect-only'] && !report.ok) process.exitCode = 1;

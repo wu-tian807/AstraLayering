@@ -233,12 +233,13 @@ test('定向重试恢复原地改写，剔除新建交付，失效消费方，�
   const target = 'shadow/step01_mask';
   await deliver('character-assembly/step01', [], { 'character.kra': 'base' });
   const original = await deliver(target, ['character.kra'], { 'character.kra': 'shadow', 'shadows.json': 'new' });
-  const other = await deliver('normal-depth/step01_normal-depth', [], { 'normal.png': 'untouched' });
+  await mkdir(join(root, 'lighting'));
+  const other = await deliver('normal-depth/step01_normal-depth', [], { 'lighting/normal.png': 'untouched' });
   const next = await deliver('nine-axis/step01', ['shadows.json'], { 'generated.png': 'obsolete' });
   const head = await history.head();
   const before = (await readRun(root))!;
   const originalIds = { ...before.executions };
-  await writeFile(join(root, 'normal.png'), 'unrelated manual edit');
+  await writeFile(join(root, 'lighting/normal.png'), 'unrelated manual edit');
   await writeFile(join(root, 'generated.png'), 'manual edit in downstream');
   await assert.rejects(recoverExecution(root, before, target, 'retry', history), /未归属.*generated\.png/);
   assert.deepEqual(before.executions, originalIds);
@@ -254,7 +255,7 @@ test('定向重试恢复原地改写，剔除新建交付，失效消费方，�
   assert.equal((await readExecution(root, original)).state, 'completed');
   assert.equal(await readFile(join(root, 'character.kra'), 'utf8'), 'base');
   for (const file of ['shadows.json', 'generated.png']) await assert.rejects(readFile(join(root, file)), { code: 'ENOENT' });
-  assert.equal(await readFile(join(root, 'normal.png'), 'utf8'), 'unrelated manual edit');
+  assert.equal(await readFile(join(root, 'lighting/normal.png'), 'utf8'), 'unrelated manual edit');
   const restored = await history.head();
   assert.notEqual(restored, head);
   assert.equal(git('rev-parse', restored + '^'), head);
@@ -272,7 +273,7 @@ test('定向重试恢复原地改写，剔除新建交付，失效消费方，�
   const { entries } = await steps.run(await open(), () => exportFiles(root, retryState));
   assert.equal(entries.get('character.kra')?.bytes?.toString(), 'base');
   assert.equal(entries.has('generated.png'), false);
-  assert.equal(entries.get('normal.png')?.bytes?.toString(), 'untouched');
+  assert.equal(entries.get('lighting/normal.png')?.bytes?.toString(), 'untouched');
 
   service = await open();
   const replacement = await deliver(target, ['character.kra'], { 'character.kra': 'revised', 'shadows.json': 'recomputed' });
@@ -286,8 +287,8 @@ test('定向重试恢复原地改写，剔除新建交付，失效消费方，�
   assert.equal((await history.read(head, 'generated.png')).toString(), 'obsolete');
   assert.equal((await history.read(revised, 'character.kra')).toString(), 'revised');
   assert.equal((await history.tree(revised, ['generated.png'])).size, 0);
-  assert.equal((await history.read(revised, 'normal.png')).toString(), 'untouched');
-  assert.equal(await readFile(join(root, 'normal.png'), 'utf8'), 'unrelated manual edit');
+  assert.equal((await history.read(revised, 'lighting/normal.png')).toString(), 'untouched');
+  assert.equal(await readFile(join(root, 'lighting/normal.png'), 'utf8'), 'unrelated manual edit');
   const rebuilt = await deliver('nine-axis/step01', ['shadows.json'], { 'generated.png': 'rebuilt' });
   assert.equal((await readExecution(root, rebuilt)).baseCommit, revised);
   assert.equal((await history.read(await history.head(), 'generated.png')).toString(), 'rebuilt');
