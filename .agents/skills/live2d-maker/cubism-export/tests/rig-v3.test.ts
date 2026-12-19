@@ -230,11 +230,11 @@ test('completed v3 KRA, group masking, native parameters and physics reach the C
   assert.equal(vts.Hotkeys[2].Action, 'ToggleExpression');
   assert.equal(vts.Hotkeys[2].File, 'angry.exp3.json');
   assert.equal(vts.Hotkeys[2].Name, 'Angry');
-  const previous = { ...vts.Hotkeys[1], File: waveFile, Name: 'Existing shortcut' };
+  const previous = { ...vts.Hotkeys[1], File: 'Folder\\WAVE.Motion3.JSON', Name: 'Existing shortcut', IsActive: false, FadeSecondsAmount: .3 };
   const updated = runtimeVtube('physics', { ...ir.vtube!, Hotkeys: [existing, previous] }, true,
     { triggers: [{ file: waveFile, name: 'Wave' }] });
   assert.deepEqual(updated.Hotkeys, [existing, { ...previous, File: 'wave.motion3.json' }]);
-  assert.equal(previous.File, waveFile);
+  assert.equal(previous.File, 'Folder\\WAVE.Motion3.JSON');
   assert.equal(vts.Hotkeys[1].Name, 'Wave');
   assert.deepEqual(driven.vtube.Hotkeys, [existing]);
   for (const id of ['ParamBodyPosX', 'ParamBodyPosInputX', 'ParamBodyPosZ']) {

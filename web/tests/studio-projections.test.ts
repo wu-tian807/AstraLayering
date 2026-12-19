@@ -75,6 +75,12 @@ test('animated shadow receivers contribute only their live outlines and preserve
   assert.deepEqual(drawables[3].clip.by, ['left', 'mask']);
   drawables[1].visible = true;
   assert.deepEqual(shadow().clip?.by, ['left', 'mask']);
+  drawables[0].opacity = .25;
+  drawables[0].opacityFades = new Map([[3, .25]]);
+  assert.equal(shadow().opacity, .25, 'a fading caster dims the projection on an opaque receiver');
+  drawables[3].clip = { by: ['left'] };
+  drawables[1].opacityFades = new Map([[3, .25]]);
+  assert.equal(shadow().opacity, 1, 'a shared switch is already applied by the clip');
   drawables[0].opacity = 0;
   assert.equal(shadow().visible, false);
 });

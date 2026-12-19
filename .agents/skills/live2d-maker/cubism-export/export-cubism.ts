@@ -206,17 +206,22 @@ function packageExpressions(ir: RuntimeIR, files: Record<string, Uint8Array>): R
 // Package references belong to the export. Tracking and host movement belong to the final snapshot.
 export function runtimeVtube(name: string, vtube: VTubeDocument, hasPhysics: boolean,
   motions: RuntimeMotions = { triggers: [] }, expressions: RuntimeExpressions = []) {
-  const hotkeys = Array.isArray(vtube.Hotkeys) ? vtube.Hotkeys.map(key =>
-    (key?.Action === 'TriggerAnimation' || key?.Action === 'ToggleExpression') && typeof key.File === 'string'
-      ? { ...key, File: hotkeyFile(key.File) } : key) : [];
+  // Restore the actual on-disk spelling, including on case-sensitive hosts.
+  const packaged = new Map([...motions.triggers, ...expressions].map(({ file }) =>
+    [hotkeyFile(file).toLowerCase(), hotkeyFile(file)]));
+  const hotkeys = Array.isArray(vtube.Hotkeys) ? vtube.Hotkeys.map(key => {
+    if ((key?.Action !== 'TriggerAnimation' && key?.Action !== 'ToggleExpression') || typeof key.File !== 'string') return key;
+    const file = hotkeyFile(key.File);
+    return { ...key, File: packaged.get(file.toLowerCase()) ?? file };
+  }) : [];
   for (const trigger of motions.triggers) {
-    const file = basename(trigger.file);
+    const file = hotkeyFile(trigger.file);
     if (hotkeys.some(key => key?.Action === 'TriggerAnimation' && key.File === file)) continue;
     hotkeys.push({ HotkeyID: createHash('md5').update(name + '/' + trigger.file).digest('hex'),
       Name: trigger.name, Action: 'TriggerAnimation', File: file, Folder: '', AutoCreated: true, IsActive: true });
   }
   for (const expression of expressions) {
-    const file = basename(expression.file);
+    const file = hotkeyFile(expression.file);
     if (hotkeys.some(key => key?.Action === 'ToggleExpression' && key.File === file)) continue;
     hotkeys.push({ HotkeyID: createHash('md5').update(name + '/' + expression.file).digest('hex'),
       Name: expression.name, Action: 'ToggleExpression', File: file, Folder: '', AutoCreated: true, IsActive: true });

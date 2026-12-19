@@ -59,13 +59,13 @@ const ease = (elapsed, duration) => (1 - Math.cos(Math.PI * ramp(elapsed, durati
 // A trigger's exported filename uses the manifest ID, even when several
 // entries read the same source clip. VTS animations share a playback slot.
 export const triggerFile = id => id + '.motion3.json';
-export const hotkeyFile = file => file.replaceAll('\\', '/').split('/').at(-1);
+export const hotkeyFile = file => file.trim().replaceAll('\\', '/').split('/').at(-1);
 
 export function createMotionPlayer(motionsDoc, animationsMap, vtube) {
   const triggers = new Map();
   if (Array.isArray(vtube?.Hotkeys)) for (const key of vtube.Hotkeys) {
     if (key?.Action !== 'TriggerAnimation' || key.IsActive === false || typeof key.File !== 'string') continue;
-    const file = hotkeyFile(key.File);
+    const file = hotkeyFile(key.File).toLowerCase();
     if (!triggers.has(file)) triggers.set(file, key);
   }
   const entries = validateMotionDocument(motionsDoc).motions.map(ref => {
@@ -76,7 +76,7 @@ export function createMotionPlayer(motionsDoc, animationsMap, vtube) {
       curve, fadeIn: fadeTime(ref, curve, Meta, 'fadeIn'), fadeOut: fadeTime(ref, curve, Meta, 'fadeOut'),
     }));
     const loop = ref.loop ?? ref.role === 'idle';
-    const hotkey = ref.role === 'trigger' && triggers.get(triggerFile(ref.id));
+    const hotkey = ref.role === 'trigger' && triggers.get(triggerFile(ref.id).toLowerCase());
     const hold = !loop && hotkey?.StopsOnLastFrame === true;
     const fade = hotkey?.FadeSecondsAmount;
     const transition = Number.isFinite(fade) && fade >= 0 ? fade : undefined;

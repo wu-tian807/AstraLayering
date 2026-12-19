@@ -138,7 +138,8 @@ test('VTS hotkeys hold exactly the last sample, replace a running pose and toggl
   const second = { ...trigger, id: 'other' };
   const ordinary = { ...trigger, id: 'ordinary' };
   const vtube = { ParameterSettings: [], Hotkeys: [
-    { Action: 'TriggerAnimation', File: 'animations\\tap.motion3.json', StopsOnLastFrame: true },
+    { Action: 'TriggerAnimation', File: ' ANIMATIONS\\TAP.Motion3.JSON ', IsActive: false, StopsOnLastFrame: false },
+    { Action: 'TriggerAnimation', File: ' ANIMATIONS\\TAP.Motion3.JSON ', IsActive: true, StopsOnLastFrame: true },
     { Action: 'TriggerAnimation', File: 'animations/other.motion3.json', StopsOnLastFrame: true, FadeSecondsAmount: 0 },
     { Action: 'TriggerAnimation', File: 'ordinary.motion3.json', IsActive: false, StopsOnLastFrame: true },
   ] };

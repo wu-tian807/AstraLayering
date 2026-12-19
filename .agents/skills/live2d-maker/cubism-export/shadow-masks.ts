@@ -63,7 +63,17 @@ function at(gate: Gate, value: number) {
 
 // Each endpoint requires all its switches. A shared caster needs any one
 // endpoint. Only combine the remaining axes after common controls are factored out.
-function wrap(model: Model, mesh: Mesh, alternatives: Gate[][]) {
+// Keep painted shadows full-size and multiply their authored opacity through a
+// parent. Only a mask-only mesh needs a geometric cutoff in Cubism Core.
+function weight(gate: Gate, value: number) {
+  const i = gate.keys.findIndex(key => key >= value);
+  if (i < 0) return Number(gate.on.at(-1));
+  if (!i || value === gate.keys[i]) return Number(gate.on[i]);
+  const t = (value - gate.keys[i - 1]) / (gate.keys[i] - gate.keys[i - 1]);
+  return gate.on[i] === gate.on[i - 1] ? Number(gate.on[i]) : gate.on[i] ? t : 1 - t;
+}
+
+function wrap(model: Model, mesh: Mesh, alternatives: Gate[][], maskOnly = false) {
   const groups = Map.groupBy(alternatives.flat(), g => g.parameter);
   const parameters = [...groups.keys()].map(id => model.parameters.find(p => p.id === id)!);
   if (parameters.length > 1 && parameters.some(p => p.kind === 'blend_shape')) return false;
@@ -83,20 +93,24 @@ function wrap(model: Model, mesh: Mesh, alternatives: Gate[][]) {
   const collapsed = corners.map(() => corners[0]);
   const axes = [...groups].map(([parameter, gates], index) => {
     const p = parameters[index];
-    const keys = [...new Set([p.minimum, p.default_value, p.maximum, ...gates.flatMap(switchKeys)])].sort((a, b) => a - b);
+    const keys = [...new Set([p.minimum, p.default_value, p.maximum, ...gates.flatMap(g => maskOnly ? switchKeys(g) : g.keys)])].sort((a, b) => a - b);
     return { parameter, keys, native: keys, index };
   });
   if (axes.reduce((n, a) => n * a.keys.length, 1) > 4096) return false;
-  let grid = [{ keys: [] as number[], positions: corners }];
+  let grid: { keys: number[]; positions: Vec2[]; opacity?: number }[] = [{ keys: [], positions: corners }];
   for (const axis of axes) grid = axis.keys.flatMap(key => grid.map(form => ({
     keys: [...form.keys, key], positions: corners,
   })));
   const index = new Map(axes.map((axis, i) => [axis.parameter, i]));
   for (const form of grid) {
-    const visible = alternatives.some(list => list.every(g => at(g, form.keys[index.get(g.parameter)!])));
-    if (!visible) form.positions = collapsed;
+    const value = (g: Gate) => form.keys[index.get(g.parameter)!];
+    if (maskOnly) {
+      if (!alternatives.some(list => list.every(g => at(g, value(g))))) form.positions = collapsed;
+    } else {
+      form.opacity = Math.max(...alternatives.map(list => list.reduce((w, g) => w * weight(g, value(g)), 1)));
+    }
   }
-  if (grid.every(f => f.positions === corners)) return true;
+  if (grid.every(f => f.positions === corners && (f.opacity ?? 1) === 1)) return true;
   const parameter = parameters[0];
   const keys = axes[0].keys;
   const warp: Extract<Deformer, { kind: 'warp' }> = {
@@ -105,10 +119,12 @@ function wrap(model: Model, mesh: Mesh, alternatives: Gate[][]) {
     axes, forms: grid,
   };
   if (parameter.kind === 'blend_shape') {
-    const rest = grid[keys.indexOf(parameter.default_value)].positions;
+    const baseIndex = keys.indexOf(parameter.default_value);
+    const { positions: rest, opacity } = grid[baseIndex];
     warp.axes = [];
-    warp.forms = [{ keys: [], positions: rest }];
-    warp.morphs = [{ parameter: parameter.id, keys, baseIndex: keys.indexOf(parameter.default_value),
+    warp.forms = [{ keys: [], positions: rest, opacity }];
+    warp.morphs = [{ parameter: parameter.id, keys, baseIndex,
+      ...(maskOnly ? {} : { opacityDeltas: grid.map(form => form.opacity! - opacity!) }),
       deltas: grid.map(form => form.positions.map(([x, y], i) => [x - rest[i][0], y - rest[i][1]])) }];
   }
   const local = ([x, y]: Vec2): Vec2 => [(x - x0) / dx, (y - y0) / dy];
@@ -183,7 +199,7 @@ export function lowerShadowMasks(model: Model, layers: KraLayerSnapshot[], shado
           clipBy: [], invertMask: false, opacity: 0 });
         for (const f of mask.forms) f.opacity = 0;
         for (const m of mask.morphs) delete m.opacityDeltas;
-        for (const gate of gates) if (!wrap(model, mask, [[gate]])) warn(receiver);
+        for (const gate of gates) if (!wrap(model, mask, [[gate]], true)) warn(receiver);
         model.meshes.push(mask);
         masks.set(receiver.id, id);
       }

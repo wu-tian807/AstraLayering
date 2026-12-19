@@ -119,13 +119,15 @@ test('inherited alpha includes replacement paint that becomes visible by form or
   assert.deepEqual(model.meshes[3].clipBy, model.meshes.slice(0, 2).map(m => m.id));
 });
 
-test('receiver gates respect positive-only and negative-only parameter domains', () => {
+test('receiver gates respect positive-only and negative-only parameter domains through MOC3 encoding', async () => {
   const ids = ['a', 'b', 'shade'];
   const { layers } = parseRigCatalog('<DOC><IMAGE width="32" height="32"><layers>' + ids.map(uuid =>
     `<layer name="part" uuid="{${uuid}}" nodetype="paintlayer" visible="1" opacity="255"/>`).join('') +
     '</layers></IMAGE></DOC>');
+  const png = await sharp({ create: { width: 10, height: 10, channels: 4, background: 'white' } }).png().toBuffer();
+  const asset = { id: randomUUID(), name: 'tile', width: 10, height: 10, bytes: png.length };
   for (const minimum of [2, -4]) {
-    const ir = atlasTestIr([], ids.map(id => ({ runtimeId: 'ArtMesh_' + id })), new Map());
+    const ir = atlasTestIr([asset], ids.map(id => ({ runtimeId: 'ArtMesh_' + id })), new Map([[asset.id, png]]));
     const { model } = ir;
     const [a, b, shade] = model.meshes;
     const parameter = randomUUID(), keys = [minimum, minimum + 2];
@@ -139,6 +141,8 @@ test('receiver gates respect positive-only and negative-only parameter domains',
     const axis = model.deformers[0].axes[0];
     assert.ok(axis.keys.includes(minimum + 1));
     assert.ok(axis.keys.every(v => v >= minimum && v <= minimum + 2));
+    const result = await runCubismWasm({ operation: 'encode', format: 'moc3', name: 'range', model }, [png]);
+    assert.equal(result.bytes.subarray(0, 4).toString(), 'MOC3');
     assert.deepEqual(ir.diagnostics, []);
   }
 });
@@ -165,7 +169,8 @@ test('a projection survives either active caster and disappears when both switch
   assert.equal(model.meshes[3].parentId, joint.id);
   for (const form of joint.forms) {
     const area = Math.abs((form.positions[1][0] - form.positions[0][0]) * (form.positions[2][1] - form.positions[0][1]));
-    assert.equal(area, form.keys.every(k => k === 1) ? 0 : 100);
+    assert.equal(area, 100);
+    assert.equal(form.opacity, form.keys.every(k => k === 1) ? 0 : 1);
   }
   assert.deepEqual(ir.diagnostics, []);
 });

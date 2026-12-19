@@ -93,6 +93,26 @@ export function createShadowVisibility(layers, document) {
       return true;
     }
     const suppressed = hidden(shown, enabled, true);
+    // The renderer already multiplies a clip by the receiver opacity. If
+    // caster and receiver share a switch, count that transition only once.
+    const fades = new Map();
+    for (const { id, caster, receiver } of relations) {
+      if (!caster || suppressed.has(id)) continue;
+      const clip = drawables.get(id)?.clip?.by ?? receiver ?? [];
+      const live = clip.map(shadowUuid).filter(shown);
+      let strongest = 0;
+      for (const source of caster) {
+        if (!shown(source)) continue;
+        let weight = 1;
+        for (const [key, value] of drawables.get(source).opacityFades ?? []) {
+          if (live.length && live.every(raw => drawables.get(raw).opacityFades?.get(key) === value)) continue;
+          weight *= value;
+        }
+        strongest = Math.max(strongest, weight);
+        if (strongest === 1) break;
+      }
+      if (strongest < 1) fades.set(id, strongest);
+    }
     const clips = new Map();
     for (const [id, ids] of receivers) {
       const row = drawables.get(id);
@@ -104,10 +124,11 @@ export function createShadowVisibility(layers, document) {
       const by = sources.filter(raw => !ids.has(shadowUuid(raw)) || shown(shadowUuid(raw)));
       if (!clip || sources.length !== by.length) clips.set(id, { ...clip, by });
     }
-    if (!selected && !suppressed.size && !clips.size) return frame;
+    if (!selected && !suppressed.size && !clips.size && !fades.size) return frame;
     return { ...frame, drawables: frame.drawables.map(row => {
       const id = shadowUuid(row.id);
       if (row.visible && (!allowed(row.id) || suppressed.has(id))) return { ...row, visible: false };
+      if (fades.has(id)) row = { ...row, opacity: row.opacity * fades.get(id) };
       return clips.has(id) ? { ...row, clip: clips.get(id) } : row;
     }) };
   }

@@ -74,6 +74,7 @@ struct TransformMorph {
     keys: Vec<f32>,
     base_index: usize,
     deltas: TransformDeltas,
+    opacity_deltas: Option<Vec<f32>>,
 }
 
 #[derive(Deserialize)]
@@ -168,10 +169,6 @@ fn rotation(form: &RotationForm) -> RotationPose {
     }
 }
 
-fn neutral(keys: &[f32]) -> bool {
-    keys.iter().all(|value| *value == 0.)
-}
-
 pub fn describe(status: Status) -> String {
     format!("{}: {}", status.code, status.message)
 }
@@ -199,6 +196,8 @@ fn build(model: Model) -> Result<DocumentState, Status> {
             },
         })?;
     }
+    let defaults: std::collections::HashMap<_, _> = model.parameters.iter()
+        .map(|p| (p.id.clone(), p.default_value)).collect();
     for parameter in model.parameters {
         builder.create_parameter(parameter)?;
     }
@@ -206,6 +205,9 @@ fn build(model: Model) -> Result<DocumentState, Status> {
         builder.create_part(part)?;
     }
     for item in model.deformers {
+        let neutral = |keys: &[f32]| keys.len() == item.axes.len() && item.axes.iter().zip(keys)
+            .all(|(axis, value)| defaults.get(&axis.parameter) == Some(value));
+        let mut appearance = Appearance::default();
         let (data, track) = match &item.shapes {
             Shapes::Rotation { forms } => {
                 let base = forms.iter().find(|form| neutral(&form.keys))
@@ -221,12 +223,15 @@ fn build(model: Model) -> Result<DocumentState, Status> {
             Shapes::Warp { columns, rows, quad, forms } => {
                 let base = forms.iter().find(|form| neutral(&form.keys))
                     .ok_or_else(|| Status::error("MISSING_NEUTRAL_FORM", &item.name))?;
+                appearance.opacity = base.opacity.unwrap_or(1.);
                 (TransformData::Warp(WarpTransform {
                     bezier: None, rows: *rows, columns: *columns, quad: *quad, points: points(&base.positions),
                 }), SceneTrack::Warp {
                     target_id: item.id.clone().into(),
                     keyforms: forms.iter().map(|form| WarpKeyform {
-                        keys: form.keys.clone(), positions: points(&form.positions), ..Default::default()
+                        keys: form.keys.clone(), positions: points(&form.positions),
+                        appearance: Appearance { opacity: form.opacity.unwrap_or(1.), ..Default::default() },
+                        ..Default::default()
                     }).collect(),
                 })
             }
@@ -234,7 +239,7 @@ fn build(model: Model) -> Result<DocumentState, Status> {
         builder.create_transform(Transform {
             id: item.id.clone(), runtime_id: item.runtime_id, name: item.name,
             part_id: PartId::optional(item.part_id), parent_id: SpaceParentId::transform(item.parent_id),
-            data, ..Default::default()
+            data, appearance, ..Default::default()
         })?;
         if !item.axes.is_empty() {
             builder.create_scene_binding(SceneBinding { id: id(), axes: axes(&item.axes), track })?;
@@ -247,8 +252,10 @@ fn build(model: Model) -> Result<DocumentState, Status> {
                         angle: Some(v.angle), scale: Some(v.scale), ..Default::default()
                     }).collect())),
                 TransformDeltas::Warp(values) => (BlendShapeTargetKind::Warp,
-                    DeltaKeyforms::Warp(values.iter().map(|v| DeltaWarpKeyform {
-                        points: points(v), ..Default::default()
+                    DeltaKeyforms::Warp(values.iter().enumerate().map(|(i, v)| DeltaWarpKeyform {
+                        points: points(v),
+                        opacity: morph.opacity_deltas.as_ref().and_then(|d| d.get(i)).copied(),
+                        ..Default::default()
                     }).collect())),
             };
             let table = id();

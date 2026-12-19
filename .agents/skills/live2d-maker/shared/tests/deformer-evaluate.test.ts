@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createPhysicsRuntime } from '../deformer/physics.js';
+import { createShadowVisibility } from '../deformer/shadow-visibility.js';
 import { createRigEvaluator, evaluateRig } from '../deformer/evaluate.js';
 import { createVTubeMapper, evaluateVTubeMapping } from '../deformer/vtube.js';
 import type {
@@ -504,6 +505,21 @@ test('smoothing initializes on first input, converges independently of frame rat
   near(a.map({ yaw: 0 }, { dt: 0 }).a, 0);
   a.reset();
   near(a.map({ yaw: -1 }, { dt: .2 }).a, -1);
+});
+
+test('an independent caster fades its shadow without dimming static translucent paint', () => {
+  const s = rig('p');
+  s.layers.push(layer('receiver'), layer('shade'));
+  s.layers[0].opacity = s.layers[0].effectiveOpacity = .6;
+  drive(s, 'fade', { on: { mesh: { opacity: 0 } } }, [axis('p')]);
+  const table = createShadowVisibility(s.layers, { shadows: [{
+    shadowLayerUuid: 'shade', casterLayerUuids: ['mesh'], receiverLayerUuids: ['receiver'],
+  }] });
+  const render = (p: number) => mesh(table.apply(evaluateRig(s, { p })), 'shade');
+  near(render(0).opacity, 1);
+  near(render(.5).opacity, .5);
+  near(render(.95).opacity, .05);
+  assert.equal(render(1).visible, false);
 });
 
 test('tracking feeds the public evaluator while the evaluator never accesses outer tracking metadata', () => {

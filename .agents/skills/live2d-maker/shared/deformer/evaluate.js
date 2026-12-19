@@ -328,6 +328,13 @@ function evaluateLocal(plan, selections) {
     multiplyColor: WHITE.map((v, i) => unit(sample(mixes.color, v, f => f.multiplyColor?.[i]))),
     screenColor: BLACK.map((v, i) => unit(sample(mixes.color, v, f => f.screenColor?.[i]))),
   };
+  if (mixes.opacity) for (const track of plan.tracks) {
+    if (!track.visibleKeys) continue;
+    const { slots, strength } = selections[track.bindingIndex];
+    if (strength !== 1 || slots.length < 2) continue;
+    const weight = slots.reduce((sum, slot) => sum + (track.visibleKeys[slot.index] ? slot.weight : 0), 0);
+    if (weight > 0 && weight < 1) (appearance.opacityFades ??= new Map()).set(track.bindingIndex, weight);
+  }
   return {
     appearance,
     geometryMix: mixes.geometry,
@@ -592,6 +599,13 @@ function prepareEvaluator(snapshot, singleFrame) {
       if (!node) break;
       node.childVerts += verts;
       cur = node.def.parent;
+    }
+    // A partially transparent material isn't necessarily transitioning.
+    // Only track opacity controls with an actual hidden endpoint.
+    for (const track of tracks.get(id) ?? []) {
+      if (!track.channels.has('opacity')) continue;
+      const visible = track.poses.map(pose => (own(pose, id)?.opacity ?? layer.effectiveOpacity) > 0);
+      if (visible.includes(false) && visible.includes(true)) track.visibleKeys = visible;
     }
     meshes.push({
       id, layer: { ...layer, alphaInheritedFrom: [...layer.alphaInheritedFrom] },
