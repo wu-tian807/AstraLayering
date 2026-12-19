@@ -1,51 +1,57 @@
 # AstraLayering
 
-AstraLayering 是一个由 AI agent 驱动的角色分层工具。从一张角色图开始，完成人物与衣服分层、遮挡补全、穿戴组装、阴影与头部九轴，交付可编辑的 Krita KRA、透明 PNG 和制作报告。
+让立绘变成**灵活**的人物。
 
-## 工作流最高支持 4K 分辨率
+![安魂曲在角色工作台里的近景与全身同步演示](showcase/requiem/hero.gif)
 
-可选择固定档位或跟随输入图。下图是 Black White Doll 的衣服分层，工程画布为 3258 × 4344，共 15 个绘画层。
+[**下载工作台**](https://github.com/wu-tian807/AstraLayering/releases/latest)　·　[**试玩安魂曲**](demos/readme.md#试玩安魂曲)　·　[**制作自己的角色**](web/README.md#制作与续跑)　·　[**导出到 VTube Studio**](demos/readme.md#导出到-vtube-studio)
 
-![Black White Doll 4K 衣片分层预览](showcase/black-white-doll-clothing-4k.png)
+AstraLayering 用 AI 拆分立绘、补全遮挡、绑定角色。以下动图均为**安魂曲**在角色工作台 Studio 中的实录。
 
-[查看 4K 原尺寸合成](showcase/black-white-doll-clothing-4k-composite.png)
+## 拆分
 
-## 人物分层
+![在 Studio 逐层显示安魂曲的脸、头发和头饰，再恢复完整角色](showcase/requiem/layers.gif)
 
-人物与衣服分别绘制，保留独立图层和被遮挡部分，再按层次组装成完整角色。
+从一缕刘海到一片裙褶，打开 [Krita 工程](demos/black-pink-doll/character.kra) 就能逐层修改。
 
-| Jianma | Pink Doll · 60 层人物、11 层衣服 |
-| --- | --- |
-| ![Jianma 分层展示](showcase/jianma-reference-composite-exploded.png) | ![Pink Doll 分层展示](showcase/pink-doll-reference-composite-exploded.png) |
+## 物理
 
-| Pink Elf · 70 层人物、32 层衣服 | Black White Doll · 77 层人物、15 层衣服 |
-| --- | --- |
-| ![Pink Elf 分层展示](showcase/pink-elf-reference-composite-exploded.png) | ![Black White Doll 分层展示](showcase/black-white-doll-reference-composite-exploded.png) |
+| 眼睛 · 眨眼与视线 | 衣服 · 裙摆跟步 | 头发 · 双马尾回摆 |
+| :---: | :---: | :---: |
+| ![眨眼时睫毛和眼中高光的变化](showcase/requiem/physics-eyes.gif) | ![侧移时外套和裙摆的跟随](showcase/requiem/physics-clothes.gif) | ![转头停下后发梢继续摆动](showcase/requiem/physics-hair.gif) |
 
-## 可视化工作台
+## 头身九轴
 
-制作工作台展示任务进度、部件结构、绘制过程和每一步的成果，支持停止、继续和导出。
+![真人面捕回放，安魂曲的头、肩、腰和脚随输入一起运动](showcase/requiem/tracking.gif)
 
-![制作流程预览](web/demo-screenshots/workflow.png)
+只用头部面捕，安魂曲就能跟着你转身、迈步。
 
-角色工作台支持图层编辑和头部九轴预览。
+[**看完整演示 · 25.7 秒**](showcase/requiem/tracking.mp4)　·　[真人面捕数据](showcase/requiem/mocap/README.md)
 
-![角色工作台](web/demo-screenshots/head-nine-axis-studio.png)
+## 表情
 
-## 头部九轴
+![在表情面板切换微笑、惊讶、委屈、害羞，再叠加微笑](showcase/requiem/expressions.gif)
 
-工作台可预览转头、抬头、低头和斜向姿态。有 Z 轴的模型也支持歪头。下面是狸娘的完整演示，包含头部、头发和头饰的联动与表情。
+不止 12 种预设表情，眉形、视线、嘴型等基础控件都能自由组合。
 
-![狸娘头部九轴与表情完整演示](showcase/tanuki-head-nine-axis.gif)
+## 动作
 
-感谢形象原创：**@楓山狸**。
+![动画面板播放安魂曲完整的八秒呼吸待机](showcase/requiem/idle.gif)
 
-制作工作台和角色工作台都能切换“脸＋五官”“＋头发”“＋头饰”，按各模型已完成的方向开放预览。[使用头部九轴](.agents/skills/live2d-maker/nine-axis/README.md)
+一呼一吸，是动画的开始。
 
-## 开始使用
+---
 
-下载 [最新发布包](https://github.com/wu-tian807/AstraLayering/releases/latest)（提供两类压缩包：**完整版**按平台构建 `AstraLayering-vX.Y.Z-full-<platform>.zip`，预带 Python、FFmpeg 及支持平台的超分运行环境；**便携版**跨平台轻量 `AstraLayering-vX.Y.Z-portable.zip`，首次运行时按需自动安装所需环境），解压后双击对应系统的 `start-workbench`；源码启动和操作见[工作台说明](web/README.md)。模型与服务支持预设和自定义，配置见[模型方案](.agents/skills/live2d-maker/references/model-presets.md)。
+[工作台指南](web/README.md)　·　[模型与服务](.agents/skills/live2d-maker/references/model-presets.md)　·　[示例工程与署名](demos/readme.md)　·　[LGPL-3.0-only](LICENSE) / [配套条款](COPYING)
 
-## 开源协议
+## 未来展望
 
-[LGPL-3.0-only](LICENSE)，配套条款见 [COPYING](COPYING)。第三方素材和依赖遵循各自的许可。
+**让基础流程在不同立绘上都能做到零交互。** 即使画风、服装和角色结构变了，也能从拆分、绑定到物理和导出全程自动完成，无需逐步确认或手动修补。
+
+**用自然语言定制角色个性。** 逐步支持创作者描述自己想要的特殊表情、特殊姿态、偶发动画和触发动画。
+
+> 发呆时偶尔揉揉眼睛，没听懂就冒个问号。点她一下，她就举起平底锅敲屏幕。
+
+![安魂曲的姿势与表情设计参考，含持锅、番茄酱软袋、扶额、揉眼、疑惑、豆豆眼和蚊香眼](showcase/requiem/pose-references.jpg)
+
+*安魂曲 · 特殊姿势与表情设计参考*

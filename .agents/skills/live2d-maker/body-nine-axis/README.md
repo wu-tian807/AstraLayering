@@ -1,5 +1,7 @@
 # 身体九轴
 
+让肩、腰和四肢跟随头部姿态，加入远近、横移、物理和面捕映射。在 Studio 的「模型参数 → 面捕信号」调节同一路输入，观察头身跟随与脚下支撑。
+
 ## 累计模型流程
 
 从已完成的头部 `nine-axis/step08_jaw-line` 接续。工作目录为本 skill 根目录。
@@ -11,7 +13,7 @@ pnpm body-nine-axis --name <任务名> --dir <绝对运行根目录> --krita <�
 
 用 `--step` 选择一步，`--dry-run` 查看实际提示。身体 X、Y、Z 共用 `body_nine_axis_xyz_agent_model`。日常远近、角色横移、阴影、物理和头身面捕各用一个[独立模型配置](../references/model-presets.md#默认配置)。
 
-步骤状态、Agent 请求和过程图见[运行目录与恢复](../workflow/README.md#输入产物与续跑)。继续保留原会话，恢复从当前进度换会话，重试只撤回目标及受影响的交付。
+[运行目录与步骤记录](../workflow/README.md#输入产物与续跑) · [继续、恢复与重试](../workflow/README.md#恢复方式)
 
 [bodyModels](physics-stage.ts) 定义[模型交接](../shared/README.md#累计模型快照)。身体步骤使用根目录的画稿和累计模型表，各步按形变应用自由创建 `forms/*.json`。Step06 在 `physics.json` 添加身体物理。
 

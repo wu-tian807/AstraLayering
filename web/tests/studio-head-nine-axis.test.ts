@@ -509,7 +509,13 @@ test('body and eye previews enable only saved inputs and retain independent swit
   assert.equal(await turn.getAttribute('aria-pressed'), 'true');
   assert.equal(await body.locator('[data-preview-input]:disabled').count(), 2);
   await turn.click();
-  await page.waitForResponse(response => response.url().includes('/api/studio/project?') && response.ok());
+  // The first project response only selects the latest (facial) model. Both
+  // historical previews still need the fixture's cache during this refresh.
+  const refreshed = (step: string) => page.waitForResponse(response => {
+    const project = new URL(response.url());
+    return response.ok() && project.pathname === '/api/studio/project' && project.searchParams.get('rigStep') === step;
+  });
+  await Promise.all([refreshed('nine-axis/step03_angles'), refreshed('body-nine-axis/step01_body-x')]);
   assert.equal(await plan.evaluate(node => node.scrollTop), 0);
   assert.equal(await turn.getAttribute('aria-pressed'), 'false');
   assert.equal(await gaze.getAttribute('aria-pressed'), 'false');

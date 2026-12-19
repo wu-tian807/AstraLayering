@@ -65,11 +65,22 @@ function fixture(t, { excludePreviewer = true } = {}) {
     'start-workbench.sh': '#!/bin/sh\n',
     'web/server.ts': '// tagged entry point\n',
     '.agents/skills/live2d-maker/SKILL.md': '# Skill\n',
-    'demos/pink-doll-v2/run.json': '{"version":2,"archive":true}\n',
+    'demos/black-pink-doll/run.json': '{"version":2,"archive":true}\n',
+    'demos/pink-doll-v2/run.json': 'previous demo',
+    'readme.md': 'online gallery',
+    'showcase/requiem/package-readme.md': 'offline guide',
+    'showcase/requiem/mocap/take-1.csv': 'repository only',
+    'demos/black-pink-doll/parameters.json': '{}',
+    'demos/black-pink-doll/deformers.json': '{}',
+    'demos/black-pink-doll/physics.json': '{}',
+    'demos/black-pink-doll/vtube.json': '{}',
+    'demos/black-pink-doll/expressions.json': '{}',
+    'demos/black-pink-doll/motions.json': '{}',
+    'demos/black-pink-doll/animations/breath.motion3.json': 'idle',
     'demos/other/run.json': '{}\n',
-    'demos/pink-doll-v2/character.kra': 'artwork',
-    'demos/pink-doll-v2/manifest.json': '{}',
-    'demos/pink-doll-v2/character.png': 'tagged preview bytes\n',
+    'demos/black-pink-doll/character.kra': 'artwork',
+    'demos/black-pink-doll/manifest.json': '{}',
+    'demos/black-pink-doll/character.png': 'tagged preview bytes\n',
     'svg-previewer/part-preview.html': '<!doctype html>\n',
     'web/tests/sample.test.ts': 'web test\n',
     '.agents/skills/live2d-maker/shared/tests/sample.test.ts': 'workflow test\n',
@@ -150,13 +161,13 @@ function populateWindowsRuntime(dataRoot) {
   writeFileWithMode(join(dataRoot, 'upscayl', 'win32-x64', 'ready.json'), '{"version":"20251207-174704"}\n', 0o644);
 }
 
-test('portable release uses -portable naming, places Pink Doll in .run, excludes data binaries, and leaves .git/objects clean', t => {
+test('portable release uses -portable naming, places Requiem in .run, excludes data binaries, and leaves .git/objects clean', t => {
   const root = fixture(t);
   const objectsBefore = looseObjectSet(root);
   writeFileSync(join(root, 'web/server.ts'), '// uncommitted change\n');
   mkdirSync(join(root, '.run/private'), { recursive: true });
   writeFileSync(join(root, '.run/private/run.json'), 'local task\n');
-  writeFileSync(join(root, 'demos/pink-doll-v2/run.json'), 'uncommitted example\n');
+  writeFileSync(join(root, 'demos/black-pink-doll/run.json'), 'uncommitted example\n');
   // Even if local data binaries exist on disk, portable release must exclude all data/ files.
   writeFileWithMode(join(root, '.agents/skills/live2d-maker/data/ffmpeg/darwin-arm64/ffmpeg'), 'local-bin', 0o755);
 
@@ -167,10 +178,14 @@ test('portable release uses -portable naming, places Pink Doll in .run, excludes
 
   const files = unzipSync(readFileSync(result.output));
   assert.equal(new TextDecoder().decode(files[portablePrefix + 'web/server.ts']), '// tagged entry point\n');
-  assert.equal(new TextDecoder().decode(files[portablePrefix + '.run/pink-doll/run.json']), '{"version":2,"archive":true}\n');
-  assert.equal(new TextDecoder().decode(files[portablePrefix + '.run/pink-doll/character.png']), 'tagged preview bytes\n');
+  assert.equal(new TextDecoder().decode(files[portablePrefix + '.run/black-pink-doll/run.json']), '{"version":2,"archive":true}\n');
+  assert.equal(new TextDecoder().decode(files[portablePrefix + '.run/black-pink-doll/character.png']), 'tagged preview bytes\n');
+  assert.ok(files[portablePrefix + '.run/black-pink-doll/animations/breath.motion3.json']);
+  assert.ok(!files[portablePrefix + '.run/pink-doll/run.json']);
+  assert.equal(new TextDecoder().decode(files[portablePrefix + 'readme.md']), 'offline guide');
+  assert.ok(!files[portablePrefix + 'showcase/requiem/mocap/take-1.csv']);
   assert.equal(readFileSync(join(root, '.run/private/run.json'), 'utf8'), 'local task\n');
-  assert.equal(readFileSync(join(root, 'demos/pink-doll-v2/run.json'), 'utf8'), 'uncommitted example\n');
+  assert.equal(readFileSync(join(root, 'demos/black-pink-doll/run.json'), 'utf8'), 'uncommitted example\n');
   assert.equal(Object.keys(files).some(name => name.startsWith(portablePrefix + '.run/private/')), false);
   assert.equal(Object.keys(files).some(name => name.startsWith(portablePrefix + '.agents/skills/live2d-maker/data/')), false);
   assert.ok(files[portablePrefix + '.agents/skills/live2d-maker/SKILL.md']);
@@ -212,7 +227,7 @@ test('full release for darwin-arm64 bundles runtimes, preserves 0o755 & POSIX sy
   assert.equal(result.output, join(root, '.release', 'AstraLayering-v0.1.0-full-darwin-arm64.zip'));
 
   const files = unzipSync(readFileSync(result.output));
-  assert.ok(files[prefix + '.run/pink-doll/run.json']);
+  assert.ok(files[prefix + '.run/black-pink-doll/run.json']);
   assert.ok(files[dataPrefix + 'git/darwin-arm64/' + gitTag + '/bin/git']);
   assert.ok(!Object.keys(files).some(file => file.includes('/obsolete/')));
   assert.equal(files[dataPrefix + 'codex/darwin-arm64/0123456789abcdef0123/bin/codex'], undefined);
@@ -377,5 +392,5 @@ test('packaging succeeds with Node and Git when no unzip command is available', 
     cwd: root, env: { ...process.env, PATH: emptyPath }, encoding: 'utf8',
   }));
   assert.ok(result.files > 0);
-  assert.ok(unzipSync(readFileSync(result.output))[portablePrefix + '.run/pink-doll/run.json']);
+  assert.ok(unzipSync(readFileSync(result.output))[portablePrefix + '.run/black-pink-doll/run.json']);
 });

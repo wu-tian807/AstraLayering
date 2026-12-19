@@ -1,6 +1,6 @@
 # Live2D Cubism 导出说明
 
-Cubism 导出面向 **Cubism 5.3+ 编辑器和 MOC3 v5 运行时**，以只读方式读取已完成任务的保存态 `.kra` 与正式 JSON 产物（阴影、头部九轴、身体九轴、头部物理），通过 `pnpm export --format cmo3` 或 `pnpm export --format moc3` 分别生成可编辑工程（`.cmo3`）与运行时包（`.moc3`、`.model3.json`、`.physics3.json`、`.cdi3.json` 与纹理图集）。原画图层与绑定关系仍以任务内 `.kra` 为真相源。
+Cubism 导出面向 **Cubism 5.3+ 编辑器和 MOC3 v5 运行时**，以只读方式读取已完成任务的保存态 `.kra` 与正式 JSON 产物（阴影、头身九轴、物理、面捕、表情和动画），通过 `pnpm export --format cmo3` 或 `pnpm export --format moc3` 分别生成可编辑工程（`.cmo3`）与运行时包（`.moc3`、`.model3.json`、`.physics3.json`、`.cdi3.json` 与纹理图集）。原画图层与绑定关系仍以任务内 `.kra` 为真相源。
 
 CLI 与工作台用法见[工作流说明](../.agents/skills/live2d-maker/workflow/README.md#导出-cubism)。
 

@@ -51,7 +51,7 @@ sam_veirfy/outputs/** -text whitespace=blank-at-eol,blank-at-eof,space-before-ta
 
 # Release ZIP (git archive of a vX.Y.Z tag, see scripts/release-pack.mjs): the workbench, the skill,
 # and one example task. Showcase images, history, research and the other archives stay on GitHub.
-# scripts/release-pack.mjs maps the tagged Pink Doll tree into .run/pink-doll.
+# scripts/release-pack.mjs maps the tagged Requiem demo into .run/black-pink-doll.
 /archive export-ignore
 /svg-previewer export-ignore
 /rigging export-ignore
