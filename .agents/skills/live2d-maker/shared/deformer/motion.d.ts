@@ -5,9 +5,38 @@ export interface CompiledCurve extends Motion3Curve { ends: number[] }
 export function parseMotion3(doc: Motion3Document): Motion3Document & { Curves: CompiledCurve[] };
 export function evaluateMotion3Curve(curve: Motion3Curve, time: number, duration: number,
   loop?: boolean, areBeziersRestricted?: boolean): number;
+export interface MotionTrackDescriptor {
+  readonly id: string;
+  readonly name: string;
+  readonly role: 'idle' | 'trigger';
+  readonly source: string;
+  readonly blend: 'override' | 'add';
+  readonly loop: boolean;
+  readonly duration: number;
+  readonly params: readonly string[];
+}
+export interface MotionTrackState {
+  id: string;
+  role: 'idle' | 'trigger';
+  enabled: boolean;
+  playing: boolean;
+  time: number;
+}
+export interface MotionTrackInfo extends Omit<MotionTrackDescriptor, 'params'> {
+  params: string[];
+  enabled: boolean;
+  playing: boolean;
+  time: number;
+}
 export interface MotionPlayer {
   idleEnabled: boolean;
   readonly playing: boolean;
+  restartIdle(): void;
+  setIdleTrackEnabled(id: string, enabled: boolean): void;
+  isIdleTrackEnabled(id: string): boolean;
+  descriptors(): readonly MotionTrackDescriptor[];
+  state(): MotionTrackState[];
+  tracks(): MotionTrackInfo[];
   trigger(id: string): void;
   stop(id: string): void;
   reset(): void;

@@ -33,7 +33,7 @@ test('preview masks multiline and inherited credentials while exposing resolved 
   ['nine_axis_view_frames_agent_model','头部参考选帧','gpt-6.3-astra-medium'],
   ['nine_axis_head_agent_model','头部脸部九轴','gpt-6.3-astra-high'],
   ['nine_axis_head_hair_agent_model','头部头发九轴','gpt-6.3-astra-high'],
-  ['nine_axis_head_accessories_agent_model','头部饰品九轴','gpt-6.3-astra-medium'],
+  ['nine_axis_head_accessories_agent_model','头部其他物件九轴','gpt-6.3-astra-high'],
   ['nine_axis_head_physics_agent_model','头部物理制作','gpt-6.3-astra-high'],
   ['nine_axis_head_jaw_agent_model','头部投影与下颌线','gpt-6.3-astra-high'],
  ]);
@@ -345,7 +345,7 @@ test('head configuration names the shared maker role and exposes the actual vide
  const settings=loadWorkflowEnvironment({},f.directory);
  assert.equal(settings.stepModels.nine_axis_head.model,'gpt-6-astra');
  assert.equal(settings.stepModels.nine_axis_head_hair.effort,'xhigh');
- assert.equal(settings.stepModels.nine_axis_head_accessories.effort,'medium');
+ assert.equal(settings.stepModels.nine_axis_head_accessories.effort,'high');
  assert.equal(settings.videoApi?.model,'seedance-2-fast');
 });
 

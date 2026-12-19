@@ -18,12 +18,12 @@ import { readDefaultConfiguration } from '../.agents/skills/live2d-maker/shared/
 
 const envValues = (source: string) => parseEnv(source) as Record<string,string>;
 const roles: Record<string,string> = { preparation:'主体判断与参考准备',part_draw:'分层 SVG 提取与修刻',part_groups:'部件分组与拆分',part_depth:'深度分析',raster_step01:'分层绘制与返修',raster_step01_review:'分层绘制审核',raster_step02:'边缘精修',raster_step03:'人物换装素体',assembly:'穿戴组装',shadow:'阴影制作',
-  nine_axis_view_frames:'头部参考选帧',nine_axis_head:'头部脸部九轴',nine_axis_head_hair:'头部头发九轴',nine_axis_head_accessories:'头部饰品九轴',nine_axis_head_physics:'头部物理制作',nine_axis_head_jaw:'头部投影与下颌线',
+  nine_axis_view_frames:'头部参考选帧',nine_axis_head:'头部脸部九轴',nine_axis_head_hair:'头部头发九轴',nine_axis_head_accessories:'头部其他物件九轴',nine_axis_head_physics:'头部物理制作',nine_axis_head_jaw:'头部投影与下颌线',
   body_nine_axis_xyz:'身体几何 X/Y/Z',body_nine_axis_zpos:'日常远近',body_nine_axis_xpos:'角色横移',
   body_nine_axis_shading:'身体阴影',body_nine_axis_physics:'身体物理',body_nine_axis_vtube:'头身面捕',
   facial_rig_artwork:'五官画稿补全',facial_rig_clean_overlays:'五官隐藏非基础图案',facial_rig_mouth:'五官嘴部绑定',facial_rig_brows:'五官眉毛绑定',facial_rig_eye_detail:'五官眼部晶体精修',facial_rig_eyes:'五官眼部几何绑定',facial_rig_eye_physics:'五官眼部物理制作',facial_rig_vtube:'五官面捕映射',facial_rig_expressions:'五官基础表情预设',
   default_motion_plan:'默认动画与有源物理盘点规划',default_motion_active_idle:'有源物理与默认动画制作' };
-const images: Record<string,string> = { part_standardize:'主体融合与标准参考',part_simplify:'简化穿衣参考',part_base_subject:'人物素体参考',part_outline:'人物分层 SVG 提取',clothing_preparation:'纯衣服参考',clothing_outline:'衣服分层 SVG 提取',raster_step01:'人物分层绘制',raster_step01_review:'人物绘制审核',raster_step01_repair:'人物绘制返修',raster_step02:'人物边缘精修',raster_step03:'人物换装素体',clothing_raster_step01:'衣服分层绘制',clothing_raster_step01_review:'衣服绘制审核',clothing_raster_step01_repair:'衣服绘制返修',clothing_raster_step02:'衣服边缘精修',assembly:'穿戴组装',shadow_maps:'阴影法线与深度',nine_axis_head:'头部九轴脸部轮廓',nine_axis_head_hair:'头部九轴头发轮廓',nine_axis_head_accessories:'头部九轴头饰轮廓',facial_rig_artwork:'五官画稿补全',facial_rig_eye_detail:'五官眼部晶体精修' };
+const images: Record<string,string> = { part_standardize:'主体融合与标准参考',part_simplify:'简化穿衣参考',part_base_subject:'人物素体参考',part_outline:'人物分层 SVG 提取',clothing_preparation:'纯衣服参考',clothing_outline:'衣服分层 SVG 提取',raster_step01:'人物分层绘制',raster_step01_review:'人物绘制审核',raster_step01_repair:'人物绘制返修',raster_step02:'人物边缘精修',raster_step03:'人物换装素体',clothing_raster_step01:'衣服分层绘制',clothing_raster_step01_review:'衣服绘制审核',clothing_raster_step01_repair:'衣服绘制返修',clothing_raster_step02:'衣服边缘精修',assembly:'穿戴组装',shadow_maps:'阴影法线与深度',nine_axis_head:'头部九轴脸部轮廓',nine_axis_head_hair:'头部九轴头发轮廓',nine_axis_head_accessories:'头部九轴其他物件轮廓',facial_rig_artwork:'五官画稿补全',facial_rig_eye_detail:'五官眼部晶体精修' };
 export const secretKey = (key: string) => /(?:key|token|secret|password|credential|authorization)/i.test(key);
 const digest = (text: string, exists: boolean) => createHash('sha256').update(`${exists}\0${text}`).digest('hex');
 const queues = new Map<string,Promise<unknown>>();

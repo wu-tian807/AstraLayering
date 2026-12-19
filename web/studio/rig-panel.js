@@ -83,12 +83,13 @@ function mappingText(m) {
  * All pose panels share one evaluator and WebGL2 renderer.
  */
 export class RigPanel {
-  constructor({ stage, layers, headVisibility, toolbarChanged, requestDraw }) {
+  constructor({ stage, layers, headVisibility, toolbarChanged, requestDraw, onMotionsChanged }) {
     this.stage = stage;
     this.layers = layers;
     this.headVisibility = headVisibility;
     this.toolbarChanged = toolbarChanged;
     this.requestDraw = requestDraw;
+    this.onMotionsChanged = onMotionsChanged ?? null;
 
     this.renderer = new RigRenderer(stage.canvas, stage.renderer);
     this.epoch = 0;
@@ -171,13 +172,6 @@ export class RigPanel {
 
   bindUI() {
     const { signal } = this.uiAbort;
-    $('#effect-idle').addEventListener('change', e => {
-      if (!this.player) return;
-      this.player.idleEnabled = e.target.checked;
-      this.motionTime = undefined;
-      this.syncControlValues();
-      this.requestDraw();
-    }, { signal });
     $('#rig-pose-reset').addEventListener('click', () => this.resetPose(), { signal });
     $('#expressions-reset')?.addEventListener('click', () => this.clearExpressions(), { signal });
     for (const btn of document.querySelectorAll('#expressions-mode [data-expression-mode]')) {
@@ -1232,33 +1226,76 @@ export class RigPanel {
     if (Object.keys(patch).length) this.setManualParams(patch);
   }
 
+  get hasSnapshot() { return !!this.snapshot; }
+
+  isIdleEnabled() { return !!this.player?.idleEnabled; }
+
+  motionDescriptors() { return this.player?.descriptors?.() ?? []; }
+
+  motionState() { return this.player?.state?.() ?? []; }
+
+  droppedMotionInfo() { return this.droppedMotionMeta ?? null; }
+
+  setIdleEnabled(enabled) {
+    if (!this.player) return;
+    this.player.idleEnabled = Boolean(enabled);
+    this.motionTime = undefined;
+    this.syncControlValues();
+    this.requestDraw();
+  }
+
+  setIdleTrackEnabled(id, enabled) {
+    if (!this.player) return;
+    this.player.setIdleTrackEnabled(id, enabled);
+    if (enabled && !this.player.idleEnabled) this.player.idleEnabled = true;
+    this.motionTime = undefined;
+    this.syncControlValues();
+    this.requestDraw();
+  }
+
+  restartIdle() {
+    if (!this.player) return;
+    this.player.restartIdle();
+    if (!this.player.idleEnabled) this.player.idleEnabled = true;
+    this.motionTime = undefined;
+    this.syncControlValues();
+    this.requestDraw();
+  }
+
+  triggerMotion(id) {
+    if (!this.player) return;
+    if (!this.animating) this.motionTime = undefined;
+    this.player.trigger(id);
+    this.requestDraw();
+  }
+
+  stopMotion(id) {
+    if (!this.player) return;
+    this.player.stop(id);
+    this.requestDraw();
+  }
+
+  replayDroppedMotion() {
+    if (!this.droppedPlayer) return;
+    if (!this.animating) this.motionTime = undefined;
+    this.droppedPlayer.trigger('preview');
+    this.requestDraw();
+  }
+
+  clearDroppedMotion() {
+    this.droppedPlayer = null;
+    this.droppedMotionMeta = null;
+    this.syncControlValues();
+    this.requestDraw();
+  }
+
   configureMotions() {
     this.motionTime = undefined;
     this.droppedPlayer = null;
+    this.droppedMotionMeta = null;
     const { motions, animations } = this.snapshot ?? {};
     this.player = motions?.motions.length ? createMotionPlayer(motions, animations) : null;
-    const idle = $('#effect-idle');
-    idle.checked = !!motions?.motions.some(ref => ref.role === 'idle');
-    idle.parentElement.hidden = !idle.checked;
-    $('#rig-triggers').replaceChildren();
-    $('#rig-motions').hidden = true;
-    for (const ref of motions?.motions ?? []) {
-      if (ref.role === 'trigger') this.addTrigger(ref.name || ref.id, this.player, ref.id);
-    }
-  }
-
-  addTrigger(name, player, id) {
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.textContent = name;
-    button.onclick = () => {
-      if (!this.animating) this.motionTime = undefined;
-      player.trigger(id);
-      this.requestDraw();
-    };
-    $('#rig-triggers').append(button);
-    $('#rig-motions').hidden = false;
-    return button;
+    this.onMotionsChanged?.();
   }
 
   previewMotion(name, raw) {
@@ -1268,10 +1305,15 @@ export class RigPanel {
     const ref = { id: 'preview', role: 'trigger', source: 'preview' };
     const preview = { ...doc, Curves: tracks };
     this.droppedPlayer = createMotionPlayer({ version: 1, kind: 'motions', motions: [ref] }, new Map([['preview', preview]]));
-    $('#rig-drop-trigger')?.remove();
-    const button = this.addTrigger(name, this.droppedPlayer, ref.id);
-    button.id = 'rig-drop-trigger';
-    button.click();
+    this.droppedMotionMeta = {
+      name,
+      duration: doc.Meta.Duration,
+      params: [...new Set(tracks.map(c => c.Id))],
+    };
+    if (!this.animating) this.motionTime = undefined;
+    this.droppedPlayer.trigger(ref.id);
+    this.onMotionsChanged?.();
+    this.requestDraw();
     return tracks.length;
   }
 

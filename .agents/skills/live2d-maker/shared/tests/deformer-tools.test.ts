@@ -219,7 +219,7 @@ test('a shared cast follows both physics groups without double motion, even with
   const shadow = (...casterLayerUuids: string[]) => ({ shadows: [{ shadowLayerUuid: 'body', casterLayerUuids }] });
   const single = authorPhysics(rig, [group('left')], shadow('left'));
   const both = authorPhysics(rig, [group('left'), group('right')], shadow('left', 'right'));
-  const scoped = authorPhysics({ ...rig, targets: new Set(['left']) }, [group('left')], shadow('left', 'right'));
+  const partial = authorPhysics(rig, [group('left')], shadow('left', 'right'));
   const points = (model: StepSnapshot, params: Record<string, number>) =>
     evaluateRig(model, params, { applyPhysics: false }).drawables.find(d => d.id === 'body')!.positions;
   const left = { ParamLift_left_0: 1 }, right = { ParamLift_right_0: 1 };
@@ -228,7 +228,7 @@ test('a shared cast follows both physics groups without double motion, even with
   assert.notDeepEqual(full, rest);
   assert.notDeepEqual(l, rest);
   assert.notDeepEqual(r, rest);
-  assert.deepEqual(points(scoped, left), l);
+  assert.deepEqual(points(partial, left), l);
   assert.ok(together.every((v, i) => Math.abs(v - full[i]) < .002));
 });
 
@@ -325,7 +325,7 @@ test('physics groups survive a read-only stage and support scoped multi-driver e
   const stage = chain.stage('motion');
   const motion = await openSnapshotStage(taskRoot, stage, base);
   const child: PhysicsContext = { ...head, angleRange: 15, base: motion.base, kraPath: kra, stepDir: '.', source: 'body-physics',
-    targets: new Set(['left', 'body']), assertEdit: motion.check };
+    assertEdit: motion.check };
   await motion.seed(authorPhysics(child, [group('body')], undefined));
   await motion.seed(authorPhysics(child, [group('body')], undefined));
   const seeded = await readSnapshot(child);

@@ -1,5 +1,6 @@
 import { createPhysicsRuntime, validatePhysics } from './deformer/index.js';
 import { artifactResponse } from './project-discovery.js';
+import { buildDriveGraph, PHYSICS_KIND_META } from './drive-graph.js';
 
 const $ = (selector) => document.querySelector(selector);
 const svg = (tag, attributes) => {
@@ -210,6 +211,8 @@ export class PhysicsPanel {
     this.time = undefined;
     this.trace = [];
     this.peaks = new Map();
+    this.kindFilter = 'all';
+    this.graph = null;
     this.preview = new PhysicsPreview(this);
 
     this.groupSelect = $('#physics-group');
@@ -271,6 +274,7 @@ export class PhysicsPanel {
   }
 
   clear() {
+    const hadConfig = !!this.config;
     this.epoch++;
     this.preview.wasEnabled = false;
     this.preview.clearMotion();
@@ -282,11 +286,17 @@ export class PhysicsPanel {
     this.lastRenderedOutput = null;
     this.trace = [];
     this.peaks.clear();
+    this.kindFilter = 'all';
+    this.graph = null;
+    $('#physics-kind-filter')?.replaceChildren();
+    const kindBadge = $('#physics-group-kind');
+    if (kindBadge) kindBadge.hidden = true;
     this.enabled.checked = false;
     this.enabled.disabled = true;
     $('#physics-controls').hidden = true;
     $('#physics-fps').textContent = '';
     $('#physics-status').textContent = '当前项目尚未生成物理数据（physics.json v2 / physics3）。';
+    if (hadConfig) this.changed();
   }
 
   async load(project, snapshot, entry = project?.physics) {
@@ -323,18 +333,66 @@ export class PhysicsPanel {
   }
 
   install(config) {
-    const selected = this.groupSelect.value;
     this.config = config;
     this.preview.configure();
     this.preview.clearForces();
     this.rebuildRuntime();
-    this.groupSelect.replaceChildren(...config.groups.map(g => new Option(g.name || g.id, g.id)));
-    if (config.groups.some(g => g.id === selected)) this.groupSelect.value = selected;
+    this.setDriveGraph(buildDriveGraph({
+      motions: this.rig?.snapshot?.motions,
+      animations: this.rig?.snapshot?.animations,
+      physics: config,
+    }));
     $('#physics-controls').hidden = !config.groups.length;
     $('#physics-fps').textContent = config.fps === 0 ? '随帧步长' : `${config.fps} FPS`;
     $('#physics-status').textContent = config.groups.length ? '只读预览 · Cubism physics3' : '物理文件尚未配置分组。';
-    this.selectGroup();
     this.changed();
+  }
+
+  setDriveGraph(graph) {
+    this.graph = graph;
+    if (this.config) this.renderGroupFilterAndOptions();
+  }
+
+  renderGroupFilterAndOptions() {
+    if (!this.config) return;
+    const groups = this.config.groups ?? [];
+    const graph = this.graph ?? buildDriveGraph({ physics: this.config });
+    const counts = graph.counts();
+    const filterEl = $('#physics-kind-filter');
+    if (filterEl) {
+      const defs = [
+        ['all', `全部 ${counts.all}`],
+        ['passive', `无源 ${counts.passive}`],
+        ['active', `有源 ${counts.active}`],
+        ['mixed', `混合 ${counts.mixed}`],
+      ];
+      if (this.kindFilter !== 'all' && counts[this.kindFilter] === 0) this.kindFilter = 'all';
+      filterEl.replaceChildren(...defs.map(([id, text]) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.dataset.physicsKind = id;
+        btn.textContent = text;
+        btn.setAttribute('aria-pressed', String(this.kindFilter === id));
+        btn.disabled = id !== 'all' && counts[id] === 0;
+        btn.onclick = () => {
+          this.kindFilter = id;
+          this.renderGroupFilterAndOptions();
+        };
+        return btn;
+      }));
+    }
+    const selected = this.groupSelect.value;
+    const visible = this.kindFilter === 'all'
+      ? groups
+      : groups.filter(g => graph.kindOfGroup(g.id) === this.kindFilter);
+    this.groupSelect.replaceChildren(...visible.map(g => {
+      const kind = graph.kindOfGroup(g.id);
+      const prefix = `[${PHYSICS_KIND_META[kind].short}] `;
+      return new Option(prefix + (g.name || g.id), g.id);
+    }));
+    if (visible.some(g => g.id === selected)) this.groupSelect.value = selected;
+    else if (visible.length) this.groupSelect.value = visible[0].id;
+    this.selectGroup();
   }
 
   rebuildRuntime() {
@@ -363,10 +421,29 @@ export class PhysicsPanel {
     $('#physics-diagnostics').hidden = $('#physics-tuning').hidden = !group;
     if (!group) return;
 
+    const graph = this.graph ?? buildDriveGraph({ physics: this.config });
+    const kind = graph.kindOfGroup(group.id);
+    const meta = PHYSICS_KIND_META[kind];
+    const kindBadge = $('#physics-group-kind');
+    if (kindBadge) {
+      kindBadge.hidden = false;
+      kindBadge.className = `param-chip ${meta.chip}`;
+      kindBadge.textContent = meta.label;
+    }
+
     const labels = { x: '位置 X', y: '位置 Y', angle: '倾角' };
-    $('#physics-inputs').textContent = group.inputs.map(input =>
-      `${input.param} ${labels[input.type] ?? input.type} ${Math.round(input.weight)}%${input.reflect ? ' 反转' : ''}`,
-    ).join(' · ') || '无输入参数';
+    const inputKinds = graph.inputsOfGroup(group.id);
+    $('#physics-inputs').textContent = group.inputs.map((input, idx) => {
+      const info = inputKinds[idx];
+      const tag = info?.kind === 'active'
+        ? `（有源·${info.sources.join('/')}）`
+        : info?.kind === 'mixed'
+          ? '（混合上游）'
+          : info?.triggerSources?.length
+            ? `（无源·可由触发动画 ${info.triggerSources.join('/')} 驱动）`
+            : '（无源）';
+      return `${input.param}${tag} ${labels[input.type] ?? input.type} ${Math.round(input.weight)}%${input.reflect ? ' 反转' : ''}`;
+    }).join(' · ') || '无输入参数';
 
     const bindingsList = $('#physics-bindings');
     bindingsList.replaceChildren(...group.outputs.map(out => {
@@ -521,6 +598,7 @@ export class PhysicsPanel {
       requested: this.requested,
       fps: this.config?.fps ?? null,
       groups: this.config?.groups?.map(g => g.id) ?? [],
+      groupKinds: Object.fromEntries(this.graph?.groupKinds ?? []),
       output: this.lastOutput ? { ...this.lastOutput } : null,
     };
   }

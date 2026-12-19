@@ -63,12 +63,24 @@ export function createMotionPlayer(motionsDoc, animationsMap) {
     const tracks = Curves.filter(c => c.Target === 'Parameter').map(curve => ({
       curve, fadeIn: fadeTime(ref, curve, Meta, 'fadeIn'), fadeOut: fadeTime(ref, curve, Meta, 'fadeOut'),
     }));
-    return { ref, tracks, meta: Meta, loop: ref.loop ?? ref.role === 'idle', time: 0, playing: false };
+    const loop = ref.loop ?? ref.role === 'idle';
+    const descriptor = Object.freeze({
+      id: ref.id,
+      name: ref.name || ref.id,
+      role: ref.role,
+      source: ref.source,
+      blend: ref.blend ?? 'override',
+      loop,
+      duration: Meta.Duration,
+      params: Object.freeze([...new Set(tracks.map(track => track.curve.Id))]),
+    });
+    return { ref, descriptor, tracks, meta: Meta, loop, time: 0, enabled: ref.role === 'idle', playing: false };
   });
   // Apply triggers on top of all idle tracks, retaining manifest order within each role.
   entries.sort((a, b) => Number(a.ref.role === 'trigger') - Number(b.ref.role === 'trigger'));
+  const descriptors = Object.freeze(entries.map(e => e.descriptor));
   const start = entry => Object.assign(entry, { time: 0, stoppedAt: undefined, playing: true });
-  const active = e => e.playing && (e.ref.role !== 'idle' || player.idleEnabled);
+  const active = e => e.playing && (e.ref.role !== 'idle' || (player.idleEnabled && e.enabled));
   function expired(e) {
     return (!e.loop && e.time >= e.meta.Duration) ||
       (e.stoppedAt !== undefined && e.tracks.every(track => e.time - e.stoppedAt >= track.fadeOut));
@@ -78,9 +90,46 @@ export function createMotionPlayer(motionsDoc, animationsMap) {
     get playing() { return entries.some(active); },
     reset() {
       for (const e of entries) {
-        start(e);
-        e.playing = e.ref.role === 'idle';
+        e.enabled = e.ref.role === 'idle';
+        if (e.enabled) start(e);
+        else Object.assign(e, { time: 0, stoppedAt: undefined, playing: false });
       }
+    },
+    restartIdle() {
+      for (const e of entries) {
+        if (e.ref.role !== 'idle') continue;
+        if (e.enabled) start(e);
+        else Object.assign(e, { time: 0, stoppedAt: undefined, playing: false });
+      }
+    },
+    setIdleTrackEnabled(id, enabled) {
+      const e = entries.find(item => item.ref.id === id && item.ref.role === 'idle');
+      if (!e) return;
+      e.enabled = Boolean(enabled);
+      if (e.enabled) start(e);
+      else Object.assign(e, { playing: false, stoppedAt: undefined, time: 0 });
+    },
+    isIdleTrackEnabled(id) {
+      return !!entries.find(item => item.ref.id === id && item.ref.role === 'idle')?.enabled;
+    },
+    descriptors() { return descriptors; },
+    state() {
+      return entries.map(e => ({
+        id: e.ref.id,
+        role: e.ref.role,
+        enabled: e.enabled,
+        playing: active(e),
+        time: e.time,
+      }));
+    },
+    tracks() {
+      return entries.map(e => ({
+        ...e.descriptor,
+        params: [...e.descriptor.params],
+        enabled: e.enabled,
+        playing: active(e),
+        time: e.time,
+      }));
     },
     trigger(id) {
       const e = entries.find(e => e.ref.id === id && e.ref.role === 'trigger');

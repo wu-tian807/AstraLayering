@@ -1183,6 +1183,23 @@ dialog select {
 .expression-active-head strong { font-weight: 600; min-width: 0; overflow-wrap: anywhere; }
 .expression-active-params { display: flex; flex-wrap: wrap; gap: 4px; }
 .expression-active-params .param-chip { font-size: 10px; font-variant-numeric: tabular-nums; }
+.motions-list { display: flex; flex-direction: column; gap: 8px; }
+.motion-card { padding: 8px; border-radius: 5px; border: 1px solid var(--line); background: rgba(255, 255, 255, .03); display: flex; flex-direction: column; gap: 6px; }
+.motion-card.is-muted { opacity: .62; }
+.motion-card-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 12px; }
+.motion-card-title { display: flex; align-items: center; gap: 6px; min-width: 0; font-weight: 600; cursor: pointer; }
+.motion-card-title span { min-width: 0; overflow-wrap: anywhere; }
+.motion-card-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; font-size: 10px; }
+.motion-card-actions { display: flex; gap: 6px; }
+.motion-card-actions button { flex: 1; padding: 5px 8px; font-size: 11px; }
+.param-chip.chip-idle { background: rgba(16, 185, 129, .18); color: #6ee7b7; }
+.param-chip.chip-trigger { background: rgba(245, 158, 11, .18); color: #fcd34d; }
+.param-chip.chip-passive { background: rgba(59, 130, 246, .18); color: #93c5fd; }
+.param-chip.chip-active { background: rgba(16, 185, 129, .2); color: #6ee7b7; }
+.param-chip.chip-mixed { background: rgba(168, 85, 247, .2); color: #d8b4fe; }
+.physics-kind-filter { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; margin-bottom: 8px; }
+.physics-kind-filter button { padding: 4px 5px; font-size: 11px; text-align: center; }
+.physics-kind-filter button[aria-pressed="true"] { color: #edf2ff; background: #414b66; border-color: #657aa5; }
 .rig-tree { display: flex; flex-direction: column; gap: 2px; max-height: 220px; overflow: auto; }
 .rig-tree-item { display: flex; justify-content: space-between; align-items: center; padding: 4px 6px; padding-left: calc(6px + var(--depth, 0) * 14px); font-size: 12px; border-radius: 4px; border: 1px solid transparent; background: transparent; color: inherit; cursor: pointer; text-align: left; }
 .rig-tree-item.selected { background: rgba(42, 138, 120, .14); border-color: rgba(42, 138, 120, .35); }

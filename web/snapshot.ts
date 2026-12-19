@@ -213,8 +213,10 @@ export async function snapshot(directory: string, name: string, dir: string, kno
     const krita = !record ? null : { state: record.state, since: record.since, limit: record.limit,
       ...(record.state === 'running' ? { pid: record.pid, version: record.version, startedAt: record.startedAt } : {}) };
     const observed = indexed.get(section.id);
+    const outputs = observed ? Object.fromEntries(Object.entries(observed.steps).filter(([, entry]) => entry.outputs?.length).map(([stepId, entry]) => [stepId, entry.outputs!])) : undefined;
     const unitPlans = plannedRounds(section.id, Object.keys(section.states), knowledge);
     const view = { ...section, krita, unitPlans, ...(observed && { versions: observed.versions, units: observed.units, replies: observed.replies, workspaces: observed.workspaces, latest: observed.latest,
+      ...(outputs && Object.keys(outputs).length && { outputs }),
       ...(observed.threadId && { threadId: observed.threadId }) }) };
     // A stopped publisher can finish the same commit without another agent turn.
     if (observed?.saving && stopped) {

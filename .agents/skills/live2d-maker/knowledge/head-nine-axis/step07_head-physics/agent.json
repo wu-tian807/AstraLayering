@@ -1,6 +1,10 @@
 {
   "main": {
     "initial": ["prompts/头部物理制作.md"],
+    "then": [
+      { "id": "ears", "prompts": ["prompts/兽耳物理.md"] },
+      { "id": "accessories", "prompts": ["prompts/头部挂件物理与整头验收.md"] }
+    ],
     "tools": ["inspect_physics", "edit_physics", "edit_deformer", "edit_parameter", "edit_form", "inspect_paramaters", "view_rig"]
   }
 }
