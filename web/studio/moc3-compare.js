@@ -54,7 +54,8 @@ async function readPackage(files) {
 export function nativeFrame(model, buffer) {
   const values = new Float32Array(buffer), count = model.drawables.length;
   const orders = new Int32Array(buffer, 4 * count, count);
-  let offset = 10 * count;
+  const dynamic = new Uint32Array(buffer, 40 * count, count);
+  let offset = 11 * count;
   const drawables = model.drawables.map((mesh, i) => {
     const positions = new Float32Array(buffer, offset * 4, mesh.uvs.length);
     offset += positions.length;
@@ -63,7 +64,7 @@ export function nativeFrame(model, buffer) {
       positions[j + 1] = model.origin[1] - positions[j + 1] * model.ppu;
     }
     const multiply = 2 * count + 4 * i, screen = 6 * count + 4 * i;
-    return { ...mesh, positions, enabled: true, visible: true, opacity: values[i], maskOpacity: 1,
+    return { ...mesh, positions, enabled: true, visible: !!(dynamic[i] & 1), opacity: values[i], maskOpacity: 1,
       drawOrder: orders[i], doubleSided: !!(mesh.flags & 4), blendMode: ['normal', 'add', 'multiply'][mesh.flags & 3],
       clip: mesh.masks.length ? { by: mesh.masks, invert: !!(mesh.flags & 8) } : null,
       multiplyColor: values.subarray(multiply, multiply + 3), screenColor: values.subarray(screen, screen + 3) };

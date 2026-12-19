@@ -1213,14 +1213,15 @@ test('Studio reads hold and toggle from the snapshot and matches native geometry
     const { nativeFrame, physicsCopies } = await import(path);
     const output = (Id: string) => ({ Destination: { Id }, VertexIndex: 2, Type: 'X', Weight: 100, Scale: 1 });
     const links = physicsCopies({ PhysicsSettings: [{ Output: [output('A'), output('ParamBlendLink1')] }] }, new Set(['A']));
-    const data = new Float32Array([0, 0, 1, 1, 1, 1, 0, 0, 0, 0, -.25, .125]);
+    const data = new Float32Array([1, 0, 1, 1, 1, 1, 0, 0, 0, 0, 0, -.25, .125]);
+    new Uint32Array(data.buffer)[10] = 2;
     const frame = nativeFrame({ origin: [32, 32], ppu: 64, drawables: [
       { id: 'mask', uvs: [0, 0], masks: ['other'], flags: 10 },
     ] }, data.buffer);
     const d = frame.drawables[0];
-    return { links, xy: [...d.positions], opacity: d.opacity, mask: d.maskOpacity, blend: d.blendMode, clip: d.clip };
+    return { links, xy: [...d.positions], visible: d.visible, opacity: d.opacity, mask: d.maskOpacity, blend: d.blendMode, clip: d.clip };
   });
-  assert.deepEqual(native, { links: [['ParamBlendLink1', 'A']], xy: [16, 24], opacity: 0, mask: 1,
+  assert.deepEqual(native, { links: [['ParamBlendLink1', 'A']], xy: [16, 24], visible: false, opacity: 1, mask: 1,
     blend: 'multiply', clip: { by: ['other'], invert: true } });
   const invalid = await page.request.post(url + '/api/studio/moc3/open', { data: Buffer.from('invalid'),
     headers: { 'Content-Type': 'application/octet-stream' } });
@@ -1261,7 +1262,8 @@ test('MOC3 comparison loads a folder, draws the matched frame in each mode and c
     canvas: [64, 64], origin: [32, 32], ppu: 64, params: f.snapshot.parameters.parameters.map(p => p.id),
     drawables: [{ id: 'part', flags: 4, textureId: 0, masks: [], uvs: [0, 0, 1, 0, .5, 1], indices: [0, 1, 2] }],
   } } }));
-  const frame = new Float32Array([1, 0, 1, 1, 1, 1, 0, 0, 0, 0, -.5, -.5, .5, -.5, 0, .5]);
+  const frame = new Float32Array([1, 0, 1, 1, 1, 1, 0, 0, 0, 0, 0, -.5, -.5, .5, -.5, 0, .5]);
+  new Uint32Array(frame.buffer)[10] = 1;
   await page.route('**/api/studio/moc3/frame', route => route.fulfill({ body: Buffer.from(frame.buffer) }));
   await page.goto(url + '/studio?folder=' + encodeURIComponent(f.project) + '&workspace=rig');
   await page.waitForSelector('#moc3-open');

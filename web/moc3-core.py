@@ -33,13 +33,12 @@ def aligned(size):
     return block, (ct.addressof(block) + 63) & ~63
 
 
-def send(data):
-    sys.stdout.buffer.write(struct.pack('<I', len(data)))
-    sys.stdout.buffer.write(data)
-    sys.stdout.buffer.flush()
+def run(output):
+    def send(data):
+        output.write(struct.pack('<I', len(data)))
+        output.write(data)
+        output.flush()
 
-
-def run():
     core = library()
 
     def call(name, result, types, *args):
@@ -90,7 +89,8 @@ def run():
                          drawables=drawables), separators=(',', ':'), allow_nan=False).encode())
     for line in stream:
         pose = json.loads(line)
-        values[:n] = [pose.get(key, default) for key, default in zip(params, defaults)]
+        for i, key in enumerate(params):
+            values[i] = pose.get(key, defaults[i])
         get('ResetDrawableDynamicFlags', None)
         get('UpdateModel', None)
         positions = mesh('VertexPositions', P(F))
@@ -99,13 +99,19 @@ def run():
         for name, default in [('MultiplyColors', 1), ('ScreenColors', 0)]:
             chunks.append(ct.string_at(mesh(name, F), 16 * count) if hasattr(core, 'csmGetDrawable' + name)
                           else struct.pack('<f', default) * (4 * count))
+        # Keep the vertex buffer aligned. Visibility is independent of opacity.
+        chunks.append(struct.pack(f'<{count}I', *mesh('DynamicFlags', ct.c_ubyte)[:count]))
         chunks.extend(ct.string_at(positions[i], 8 * vertices[i]) for i in range(count))
         send(b''.join(chunks))
 
 
 if __name__ == '__main__':
     try:
-        run()
+        # Reserve a separate descriptor for packets. Native SDK version banners
+        # and other writes to stdout must never become a frame length prefix.
+        with os.fdopen(os.dup(sys.stdout.fileno()), 'wb') as output:
+            os.dup2(sys.stderr.fileno(), sys.stdout.fileno())
+            run(output)
     except Exception as error:
         print(str(error), file=sys.stderr, flush=True)
         sys.exit(1)

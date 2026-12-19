@@ -10,6 +10,9 @@ type Model = { meshes: Mesh[]; deformers: Deformer[]; parameters: Parameter[] };
 type Gate = { parameter: string; keys: number[]; on: boolean[] };
 const runtime = (uuid: string) => 'ArtMesh_' + uuid.replaceAll('-', '');
 
+export const canAppear = (mesh: Mesh) => mesh.opacity > 0 || mesh.forms.some(f => (f.opacity ?? 0) > 0)
+  || mesh.morphs.some(m => m.opacityDeltas?.some(d => d > 0));
+
 // Factor out switches that suppress a complete slice of the opacity grid.
 // A geometry axis, or a zero at just one corner of a joint grid, isn't a switch.
 function switches(mesh: Mesh, warn: (mesh: Mesh) => void): Gate[] {
@@ -64,7 +67,6 @@ function wrap(model: Model, mesh: Mesh, alternatives: Gate[][]) {
   const groups = Map.groupBy(alternatives.flat(), g => g.parameter);
   const parameters = [...groups.keys()].map(id => model.parameters.find(p => p.id === id)!);
   if (parameters.length > 1 && parameters.some(p => p.kind === 'blend_shape')) return false;
-  if (parameters.some(p => p.minimum > 0 || p.maximum < 0)) return false;
   const id = randomUUID();
   const normalized = model.deformers.some(d => d.id === mesh.parentId && d.kind === 'warp');
   let x0 = Infinity, x1 = -Infinity, top = Infinity, bottom = -Infinity;
@@ -80,7 +82,8 @@ function wrap(model: Model, mesh: Mesh, alternatives: Gate[][]) {
   const corners: Vec2[] = [[x0, y0], [x0 + dx, y0], [x0, y0 + dy], [x0 + dx, y0 + dy]];
   const collapsed = corners.map(() => corners[0]);
   const axes = [...groups].map(([parameter, gates], index) => {
-    const keys = [...new Set([0, ...gates.flatMap(switchKeys)])].sort((a, b) => a - b);
+    const p = parameters[index];
+    const keys = [...new Set([p.minimum, p.default_value, p.maximum, ...gates.flatMap(switchKeys)])].sort((a, b) => a - b);
     return { parameter, keys, native: keys, index };
   });
   if (axes.reduce((n, a) => n * a.keys.length, 1) > 4096) return false;
@@ -123,8 +126,6 @@ export function lowerShadowMasks(model: Model, layers: KraLayerSnapshot[], shado
   const byRuntime = new Map(model.meshes.map(m => [m.runtimeId, m]));
   const masks = new Map<string, string>();
   const endpoints = (ids: string[] | null) => (ids ?? []).flatMap(id => byRuntime.get(runtime(id)) ?? []);
-  const canAppear = (m: Mesh) => m.opacity > 0 || m.forms.some(f => (f.opacity ?? 0) > 0)
-    || m.morphs.some(m => m.opacityDeltas?.some(d => d > 0));
   for (const link of relations) {
     const shadow = byRuntime.get(runtime(link.id));
     if (!shadow) continue;

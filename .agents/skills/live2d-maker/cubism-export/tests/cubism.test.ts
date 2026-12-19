@@ -106,6 +106,43 @@ test('MOC3 uses one moving receiver mask across shared shadows without duplicati
   assert.ok(result.bytes.includes(Buffer.from(proxy.runtimeId + '\0')));
 });
 
+test('inherited alpha includes replacement paint that becomes visible by form or opacity morph', () => {
+  const partId = randomUUID();
+  const { model } = atlasTestIr([], [
+    { partId, opacity: 0, forms: [{ keys: [1], positions: [], opacity: 1 }] },
+    { partId, opacity: 0, morphs: [{ parameter: 'show', keys: [0, 1], baseIndex: 0,
+      opacityDeltas: [0, 1], positions: [[], []] }] },
+    { partId, opacity: 0 },
+    { partId, rawBlend: 0x102 },
+  ], new Map());
+  lowerModelForMoc3V5(model);
+  assert.deepEqual(model.meshes[3].clipBy, model.meshes.slice(0, 2).map(m => m.id));
+});
+
+test('receiver gates respect positive-only and negative-only parameter domains', () => {
+  const ids = ['a', 'b', 'shade'];
+  const { layers } = parseRigCatalog('<DOC><IMAGE width="32" height="32"><layers>' + ids.map(uuid =>
+    `<layer name="part" uuid="{${uuid}}" nodetype="paintlayer" visible="1" opacity="255"/>`).join('') +
+    '</layers></IMAGE></DOC>');
+  for (const minimum of [2, -4]) {
+    const ir = atlasTestIr([], ids.map(id => ({ runtimeId: 'ArtMesh_' + id })), new Map());
+    const { model } = ir;
+    const [a, b, shade] = model.meshes;
+    const parameter = randomUUID(), keys = [minimum, minimum + 2];
+    model.parameters.push({ id: parameter, runtime_id: 'Pose', name: 'Pose', minimum,
+      maximum: minimum + 2, default_value: minimum + 1 });
+    a.axes = [{ parameter, keys }];
+    a.forms = keys.map((k, i) => ({ keys: [k], positions: a.vertices, opacity: i }));
+    shade.clipBy = [a.id, b.id];
+    lowerShadowMasks(model, layers, [{ shadowLayerUuid: 'shade', casterLayerUuids: [],
+      receiverLayerUuids: ['a', 'b'] }], ir.diagnostics);
+    const axis = model.deformers[0].axes[0];
+    assert.ok(axis.keys.includes(minimum + 1));
+    assert.ok(axis.keys.every(v => v >= minimum && v <= minimum + 2));
+    assert.deepEqual(ir.diagnostics, []);
+  }
+});
+
 test('a projection survives either active caster and disappears when both switches turn off', () => {
   const ids = ['a', 'b', 'target', 'shadow'];
   const { layers } = parseRigCatalog('<DOC><IMAGE width="512" height="512"><layers>' + ids.map(uuid =>

@@ -6,7 +6,7 @@ import { zipSync } from 'fflate';
 import { acquireTaskLock, directoryFor, readRun, type TaskRun } from '../workflow/state.ts';
 import { assertExportReady, exportableRun, exportDestination, sourceFile } from '../workflow/export.ts';
 import { workflowKrita } from '../workflow/krita.ts';
-import { lowerShadowMasks } from './shadow-masks.ts';
+import { canAppear, lowerShadowMasks } from './shadow-masks.ts';
 import { buildCubismIR } from './ir-builder.ts';
 import { readCubismSources, type Diagnostic } from './sources.ts';
 import { runCubismWasm, type Format } from './wasm-runner.ts';
@@ -63,10 +63,16 @@ async function withTask<T>(options: CubismOptions, action: (root: string, run: T
 const mergeDiagnostics = (source: Diagnostic[], codec: (Diagnostic & { object_id?: string })[] = []) =>
   [...source, ...codec.map(item => ({ severity: item.severity, code: item.code, message: item.message, objectId: item.object_id }))];
 
+function lowerRuntime(ir: RuntimeIR, sources: Awaited<ReturnType<typeof readCubismSources>>, format: Format) {
+  if (format !== 'moc3') return;
+  lowerModelForMoc3V5(ir.model);
+  if (sources.rig) lowerShadowMasks(ir.model, sources.rig.layers, sources.shadows, ir.diagnostics);
+}
+
 async function inspect(root: string, run: TaskRun, options: CubismOptions) {
   const sources = await readCubismSources(root, run);
   const draft = await buildCubismIR(sources, options.deformerMode, Boolean(options.keepNativeRanges));
-  if (options.format === 'moc3') lowerModelForMoc3V5(draft.model);
+  lowerRuntime(draft, sources, options.format);
   const result = draft.diagnostics.some(item => item.severity === 'blocker') ? undefined : await runCubismWasm({
     operation: 'inspect', format: options.format, name: options.name, model: draft.model,
   });
@@ -116,7 +122,7 @@ export function lowerModelForMoc3V5(model: Awaited<ReturnType<typeof buildCubism
   const basesByPart = new Map<string, typeof model.meshes>();
   for (const mesh of model.meshes) {
     const raw = (mesh as { rawBlend?: number }).rawBlend ?? 0;
-    if (groupMaskIds.has(mesh.id) || mesh.opacity <= 0 || (raw & ALPHA_COMPOSITION_ATOP) !== 0) continue;
+    if (groupMaskIds.has(mesh.id) || !canAppear(mesh) || (raw & ALPHA_COMPOSITION_ATOP) !== 0) continue;
     let cur = mesh.partId;
     while (cur) {
       let list = basesByPart.get(cur);
@@ -240,10 +246,7 @@ async function encode(root: string, run: TaskRun, options: CubismOptions): Promi
     const upstream = reportFor(ir.diagnostics, ir.model);
     if (!upstream.ok) throw new CubismPolicyError(upstream);
     const layers = ir.model.assets.length;
-    if (options.format === 'moc3') {
-      lowerModelForMoc3V5(ir.model);
-      if (sources.rig) lowerShadowMasks(ir.model, sources.rig.layers, sources.shadows, ir.diagnostics);
-    }
+    lowerRuntime(ir, sources, options.format);
     await packCubismTextures(ir);
     const result = await runCubismWasm({ operation: 'encode', format: options.format, name: options.name, model: ir.model }, ir.model.assets.map(asset => ir.pngs.get(asset.id)!));
     const final = reportFor(mergeDiagnostics(ir.diagnostics, result.diagnostics), ir.model, layers);

@@ -55,6 +55,7 @@ export function prepareRigPoses(source: StepSnapshot, diagnostics: Diagnostic[],
   const tracksByNode = new Map<string, Set<ParameterBinding>>();
   const visibilityNodes = new Set<string>();
   const appearanceAxes = new Map<string, Set<string>>();
+  const pointAxes = new Map<string, Set<string>>();
   const targetsByBinding = new Map<ParameterBinding, Set<string>>();
   for (const binding of bindings) {
     const targets = new Set<string>();
@@ -66,6 +67,10 @@ export function prepareRigPoses(source: StepSnapshot, diagnostics: Diagnostic[],
         if (!tracksByNode.has(id)) tracksByNode.set(id, new Set());
         tracksByNode.get(id)!.add(binding);
         if (form.visible !== undefined) visibilityNodes.add(id);
+        if (form.points && meshes.has(id)) {
+          if (!pointAxes.has(id)) pointAxes.set(id, new Set());
+          for (const axis of binding.axes) pointAxes.get(id)!.add(axis.parameterId);
+        }
         if (form.visible !== undefined || form.opacity !== undefined || form.drawOrder !== undefined
           || form.multiplyColor || form.screenColor) {
           if (!appearanceAxes.has(id)) appearanceAxes.set(id, new Set());
@@ -341,36 +346,43 @@ export function prepareRigPoses(source: StepSnapshot, diagnostics: Diagnostic[],
         drawOrder: frame.drawOrder, multiplyColor: frame.multiplyColor, screenColor: frame.screenColor,
       });
       if (rest) Object.assign(mesh, appearance(rest));
-      const axes = axesFor(groupMask && anchorBox ? anchor! : id);
+      const trackOwner = groupMask && anchorBox ? anchor! : id;
+      let axes = axesFor(trackOwner);
       if (groupMask && anchor && !anchorBox && relevantTracks(anchor).length) {
         diagnostics.push({ severity: 'loss', code: 'RIG_V3_STATIC_GROUP_MASK', objectId: id,
           message: `${mesh.name} 的跟随图层没有可用贴图，组蒙版将固定在原位。` });
       }
+      // Preflight needs the actual visibility keys for inherited clips and
+      // shadow switches. Reuse the same sampling jobs on placeholder quads.
+      if (!materialized) {
+        const appearance = new Set<string>();
+        relevantTracks(trackOwner, appearance);
+        axes = axes.filter(a => appearance.has(a.parameter.runtime_id));
+        if (!axes.length || groupMask) continue;
+      }
       let primary = axes.filter(axis => axis.parameter.kind !== 'blend_shape');
-      // The KRA metadata is sufficient for the policy check. Actual texture
-      // bounds and vertex keyforms are evaluated only for an accepted export.
-      if (!materialized) continue;
       const neutral = geometry(base);
-      const trackOwner = groupMask && anchorBox ? anchor! : id;
       const root = nativeParent(trackOwner);
       if (root) mesh.parentId = root.id;
       const localPoint = root?.point ?? ((x: number, y: number): Vec2 => [x - width / 2, height / 2 - y]);
       const positions = (drawable: Pick<EvaluatedDrawable, 'positions'>) =>
         Array.from({ length: drawable.positions.length / 2 }, (_, i): Vec2 =>
           localPoint(drawable.positions[i * 2], drawable.positions[i * 2 + 1]));
-      mesh.vertices = positions(neutral);
-      mesh.uvs = Array.from({ length: neutral.uvs.length / 2 }, (_, index) =>
-        [(px - x + pw * neutral.uvs[index * 2]) / w, 1 - (py - y + ph * neutral.uvs[index * 2 + 1]) / h]);
-      mesh.triangles = Array.from({ length: neutral.indices.length / 3 }, (_, index): Triangle =>
-        [neutral.indices[index * 3], neutral.indices[index * 3 + 1], neutral.indices[index * 3 + 2]]);
+      if (materialized) {
+        mesh.vertices = positions(neutral);
+        mesh.uvs = Array.from({ length: neutral.uvs.length / 2 }, (_, index) =>
+          [(px - x + pw * neutral.uvs[index * 2]) / w, 1 - (py - y + ph * neutral.uvs[index * 2 + 1]) / h]);
+        mesh.triangles = Array.from({ length: neutral.indices.length / 3 }, (_, index): Triangle =>
+          [neutral.indices[index * 3], neutral.indices[index * 3 + 1], neutral.indices[index * 3 + 2]]);
+      }
       // Partition independent primary parameter grids into connected components by shared tracks.
       // Independent geometry-only components compose through parent Warp deformers instead of
       // multiplying their key counts into a Cartesian product on a single ArtMesh.
       const unusedHidden = hidden && !groupMask && !maskSources.has(id);
-      let project = positions;
+      let project = materialized ? positions : () => mesh.vertices;
       const totalForms = primary.reduce((n, axis) => n * axis.keys.length, 1);
       const hasMultiAxisDriven = primary.some(a => outputs.has(a.parameter.runtime_id) && multiAxisBlendIds.has(a.parameter.runtime_id));
-      if (!unusedHidden && primary.length > 1 && (hasMultiAxisDriven || (mode !== 'bake' && totalForms > 64))) {
+      if (materialized && !unusedHidden && primary.length > 1 && (hasMultiAxisDriven || (mode !== 'bake' && totalForms > 64))) {
         const groups = primary.map(a => [a]);
         const appearance = new Set<string>();
         const paramDepth = new Map<string, number>();
@@ -438,11 +450,15 @@ export function prepareRigPoses(source: StepSnapshot, diagnostics: Diagnostic[],
           const cornerIndices = (!regular || (pw < 320 && ph < 320 && (columns > 1 || rows > 1)))
             ? [0, columns, rows * (columns + 1), rows * (columns + 1) + columns]
             : null;
-          const warpCols = cornerIndices ? 1 : columns;
-          const warpRows = cornerIndices ? 1 : rows;
-          const sampleWarp = (pts: Vec2[]) => cornerIndices ? cornerIndices.map(i => pts[i]) : pts;
           for (const grid of groups) {
             if (onMesh.includes(grid)) continue;
+            // A small mesh may have a stationary outline and animate only
+            // interior points. Four corners would discard that local motion.
+            const localPoints = regular && grid.some(axis => pointAxes.get(id)?.has(axis.parameter.runtime_id));
+            const corners = localPoints ? null : cornerIndices;
+            const warpCols = corners ? 1 : columns;
+            const warpRows = corners ? 1 : rows;
+            const sampleWarp = (pts: Vec2[]) => corners ? corners.map(i => pts[i]) : pts;
             const warpId = randomUUID(), toParent = project;
             const forms = Array.from(samples(grid), keys => ({ keys, positions: [] as Vec2[] }));
             const view = corrections.get(grid);

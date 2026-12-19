@@ -441,6 +441,27 @@ test('completed v3 KRA, group masking, native parameters and physics reach the C
     hidden: false, groupMask: false }]]), true);
   assert.deepEqual(shadowMesh.axes.map(axis => axis.parameter), [withShade.parameters.at(-1)!.id]);
   assert.deepEqual(shadowMesh.forms.map(f => f.opacity), [.8, 0, 0]);
+  const draft = prepareRigPoses(shaded, [], 'bake');
+  const placeholder = { ...hairMesh, axes: [], forms: [], parentId: '', morphs: [] } as typeof hairMesh;
+  draft.bake(new Map([[hair, { mesh: placeholder, bounds: [0, 0, 64, 64], paintBounds: [0, 0, 64, 64],
+    hidden: false, groupMask: false }]]), false);
+  assert.deepEqual(placeholder.forms.map(f => f.opacity), shadowMesh.forms.map(f => f.opacity));
+  assert.equal(draft.deformers.length, 0);
+  // A local shape can close at the center while its four corners stay fixed.
+  const detail = structuredClone(shaded);
+  detail.deformers.layerOverrides = { [hair]: { mesh: [2, 2] } };
+  detail.forms.get('motion')!.poses.right = { [hair]: {
+    cols: 2, rows: 2, points: [[0, 0], [32, 0], [64, 0], [0, 32], [32, 37], [64, 32], [0, 64], [32, 64], [64, 64]],
+  } };
+  const detailed = prepareRigPoses(detail, [], 'hybrid');
+  detailed.bake(new Map([[hair, { mesh: structuredClone(placeholder), bounds: [0, 0, 64, 64],
+    paintBounds: [0, 0, 64, 64], hidden: false, groupMask: false }]]), true);
+  const surface = detailed.deformers.find(d => d.kind === 'warp' && d.axes.length === 2);
+  assert.ok(surface?.kind === 'warp' && surface.columns === 2 && surface.rows === 2);
+  const rest = surface.forms.find(f => f.keys.every(k => k === 0))!;
+  const changed = surface.forms.find(f => f.keys.every(k => k === 6))!;
+  assert.deepEqual(rest.positions[0], changed.positions[0]);
+  assert.notDeepEqual(rest.positions[4], changed.positions[4]);
   // Without a physics boundary the same grid must remain fully materialized.
   const flat = prepareRigPoses({ ...layered, physics: undefined }, [], 'bake');
   const unparented = { ...hairMesh, parentId: '', morphs: [] };
