@@ -206,7 +206,7 @@ export function runtimeVtube(name: string, vtube: VTubeDocument, hasPhysics: boo
     ...vtube,
     Hotkeys: hotkeys,
     Name: vtube.Name || name,
-    FileReferences: { Icon: iconFile, Model: name + '.model3.json', IdleAnimation: basename(motions.idle ?? ''), IdleAnimationWhenTrackingLost: '' },
+    FileReferences: { Icon: '', Model: name + '.model3.json', IdleAnimation: basename(motions.idle ?? ''), IdleAnimationWhenTrackingLost: '' },
   };
 }
 async function encode(root: string, run: TaskRun, options: CubismOptions): Promise<Package> {
@@ -231,7 +231,7 @@ async function encode(root: string, run: TaskRun, options: CubismOptions): Promi
     if (!final.ok) throw new CubismPolicyError(final);
     if (!result.bytes.length) throw Error('Cubism 编码器未返回产物');
     if (options.format === 'cmo3') return { files: { [options.name + '.cmo3']: result.bytes }, bytes: result.bytes, report: final };
-    const icon = await runtimeIcon(sources, ir.materials!, await sources.readOutlines());
+    const icon = await runtimeIcon(sources, ir.materials!);
     return packageRuntime(options.name, ir, result, icon, final);
   } finally {
     await rm(temporary, { recursive: true, force: true });
@@ -239,7 +239,7 @@ async function encode(root: string, run: TaskRun, options: CubismOptions): Promi
 }
 
 export function packageRuntime(name: string, ir: RuntimeIR, result: Awaited<ReturnType<typeof runCubismWasm>>,
-  icon: Uint8Array, report = reportFor(ir.diagnostics, ir.model)): Package {
+  icon?: Uint8Array, report = reportFor(ir.diagnostics, ir.model)): Package {
   if (result.bytes.toString('ascii', 0, 4) !== 'MOC3' || result.bytes[4] !== 5) throw Error('需要 MOC3 v5 编码');
   const files: Record<string, Uint8Array> = { [name + '.moc3']: result.bytes };
   const metadata = JSON.parse(result.model3!);
@@ -269,7 +269,12 @@ export function packageRuntime(name: string, ir: RuntimeIR, result: Awaited<Retu
     references.Expressions = expressions.map(({ name: expName, file }) => ({ Name: expName, File: file }));
   }
   const vts = runtimeVtube(name, ir.vtube ?? { ParameterSettings: [] }, Boolean(ir.physics), motions, expressions);
-  files[iconFile] = icon;
+  if (icon?.length) {
+    files[iconFile] = icon;
+    vts.FileReferences.Icon = iconFile;
+  } else {
+    report.diagnostics.push({ severity: 'info', code: 'ICON_SKIPPED', message: '半身图标生成失败，已跳过图标。' });
+  }
   files[name + '.vtube.json'] = Buffer.from(JSON.stringify(vts, null, 2));
   files[name + '.model3.json'] = Buffer.from(JSON.stringify(metadata, null, 2));
   return { files, bytes: zipSync(files, { level: 0 }), report };

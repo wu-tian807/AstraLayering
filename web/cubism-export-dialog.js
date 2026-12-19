@@ -5,7 +5,7 @@ export function openCubismExport(task, name, notify) {
     <form method="dialog">
       <div class="cubism-export-fields">
         <label class="field-label">格式
-          <select name="format" autofocus><option value="cmo3">可编辑工程（.cmo3）</option><option value="moc3">运行时包（.moc3，含半身图标，ZIP 下载）</option></select>
+          <select name="format" autofocus><option value="cmo3">可编辑工程（.cmo3）</option><option value="moc3">运行时包（.moc3，ZIP 下载）</option></select>
         </label>
         <label class="field-label">变形器
           <select name="mode"><option value="hybrid">混合</option><option value="bake">顶点烘焙</option><option value="fit">拟合 Warp</option></select>
@@ -72,7 +72,7 @@ export function openCubismExport(task, name, notify) {
       link.click();
       setTimeout(() => URL.revokeObjectURL(url), 30_000);
       dialog.close();
-      notify('Cubism 导出完成');
+      notify(response.headers.get('X-Astra-Icon') === 'skipped' ? 'Cubism 导出完成，已跳过半身图标' : 'Cubism 导出完成');
     } catch (error) {
       if (!controller.signal.aborted) status.textContent = error.message;
     } finally {

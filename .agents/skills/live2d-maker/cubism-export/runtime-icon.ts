@@ -2,7 +2,6 @@ import { readFile } from 'node:fs/promises';
 import sharp from 'sharp';
 import { kraContents } from '../shadow/delivery.ts';
 import { alphaBounds, portraitCrop, type Box, type HeadOutlines } from '../shared/portrait.ts';
-import { previewSize, renderRigFrames, selectedLayers } from '../shared/tools/rig-preview.ts';
 import type { Bbox, StepSnapshot } from '../shared/deformer/types.js';
 import type { Bounds } from './mesh-trim.ts';
 import type { Sources } from './sources.ts';
@@ -11,6 +10,7 @@ type Materials = ReadonlyMap<string, { path: string; bounds: Bounds }>;
 const size = 512;
 
 async function renderDefault(rig: StepSnapshot, materials: Materials, shadows: Sources['shadows'], box?: Box) {
+  const { previewSize, renderRigFrames, selectedLayers } = await import('../shared/tools/rig-preview.ts');
   // These are the original Krita pixels, before mesh trimming or atlas padding.
   const textures = new Map<string, string>();
   const layers = rig.layers.map(layer => {
@@ -47,11 +47,17 @@ async function cropImage(image: Uint8Array, box?: Box) {
       background: '#00000000' }).png().toBuffer();
 }
 
-export async function runtimeIcon(sources: Pick<Sources, 'rig' | 'document' | 'width' | 'height' | 'shadows'>,
-  materials: Materials, outlines: HeadOutlines) {
-  const box = (await portraitCrop(outlines, sources.width, sources.height, 1.5))?.box;
-  const image = sources.rig ? await renderDefault(sources.rig, materials, sources.shadows, box)
-    : kraContents(await readFile(sources.document)).merged;
-  const square = sources.rig && box ? image : await cropImage(image, box);
-  return sharp(square).resize(size, size).png().toBuffer();
+export async function runtimeIcon(sources: Pick<Sources, 'rig' | 'document' | 'width' | 'height' | 'shadows'> & {
+  readOutlines(): Promise<HeadOutlines>;
+}, materials: Materials) {
+  try {
+    const box = (await portraitCrop(await sources.readOutlines(), sources.width, sources.height, 1.5))?.box;
+    const image = sources.rig ? await renderDefault(sources.rig, materials, sources.shadows, box)
+      : kraContents(await readFile(sources.document)).merged;
+    const square = sources.rig && box ? image : await cropImage(image, box);
+    return await sharp(square).resize(size, size).png().toBuffer();
+  } catch {
+    // Only the portrait is optional. Never substitute artwork from another source.
+    return undefined;
+  }
 }

@@ -202,6 +202,6 @@ pnpm export --format cmo3 --name my-character --dir "/绝对路径/.run" --outpu
 
 默认 `--deformer-mode hybrid` 保留旋转变形器，简单变形可拟合为 Warp，其余采样为 ArtMesh 关键形。`bake` 使用 ArtMesh 烘焙，`fit` 扩大 Warp 拟合范围。`--keep-native-ranges` 保留源参数区间。Cubism 工程保留可编辑部件、网格、变形器和参数。需要修改源画时使用任务内保存的 KRA。
 
-运行时包自动生成 512 × 512 透明半身图标 `icon.png`，并写入 `.vtube.json` 的 `FileReferences.Icon`。有物理时附带 `.physics3.json`。可编辑格式无法保留 Y 物理通道时预检会阻止生成不完整的 `.cmo3`。原 `pnpm export:cmo3` 入口仍可用。参见 [Cubism 导出说明](../../../../docs/cubism-export.md#v3-快照)。
+运行时包尝试生成 512 × 512 透明半身图标 `icon.png`。成功时写入 `.vtube.json` 的 `FileReferences.Icon`，失败时留空并提示已跳过图标。有物理时附带 `.physics3.json`。可编辑格式无法保留 Y 物理通道时预检会阻止生成不完整的 `.cmo3`。原 `pnpm export:cmo3` 入口仍可用。参见 [Cubism 导出说明](../../../../docs/cubism-export.md#v3-快照)。
 
 物理摆锤、垂直运动、组蒙版和程序化阴影可能产生近似，见预检。动态光照和自动轴联动由原工作台预览提供。Cubism FREE 版的模型与图集数量上限也适用于导出的工程，超过上限的工程需要相应版本才能保存或再次导出。

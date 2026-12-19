@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { strToU8, unzipSync, zipSync } from 'fflate';
+import { chromium } from 'playwright';
 import sharp from 'sharp';
 import { trackingMap } from '../../shared/deformer/tracking.ts';
 import { seedBodyDrives } from '../../body-nine-axis/body-drives.ts';
@@ -17,6 +18,7 @@ import type { Motion3Document, NodePoseForm, StepSnapshot } from '../../shared/d
 import { buildCubismIR, normalizeDrawOrders } from '../ir-builder.ts';
 import { lowerModelForMoc3V5, packageRuntime, runtimeVtube } from '../export-cubism.ts';
 import { prepareRigPoses } from '../rig-poses.ts';
+import { runtimeIcon } from '../runtime-icon.ts';
 import { readCubismSources, type Diagnostic } from '../sources.ts';
 import { runCubismWasm } from '../wasm-runner.ts';
 
@@ -202,6 +204,22 @@ test('completed v3 KRA, group masking, native parameters and physics reach the C
   const vts = json('physics.vtube.json');
   assert.equal(vts.FileReferences.Icon, 'icon.png');
   assert.deepEqual(Buffer.from(zip[vts.FileReferences.Icon]), png);
+  await t.test('Chromium 启动失败时仍交付 MOC3，不引用图标或改用 KRA 合成图', async t => {
+    const launch = t.mock.method(chromium, 'launch', async () => { throw Error('Chromium unavailable'); });
+    const icon = await runtimeIcon(sources, new Map());
+    assert.equal(launch.mock.callCount(), 1);
+    assert.equal(icon, undefined);
+    const result = packageRuntime('physics', ir, moc, icon);
+    assert.ok(result.report.ok && result.report.diagnostics.some(item => item.code === 'ICON_SKIPPED'));
+    const files = unzipSync(result.bytes);
+    assert.ok(!('icon.png' in files));
+    assert.deepEqual(JSON.parse(Buffer.from(files['physics.vtube.json']).toString()),
+      { ...vts, FileReferences: { ...vts.FileReferences, Icon: '' } });
+    for (const [path, bytes] of Object.entries(zip)) {
+      if (path !== 'icon.png' && path !== 'physics.vtube.json') assert.deepEqual(files[path], bytes, path);
+    }
+    assert.throws(() => packageRuntime('physics', ir, { ...moc, bytes: Buffer.alloc(0) }, icon), /MOC3/);
+  });
   assert.equal(vts.FileReferences.IdleAnimation, 'idle.motion3.json');
   assert.deepEqual(vts.Hotkeys[0], existing);
   assert.equal(vts.Hotkeys[1].Action, 'TriggerAnimation');
