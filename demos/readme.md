@@ -24,6 +24,13 @@ KRA 保留可编辑图层，PNG 展示合成结果。下面依次是 Jianma、Pi
 
 [Black Pink Doll](black-pink-doll/) 是当前工作台可直接打开的只读成果，包含完整模型及其实际引用的关键形、表情与动画。[Pink Doll v2](pink-doll-v2/) 提供静态画稿、预览和投影关系。
 
+在工作台把基准目录设为 `demos`，选择 `black-pink-doll` 即可查看模型、面捕映射和待机动画。也可以在仓库根目录运行以下命令，直接从只读成果生成 VTube Studio 运行包。请使用尚不存在的输出路径。
+
+```sh
+cd .agents/skills/live2d-maker
+pnpm export --format moc3 --dir ../../../demos --name black-pink-doll --output ../../../black-pink-doll-VTS.zip
+```
+
 [Pink Doll](pink-doll/README.md) 保留到身体 Body Z，使用旧版任务格式，打开或重新导出时请使用对应版本的程序。
 
 [Pink Doll (old)](pink-doll-old/README.md) 在仓库只保存新增动作、不同的上游模型和必要的回放依赖。在仓库根目录安装项目依赖后运行以下命令，输出目录需要是新目录。
