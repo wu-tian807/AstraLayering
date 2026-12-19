@@ -107,6 +107,16 @@ struct Morph {
     keys: Vec<f32>,
     base_index: usize,
     positions: Vec<Vec<[f32; 2]>>,
+    opacity_deltas: Option<Vec<f32>>,
+    #[serde(default)]
+    constraints: Vec<MorphConstraint>,
+}
+
+#[derive(Deserialize)]
+struct MorphConstraint {
+    parameter: String,
+    keys: Vec<f32>,
+    weights: Vec<f32>,
 }
 
 fn id() -> String {
@@ -241,16 +251,30 @@ fn build(model: Model) -> Result<DocumentState, Status> {
             })?;
         }
         for morph in item.morphs {
+            if morph.opacity_deltas.as_ref().is_some_and(|d| d.len() != morph.positions.len()) {
+                return Err(Status::error("INVALID_MORPH_OPACITY_COUNT", &item.id));
+            }
             let table = id();
             builder.create_blend_key_table(BlendShapeKeyTable {
                 id: table.clone(), parameter_id: morph.parameter, keys: morph.keys, base_key_idx: morph.base_index,
                 samples: Default::default(), base_sample_id: Default::default(),
             })?;
+            let mut constraint_ids = Vec::new();
+            for constraint in morph.constraints {
+                let key = id();
+                builder.create_blend_constraint(BlendShapeConstraint {
+                    id: key.clone(), parameter_id: constraint.parameter,
+                    keys: constraint.keys, weights: constraint.weights, samples: Vec::new(),
+                })?;
+                constraint_ids.push(key);
+            }
             builder.create_blend_binding(BlendShapeBinding {
                 id: id(), target_id: item.id.clone(), key_table_id: table,
-                target_kind: BlendShapeTargetKind::Mesh, constraint_ids: Vec::new(),
-                keyforms: DeltaKeyforms::Mesh(morph.positions.iter().map(|sample| DeltaMeshKeyform {
-                    positions: points(sample), ..Default::default()
+                target_kind: BlendShapeTargetKind::Mesh, constraint_ids,
+                keyforms: DeltaKeyforms::Mesh(morph.positions.iter().enumerate().map(|(i, sample)| DeltaMeshKeyform {
+                    positions: points(sample),
+                    opacity: morph.opacity_deltas.as_ref().map(|d| d[i]),
+                    ..Default::default()
                 }).collect()),
             })?;
         }

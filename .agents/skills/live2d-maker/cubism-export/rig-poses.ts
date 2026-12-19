@@ -1,17 +1,18 @@
 import { randomUUID } from 'node:crypto';
 import { constants } from 'node:buffer';
+import { isDeepStrictEqual } from 'node:util';
 import { createRigEvaluator } from '../shared/deformer/evaluate.js';
 import { resolveGroup, rigGeometry } from '../shared/deformer/mutate.js';
 import type { Bbox, EvaluatedDrawable, ParameterBinding, StepSnapshot, Vec2 } from '../shared/deformer/types.js';
 import { groupMaskGeometry } from '../shared/deformer/uv-grid.js';
 import type { Mesh } from './ir-builder.ts';
 import type { Bounds, Triangle } from './mesh-trim.ts';
-import { rigPhysics, type Parameter } from './physics-bake.ts';
+import { rigPhysics, type Morph, type Parameter } from './physics-bake.ts';
 import type { Deformer, Mode } from './poses.ts';
 import type { Diagnostic } from './sources.ts';
 
 export type BakeTarget = { mesh: Mesh; bounds: Bounds; paintBounds: Bounds; hidden: boolean; groupMask: boolean; anchor?: string };
-type SampleAxis = { parameter: Parameter; keys: number[] };
+type SampleAxis = { parameter: Parameter; keys: number[]; constraints?: Morph['constraints'] };
 type Pose = Record<string, number>;
 type Frame = Map<string, EvaluatedDrawable>;
 
@@ -42,19 +43,33 @@ export function prepareRigPoses(snapshot: StepSnapshot, diagnostics: Diagnostic[
   // 多轴 blend（如嘴部开合 × 形状）需要保留二维组合，不能降维成单轴 BlendShape。
   const multiAxisBlendIds = new Set(bindings.filter(track => track.mode === 'blend' && track.axes.length > 1)
     .flatMap(track => track.axes.map(axis => axis.parameterId)));
-  // 驱动外观通道（opacity/visible/drawOrder/color）的 blend 参数不能降维成 BlendShape，
-  // 否则 Cubism 运行时会丢弃外观关键形；保留为普通参数即可无损烘焙 ArtMesh 外观。
+  // Independent opacity tracks on the same ArtMesh are additive. Keeping them all
+  // on the primary grid multiplies unrelated key counts (e.g. sleeve shadows).
+  // Parent opacity is multiplicative, so it still needs ordinary sampled forms.
+  const meshes = new Set(snapshot.layers.filter(l => l.nodeType === 'paintlayer').map(l => l.uuid));
+  const opacityByMesh = new Map<string, Set<string>>();
   const appearanceParamIds = new Set<string>();
   for (const binding of bindings) {
     if (binding.mode !== 'blend') continue;
     const group = resolveGroup(snapshot.forms, binding.source);
-    const touchesAppearance = [...new Set(Object.values(binding.keyforms))].some(name =>
-      Object.values(group.poses[name] ?? {}).some(form =>
-        form.visible !== undefined || form.opacity !== undefined || form.drawOrder !== undefined
-        || form.multiplyColor !== undefined || form.screenColor !== undefined));
-    if (touchesAppearance) {
-      for (const { parameterId } of binding.axes) appearanceParamIds.add(parameterId);
+    for (const name of new Set(Object.values(binding.keyforms))) {
+      for (const [id, form] of Object.entries(group.poses[name] ?? {})) {
+        if (form.visible !== undefined || form.drawOrder !== undefined || form.multiplyColor || form.screenColor ||
+          (form.opacity !== undefined && !meshes.has(id))) {
+          for (const axis of binding.axes) appearanceParamIds.add(axis.parameterId);
+        } else if (form.opacity !== undefined) {
+          if (!opacityByMesh.has(id)) opacityByMesh.set(id, new Set());
+          for (const axis of binding.axes) opacityByMesh.get(id)!.add(axis.parameterId);
+        }
+      }
     }
+  }
+  const separateOpacity = new Set([...opacityByMesh.values()].filter(ids => ids.size > 1).flatMap(ids => [...ids]));
+  for (const track of bindings) {
+    if (track.constraints?.length && track.axes.length === 1) separateOpacity.add(track.axes[0].parameterId);
+  }
+  for (const ids of opacityByMesh.values()) {
+    for (const id of ids) if (!separateOpacity.has(id)) appearanceParamIds.add(id);
   }
   const parameters = specs.map((spec): Parameter => ({
     id: randomUUID(), runtime_id: spec.id, name: spec.name ?? spec.id,
@@ -79,7 +94,6 @@ export function prepareRigPoses(snapshot: StepSnapshot, diagnostics: Diagnostic[
   const tracksByNode = new Map<string, Set<ParameterBinding>>();
   const visibilityNodes = new Set<string>();
   const appearanceAxes = new Map<string, Set<string>>();
-  let blendAppearance = false;
   for (const binding of bindings) {
     const group = resolveGroup(snapshot.forms, binding.source);
     for (const name of new Set(Object.values(binding.keyforms))) {
@@ -92,7 +106,6 @@ export function prepareRigPoses(snapshot: StepSnapshot, diagnostics: Diagnostic[
           if (!appearanceAxes.has(id)) appearanceAxes.set(id, new Set());
           for (const { parameterId } of binding.axes) {
             appearanceAxes.get(id)!.add(parameterId);
-            if (byParameter.get(parameterId)?.kind === 'blend_shape') blendAppearance = true;
           }
         }
       }
@@ -102,12 +115,17 @@ export function prepareRigPoses(snapshot: StepSnapshot, diagnostics: Diagnostic[
   const animatedVisibility = new Set(snapshot.layers.filter(layer => visibilityNodes.has(layer.uuid)).map(layer => layer.uuid));
   if (mode === 'fit') diagnostics.push({ severity: 'loss', code: 'RIG_V3_FIT_UNSUPPORTED',
     message: 'v3 快照使用 ArtMesh 烘焙，Warp 拟合仅适用于旧版九轴模型。' });
-  if (bindings.some(track => track.mode === 'blend' && track.constraints?.length)) {
-    diagnostics.push({ severity: 'loss', code: 'RIG_V3_BLEND_CONSTRAINT',
-      message: 'BlendShape 约束按各参数分别采样，约束响应会有偏差。' });
-  }
-  if (blendAppearance) diagnostics.push({ severity: 'loss', code: 'RIG_V3_BLEND_APPEARANCE',
-    message: 'BlendShape 导出只保留顶点位移，颜色、可见性、不透明度和顺序保留在普通参数关键形。' });
+  // Sample full-strength deltas. Cubism applies the live constraint once,
+  // including when its weight at the controlling parameter's default is zero.
+  const samplingBindings = bindings.map(track => {
+    if (!track.constraints?.length) return track;
+    if (track.axes.length !== 1 || byParameter.get(track.axes[0].parameterId)?.kind !== 'blend_shape') {
+      diagnostics.push({ severity: 'loss', code: 'RIG_V3_BLEND_CONSTRAINT', objectId: track.id,
+        message: `${track.id} 无法作为原生单轴 BlendShape 保留约束。` });
+      return track;
+    }
+    return { ...track, constraints: [] };
+  });
   if (Object.values(snapshot.deformers.layerOverrides ?? {}).some(override => override.textureRepeat)) {
     diagnostics.push({ severity: 'loss', code: 'RIG_V3_TEXTURE_REPEAT', message: '贴图图集使用 Clamp，省略 v3 贴图重复设置。' });
   }
@@ -143,7 +161,9 @@ export function prepareRigPoses(snapshot: StepSnapshot, diagnostics: Diagnostic[
 
   function axesFor(id: string) {
     const tracks = relevantTracks(id);
-    const byId = Map.groupBy(tracks.flatMap(track => track.axes), axis => axis.parameterId);
+    const byId = Map.groupBy(tracks.flatMap(track => track.axes.map(axis => ({
+      ...axis, constraints: track.constraints ?? [],
+    }))), axis => axis.parameterId);
     return [...byId].map(([runtimeId, axes]): SampleAxis => {
       const parameter = byParameter.get(runtimeId)!;
       // Corrective tracks may introduce their own transition keys between primary poses.
@@ -155,7 +175,19 @@ export function prepareRigPoses(snapshot: StepSnapshot, diagnostics: Diagnostic[
         keys.add(parameter.minimum);
         keys.add(parameter.maximum);
       }
-      return { parameter, keys: [...keys].sort((a, b) => a - b) };
+      const result: SampleAxis = { parameter, keys: [...keys].sort((a, b) => a - b) };
+      if (parameter.kind === 'blend_shape' && axes.some(axis => axis.constraints.length)) {
+        const constraints = axes[0].constraints;
+        if (axes.some(axis => !isDeepStrictEqual(axis.constraints, constraints))) {
+          diagnostics.push({ severity: 'loss', code: 'RIG_V3_BLEND_CONSTRAINT', objectId: id,
+            message: `${id} 上的 ${runtimeId} 使用了不同的约束，不能合并为同一个 BlendShape。` });
+        } else {
+          result.constraints = constraints.map(c => ({
+            parameter: byParameter.get(c.parameterId)!.id, keys: c.keys, weights: c.weights,
+          }));
+        }
+      }
+      return result;
     }).filter(axis => axis.keys.length > 1);
   }
 
@@ -209,9 +241,11 @@ export function prepareRigPoses(snapshot: StepSnapshot, diagnostics: Diagnostic[
       deformers: tree.deformers.map(d => d.parent && rotations.has(d.parent) ? { ...d, parent: null } : d),
       parents: Object.fromEntries(Object.entries(tree.parents ?? {}).filter(([, p]) => !p || !rotations.has(p))),
     } : tree;
-    const evaluator = createRigEvaluator({ ...snapshot, deformers: localTree, layers: catalog });
+    const evaluator = createRigEvaluator({ ...snapshot, deformers: localTree, layers: catalog,
+      parameters: { ...snapshot.parameters, bindings: samplingBindings } });
     const evaluate = (pose?: Pose) => evaluator.evaluate(pose, { applyPhysics: false, includeHiddenGeometry: true });
     const base = new Map(evaluate().drawables.map(drawable => [drawable.id, drawable]));
+    const finishCorrections: (() => void)[] = [];
     const jobs = new Map<string, { pose: Pose; callbacks: ((frame: Frame) => void)[] }>();
     const enqueue = (values: [string, number][], callback: (frame: Frame) => void) => {
       const entries = values.filter(([id, value]) => value !== byParameter.get(id)!.default_value).sort(([a], [b]) => a.localeCompare(b));
@@ -270,7 +304,8 @@ export function prepareRigPoses(snapshot: StepSnapshot, diagnostics: Diagnostic[
         const groups = primary.map(a => [a]);
         const appearance = new Set<string>();
         const paramDepth = new Map<string, number>();
-        for (const track of relevantTracks(trackOwner, appearance, paramDepth)) {
+        const tracks = relevantTracks(trackOwner, appearance, paramDepth);
+        for (const track of tracks) {
           const ids = new Set(track.axes.map(a => a.parameterId));
           const touched = groups.filter(group => group.some(a => ids.has(a.parameter.runtime_id)));
           if (touched.length < 2) continue;
@@ -286,6 +321,34 @@ export function prepareRigPoses(snapshot: StepSnapshot, diagnostics: Diagnostic[
           Math.abs(x + cx - px - pw * (i % (columns + 1)) / columns) < 0.001 &&
           Math.abs(cy - y - py - ph * Math.floor(i / (columns + 1)) / rows) < 0.001);
         const canSplit = regular || (groupMask && columns > 0 && rows > 0 && Number.isInteger(rows));
+        // A common view axis can condition several independent physics offsets.
+        // Keep each (driver, view) pair intact without crossing every driver
+        // with its siblings. The underlying pose belongs to the main grid.
+        const corrections = new Map<SampleAxis[], SampleAxis>();
+        if (canSplit && hasMultiAxisDriven && totalForms > 64) {
+          for (const grid of [...groups]) {
+            const byView = new Map<SampleAxis, SampleAxis[]>();
+            for (const driver of grid) {
+              const id = driver.parameter.runtime_id;
+              if (!outputs.has(id) || primaryIds.has(id) || appearance.has(id)) continue;
+              const uses = tracks.filter(t => t.axes.some(a => a.parameterId === id));
+              const others = new Set(uses.flatMap(t => t.axes.map(a => a.parameterId)).filter(key => key !== id));
+              const view = grid.find(a => others.has(a.parameter.runtime_id) && primaryIds.has(a.parameter.runtime_id));
+              if (!view || others.size !== 1 || uses.some(t => t.mode !== 'blend')) continue;
+              if (!byView.has(view)) byView.set(view, []);
+              byView.get(view)!.push(driver);
+            }
+            for (const [view, drivers] of byView) {
+              if (drivers.length < 2) continue;
+              for (const driver of drivers) {
+                grid.splice(grid.indexOf(driver), 1);
+                const pair = [driver, view];
+                groups.push(pair);
+                corrections.set(pair, view);
+              }
+            }
+          }
+        }
         if (groups.length > 1 && canSplit) {
           // Nest ancestor deformers (Body -> Head -> local) strictly outside leaf grids so
           // child warps stay inside [0, 1] without Bezier extrapolation distortion.
@@ -295,8 +358,9 @@ export function prepareRigPoses(snapshot: StepSnapshot, diagnostics: Diagnostic[
             || (Number(a.some(x => outputs.has(x.parameter.runtime_id))) - Number(b.some(x => outputs.has(x.parameter.runtime_id)))));
           // Warp forms store geometry only. Keep every component that changes
           // opacity, order or color on the ArtMesh, regardless of axis order.
-          const onMesh = groups.filter(grid => grid.some(a => appearance.has(a.parameter.runtime_id)));
-          if (!onMesh.length) onMesh.push(groups.at(-1)!);
+          const absolute = groups.filter(grid => !corrections.has(grid));
+          const onMesh = absolute.filter(grid => grid.some(a => appearance.has(a.parameter.runtime_id)));
+          if (!onMesh.length) onMesh.push(absolute.at(-1)!);
           primary = onMesh.flat();
           // For non-uniform group masks or small layers with dense meshes (e.g. 32x4 eye lids),
           // use 4-corner bilinear parent warps so child motion outside [0, 1] extrapolates linearly.
@@ -310,11 +374,29 @@ export function prepareRigPoses(snapshot: StepSnapshot, diagnostics: Diagnostic[
             if (onMesh.includes(grid)) continue;
             const warpId = randomUUID(), toParent = project;
             const forms = Array.from(samples(grid), keys => ({ keys, positions: [] as Vec2[] }));
+            const view = corrections.get(grid);
+            const references = new Map<number, Vec2[]>();
+            const origin = sampleWarp(toParent(neutral));
+            // A reference pose can be queued after its offset by a different mesh.
+            // Resolve the differences after all shared samples have been evaluated.
+            if (view) for (const key of view.keys) {
+              enqueue([[view.parameter.runtime_id, key]], frame => {
+                references.set(key, sampleWarp(toParent(geometry(frame))));
+              });
+            }
             for (const form of forms) {
               enqueue(grid.map((a, i) => [a.parameter.runtime_id, form.keys[i]]), frame => {
                 form.positions = sampleWarp(toParent(geometry(frame)));
               });
             }
+            if (view) finishCorrections.push(() => {
+              for (const form of forms) {
+                const reference = references.get(form.keys[1])!;
+                form.positions = form.positions.map(([x, y], i) => [
+                  origin[i][0] + (x - reference[i][0]), origin[i][1] + (y - reference[i][1]),
+                ]);
+              }
+            });
             deformers.push({ id: warpId, runtimeId: 'Warp_' + warpId.replaceAll('-', ''), name: mesh.name + ' ' + grid[0].parameter.runtime_id,
               kind: 'warp', columns: warpCols, rows: warpRows, partId: mesh.partId, parentId: mesh.parentId, forms,
               axes: grid.map(({ parameter, keys }, index) => ({ parameter: parameter.id, keys, native: keys, index })) });
@@ -338,10 +420,14 @@ export function prepareRigPoses(snapshot: StepSnapshot, diagnostics: Diagnostic[
           });
         }
       }
-      if (!unusedHidden) for (const { parameter, keys } of axes.filter(axis => axis.parameter.kind === 'blend_shape')) {
-        const morph = { parameter: parameter.id, keys, baseIndex: keys.indexOf(parameter.default_value), positions: [] as Vec2[][] };
+      if (!unusedHidden) for (const { parameter, keys, constraints } of axes.filter(axis => axis.parameter.kind === 'blend_shape')) {
+        const morph: Morph = { parameter: parameter.id, keys, baseIndex: keys.indexOf(parameter.default_value), positions: [], constraints };
         mesh.morphs.push(morph);
         keys.forEach((value, index) => enqueue([[parameter.runtime_id, value]], frame => {
+          if (rest && opacityByMesh.get(id)?.has(parameter.runtime_id)) {
+            const delta = appearance(frame.get(id)!).opacity - mesh.opacity;
+            if (delta) (morph.opacityDeltas ??= keys.map(() => 0))[index] = delta;
+          }
           morph.positions[index] = project(geometry(frame)).map(([x, y], vertex) =>
             [x - mesh.vertices[vertex][0], y - mesh.vertices[vertex][1]]);
         }));
@@ -351,8 +437,9 @@ export function prepareRigPoses(snapshot: StepSnapshot, diagnostics: Diagnostic[
       const frame = new Map(evaluate(pose).drawables.map(drawable => [drawable.id, drawable]));
       for (const callback of callbacks) callback(frame);
     }
+    for (const finish of finishCorrections) finish();
     for (const { mesh } of targets.values()) {
-      mesh.morphs = mesh.morphs.filter(morph => morph.positions.some(points => points.some(([x, y]) => x !== 0 || y !== 0)));
+      mesh.morphs = mesh.morphs.filter(morph => morph.opacityDeltas || morph.positions.some(points => points.some(([x, y]) => x !== 0 || y !== 0)));
     }
   }
   return { parameters, deformers, layers, maskSources, animatedVisibility, bake, physics: rigPhysics(snapshot.physics, parameters) };
