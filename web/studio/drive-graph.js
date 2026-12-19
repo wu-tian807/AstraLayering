@@ -37,79 +37,68 @@ function collectMotionCurves(motions, animations) {
   return { byMotion, idleParamSources, triggerParamSources };
 }
 
+function mergeKind(current, next) {
+  return !current || current === next ? next : 'mixed';
+}
+
 export function buildDriveGraph({ motions = null, animations = null, physics = null } = {}) {
   const groups = physics?.groups ?? [];
   const groupById = new Map(groups.map(g => [g.id, g]));
   const { byMotion, idleParamSources, triggerParamSources } = collectMotionCurves(motions, animations);
 
-  // Map each physics output parameter to its owning physics group.
-  const outputOwner = new Map();
-  for (const g of groups) {
-    for (const out of g.outputs ?? []) outputOwner.set(out.param, g.id);
-  }
-
-  // Propagate standing passive vs active flags along physics group cascades.
-  const flagsByGroup = new Map(groups.map(g => [g.id, { passive: false, active: false }]));
-  for (let pass = 0; pass <= groups.length; pass++) {
-    let changed = false;
-    for (const g of groups) {
-      const flags = flagsByGroup.get(g.id);
-      const prevP = flags.passive, prevA = flags.active;
-      for (const inp of g.inputs ?? []) {
-        const owner = outputOwner.get(inp.param);
-        if (owner && owner !== g.id) {
-          const upstream = flagsByGroup.get(owner);
-          if (upstream?.passive) flags.passive = true;
-          if (upstream?.active) flags.active = true;
-        } else if (idleParamSources.has(inp.param)) {
-          flags.active = true;
-        } else {
-          flags.passive = true;
-        }
-      }
-      if (flags.passive !== prevP || flags.active !== prevA) changed = true;
-    }
-    if (!changed) break;
-  }
-
   const groupKinds = new Map();
   const groupInputs = new Map();
-  // Build downstream adjacency (groupA -> groupB when groupB reads groupA's output).
+  const directReaders = new Map();
   const downstreamEdges = new Map(groups.map(g => [g.id, new Set()]));
+  const writers = new Map();
+  const overwritten = new Set();
+
+  // PhysicsRuntime reads each group's inputs before applying its outputs, in file order.
   for (const g of groups) {
-    const flags = flagsByGroup.get(g.id);
-    const kind = flags.active && flags.passive ? 'mixed' : flags.active ? 'active' : 'passive';
-    groupKinds.set(g.id, kind);
-    groupInputs.set(g.id, (g.inputs ?? []).map(inp => {
-      const owner = outputOwner.get(inp.param);
-      if (owner && owner !== g.id) {
-        downstreamEdges.get(owner)?.add(g.id);
-        const up = flagsByGroup.get(owner);
-        const upKind = up?.active && up?.passive ? 'mixed' : up?.active ? 'active' : 'passive';
-        return { param: inp.param, kind: upKind, sources: [`上游 ${owner}`], triggerSources: [] };
+    let groupKind;
+    const inputs = [];
+    for (const { param, weight = 100 } of g.inputs ?? []) {
+      if (weight === 0) {
+        inputs.push({ param, kind: 'passive', sources: [], triggerSources: [] });
+        continue;
       }
-      if (idleParamSources.has(inp.param)) {
-        return {
-          param: inp.param,
-          kind: 'active',
-          sources: [...idleParamSources.get(inp.param)],
-          triggerSources: [...(triggerParamSources.get(inp.param) ?? [])],
-        };
+      const sources = [];
+      const triggerSources = [];
+      if (!overwritten.has(param)) {
+        if (!directReaders.has(param)) directReaders.set(param, new Set());
+        directReaders.get(param).add(g.id);
+        sources.push(...(idleParamSources.get(param) ?? []));
+        triggerSources.push(...(triggerParamSources.get(param) ?? []));
       }
-      return {
-        param: inp.param,
-        kind: 'passive',
-        sources: [],
-        triggerSources: [...(triggerParamSources.get(inp.param) ?? [])],
-      };
-    }));
+      let kind = sources.length ? 'active' : undefined;
+      for (const upstream of writers.get(param) ?? []) {
+        downstreamEdges.get(upstream.id).add(g.id);
+        sources.push(`上游 ${upstream.name || upstream.id}`);
+        kind = mergeKind(kind, groupKinds.get(upstream.id));
+      }
+      kind ??= 'passive';
+      inputs.push({ param, kind, sources, triggerSources });
+      groupKind = mergeKind(groupKind, kind);
+    }
+    groupInputs.set(g.id, inputs);
+    groupKinds.set(g.id, groupKind ?? 'passive');
+
+    // Partial writes blend with the current value. Only a full write cuts earlier paths.
+    for (const { param, weight = 100 } of g.outputs ?? []) {
+      if (weight === 0) continue;
+      if (!writers.has(param)) writers.set(param, new Set());
+      if (weight >= 100) {
+        writers.get(param).clear();
+        overwritten.add(param);
+      }
+      writers.get(param).add(g);
+    }
   }
 
   const groupsForParams = params => {
-    const paramSet = new Set(params);
     const directIds = new Set();
-    for (const g of groups) {
-      if ((g.inputs ?? []).some(inp => paramSet.has(inp.param))) directIds.add(g.id);
+    for (const param of params) {
+      for (const id of directReaders.get(param) ?? []) directIds.add(id);
     }
     const downstreamIds = new Set();
     const queue = [...directIds];

@@ -51,6 +51,51 @@ test('buildDriveGraph classifies passive, active, and mixed cascading groups whi
   assert.deepEqual(graph.groupsOfMotion('wave').downstream.map(g => g.id), ['hair_tip']);
 });
 
+test('shared physics outputs retain both motion paths and a mixed input in either blending order', () => {
+  const motions = { motions: [
+    { id: 'idle', role: 'idle', source: 'idle' },
+    { id: 'turn', role: 'trigger', source: 'turn' },
+  ] };
+  const animations = { idle: clip('ParamBreath', 1), turn: clip('ParamAngleX', 15) };
+  const shared = { param: 'ParamShared', weight: 50 };
+  const breath = { id: 'breath', inputs: [{ param: 'ParamBreath' }], outputs: [shared] };
+  const turn = { id: 'turn', inputs: [{ param: 'ParamAngleX' }], outputs: [shared] };
+  for (const writers of [[breath, turn], [turn, breath]]) {
+    const graph = buildDriveGraph({ motions, animations, physics: { groups: [
+      ...writers,
+      { id: 'ribbon', inputs: [{ param: 'ParamShared' }], outputs: [{ param: 'ParamRibbon' }] },
+      { id: 'tip', inputs: [{ param: 'ParamRibbon' }] },
+    ] } });
+    assert.deepEqual(graph.inputsOfGroup('ribbon'), [{
+      param: 'ParamShared', kind: 'mixed', sources: writers.map(g => `上游 ${g.id}`), triggerSources: [],
+    }]);
+    assert.equal(graph.kindOfGroup('ribbon'), 'mixed');
+    assert.equal(graph.kindOfGroup('tip'), 'mixed');
+    assert.deepEqual(graph.counts(), { all: 4, active: 1, passive: 1, mixed: 2 });
+    for (const id of ['idle', 'turn']) {
+      assert.deepEqual(graph.groupsOfMotion(id).downstream.map(g => g.id), ['ribbon', 'tip']);
+    }
+  }
+});
+
+test('each reader sees only contributions still present at its position in the physics sequence', () => {
+  const shared = { param: 'ParamShared', weight: 50 };
+  const graph = buildDriveGraph({ physics: { groups: [
+    { id: 'breath', inputs: [{ param: 'ParamBreath' }], outputs: [shared, shared] },
+    { id: 'muted', inputs: [{ param: 'ParamAngleY' }], outputs: [{ ...shared, weight: 0 }] },
+    { id: 'before', inputs: [shared] },
+    { id: 'turn', inputs: [{ param: 'ParamAngleX' }], outputs: [{ ...shared, weight: 100 }] },
+    { id: 'after', inputs: [{ param: 'ParamBreath', weight: 0 }, shared] },
+  ] } });
+  assert.equal(graph.kindOfGroup('before'), 'active');
+  assert.deepEqual(graph.inputsOfGroup('before')[0].sources, ['上游 breath']);
+  assert.equal(graph.kindOfGroup('after'), 'passive');
+  assert.deepEqual(graph.inputsOfGroup('after')[1].sources, ['上游 turn']);
+  assert.deepEqual(graph.groupsForParams(['ParamBreath']).all.map(g => g.id), ['breath', 'before']);
+  assert.deepEqual(graph.groupsForParams(['ParamAngleY']).downstream, []);
+  assert.deepEqual(graph.groupsForParams(['ParamShared']).direct.map(g => g.id), ['before']);
+});
+
 test('createMotionPlayer keeps enabled/playing distinct, uses override blend, and restartIdle preserves triggers and disabled idle tracks', () => {
   const player = createMotionPlayer(
     {

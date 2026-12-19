@@ -37,8 +37,13 @@ export interface DriveGraph {
   counts(): { all: number; passive: number; active: number; mixed: number };
 }
 
+interface DriveParameter {
+  param: string;
+  weight?: number;
+}
+
 export function buildDriveGraph(input?: {
   motions?: { motions?: Array<{ id: string; name?: string; role: string; source: string }> } | null;
   animations?: Map<string, { Curves?: Array<{ Target: string; Id: string }> }> | Record<string, { Curves?: Array<{ Target: string; Id: string }> }> | null;
-  physics?: { groups?: Array<{ id: string; name?: string; inputs?: Array<{ param: string }>; outputs?: Array<{ param: string }> }> } | null;
+  physics?: { groups?: Array<{ id: string; name?: string; inputs?: DriveParameter[]; outputs?: DriveParameter[] }> } | null;
 }): DriveGraph;

@@ -1098,7 +1098,8 @@ dialog select {
 #nine-axis-pad-handle { position: absolute; left: 50%; top: 50%; width: 14px; height: 14px; border: 2px solid #e4f3ff; border-radius: 50%; background: #4383b8; box-shadow: 0 0 0 3px #172b4299; transform: translate(-50%, -50%); pointer-events: none; }
 #nine-axis-pad-hint { font-size: 11px; }
 #physics-group { width: 100%; margin: 6px 0; }
-#physics-bindings, #physics-values { padding-inline-start: 16px; overflow-wrap: anywhere; }
+#physics-inputs, #physics-bindings, #physics-values { overflow-wrap: anywhere; }
+#physics-bindings, #physics-values { padding-inline-start: 16px; }
 #physics-bindings li, #physics-values li { margin-block: 4px; }
 #physics-pendulum { display: block; width: 100%; height: 128px; background: #20242d; border-radius: 6px; }
 #physics-pendulum polyline { stroke: #8fb6df; stroke-width: 2; fill: none; }
