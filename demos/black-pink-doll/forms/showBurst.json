@@ -1,0 +1,31 @@
+{
+  "version": 1,
+  "kind": "form-group",
+  "id": "showBurst",
+  "poses": {
+    "v1": {
+      "Strike": {
+        "rotation": {
+          "angle": 0,
+          "translate": [
+            0,
+            0
+          ],
+          "scale": 0.3008
+        }
+      }
+    },
+    "v2": {
+      "Strike": {
+        "rotation": {
+          "angle": 0,
+          "translate": [
+            0,
+            0
+          ],
+          "scale": 1.1
+        }
+      }
+    }
+  }
+}

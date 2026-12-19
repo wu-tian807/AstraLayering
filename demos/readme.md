@@ -10,11 +10,23 @@
 
 | 在 Studio 里试一试 | 对应文件 |
 | --- | --- |
-| 用「快速显隐」依次打开脸、头发、头饰，再点一次恢复。原画为 2736 × 4096，有 213 个绘画层 | [分层 KRA](black-pink-doll/character.kra) · [合成 PNG](black-pink-doll/character.png) |
+| 用「快速显隐」依次打开脸、头发、头饰，再点一次恢复。原画为 2736 × 4096，有 239 个绘画层 | [分层 KRA](black-pink-doll/character.kra) · [合成 PNG](black-pink-doll/character.png) |
 | 在「物理」查看眼睛、发梢和衣摆的输入与响应 | [物理分组](black-pink-doll/physics.json) |
 | 关闭鼠标随动，在「模型参数 → 面捕信号」试转头、歪头和横移，在「VTuber 参数」看同一信号怎样带动多个部位 | [面捕映射](black-pink-doll/vtube.json) · [真人录制数据](../showcase/requiem/mocap/README.md) |
-| 在「表情」单选或叠加 12 种基础表情 | [表情清单](black-pink-doll/expressions.json) |
-| 在「动画」开启或关闭八秒待机「舒缓的全身呼吸」 | [动作清单](black-pink-doll/motions.json) · [呼吸曲线](black-pink-doll/animations/breath.motion3.json) |
+| 在「表情」试 12 种基础表情、4 种特殊表情和 5 种常驻手势 | [表情清单](black-pink-doll/expressions.json) |
+| 在「动画」查看八秒呼吸待机，触发揉眼、锅底敲屏或醒来与环顾 | [动作清单](black-pink-doll/motions.json) · [呼吸曲线](black-pink-doll/animations/breath.motion3.json) |
+
+### 试试换手和敲屏
+
+在工作台展开「参数来源与热键」查看[组合键](black-pink-doll/vtube.json)。导出到 VTube Studio 后也可使用同一组按键。
+
+| 操作 | 组合键 |
+| --- | --- |
+| 问号、豆豆眼、蚊香眼与晕星、站睡 | `G+1`、`G+2`、`G+3`、`G+S` |
+| 垂手拿番茄酱、举锅、垂锅、扶额、吸番茄酱 | `G+4`、`G+5`、`G+6`、`G+7`、`G+9` |
+| 揉眼两下、锅底敲屏、醒来与环顾 | `G+8`、`G+H`、`G+W` |
+
+按 `G+5` 举锅，再按 `G+H` 敲屏。敲完仍举锅，重复按 `G+H` 可连拍。再按 `G+5` 关闭举锅。多个手势同时开启时，最后开启的手势优先，关闭后会露出之前仍开启的手势。想完整看醒来动作，先关闭站睡，以免它持续控制眼睛、眉毛和嘴形。
 
 [观看完整九轴演示（MP4）](../showcase/requiem/tracking.mp4) · [查看首页动图的录制方法](../docs/showcase-maintenance.md)
 

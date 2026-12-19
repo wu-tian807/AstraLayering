@@ -251,5 +251,214 @@
       "ClampOutput": true,
       "Smoothing": 15
     }
+  ],
+  "Hotkeys": [
+    {
+      "HotkeyID": "443bc2abe86f0ba3eafbf9471cf61278",
+      "Name": "问号",
+      "Action": "ToggleExpression",
+      "File": "EXP_Question.exp3.json",
+      "Folder": "",
+      "AutoCreated": true,
+      "IsActive": true,
+      "Triggers": {
+        "Trigger1": "G",
+        "Trigger2": "N1",
+        "Trigger3": "",
+        "ScreenButton": -1
+      }
+    },
+    {
+      "HotkeyID": "5821cee0f83c8b699c33527b86cb910a",
+      "Name": "豆豆眼",
+      "Action": "ToggleExpression",
+      "File": "EXP_DotEyes.exp3.json",
+      "Folder": "",
+      "AutoCreated": true,
+      "IsActive": true,
+      "Triggers": {
+        "Trigger1": "G",
+        "Trigger2": "N2",
+        "Trigger3": "",
+        "ScreenButton": -1
+      }
+    },
+    {
+      "HotkeyID": "7465ffef96b7f29f6943d7bd3dd96255",
+      "Name": "蚊香眼与晕星",
+      "Action": "ToggleExpression",
+      "File": "EXP_Dizzy.exp3.json",
+      "Folder": "",
+      "AutoCreated": true,
+      "IsActive": true,
+      "Triggers": {
+        "Trigger1": "G",
+        "Trigger2": "N3",
+        "Trigger3": "",
+        "ScreenButton": -1
+      }
+    },
+    {
+      "HotkeyID": "2572516cdd52e587d2fcf316ac2fd187",
+      "Name": "垂手拿番茄酱",
+      "Action": "ToggleExpression",
+      "File": "POSE_HoldKetchup.exp3.json",
+      "Folder": "",
+      "AutoCreated": true,
+      "IsActive": true,
+      "Triggers": {
+        "Trigger1": "G",
+        "Trigger2": "N4",
+        "Trigger3": "",
+        "ScreenButton": -1
+      },
+      "FadeSecondsAmount": 0.32,
+      "DeactivateAfterKeyUp": false,
+      "DeactivateAfterSeconds": false
+    },
+    {
+      "HotkeyID": "dcd5f46e6f288de580ecee3a4de11617",
+      "Name": "举锅",
+      "Action": "ToggleExpression",
+      "File": "POSE_HoldHammer.exp3.json",
+      "Folder": "",
+      "AutoCreated": true,
+      "IsActive": true,
+      "Triggers": {
+        "Trigger1": "G",
+        "Trigger2": "N5",
+        "Trigger3": "",
+        "ScreenButton": -1
+      },
+      "FadeSecondsAmount": 0.32,
+      "DeactivateAfterKeyUp": false,
+      "DeactivateAfterSeconds": false
+    },
+    {
+      "HotkeyID": "921189dc0769809b10a070d5d8c83ee9",
+      "Name": "垂锅",
+      "Action": "ToggleExpression",
+      "File": "POSE_HammerDroop.exp3.json",
+      "Folder": "",
+      "AutoCreated": true,
+      "IsActive": true,
+      "Triggers": {
+        "Trigger1": "G",
+        "Trigger2": "N6",
+        "Trigger3": "",
+        "ScreenButton": -1
+      },
+      "FadeSecondsAmount": 0.32,
+      "DeactivateAfterKeyUp": false,
+      "DeactivateAfterSeconds": false
+    },
+    {
+      "HotkeyID": "03d3bae02b885f6a6388fe181d4f1965",
+      "Name": "扶额",
+      "Action": "ToggleExpression",
+      "File": "POSE_HandFace.exp3.json",
+      "Folder": "",
+      "AutoCreated": true,
+      "IsActive": true,
+      "Triggers": {
+        "Trigger1": "G",
+        "Trigger2": "N7",
+        "Trigger3": "",
+        "ScreenButton": -1
+      },
+      "FadeSecondsAmount": 0.34,
+      "DeactivateAfterKeyUp": false,
+      "DeactivateAfterSeconds": false
+    },
+    {
+      "HotkeyID": "309322fc5886403d979ebf0834b698d5",
+      "Name": "揉眼两下",
+      "Action": "TriggerAnimation",
+      "File": "ACT_RubEyesWake.motion3.json",
+      "Folder": "",
+      "AutoCreated": true,
+      "IsActive": true,
+      "Triggers": {
+        "Trigger1": "G",
+        "Trigger2": "N8",
+        "Trigger3": "",
+        "ScreenButton": -1
+      },
+      "FadeSecondsAmount": 0.34,
+      "StopsOnLastFrame": false,
+      "DeactivateAfterKeyUp": false,
+      "DeactivateAfterSeconds": false
+    },
+    {
+      "HotkeyID": "b5489a4d8bdc06f2edd6ee3d488ce555",
+      "Name": "吸番茄酱",
+      "Action": "ToggleExpression",
+      "File": "POSE_SipKetchup.exp3.json",
+      "Folder": "",
+      "AutoCreated": true,
+      "IsActive": true,
+      "Triggers": {
+        "Trigger1": "G",
+        "Trigger2": "N9",
+        "Trigger3": "",
+        "ScreenButton": -1
+      },
+      "FadeSecondsAmount": 0.34,
+      "DeactivateAfterKeyUp": false,
+      "DeactivateAfterSeconds": false
+    },
+    {
+      "HotkeyID": "d1daee9f0910277813581c56c86a9d8f",
+      "Name": "锅底敲屏",
+      "Action": "TriggerAnimation",
+      "File": "ACT_HammerBonk.motion3.json",
+      "Folder": "",
+      "AutoCreated": true,
+      "IsActive": true,
+      "Triggers": {
+        "Trigger1": "G",
+        "Trigger2": "H",
+        "Trigger3": "",
+        "ScreenButton": -1
+      },
+      "StopsOnLastFrame": false,
+      "DeactivateAfterKeyUp": false,
+      "DeactivateAfterSeconds": false,
+      "FadeSecondsAmount": 0.16
+    },
+    {
+      "HotkeyID": "5a60f797a3c38dfb50edf0c87660953e",
+      "Name": "站睡",
+      "Action": "ToggleExpression",
+      "File": "EXP_StandSleep.exp3.json",
+      "Folder": "",
+      "AutoCreated": true,
+      "IsActive": true,
+      "Triggers": {
+        "Trigger1": "G",
+        "Trigger2": "S",
+        "Trigger3": "",
+        "ScreenButton": -1
+      }
+    },
+    {
+      "HotkeyID": "d0aef21b89e77cb37dbcd2855567f935",
+      "Name": "醒来与环顾",
+      "Action": "TriggerAnimation",
+      "File": "ACT_WakeEyes.motion3.json",
+      "Folder": "",
+      "AutoCreated": true,
+      "IsActive": true,
+      "Triggers": {
+        "Trigger1": "G",
+        "Trigger2": "W",
+        "Trigger3": "",
+        "ScreenButton": -1
+      },
+      "StopsOnLastFrame": false,
+      "DeactivateAfterKeyUp": false,
+      "DeactivateAfterSeconds": false,
+      "FadeSecondsAmount": 0.14
+    }
   ]
 }

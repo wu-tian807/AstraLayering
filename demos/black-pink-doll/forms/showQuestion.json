@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "kind": "form-group",
+  "id": "showQuestion",
+  "poses": {
+    "v1": {
+      "293b0192-45b0-4b1e-bffd-d681565af07c": {
+        "opacity": 1
+      }
+    }
+  }
+}

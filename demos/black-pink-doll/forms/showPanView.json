@@ -1,0 +1,79 @@
+{
+  "version": 1,
+  "kind": "form-group",
+  "id": "showPanView",
+  "poses": {
+    "v0_0": {
+      "a32fd4a6-8914-4bd8-83b3-34c10cc7b3a3": {
+        "opacity": 0
+      },
+      "d85c31d0-a831-4da1-8016-1cfe840d373a": {
+        "opacity": 0
+      }
+    },
+    "v0_2": {
+      "a32fd4a6-8914-4bd8-83b3-34c10cc7b3a3": {
+        "opacity": 0
+      },
+      "d85c31d0-a831-4da1-8016-1cfe840d373a": {
+        "opacity": 0
+      }
+    },
+    "v0_3": {
+      "a32fd4a6-8914-4bd8-83b3-34c10cc7b3a3": {
+        "opacity": 0
+      },
+      "d85c31d0-a831-4da1-8016-1cfe840d373a": {
+        "opacity": 0
+      }
+    },
+    "v0_4": {
+      "a32fd4a6-8914-4bd8-83b3-34c10cc7b3a3": {
+        "opacity": 0
+      },
+      "d85c31d0-a831-4da1-8016-1cfe840d373a": {
+        "opacity": 0
+      }
+    },
+    "v1_0": {
+      "a32fd4a6-8914-4bd8-83b3-34c10cc7b3a3": {
+        "opacity": 1
+      },
+      "d85c31d0-a831-4da1-8016-1cfe840d373a": {
+        "opacity": 0
+      }
+    },
+    "v1_1": {
+      "a32fd4a6-8914-4bd8-83b3-34c10cc7b3a3": {
+        "opacity": 1
+      },
+      "d85c31d0-a831-4da1-8016-1cfe840d373a": {
+        "opacity": 0
+      }
+    },
+    "v1_2": {
+      "a32fd4a6-8914-4bd8-83b3-34c10cc7b3a3": {
+        "opacity": 1
+      },
+      "d85c31d0-a831-4da1-8016-1cfe840d373a": {
+        "opacity": 0
+      }
+    },
+    "v1_3": {
+      "a32fd4a6-8914-4bd8-83b3-34c10cc7b3a3": {
+        "opacity": 0
+      },
+      "d85c31d0-a831-4da1-8016-1cfe840d373a": {
+        "opacity": 1
+      }
+    },
+    "v1_4": {
+      "a32fd4a6-8914-4bd8-83b3-34c10cc7b3a3": {
+        "opacity": 0
+      },
+      "d85c31d0-a831-4da1-8016-1cfe840d373a": {
+        "opacity": 1
+      }
+    }
+  }
+}

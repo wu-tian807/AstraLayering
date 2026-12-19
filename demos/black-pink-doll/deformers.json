@@ -52,7 +52,7 @@
     {
       "id": "FaceEyeRight",
       "parent": "FaceHead",
-      "name": "右眼与上睑投影",
+      "name": "右眼眶、上睑与眼下颊面",
       "kind": "warp",
       "bbox": [
         1106,
@@ -554,7 +554,7 @@
       "name": "右腕 · 手掌与指根",
       "kind": "rotation",
       "pivot": [
-        702,
+        716,
         2150
       ]
     },
@@ -564,9 +564,9 @@
       "name": "右上臂与袖山",
       "kind": "warp",
       "bbox": [
-        720,
+        734,
         1060,
-        1200,
+        1214,
         1880
       ]
     },
@@ -576,9 +576,9 @@
       "name": "右前臂与袖口",
       "kind": "warp",
       "bbox": [
-        540,
+        554,
         1480,
-        1150,
+        1164,
         2220
       ]
     },
@@ -608,7 +608,7 @@
       "name": "左腕 · 手掌与指根",
       "kind": "rotation",
       "pivot": [
-        1958,
+        1972,
         2150
       ]
     },
@@ -618,9 +618,9 @@
       "name": "左上臂与袖山",
       "kind": "warp",
       "bbox": [
-        1460,
+        1474,
         1060,
-        1940,
+        1954,
         1880
       ]
     },
@@ -630,9 +630,9 @@
       "name": "左前臂与袖口",
       "kind": "warp",
       "bbox": [
-        1510,
+        1524,
         1480,
-        2120,
+        2134,
         2220
       ]
     },
@@ -678,9 +678,9 @@
       "name": "高腰束带与系绳",
       "kind": "warp",
       "bbox": [
-        930,
+        944,
         1440,
-        1730,
+        1744,
         1940
       ]
     },
@@ -702,9 +702,9 @@
       "name": "衬衫领与胸前蝴蝶结",
       "kind": "warp",
       "bbox": [
-        1070,
+        1084,
         1000,
-        1590,
+        1604,
         1440
       ]
     },
@@ -714,9 +714,9 @@
       "name": "右袖 · 袖山至腕口",
       "kind": "warp",
       "bbox": [
-        550,
+        564,
         1160,
-        1110,
+        1124,
         2160
       ]
     },
@@ -726,9 +726,9 @@
       "name": "左袖 · 袖山至腕口",
       "kind": "warp",
       "bbox": [
-        1550,
+        1564,
         1160,
-        2110,
+        2124,
         2160
       ]
     },
@@ -750,9 +750,9 @@
       "name": "裙装 · 固腰至下摆",
       "kind": "warp",
       "bbox": [
-        700,
+        714,
         1700,
-        1960,
+        1974,
         2900
       ]
     },
@@ -762,9 +762,9 @@
       "name": "裙装 · 下层弧褶",
       "kind": "warp",
       "bbox": [
-        700,
+        714,
         1750,
-        1960,
+        1974,
         2500
       ]
     },
@@ -774,9 +774,9 @@
       "name": "裙装 · 白褶边与腿上投影",
       "kind": "warp",
       "bbox": [
-        730,
+        744,
         1840,
-        1930,
+        1944,
         2640
       ]
     },
@@ -786,9 +786,9 @@
       "name": "后垂带 · 两翼折面",
       "kind": "warp",
       "bbox": [
-        730,
+        744,
         2200,
-        1930,
+        1944,
         2800
       ]
     },
@@ -798,7 +798,7 @@
       "name": "吊牌 · 悬挂扣",
       "kind": "rotation",
       "pivot": [
-        1081,
+        1095,
         1871
       ]
     },
@@ -808,7 +808,7 @@
       "name": "吊牌 · 下端环绳",
       "kind": "rotation",
       "pivot": [
-        998,
+        1012,
         2051
       ]
     },
@@ -818,9 +818,9 @@
       "name": "短外套 · 下缘与挂件",
       "kind": "warp",
       "bbox": [
-        880,
+        894,
         1060,
-        1780,
+        1794,
         1960
       ]
     },
@@ -830,7 +830,7 @@
       "name": "拉链 · 环节",
       "kind": "rotation",
       "pivot": [
-        1514,
+        1528,
         1737
       ]
     },
@@ -840,7 +840,7 @@
       "name": "拉链 · 金属坠",
       "kind": "rotation",
       "pivot": [
-        1522,
+        1536,
         1798
       ]
     },
@@ -850,9 +850,9 @@
       "name": "外套 · 抽绳自由端",
       "kind": "warp",
       "bbox": [
-        970,
+        984,
         1360,
-        1650,
+        1664,
         1600
       ]
     },
@@ -862,9 +862,9 @@
       "name": "束腰 · 蝶环与带尾",
       "kind": "warp",
       "bbox": [
-        1200,
+        1214,
         1540,
-        1460,
+        1474,
         1940
       ]
     },
@@ -874,9 +874,9 @@
       "name": "胸前蝴蝶结 · 双层软片",
       "kind": "warp",
       "bbox": [
-        1060,
+        1074,
         1120,
-        1600,
+        1614,
         1440
       ]
     },
@@ -886,9 +886,9 @@
       "name": "胸前 · 黑缎带与投影",
       "kind": "warp",
       "bbox": [
-        1190,
+        1204,
         1120,
-        1470,
+        1484,
         1420
       ]
     },
@@ -898,9 +898,9 @@
       "name": "胸前 · 白色上片与投影",
       "kind": "warp",
       "bbox": [
-        1060,
+        1074,
         1120,
-        1600,
+        1614,
         1330
       ]
     },
@@ -910,9 +910,9 @@
       "name": "裙下受影 · 保持腿间暗部",
       "kind": "warp",
       "bbox": [
-        850,
+        864,
         2220,
-        1850,
+        1864,
         2700
       ]
     },
@@ -1012,6 +1012,302 @@
         835
       ],
       "mirror": "BlinkOpenLeft"
+    },
+    {
+      "id": "SpiralRight",
+      "name": "SpiralRight",
+      "kind": "rotation",
+      "parent": "FaceEyeRight",
+      "pivot": [
+        1218,
+        772
+      ]
+    },
+    {
+      "id": "SpiralLeft",
+      "name": "SpiralLeft",
+      "kind": "rotation",
+      "parent": "FaceEyeLeft",
+      "pivot": [
+        1470,
+        772
+      ]
+    },
+    {
+      "id": "BlinkstarA",
+      "name": "BlinkstarA",
+      "kind": "rotation",
+      "parent": "HeadRoll",
+      "pivot": [
+        1009.5,
+        309.5
+      ]
+    },
+    {
+      "id": "BlinkstarB",
+      "name": "BlinkstarB",
+      "kind": "rotation",
+      "parent": "HeadRoll",
+      "pivot": [
+        1695.5,
+        363.5
+      ]
+    },
+    {
+      "id": "Blinkquestion",
+      "name": "Blinkquestion",
+      "kind": "rotation",
+      "parent": "HeadRoll",
+      "pivot": [
+        1750.0,
+        292.5
+      ]
+    },
+    {
+      "id": "AimXZ",
+      "name": "AimXZ",
+      "kind": "rotation",
+      "parent": "RibPivot",
+      "pivot": [
+        881,
+        1690
+      ]
+    },
+    {
+      "id": "AimYZ",
+      "name": "AimYZ",
+      "kind": "rotation",
+      "parent": "AimXZ",
+      "pivot": [
+        881,
+        1690
+      ]
+    },
+    {
+      "id": "AimBody",
+      "name": "AimBody",
+      "kind": "rotation",
+      "parent": "AimYZ",
+      "pivot": [
+        881,
+        1690
+      ]
+    },
+    {
+      "id": "AimDepth",
+      "name": "AimDepth",
+      "kind": "rotation",
+      "parent": "AimBody",
+      "pivot": [
+        881,
+        1690
+      ]
+    },
+    {
+      "id": "SleeveAlign",
+      "name": "SleeveAlign",
+      "kind": "rotation",
+      "parent": "AimDepth",
+      "pivot": [
+        880,
+        1650
+      ]
+    },
+    {
+      "id": "ServeUpper",
+      "name": "换手 · 上臂",
+      "kind": "rotation",
+      "parent": "StageShoulder",
+      "pivot": [
+        881,
+        1690
+      ]
+    },
+    {
+      "id": "HammerTurn",
+      "name": "举锅 · 手腕与锅底",
+      "kind": "rotation",
+      "parent": "HammerPush",
+      "pivot": [
+        731,
+        1314
+      ]
+    },
+    {
+      "id": "HammerPush",
+      "name": "举锅 · 肘端透视",
+      "kind": "rotation",
+      "parent": "PanForearm",
+      "pivot": [
+        936,
+        1558
+      ]
+    },
+    {
+      "id": "Strike",
+      "name": "敲屏 · 击中星芒",
+      "kind": "rotation",
+      "parent": "HammerTurn",
+      "pivot": [
+        415,
+        687
+      ]
+    },
+    {
+      "id": "RestCheek",
+      "name": "RestCheek",
+      "kind": "rotation",
+      "parent": "RibPivot",
+      "pivot": [
+        785,
+        1280
+      ]
+    },
+    {
+      "id": "RubMove",
+      "name": "揉眼 · 手腕",
+      "kind": "rotation",
+      "parent": "RubElbow",
+      "pivot": [
+        941,
+        903
+      ]
+    },
+    {
+      "id": "PanShoulder",
+      "name": "举锅 · 右肩惯性",
+      "kind": "rotation",
+      "parent": "PanSocket",
+      "pivot": [
+        1080,
+        1220
+      ]
+    },
+    {
+      "id": "PanForearm",
+      "name": "举锅 · 肘部前送",
+      "kind": "rotation",
+      "parent": "PanShoulder",
+      "pivot": [
+        936,
+        1558
+      ]
+    },
+    {
+      "id": "RubElbow",
+      "name": "揉眼 · 肘部带动",
+      "kind": "rotation",
+      "parent": "RestCheek",
+      "pivot": [
+        921,
+        1355
+      ]
+    },
+    {
+      "id": "StageShoulder",
+      "name": "换手 · 肩袖衔接",
+      "kind": "rotation",
+      "parent": "PanShoulder",
+      "pivot": [
+        936,
+        1558
+      ]
+    },
+    {
+      "id": "PanSocket",
+      "name": "举锅 · 肩肘共同支点",
+      "kind": "rotation",
+      "parent": "RibPivot",
+      "pivot": [
+        1080,
+        1220
+      ]
+    },
+    {
+      "id": "LowSocket",
+      "name": "垂锅 · 肩肘支点",
+      "kind": "rotation",
+      "parent": "RibPivot",
+      "pivot": [
+        1080,
+        1220
+      ]
+    },
+    {
+      "id": "LowShoulder",
+      "name": "垂锅 · 肩部跟随",
+      "kind": "rotation",
+      "parent": "LowSocket",
+      "pivot": [
+        1080,
+        1220
+      ]
+    },
+    {
+      "id": "LowForearm",
+      "name": "垂锅 · 前臂",
+      "kind": "rotation",
+      "parent": "LowShoulder",
+      "pivot": [
+        936,
+        1558
+      ]
+    },
+    {
+      "id": "LowWrist",
+      "name": "垂锅 · 持柄手",
+      "kind": "rotation",
+      "parent": "LowForearm",
+      "pivot": [
+        731,
+        1314
+      ]
+    },
+    {
+      "id": "LowJoin",
+      "name": "垂锅 · 肩袖衔接",
+      "kind": "rotation",
+      "parent": "LowShoulder",
+      "pivot": [
+        936,
+        1558
+      ]
+    },
+    {
+      "id": "TempleUpper",
+      "name": "贴脸 · 肩袖衔接",
+      "kind": "rotation",
+      "parent": "StageShoulder",
+      "pivot": [
+        881,
+        1690
+      ]
+    },
+    {
+      "id": "FaceRimRight",
+      "parent": "FaceEyeRight",
+      "name": "右眼尾与眼角衔接",
+      "kind": "warp",
+      "bbox": [
+        1112,
+        714,
+        1160,
+        810
+      ],
+      "mirror": "FaceRimLeft"
+    },
+    {
+      "id": "FaceRimLeft",
+      "parent": "FaceEyeLeft",
+      "name": "左眼尾与眼角衔接",
+      "kind": "warp",
+      "bbox": [
+        1531,
+        714,
+        1569,
+        810
+      ],
+      "mirror": "FaceRimRight"
     }
   ],
   "parents": {
@@ -1019,14 +1315,14 @@
     "467ebc66-a82b-40df-aa70-90771ed3530e": "FaceSurface",
     "3ea88526-af44-45ac-b4c1-0140ed68e56d": "FaceEyeLeft",
     "e7054177-841a-4096-aed4-f2e766f9bb3b": "FaceEyeLeft",
-    "ebf67992-7665-4775-a9d5-bbda09532d68": "FaceLidLeft",
+    "ebf67992-7665-4775-a9d5-bbda09532d68": "BlinkLidLeft",
     "739e64ad-e30b-4fcc-9045-a06956e12708": "FaceEyeLeft",
     "14a2848e-9087-4348-b714-472c347e860b": "FaceEyeLeft",
     "e0d71e01-3114-43ef-bb29-d2b86bb2e65f": "BlinkLidLeft",
     "2864e1b7-16d0-47b6-9fa5-3d2d97e6cc52": "BlinkLidLeft",
     "de379739-4579-4e90-a7ac-5a070e7868bd": "FaceEyeRight",
     "9c4c0b75-3806-4100-84d0-ed95427cabb5": "FaceEyeRight",
-    "6df02fa2-f129-4f74-8d0f-b6c374067604": "FaceLidRight",
+    "6df02fa2-f129-4f74-8d0f-b6c374067604": "BlinkLidRight",
     "f74e8251-342a-488f-8c33-cd1221faba19": "FaceEyeRight",
     "fcdaeac2-ceae-410d-ab10-d240790917b5": "BlinkLidRight",
     "37352e3e-79a9-4647-ad28-23ac4cbd0081": "BlinkLidRight",
@@ -1218,11 +1514,11 @@
     "744d3b6b-6492-497d-a2e9-2b0feb89840c": "NeckMount",
     "6c15a079-c47c-4235-a764-3743c45c0549": "BlinkLidRight",
     "3d201796-eacc-41b2-be1e-578b3e9c3eb9": "BlinkLidLeft",
-    "3e8da0bc-a221-4cd1-8fa9-14e02eec0908": "FaceEyeRight",
+    "3e8da0bc-a221-4cd1-8fa9-14e02eec0908": "FaceRimRight",
     "81f12bb9-0e6c-4c9d-b394-7f74067068f8": "FaceEyeRight",
     "102879db-6408-416a-9013-e3b5c9ae0e47": "FaceEyeRight",
     "d0130eb6-56c7-4aa7-b8e5-bc7a268c9c29": "FaceEyeRight",
-    "8e947969-1607-4c78-a9ee-17a8716d8840": "FaceEyeLeft",
+    "8e947969-1607-4c78-a9ee-17a8716d8840": "FaceRimLeft",
     "d8bf1d6c-0dfe-4053-8bb6-222d0800a38e": "FaceEyeLeft",
     "2df8e8ee-3839-4c32-80bf-eb8e65b0dd0a": "FaceEyeLeft",
     "681a928c-12f7-43a4-abae-7b1a09977132": "FaceEyeLeft",
@@ -1230,7 +1526,33 @@
     "e94488e5-ec90-4f58-a034-3494d1a75dc2": "HairFrontLeft",
     "bc92f3a4-b920-4ff1-a4b4-9b8d1f6297f5": "NeckMount",
     "4246859b-47ef-4e59-b746-58149f964d57": "FaceSurface",
-    "24e4ef66-63f7-4de2-90bb-a7dac49b7d4b": "FaceSurface"
+    "24e4ef66-63f7-4de2-90bb-a7dac49b7d4b": "FaceSurface",
+    "95630232-9bd4-4547-a85e-39137bad3c26": "FaceEyeRight",
+    "fad69e16-8064-48ce-8b01-a1f5c624543b": "FaceEyeRight",
+    "77093845-f515-404e-93bb-537e06aa80bb": "FaceEyeRight",
+    "d158d6be-170c-47f5-bd8a-59e76980171c": "FaceEyeLeft",
+    "c08be4a3-7ff9-4e31-8589-9ca6be719794": "SpiralRight",
+    "26fa7796-0810-4455-88b0-61c9c4ec5d1b": "SpiralLeft",
+    "4998de1c-9cda-473f-8bc1-bf8999f2d3b0": "BlinkstarA",
+    "fa312725-daa8-4210-a764-4c9f42edc8f1": "BlinkstarB",
+    "293b0192-45b0-4b1e-bffd-d681565af07c": "Blinkquestion",
+    "39685038-d5b9-47d1-9fbb-386c993ca9f7": "WristR",
+    "aedd33ef-d4f1-4e76-921b-0db256c5ccea": "ServeUpper",
+    "fa419369-4ff2-4fad-a26d-e3b9b2afd27b": "SleeveAlign",
+    "06cdfec1-9d75-4ad2-8cc3-babebb24f5f6": "SleeveAlign",
+    "a32fd4a6-8914-4bd8-83b3-34c10cc7b3a3": "HammerTurn",
+    "d85c31d0-a831-4da1-8016-1cfe840d373a": "HammerTurn",
+    "8fe44ba3-37cf-4731-a847-33f4f955fdbc": "HammerTurn",
+    "904cddcd-679e-4cd6-bdbe-0206deb9ad75": "Strike",
+    "d09ea22f-3166-4a65-8c25-5a680711ab5e": "RubMove",
+    "bc3d2532-a1ad-4779-8a2b-6cfd386885f7": "RestCheek",
+    "c47dc998-9035-40bf-87d6-a5cb43c6a5fd": "SleeveAlign",
+    "bf5f87c7-3fda-4f59-b616-fedbdd0bea7f": "CoatSkirt",
+    "30ed2973-6d69-5e89-aa48-2d2ff03db43d": "StageShoulder",
+    "9894ca54-87a0-5fc7-829c-ed5bf2573348": "LowJoin",
+    "37cbe3bb-80a2-5af0-a9e2-53d13bde4af4": "TempleUpper",
+    "9e70d671-7dc0-549b-a392-a718f035125e": "LowWrist",
+    "660025d0-3faa-5398-a322-a1455282022a": "LowWrist"
   },
   "layerOverrides": {
     "6602669b-f0ef-4fa4-9927-8af912b80032": {
@@ -1670,8 +1992,7 @@
       ],
       "clip": {
         "by": [
-          "2637084f-cff0-45a2-9dba-201f517f45f8",
-          "16aa224e-de2f-4b54-947d-f208e19ce04f"
+          "2637084f-cff0-45a2-9dba-201f517f45f8"
         ]
       }
     },
@@ -2413,6 +2734,212 @@
         48,
         4
       ]
+    },
+    "95630232-9bd4-4547-a85e-39137bad3c26": {
+      "mesh": [
+        8,
+        6
+      ],
+      "clip": {
+        "by": [
+          "6602669b-f0ef-4fa4-9927-8af912b80032"
+        ]
+      }
+    },
+    "fad69e16-8064-48ce-8b01-a1f5c624543b": {
+      "mesh": [
+        8,
+        6
+      ],
+      "clip": {
+        "by": [
+          "6602669b-f0ef-4fa4-9927-8af912b80032"
+        ]
+      }
+    },
+    "6df02fa2-f129-4f74-8d0f-b6c374067604": {
+      "mesh": [
+        32,
+        8
+      ]
+    },
+    "ebf67992-7665-4775-a9d5-bbda09532d68": {
+      "mesh": [
+        32,
+        8
+      ]
+    },
+    "77093845-f515-404e-93bb-537e06aa80bb": {
+      "mesh": [
+        6,
+        6
+      ],
+      "blendMode": "normal"
+    },
+    "d158d6be-170c-47f5-bd8a-59e76980171c": {
+      "mesh": [
+        6,
+        6
+      ],
+      "blendMode": "normal"
+    },
+    "c08be4a3-7ff9-4e31-8589-9ca6be719794": {
+      "mesh": [
+        6,
+        6
+      ],
+      "blendMode": "normal"
+    },
+    "26fa7796-0810-4455-88b0-61c9c4ec5d1b": {
+      "mesh": [
+        6,
+        6
+      ],
+      "blendMode": "normal"
+    },
+    "4998de1c-9cda-473f-8bc1-bf8999f2d3b0": {
+      "mesh": [
+        8,
+        8
+      ],
+      "blendMode": "normal"
+    },
+    "fa312725-daa8-4210-a764-4c9f42edc8f1": {
+      "mesh": [
+        8,
+        8
+      ],
+      "blendMode": "normal"
+    },
+    "293b0192-45b0-4b1e-bffd-d681565af07c": {
+      "mesh": [
+        8,
+        8
+      ],
+      "blendMode": "normal"
+    },
+    "39685038-d5b9-47d1-9fbb-386c993ca9f7": {
+      "mesh": [
+        8,
+        8
+      ],
+      "blendMode": "normal"
+    },
+    "aedd33ef-d4f1-4e76-921b-0db256c5ccea": {
+      "mesh": [
+        9,
+        16
+      ],
+      "blendMode": "normal"
+    },
+    "fa419369-4ff2-4fad-a26d-e3b9b2afd27b": {
+      "mesh": [
+        12,
+        16
+      ],
+      "blendMode": "normal"
+    },
+    "06cdfec1-9d75-4ad2-8cc3-babebb24f5f6": {
+      "mesh": [
+        10,
+        10
+      ],
+      "blendMode": "normal"
+    },
+    "a32fd4a6-8914-4bd8-83b3-34c10cc7b3a3": {
+      "mesh": [
+        14,
+        15
+      ],
+      "blendMode": "normal"
+    },
+    "d85c31d0-a831-4da1-8016-1cfe840d373a": {
+      "mesh": [
+        14,
+        15
+      ],
+      "blendMode": "normal"
+    },
+    "8fe44ba3-37cf-4731-a847-33f4f955fdbc": {
+      "mesh": [
+        14,
+        15
+      ],
+      "blendMode": "normal"
+    },
+    "904cddcd-679e-4cd6-bdbe-0206deb9ad75": {
+      "mesh": [
+        8,
+        8
+      ],
+      "blendMode": "add"
+    },
+    "d09ea22f-3166-4a65-8c25-5a680711ab5e": {
+      "mesh": [
+        10,
+        18
+      ],
+      "blendMode": "normal"
+    },
+    "bc3d2532-a1ad-4779-8a2b-6cfd386885f7": {
+      "mesh": [
+        10,
+        18
+      ],
+      "blendMode": "normal"
+    },
+    "c47dc998-9035-40bf-87d6-a5cb43c6a5fd": {
+      "mesh": [
+        4,
+        4
+      ],
+      "blendMode": "normal"
+    },
+    "bf5f87c7-3fda-4f59-b616-fedbdd0bea7f": {
+      "mesh": [
+        40,
+        32
+      ],
+      "clip": {
+        "by": [
+          "16aa224e-de2f-4b54-947d-f208e19ce04f"
+        ]
+      }
+    },
+    "30ed2973-6d69-5e89-aa48-2d2ff03db43d": {
+      "mesh": [
+        9,
+        16
+      ],
+      "blendMode": "normal"
+    },
+    "9894ca54-87a0-5fc7-829c-ed5bf2573348": {
+      "mesh": [
+        9,
+        16
+      ],
+      "blendMode": "normal"
+    },
+    "37cbe3bb-80a2-5af0-a9e2-53d13bde4af4": {
+      "mesh": [
+        9,
+        16
+      ],
+      "blendMode": "normal"
+    },
+    "9e70d671-7dc0-549b-a392-a718f035125e": {
+      "mesh": [
+        14,
+        15
+      ],
+      "blendMode": "normal"
+    },
+    "660025d0-3faa-5398-a322-a1455282022a": {
+      "mesh": [
+        14,
+        15
+      ],
+      "blendMode": "normal"
     }
   }
 }

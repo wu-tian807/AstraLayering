@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "kind": "form-group",
+  "id": "showStarA",
+  "poses": {
+    "v1": {
+      "BlinkstarA": {
+        "rotation": {
+          "angle": 5,
+          "translate": [
+            -1,
+            -13
+          ],
+          "scale": 1.105
+        }
+      }
+    }
+  }
+}

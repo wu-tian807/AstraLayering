@@ -1193,6 +1193,216 @@
       "default": 0,
       "name": "呼吸 · 衣发滞后",
       "description": "呼吸的柔和延迟分量，仅由呼吸输入驱动。中位为零，吸气为正，呼气为负，送往外卷发丝和衣料的摆链入口。"
+    },
+    {
+      "id": "ParamCueQuestion",
+      "name": "问号",
+      "min": 0,
+      "max": 1,
+      "default": 0
+    },
+    {
+      "id": "ParamTwinkleA",
+      "name": "晕星一",
+      "min": 0,
+      "max": 1,
+      "default": 0
+    },
+    {
+      "id": "ParamTwinkleB",
+      "name": "晕星二",
+      "min": 0,
+      "max": 1,
+      "default": 0
+    },
+    {
+      "id": "ParamSpin",
+      "name": "蚊香眼转动",
+      "min": 0,
+      "max": 1,
+      "default": 0
+    },
+    {
+      "id": "ParamComicEye",
+      "name": "豆豆眼（正值兼容原蚊香眼）",
+      "min": -1,
+      "max": 1,
+      "default": 0
+    },
+    {
+      "id": "ParamSpiralEye",
+      "name": "蚊香眼与晕星",
+      "min": 0,
+      "max": 1,
+      "default": 0
+    },
+    {
+      "id": "ParamActBag",
+      "name": "垂手拿袋",
+      "min": 0,
+      "max": 1,
+      "default": 0
+    },
+    {
+      "id": "ParamActServe",
+      "name": "吸食番茄酱 · 持续姿势",
+      "min": 0,
+      "max": 1,
+      "default": 0
+    },
+    {
+      "id": "ParamActPan",
+      "name": "举锅",
+      "min": 0,
+      "max": 1,
+      "default": 0
+    },
+    {
+      "id": "ParamActDroop",
+      "name": "泄气垂下",
+      "min": 0,
+      "max": 1,
+      "default": 0
+    },
+    {
+      "id": "ParamActBurst",
+      "name": "星芒扩散",
+      "min": 0,
+      "max": 1,
+      "default": 0
+    },
+    {
+      "id": "ParamActFlash",
+      "name": "击中星芒",
+      "min": 0,
+      "max": 1,
+      "default": 0
+    },
+    {
+      "id": "ParamActFaceHand",
+      "name": "贴脸手 · 肩袖",
+      "min": 0,
+      "max": 1,
+      "default": 0
+    },
+    {
+      "id": "ParamActRub",
+      "name": "揉眼",
+      "min": 0,
+      "max": 1,
+      "default": 0
+    },
+    {
+      "id": "ParamActReach",
+      "name": "抬起揉眼",
+      "min": 0,
+      "max": 1,
+      "default": 0
+    },
+    {
+      "id": "ParamActPush",
+      "name": "敲屏前伸",
+      "min": -1,
+      "max": 1,
+      "default": 0
+    },
+    {
+      "id": "ParamActPoint",
+      "name": "举锅 · 压腕与回弹",
+      "min": -1,
+      "max": 1,
+      "default": 0
+    },
+    {
+      "id": "ParamActWipe",
+      "name": "揉眼弧线",
+      "min": -1,
+      "max": 1,
+      "default": 0
+    },
+    {
+      "id": "ParamActLead",
+      "name": "举锅 · 大臂起势",
+      "min": -1,
+      "max": 1,
+      "default": 0
+    },
+    {
+      "id": "ParamActDrive",
+      "name": "举锅 · 前臂送出",
+      "min": -1,
+      "max": 1,
+      "default": 0
+    },
+    {
+      "id": "ParamActStroke",
+      "name": "揉眼 · 肘部起势",
+      "min": -1,
+      "max": 1,
+      "default": 0
+    },
+    {
+      "id": "ParamActPanFront",
+      "name": "敲屏 · 锅底正面切换",
+      "min": -1,
+      "max": 1,
+      "default": 0
+    },
+    {
+      "id": "ParamActLoad",
+      "name": "下肢 · 移重与屈膝",
+      "min": -1,
+      "max": 1,
+      "default": 0
+    },
+    {
+      "id": "ParamActLean",
+      "name": "躯干 · 转肩前倾",
+      "min": -1,
+      "max": 1,
+      "default": 0
+    },
+    {
+      "id": "ParamActTrail",
+      "name": "头发与空手 · 随动回收",
+      "min": -1,
+      "max": 1,
+      "default": 0
+    },
+    {
+      "id": "ParamActHandOff",
+      "name": "换手 · 收起空手",
+      "min": 0,
+      "max": 1,
+      "default": 0
+    },
+    {
+      "id": "ParamActSleeveOff",
+      "name": "换手 · 收起垂袖",
+      "min": 0,
+      "max": 1,
+      "default": 0
+    },
+    {
+      "id": "ParamActTouch",
+      "name": "扶额",
+      "min": 0,
+      "max": 1,
+      "default": 0
+    },
+    {
+      "id": "ParamActCover",
+      "name": "演出时替换手臂",
+      "min": 0,
+      "max": 1,
+      "default": 0
+    },
+    {
+      "id": "ParamActStrike",
+      "name": "重拍 · 临时举锅",
+      "min": 0,
+      "max": 1,
+      "default": 0
     }
   ],
   "bindings": [
@@ -1314,6 +1524,28 @@
       "id": "headZ",
       "mode": "primary",
       "source": "head-z",
+      "axes": [
+        {
+          "parameterId": "ParamAngleZ",
+          "keys": [
+            -30,
+            0,
+            30
+          ],
+          "interpolation": "linear",
+          "outOfRange": "clamp"
+        }
+      ],
+      "keyforms": {
+        "0": "negative",
+        "1": "rest",
+        "2": "positive"
+      }
+    },
+    {
+      "id": "hairRoll",
+      "mode": "blend",
+      "source": "hair-roll",
       "axes": [
         {
           "parameterId": "ParamAngleZ",
@@ -6114,6 +6346,1295 @@
       "keyforms": {
         "0": "rest",
         "1": "inhale"
+      }
+    },
+    {
+      "id": "showEyes",
+      "mode": "blend",
+      "source": "showEyes",
+      "axes": [
+        {
+          "parameterId": "ParamComicEye",
+          "keys": [
+            -1,
+            0,
+            1
+          ],
+          "interpolation": "linear",
+          "outOfRange": "clamp"
+        }
+      ],
+      "keyforms": {
+        "0": "v0",
+        "1": "rest",
+        "2": "v4"
+      }
+    },
+    {
+      "id": "showSpiralEye",
+      "mode": "blend",
+      "source": "showEyes",
+      "axes": [
+        {
+          "parameterId": "ParamSpiralEye",
+          "keys": [
+            0,
+            1
+          ],
+          "interpolation": "linear",
+          "outOfRange": "clamp"
+        }
+      ],
+      "keyforms": {
+        "0": "rest",
+        "1": "v4"
+      }
+    },
+    {
+      "id": "showQuestion",
+      "mode": "blend",
+      "source": "showQuestion",
+      "axes": [
+        {
+          "parameterId": "ParamCueQuestion",
+          "keys": [
+            0,
+            1
+          ],
+          "interpolation": "linear",
+          "outOfRange": "clamp"
+        }
+      ],
+      "keyforms": {
+        "0": "rest",
+        "1": "v1"
+      }
+    },
+    {
+      "id": "showSpin",
+      "mode": "primary",
+      "source": "showSpin",
+      "axes": [
+        {
+          "parameterId": "ParamSpin",
+          "keys": [
+            0.0,
+            0.041666666666666664,
+            0.08333333333333333,
+            0.125,
+            0.16666666666666666,
+            0.20833333333333334,
+            0.25,
+            0.2916666666666667,
+            0.3333333333333333,
+            0.375,
+            0.4166666666666667,
+            0.4583333333333333,
+            0.5,
+            0.5416666666666666,
+            0.5833333333333334,
+            0.625,
+            0.6666666666666666,
+            0.7083333333333334,
+            0.75,
+            0.7916666666666666,
+            0.8333333333333334,
+            0.875,
+            0.9166666666666666,
+            0.9583333333333334,
+            1.0
+          ],
+          "interpolation": "linear",
+          "outOfRange": "clamp"
+        }
+      ],
+      "keyforms": {
+        "0": "rest",
+        "1": "v1",
+        "2": "v2",
+        "3": "v3",
+        "4": "v4",
+        "5": "v5",
+        "6": "v6",
+        "7": "v7",
+        "8": "v8",
+        "9": "v9",
+        "10": "v10",
+        "11": "v11",
+        "12": "v12",
+        "13": "v13",
+        "14": "v14",
+        "15": "v15",
+        "16": "v16",
+        "17": "v17",
+        "18": "v18",
+        "19": "v19",
+        "20": "v20",
+        "21": "v21",
+        "22": "v22",
+        "23": "v23",
+        "24": "v24"
+      }
+    },
+    {
+      "id": "showStarA",
+      "mode": "blend",
+      "source": "showStarA",
+      "axes": [
+        {
+          "parameterId": "ParamTwinkleA",
+          "keys": [
+            0,
+            1
+          ],
+          "interpolation": "linear",
+          "outOfRange": "clamp"
+        }
+      ],
+      "keyforms": {
+        "0": "rest",
+        "1": "v1"
+      }
+    },
+    {
+      "id": "showStarB",
+      "mode": "blend",
+      "source": "showStarB",
+      "axes": [
+        {
+          "parameterId": "ParamTwinkleB",
+          "keys": [
+            0,
+            1
+          ],
+          "interpolation": "linear",
+          "outOfRange": "clamp"
+        }
+      ],
+      "keyforms": {
+        "0": "rest",
+        "1": "v1"
+      }
+    },
+    {
+      "id": "showAimXZ",
+      "mode": "primary",
+      "source": "showAimXZ",
+      "axes": [
+        {
+          "parameterId": "ParamAngleX",
+          "keys": [
+            -30,
+            0,
+            30
+          ],
+          "interpolation": "linear",
+          "outOfRange": "clamp"
+        },
+        {
+          "parameterId": "ParamAngleZ",
+          "keys": [
+            -30,
+            0,
+            30
+          ],
+          "interpolation": "linear",
+          "outOfRange": "clamp"
+        }
+      ],
+      "keyforms": {
+        "0,0": "v0_0",
+        "0,1": "v0_1",
+        "0,2": "v0_2",
+        "1,0": "v1_0",
+        "1,1": "rest",
+        "1,2": "v1_2",
+        "2,0": "v2_0",
+        "2,1": "v2_1",
+        "2,2": "v2_2"
+      }
+    },
+    {
+      "id": "showAimYZ",
+      "mode": "primary",
+      "source": "showAimYZ",
+      "axes": [
+        {
+          "parameterId": "ParamAngleY",
+          "keys": [
+            -25,
+            0,
+            25
+          ],
+          "interpolation": "linear",
+          "outOfRange": "clamp"
+        },
+        {
+          "parameterId": "ParamAngleZ",
+          "keys": [
+            -30,
+            0,
+            30
+          ],
+          "interpolation": "linear",
+          "outOfRange": "clamp"
+        }
+      ],
+      "keyforms": {
+        "0,0": "v0_0",
+        "0,1": "v0_1",
+        "0,2": "v0_2",
+        "1,0": "v1_0",
+        "1,1": "rest",
+        "1,2": "v1_2",
+        "2,0": "v2_0",
+        "2,1": "v2_1",
+        "2,2": "v2_2"
+      }
+    },
+    {
+      "id": "showAimBody",
+      "mode": "primary",
+      "source": "showAimBody",
+      "axes": [
+        {
+          "parameterId": "ParamBodyAngleX",
+          "keys": [
+            -10,
+            0,
+            10
+          ],
+          "interpolation": "linear",
+          "outOfRange": "clamp"
+        },
+        {
+          "parameterId": "ParamBodyAngleY",
+          "keys": [
+            -12,
+            0,
+            6
+          ],
+          "interpolation": "linear",
+          "outOfRange": "clamp"
+        }
+      ],
+      "keyforms": {
+        "0,0": "v0_0",
+        "0,1": "v0_1",
+        "0,2": "v0_2",
+        "1,0": "v1_0",
+        "1,1": "rest",
+        "1,2": "v1_2",
+        "2,0": "v2_0",
+        "2,1": "v2_1",
+        "2,2": "v2_2"
+      }
+    },
+    {
+      "id": "showAimDepth",
+      "mode": "primary",
+      "source": "showAimDepth",
+      "axes": [
+        {
+          "parameterId": "ParamBodyPosZ",
+          "keys": [
+            -10,
+            0,
+            10
+          ],
+          "interpolation": "linear",
+          "outOfRange": "clamp"
+        },
+        {
+          "parameterId": "ParamBreath",
+          "keys": [
+            0,
+            1
+          ],
+          "interpolation": "linear",
+          "outOfRange": "clamp"
+        }
+      ],
+      "keyforms": {
+        "0,0": "v0_0",
+        "0,1": "v0_1",
+        "1,0": "rest",
+        "1,1": "v1_1",
+        "2,0": "v2_0",
+        "2,1": "v2_1"
+      }
+    },
+    {
+      "id": "showBag",
+      "mode": "blend",
+      "source": "showBag",
+      "axes": [
+        {
+          "parameterId": "ParamActBag",
+          "keys": [
+            0,
+            1
+          ],
+          "interpolation": "linear",
+          "outOfRange": "clamp"
+        },
+        {
+          "parameterId": "ParamActCover",
+          "keys": [
+            0,
+            1
+          ],
+          "interpolation": "linear",
+          "outOfRange": "clamp"
+        }
+      ],
+      "keyforms": {
+        "0,0": "rest",
+        "0,1": "rest",
+        "1,0": "v1",
+        "1,1": "rest"
+      }
+    },
+    {
+      "id": "showPan",
+      "mode": "blend",
+      "source": "showPan",
+      "axes": [
+        {
+          "parameterId": "ParamActPan",
+          "keys": [
+            0,
+            1
+          ],
+          "interpolation": "linear",
+          "outOfRange": "clamp"
+        },
+        {
+          "parameterId": "ParamActStrike",
+          "keys": [
+            0,
+            1
+          ],
+          "interpolation": "linear",
+          "outOfRange": "clamp"
+        },
+        {
+          "parameterId": "ParamActRub",
+          "keys": [
+            0,
+            1
+          ],
+          "interpolation": "linear",
+          "outOfRange": "clamp"
+        }
+      ],
+      "keyforms": {
+        "0,0,0": "rest",
+        "0,0,1": "rest",
+        "0,1,0": "v1",
+        "0,1,1": "v1",
+        "1,0,0": "v1",
+        "1,0,1": "rest",
+        "1,1,0": "v1",
+        "1,1,1": "rest"
+      }
+    },
+    {
+      "id": "showFaceHand",
+      "mode": "blend",
+      "source": "showFaceHand",
+      "axes": [
+        {
+          "parameterId": "ParamActTouch",
+          "keys": [
+            0,
+            1
+          ],
+          "interpolation": "linear",
+          "outOfRange": "clamp"
+        },
+        {
+          "parameterId": "ParamActCover",
+          "keys": [
+            0,
+            1
+          ],
+          "interpolation": "linear",
+          "outOfRange": "clamp"
+        }
+      ],
+      "keyforms": {
+        "0,0": "rest",
+        "0,1": "rest",
+        "1,0": "v1",
+        "1,1": "rest"
+      }
+    },
+    {
+      "id": "showFaceView",
+      "mode": "blend",
+      "source": "showFaceView",
+      "axes": [
+        {
+          "parameterId": "ParamActRub",
+          "keys": [
+            0,
+            1
+          ],
+          "interpolation": "linear",
+          "outOfRange": "clamp"
+        }
+      ],
+      "keyforms": {
+        "0": "rest",
+        "1": "v1"
+      }
+    },
+    {
+      "id": "showFlash",
+      "mode": "blend",
+      "source": "showFlash",
+      "axes": [
+        {
+          "parameterId": "ParamActFlash",
+          "keys": [
+            0,
+            1
+          ],
+          "interpolation": "linear",
+          "outOfRange": "clamp"
+        }
+      ],
+      "keyforms": {
+        "0": "rest",
+        "1": "v1"
+      }
+    },
+    {
+      "id": "showBurst",
+      "mode": "blend",
+      "source": "showBurst",
+      "axes": [
+        {
+          "parameterId": "ParamActBurst",
+          "keys": [
+            0,
+            0.001,
+            1
+          ],
+          "interpolation": "linear",
+          "outOfRange": "clamp"
+        }
+      ],
+      "keyforms": {
+        "0": "rest",
+        "1": "v1",
+        "2": "v2"
+      }
+    },
+    {
+      "id": "showServe",
+      "mode": "primary",
+      "source": "showServe",
+      "axes": [
+        {
+          "parameterId": "ParamActServe",
+          "keys": [
+            0,
+            0.001,
+            1
+          ],
+          "interpolation": "linear",
+          "outOfRange": "clamp"
+        },
+        {
+          "parameterId": "ParamActCover",
+          "keys": [
+            0,
+            1
+          ],
+          "interpolation": "linear",
+          "outOfRange": "clamp"
+        }
+      ],
+      "keyforms": {
+        "0,0": "rest",
+        "0,1": "rest",
+        "1,0": "v1",
+        "1,1": "v1",
+        "2,0": "v2",
+        "2,1": "v1"
+      }
+    },
+    {
+      "id": "showFollowX",
+      "mode": "blend",
+      "source": "showFollowX",
+      "axes": [
+        {
+          "parameterId": "ParamAngleX",
+          "keys": [
+            -30,
+            0,
+            30
+          ],
+          "interpolation": "linear",
+          "outOfRange": "clamp"
+        }
+      ],
+      "keyforms": {
+        "0": "v0",
+        "1": "rest",
+        "2": "v2"
+      }
+    },
+    {
+      "id": "showFollowY",
+      "mode": "blend",
+      "source": "showFollowY",
+      "axes": [
+        {
+          "parameterId": "ParamAngleY",
+          "keys": [
+            -25,
+            0,
+            25
+          ],
+          "interpolation": "linear",
+          "outOfRange": "clamp"
+        }
+      ],
+      "keyforms": {
+        "0": "v0",
+        "1": "rest",
+        "2": "v2"
+      }
+    },
+    {
+      "id": "showFollowZ",
+      "mode": "blend",
+      "source": "showFollowZ",
+      "axes": [
+        {
+          "parameterId": "ParamAngleZ",
+          "keys": [
+            -30,
+            0,
+            30
+          ],
+          "interpolation": "linear",
+          "outOfRange": "clamp"
+        }
+      ],
+      "keyforms": {
+        "0": "v0",
+        "1": "rest",
+        "2": "v2"
+      }
+    },
+    {
+      "id": "showPanBodyArm",
+      "mode": "blend",
+      "source": "showPanBodyArm",
+      "axes": [
+        {
+          "parameterId": "ParamArmR",
+          "keys": [
+            -1,
+            0,
+            1
+          ],
+          "interpolation": "linear",
+          "outOfRange": "clamp"
+        }
+      ],
+      "keyforms": {
+        "0": "v0",
+        "1": "rest",
+        "2": "v2"
+      },
+      "constraints": [
+        {
+          "parameterId": "ParamActPan",
+          "keys": [
+            0,
+            1
+          ],
+          "weights": [
+            0,
+            1
+          ]
+        }
+      ]
+    },
+    {
+      "id": "showPanBodyElbow",
+      "mode": "blend",
+      "source": "showPanBodyElbow",
+      "axes": [
+        {
+          "parameterId": "ParamElbowR",
+          "keys": [
+            -1,
+            0,
+            1
+          ],
+          "interpolation": "linear",
+          "outOfRange": "clamp"
+        }
+      ],
+      "keyforms": {
+        "0": "v0",
+        "1": "rest",
+        "2": "v2"
+      }
+    },
+    {
+      "id": "showPanBodyWrist",
+      "mode": "blend",
+      "source": "showPanBodyWrist",
+      "axes": [
+        {
+          "parameterId": "ParamWristR",
+          "keys": [
+            -1,
+            0,
+            1
+          ],
+          "interpolation": "linear",
+          "outOfRange": "clamp"
+        }
+      ],
+      "keyforms": {
+        "0": "v0",
+        "1": "rest",
+        "2": "v2"
+      }
+    },
+    {
+      "id": "showPanBreathe",
+      "mode": "blend",
+      "source": "showPanBreathe",
+      "axes": [
+        {
+          "parameterId": "ParamBreath",
+          "keys": [
+            0,
+            1
+          ],
+          "interpolation": "linear",
+          "outOfRange": "clamp"
+        },
+        {
+          "parameterId": "ParamActPan",
+          "keys": [
+            0,
+            1
+          ],
+          "interpolation": "linear",
+          "outOfRange": "clamp"
+        },
+        {
+          "parameterId": "ParamActStrike",
+          "keys": [
+            0,
+            1
+          ],
+          "interpolation": "linear",
+          "outOfRange": "clamp"
+        }
+      ],
+      "keyforms": {
+        "0,0,0": "rest",
+        "0,0,1": "rest",
+        "0,1,0": "rest",
+        "0,1,1": "rest",
+        "1,0,0": "rest",
+        "1,0,1": "v1",
+        "1,1,0": "v1",
+        "1,1,1": "v1"
+      }
+    },
+    {
+      "id": "showPanJoin",
+      "mode": "blend",
+      "source": "showPanJoin",
+      "axes": [
+        {
+          "parameterId": "ParamActPan",
+          "keys": [
+            0,
+            0.001,
+            1
+          ],
+          "interpolation": "linear",
+          "outOfRange": "clamp"
+        },
+        {
+          "parameterId": "ParamActStrike",
+          "keys": [
+            0,
+            0.001,
+            1
+          ],
+          "interpolation": "linear",
+          "outOfRange": "clamp"
+        },
+        {
+          "parameterId": "ParamActRub",
+          "keys": [
+            0,
+            1
+          ],
+          "interpolation": "linear",
+          "outOfRange": "clamp"
+        }
+      ],
+      "keyforms": {
+        "0,0,0": "rest",
+        "0,0,1": "rest",
+        "0,1,0": "v1",
+        "0,1,1": "v1",
+        "0,2,0": "v2",
+        "0,2,1": "v2",
+        "1,0,0": "v1",
+        "1,0,1": "hidden",
+        "1,1,0": "v1",
+        "1,1,1": "hidden",
+        "1,2,0": "v2",
+        "1,2,1": "hidden",
+        "2,0,0": "v2",
+        "2,0,1": "hidden",
+        "2,1,0": "v2",
+        "2,1,1": "hidden",
+        "2,2,0": "v2",
+        "2,2,1": "hidden"
+      }
+    },
+    {
+      "id": "showFaceJoin",
+      "mode": "blend",
+      "source": "showFaceJoin",
+      "axes": [
+        {
+          "parameterId": "ParamActFaceHand",
+          "keys": [
+            0,
+            0.001,
+            1
+          ],
+          "interpolation": "linear",
+          "outOfRange": "clamp"
+        },
+        {
+          "parameterId": "ParamActRub",
+          "keys": [
+            0,
+            0.001,
+            1
+          ],
+          "interpolation": "linear",
+          "outOfRange": "clamp"
+        },
+        {
+          "parameterId": "ParamActStrike",
+          "keys": [
+            0,
+            1
+          ],
+          "interpolation": "linear",
+          "outOfRange": "clamp"
+        }
+      ],
+      "keyforms": {
+        "0,0,0": "rest",
+        "0,0,1": "rest",
+        "0,1,0": "v1",
+        "0,1,1": "v1",
+        "0,2,0": "v2",
+        "0,2,1": "v2",
+        "1,0,0": "v1",
+        "1,0,1": "hidden",
+        "1,1,0": "v1",
+        "1,1,1": "hidden",
+        "1,2,0": "v2",
+        "1,2,1": "hidden",
+        "2,0,0": "v2",
+        "2,0,1": "hidden",
+        "2,1,0": "v2",
+        "2,1,1": "hidden",
+        "2,2,0": "v2",
+        "2,2,1": "hidden"
+      }
+    },
+    {
+      "id": "showLead",
+      "mode": "blend",
+      "source": "showLead",
+      "axes": [
+        {
+          "parameterId": "ParamActLead",
+          "keys": [
+            -1,
+            0,
+            1
+          ],
+          "interpolation": "linear",
+          "outOfRange": "clamp"
+        }
+      ],
+      "keyforms": {
+        "0": "v0",
+        "1": "rest",
+        "2": "v2"
+      }
+    },
+    {
+      "id": "showDrive",
+      "mode": "blend",
+      "source": "showDrive",
+      "axes": [
+        {
+          "parameterId": "ParamActDrive",
+          "keys": [
+            -1,
+            0,
+            1
+          ],
+          "interpolation": "linear",
+          "outOfRange": "clamp"
+        }
+      ],
+      "keyforms": {
+        "0": "v0",
+        "1": "rest",
+        "2": "v2"
+      }
+    },
+    {
+      "id": "showPoint",
+      "mode": "blend",
+      "source": "showPoint",
+      "axes": [
+        {
+          "parameterId": "ParamActPoint",
+          "keys": [
+            -1,
+            0,
+            1
+          ],
+          "interpolation": "linear",
+          "outOfRange": "clamp"
+        }
+      ],
+      "keyforms": {
+        "0": "v0",
+        "1": "rest",
+        "2": "v2"
+      }
+    },
+    {
+      "id": "showDroop",
+      "mode": "blend",
+      "source": "showDroop",
+      "axes": [
+        {
+          "parameterId": "ParamActDroop",
+          "keys": [
+            0,
+            0.001,
+            1
+          ],
+          "interpolation": "linear",
+          "outOfRange": "clamp"
+        },
+        {
+          "parameterId": "ParamActCover",
+          "keys": [
+            0,
+            1
+          ],
+          "interpolation": "linear",
+          "outOfRange": "clamp"
+        }
+      ],
+      "keyforms": {
+        "0,0": "rest",
+        "0,1": "rest",
+        "1,0": "v1",
+        "1,1": "hidden",
+        "2,0": "v2",
+        "2,1": "hidden"
+      }
+    },
+    {
+      "id": "showPush",
+      "mode": "blend",
+      "source": "showPush",
+      "axes": [
+        {
+          "parameterId": "ParamActPush",
+          "keys": [
+            -1,
+            0,
+            0.66,
+            1
+          ],
+          "interpolation": "linear",
+          "outOfRange": "clamp"
+        }
+      ],
+      "keyforms": {
+        "0": "v0",
+        "1": "rest",
+        "2": "v2",
+        "3": "v3"
+      }
+    },
+    {
+      "id": "showPanView",
+      "mode": "primary",
+      "source": "showPanView",
+      "axes": [
+        {
+          "parameterId": "ParamActPan",
+          "keys": [
+            0,
+            1
+          ],
+          "interpolation": "linear",
+          "outOfRange": "clamp"
+        },
+        {
+          "parameterId": "ParamActPanFront",
+          "keys": [
+            -1,
+            0,
+            0.65,
+            0.66,
+            1
+          ],
+          "interpolation": "linear",
+          "outOfRange": "clamp"
+        },
+        {
+          "parameterId": "ParamActStrike",
+          "keys": [
+            0,
+            1
+          ],
+          "interpolation": "linear",
+          "outOfRange": "clamp"
+        },
+        {
+          "parameterId": "ParamActRub",
+          "keys": [
+            0,
+            1
+          ],
+          "interpolation": "linear",
+          "outOfRange": "clamp"
+        }
+      ],
+      "keyforms": {
+        "0,0,0,0": "v0_0",
+        "0,0,0,1": "v0_0",
+        "0,0,1,0": "v1_0",
+        "0,0,1,1": "v1_0",
+        "0,1,0,0": "rest",
+        "0,1,0,1": "rest",
+        "0,1,1,0": "v1_1",
+        "0,1,1,1": "v1_1",
+        "0,2,0,0": "v0_2",
+        "0,2,0,1": "v0_2",
+        "0,2,1,0": "v1_2",
+        "0,2,1,1": "v1_2",
+        "0,3,0,0": "v0_3",
+        "0,3,0,1": "v0_3",
+        "0,3,1,0": "v1_3",
+        "0,3,1,1": "v1_3",
+        "0,4,0,0": "v0_4",
+        "0,4,0,1": "v0_4",
+        "0,4,1,0": "v1_4",
+        "0,4,1,1": "v1_4",
+        "1,0,0,0": "v1_0",
+        "1,0,0,1": "v0_0",
+        "1,0,1,0": "v1_0",
+        "1,0,1,1": "v0_0",
+        "1,1,0,0": "v1_1",
+        "1,1,0,1": "rest",
+        "1,1,1,0": "v1_1",
+        "1,1,1,1": "rest",
+        "1,2,0,0": "v1_2",
+        "1,2,0,1": "v0_2",
+        "1,2,1,0": "v1_2",
+        "1,2,1,1": "v0_2",
+        "1,3,0,0": "v1_3",
+        "1,3,0,1": "v0_3",
+        "1,3,1,0": "v1_3",
+        "1,3,1,1": "v0_3",
+        "1,4,0,0": "v1_4",
+        "1,4,0,1": "v0_4",
+        "1,4,1,0": "v1_4",
+        "1,4,1,1": "v0_4"
+      }
+    },
+    {
+      "id": "showReach",
+      "mode": "blend",
+      "source": "showReach",
+      "axes": [
+        {
+          "parameterId": "ParamActReach",
+          "keys": [
+            0,
+            1
+          ],
+          "interpolation": "linear",
+          "outOfRange": "clamp"
+        }
+      ],
+      "keyforms": {
+        "0": "rest",
+        "1": "v1"
+      }
+    },
+    {
+      "id": "showStroke",
+      "mode": "blend",
+      "source": "showStroke",
+      "axes": [
+        {
+          "parameterId": "ParamActStroke",
+          "keys": [
+            -1,
+            0,
+            1
+          ],
+          "interpolation": "linear",
+          "outOfRange": "clamp"
+        }
+      ],
+      "keyforms": {
+        "0": "v0",
+        "1": "rest",
+        "2": "v2"
+      }
+    },
+    {
+      "id": "showWipe",
+      "mode": "blend",
+      "source": "showWipe",
+      "axes": [
+        {
+          "parameterId": "ParamActWipe",
+          "keys": [
+            -1,
+            0,
+            1
+          ],
+          "interpolation": "linear",
+          "outOfRange": "clamp"
+        }
+      ],
+      "keyforms": {
+        "0": "v0",
+        "1": "rest",
+        "2": "v2"
+      }
+    },
+    {
+      "id": "showLoad",
+      "mode": "blend",
+      "source": "showLoad",
+      "axes": [
+        {
+          "parameterId": "ParamActLoad",
+          "keys": [
+            -1,
+            0,
+            1
+          ],
+          "interpolation": "linear",
+          "outOfRange": "clamp"
+        }
+      ],
+      "keyforms": {
+        "0": "v0",
+        "1": "rest",
+        "2": "v2"
+      }
+    },
+    {
+      "id": "showLean",
+      "mode": "blend",
+      "source": "showLean",
+      "axes": [
+        {
+          "parameterId": "ParamActLean",
+          "keys": [
+            -1,
+            0,
+            1
+          ],
+          "interpolation": "linear",
+          "outOfRange": "clamp"
+        }
+      ],
+      "keyforms": {
+        "0": "v0",
+        "1": "rest",
+        "2": "v2"
+      }
+    },
+    {
+      "id": "showTrail",
+      "mode": "blend",
+      "source": "showTrail",
+      "axes": [
+        {
+          "parameterId": "ParamActTrail",
+          "keys": [
+            -1,
+            0,
+            1
+          ],
+          "interpolation": "linear",
+          "outOfRange": "clamp"
+        }
+      ],
+      "keyforms": {
+        "0": "v0",
+        "1": "rest",
+        "2": "v2"
+      }
+    },
+    {
+      "id": "showLowBodyArm",
+      "mode": "blend",
+      "source": "showLowBodyArm",
+      "axes": [
+        {
+          "parameterId": "ParamArmR",
+          "keys": [
+            -1,
+            0,
+            1
+          ],
+          "interpolation": "linear",
+          "outOfRange": "clamp"
+        }
+      ],
+      "keyforms": {
+        "0": "v0",
+        "1": "rest",
+        "2": "v2"
+      },
+      "constraints": [
+        {
+          "parameterId": "ParamActDroop",
+          "keys": [
+            0,
+            1
+          ],
+          "weights": [
+            0,
+            1
+          ]
+        }
+      ]
+    },
+    {
+      "id": "showLowBreathe",
+      "mode": "blend",
+      "source": "showLowBreathe",
+      "axes": [
+        {
+          "parameterId": "ParamBreath",
+          "keys": [
+            0,
+            1
+          ],
+          "interpolation": "linear",
+          "outOfRange": "clamp"
+        },
+        {
+          "parameterId": "ParamActDroop",
+          "keys": [
+            0,
+            1
+          ],
+          "interpolation": "linear",
+          "outOfRange": "clamp"
+        }
+      ],
+      "keyforms": {
+        "0,0": "rest",
+        "0,1": "rest",
+        "1,0": "rest",
+        "1,1": "v1"
+      }
+    },
+    {
+      "id": "showHandOff",
+      "mode": "blend",
+      "source": "showHandOff",
+      "axes": [
+        {
+          "parameterId": "ParamActHandOff",
+          "keys": [
+            0,
+            1
+          ],
+          "interpolation": "linear",
+          "outOfRange": "clamp"
+        },
+        {
+          "parameterId": "ParamActCover",
+          "keys": [
+            0,
+            1
+          ],
+          "interpolation": "linear",
+          "outOfRange": "clamp"
+        }
+      ],
+      "keyforms": {
+        "0,0": "rest",
+        "0,1": "v1",
+        "1,0": "v1",
+        "1,1": "v1"
+      }
+    },
+    {
+      "id": "showSleeveOff",
+      "mode": "blend",
+      "source": "showSleeveOff",
+      "axes": [
+        {
+          "parameterId": "ParamActSleeveOff",
+          "keys": [
+            0,
+            1
+          ],
+          "interpolation": "linear",
+          "outOfRange": "clamp"
+        },
+        {
+          "parameterId": "ParamActCover",
+          "keys": [
+            0,
+            1
+          ],
+          "interpolation": "linear",
+          "outOfRange": "clamp"
+        }
+      ],
+      "keyforms": {
+        "0,0": "rest",
+        "0,1": "v1",
+        "1,0": "v1",
+        "1,1": "v1"
       }
     }
   ]

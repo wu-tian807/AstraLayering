@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "kind": "form-group",
+  "id": "showFaceView",
+  "poses": {
+    "v1": {
+      "d09ea22f-3166-4a65-8c25-5a680711ab5e": {
+        "opacity": 1
+      }
+    }
+  }
+}

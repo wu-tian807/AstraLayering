@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "kind": "form-group",
+  "id": "showBag",
+  "poses": {
+    "v1": {
+      "39685038-d5b9-47d1-9fbb-386c993ca9f7": {
+        "opacity": 1
+      }
+    }
+  }
+}

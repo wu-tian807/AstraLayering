@@ -1,0 +1,103 @@
+{
+  "version": 1,
+  "kind": "form-group",
+  "id": "showAimYZ",
+  "poses": {
+    "v0_0": {
+      "AimYZ": {
+        "rotation": {
+          "angle": 0,
+          "translate": [
+            14.93,
+            59.42
+          ],
+          "scale": 1
+        }
+      }
+    },
+    "v0_1": {
+      "AimYZ": {
+        "rotation": {
+          "angle": 0,
+          "translate": [
+            -1.0,
+            61.2
+          ],
+          "scale": 1
+        }
+      }
+    },
+    "v0_2": {
+      "AimYZ": {
+        "rotation": {
+          "angle": 0,
+          "translate": [
+            -16.87,
+            58.9
+          ],
+          "scale": 1
+        }
+      }
+    },
+    "v1_0": {
+      "AimYZ": {
+        "rotation": {
+          "angle": 0,
+          "translate": [
+            0.0,
+            0.0
+          ],
+          "scale": 1
+        }
+      }
+    },
+    "v1_2": {
+      "AimYZ": {
+        "rotation": {
+          "angle": 0,
+          "translate": [
+            0.0,
+            0.0
+          ],
+          "scale": 1
+        }
+      }
+    },
+    "v2_0": {
+      "AimYZ": {
+        "rotation": {
+          "angle": 0,
+          "translate": [
+            -10.55,
+            -39.4
+          ],
+          "scale": 1
+        }
+      }
+    },
+    "v2_1": {
+      "AimYZ": {
+        "rotation": {
+          "angle": 0,
+          "translate": [
+            0.0,
+            -40.79
+          ],
+          "scale": 1
+        }
+      }
+    },
+    "v2_2": {
+      "AimYZ": {
+        "rotation": {
+          "angle": 0,
+          "translate": [
+            10.55,
+            -39.4
+          ],
+          "scale": 1
+        }
+      }
+    }
+  }
+}

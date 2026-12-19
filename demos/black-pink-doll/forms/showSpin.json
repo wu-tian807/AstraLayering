@@ -1,0 +1,535 @@
+{
+  "version": 1,
+  "kind": "form-group",
+  "id": "showSpin",
+  "poses": {
+    "v1": {
+      "SpiralRight": {
+        "rotation": {
+          "angle": 15.0,
+          "translate": [
+            0,
+            0
+          ],
+          "scale": 1
+        }
+      },
+      "SpiralLeft": {
+        "rotation": {
+          "angle": -15.0,
+          "translate": [
+            0,
+            0
+          ],
+          "scale": 1
+        }
+      }
+    },
+    "v2": {
+      "SpiralRight": {
+        "rotation": {
+          "angle": 30.0,
+          "translate": [
+            0,
+            0
+          ],
+          "scale": 1
+        }
+      },
+      "SpiralLeft": {
+        "rotation": {
+          "angle": -30.0,
+          "translate": [
+            0,
+            0
+          ],
+          "scale": 1
+        }
+      }
+    },
+    "v3": {
+      "SpiralRight": {
+        "rotation": {
+          "angle": 45.0,
+          "translate": [
+            0,
+            0
+          ],
+          "scale": 1
+        }
+      },
+      "SpiralLeft": {
+        "rotation": {
+          "angle": -45.0,
+          "translate": [
+            0,
+            0
+          ],
+          "scale": 1
+        }
+      }
+    },
+    "v4": {
+      "SpiralRight": {
+        "rotation": {
+          "angle": 60.0,
+          "translate": [
+            0,
+            0
+          ],
+          "scale": 1
+        }
+      },
+      "SpiralLeft": {
+        "rotation": {
+          "angle": -60.0,
+          "translate": [
+            0,
+            0
+          ],
+          "scale": 1
+        }
+      }
+    },
+    "v5": {
+      "SpiralRight": {
+        "rotation": {
+          "angle": 75.0,
+          "translate": [
+            0,
+            0
+          ],
+          "scale": 1
+        }
+      },
+      "SpiralLeft": {
+        "rotation": {
+          "angle": -75.0,
+          "translate": [
+            0,
+            0
+          ],
+          "scale": 1
+        }
+      }
+    },
+    "v6": {
+      "SpiralRight": {
+        "rotation": {
+          "angle": 90.0,
+          "translate": [
+            0,
+            0
+          ],
+          "scale": 1
+        }
+      },
+      "SpiralLeft": {
+        "rotation": {
+          "angle": -90.0,
+          "translate": [
+            0,
+            0
+          ],
+          "scale": 1
+        }
+      }
+    },
+    "v7": {
+      "SpiralRight": {
+        "rotation": {
+          "angle": 105.0,
+          "translate": [
+            0,
+            0
+          ],
+          "scale": 1
+        }
+      },
+      "SpiralLeft": {
+        "rotation": {
+          "angle": -105.0,
+          "translate": [
+            0,
+            0
+          ],
+          "scale": 1
+        }
+      }
+    },
+    "v8": {
+      "SpiralRight": {
+        "rotation": {
+          "angle": 120.0,
+          "translate": [
+            0,
+            0
+          ],
+          "scale": 1
+        }
+      },
+      "SpiralLeft": {
+        "rotation": {
+          "angle": -120.0,
+          "translate": [
+            0,
+            0
+          ],
+          "scale": 1
+        }
+      }
+    },
+    "v9": {
+      "SpiralRight": {
+        "rotation": {
+          "angle": 135.0,
+          "translate": [
+            0,
+            0
+          ],
+          "scale": 1
+        }
+      },
+      "SpiralLeft": {
+        "rotation": {
+          "angle": -135.0,
+          "translate": [
+            0,
+            0
+          ],
+          "scale": 1
+        }
+      }
+    },
+    "v10": {
+      "SpiralRight": {
+        "rotation": {
+          "angle": 150.0,
+          "translate": [
+            0,
+            0
+          ],
+          "scale": 1
+        }
+      },
+      "SpiralLeft": {
+        "rotation": {
+          "angle": -150.0,
+          "translate": [
+            0,
+            0
+          ],
+          "scale": 1
+        }
+      }
+    },
+    "v11": {
+      "SpiralRight": {
+        "rotation": {
+          "angle": 165.0,
+          "translate": [
+            0,
+            0
+          ],
+          "scale": 1
+        }
+      },
+      "SpiralLeft": {
+        "rotation": {
+          "angle": -165.0,
+          "translate": [
+            0,
+            0
+          ],
+          "scale": 1
+        }
+      }
+    },
+    "v12": {
+      "SpiralRight": {
+        "rotation": {
+          "angle": 180.0,
+          "translate": [
+            0,
+            0
+          ],
+          "scale": 1
+        }
+      },
+      "SpiralLeft": {
+        "rotation": {
+          "angle": -180.0,
+          "translate": [
+            0,
+            0
+          ],
+          "scale": 1
+        }
+      }
+    },
+    "v13": {
+      "SpiralRight": {
+        "rotation": {
+          "angle": 195.0,
+          "translate": [
+            0,
+            0
+          ],
+          "scale": 1
+        }
+      },
+      "SpiralLeft": {
+        "rotation": {
+          "angle": -195.0,
+          "translate": [
+            0,
+            0
+          ],
+          "scale": 1
+        }
+      }
+    },
+    "v14": {
+      "SpiralRight": {
+        "rotation": {
+          "angle": 210.0,
+          "translate": [
+            0,
+            0
+          ],
+          "scale": 1
+        }
+      },
+      "SpiralLeft": {
+        "rotation": {
+          "angle": -210.0,
+          "translate": [
+            0,
+            0
+          ],
+          "scale": 1
+        }
+      }
+    },
+    "v15": {
+      "SpiralRight": {
+        "rotation": {
+          "angle": 225.0,
+          "translate": [
+            0,
+            0
+          ],
+          "scale": 1
+        }
+      },
+      "SpiralLeft": {
+        "rotation": {
+          "angle": -225.0,
+          "translate": [
+            0,
+            0
+          ],
+          "scale": 1
+        }
+      }
+    },
+    "v16": {
+      "SpiralRight": {
+        "rotation": {
+          "angle": 240.0,
+          "translate": [
+            0,
+            0
+          ],
+          "scale": 1
+        }
+      },
+      "SpiralLeft": {
+        "rotation": {
+          "angle": -240.0,
+          "translate": [
+            0,
+            0
+          ],
+          "scale": 1
+        }
+      }
+    },
+    "v17": {
+      "SpiralRight": {
+        "rotation": {
+          "angle": 255.0,
+          "translate": [
+            0,
+            0
+          ],
+          "scale": 1
+        }
+      },
+      "SpiralLeft": {
+        "rotation": {
+          "angle": -255.0,
+          "translate": [
+            0,
+            0
+          ],
+          "scale": 1
+        }
+      }
+    },
+    "v18": {
+      "SpiralRight": {
+        "rotation": {
+          "angle": 270.0,
+          "translate": [
+            0,
+            0
+          ],
+          "scale": 1
+        }
+      },
+      "SpiralLeft": {
+        "rotation": {
+          "angle": -270.0,
+          "translate": [
+            0,
+            0
+          ],
+          "scale": 1
+        }
+      }
+    },
+    "v19": {
+      "SpiralRight": {
+        "rotation": {
+          "angle": 285.0,
+          "translate": [
+            0,
+            0
+          ],
+          "scale": 1
+        }
+      },
+      "SpiralLeft": {
+        "rotation": {
+          "angle": -285.0,
+          "translate": [
+            0,
+            0
+          ],
+          "scale": 1
+        }
+      }
+    },
+    "v20": {
+      "SpiralRight": {
+        "rotation": {
+          "angle": 300.0,
+          "translate": [
+            0,
+            0
+          ],
+          "scale": 1
+        }
+      },
+      "SpiralLeft": {
+        "rotation": {
+          "angle": -300.0,
+          "translate": [
+            0,
+            0
+          ],
+          "scale": 1
+        }
+      }
+    },
+    "v21": {
+      "SpiralRight": {
+        "rotation": {
+          "angle": 315.0,
+          "translate": [
+            0,
+            0
+          ],
+          "scale": 1
+        }
+      },
+      "SpiralLeft": {
+        "rotation": {
+          "angle": -315.0,
+          "translate": [
+            0,
+            0
+          ],
+          "scale": 1
+        }
+      }
+    },
+    "v22": {
+      "SpiralRight": {
+        "rotation": {
+          "angle": 330.0,
+          "translate": [
+            0,
+            0
+          ],
+          "scale": 1
+        }
+      },
+      "SpiralLeft": {
+        "rotation": {
+          "angle": -330.0,
+          "translate": [
+            0,
+            0
+          ],
+          "scale": 1
+        }
+      }
+    },
+    "v23": {
+      "SpiralRight": {
+        "rotation": {
+          "angle": 345.0,
+          "translate": [
+            0,
+            0
+          ],
+          "scale": 1
+        }
+      },
+      "SpiralLeft": {
+        "rotation": {
+          "angle": -345.0,
+          "translate": [
+            0,
+            0
+          ],
+          "scale": 1
+        }
+      }
+    },
+    "v24": {
+      "SpiralRight": {
+        "rotation": {
+          "angle": 360.0,
+          "translate": [
+            0,
+            0
+          ],
+          "scale": 1
+        }
+      },
+      "SpiralLeft": {
+        "rotation": {
+          "angle": -360.0,
+          "translate": [
+            0,
+            0
+          ],
+          "scale": 1
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "kind": "form-group",
+  "id": "showFaceHand",
+  "poses": {
+    "v1": {
+      "bc3d2532-a1ad-4779-8a2b-6cfd386885f7": {
+        "opacity": 1
+      }
+    }
+  }
+}
