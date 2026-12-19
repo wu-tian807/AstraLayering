@@ -11,10 +11,12 @@ export type Axis = { parameter: string; keys: number[]; native: number[]; index:
 export type Form = { keys: number[]; positions: Point[]; opacity?: number; drawOrder?: number;
   multiplyColor?: [number, number, number]; screenColor?: [number, number, number] };
 type RotationForm = { keys: number[]; origin: Point; angle: number; scale: number };
+type DeformerMorph<T> = { parameter: string; keys: number[]; baseIndex: number; deltas: T[] };
 type Parent = { id: string; pivot: Point };
 type DeformerBase = { id: string; runtimeId: string; name: string; partId: string; parentId: string; axes: Axis[] };
-export type Deformer = DeformerBase & ({ kind: 'rotation'; forms: RotationForm[] }
-  | { kind: 'warp'; columns: number; rows: number; forms: Form[] });
+export type Deformer = DeformerBase & (
+  | { kind: 'rotation'; forms: RotationForm[]; morphs?: DeformerMorph<Omit<RotationForm, 'keys'>>[] }
+  | { kind: 'warp'; columns: number; rows: number; quad?: boolean; forms: Form[]; morphs?: DeformerMorph<Point[]>[] });
 
 const unique = (values: number[]) => [...new Set(values)].sort((a, b) => a - b);
 const active = (forms?: Record<string, unknown>) => Object.keys(forms ?? {}).some(key => Number(key) !== 0);

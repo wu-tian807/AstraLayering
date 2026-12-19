@@ -70,7 +70,7 @@ export const nativeBodySteps = [
   bodyStage('step03_body-z', '身体 Z', 'bodyZ', '侧倾、承重与肩颈衔接。'),
   bodyStage('step04_zpos', '日常远近', null, '靠近时头肩略放大下沉，退远时轻收，保持原姿势的支撑。'),
   bodyStage('step05_xpos', '角色横移', 'bodyPosX', '按姿势条件选择是否让角色整体横移，复查转身和侧倾组合。'),
-  bodyStage('step06_body-physics', '身体物理', 'body-physics', '头身联动与末梢惯性。'),
+  bodyStage('step06_body-physics', '身体物理', 'body-physics', '头身四肢与迈步、衣裙与附肢、局部软组织、联合验收。'),
   bodyStage('step07_body-shading', '身体明暗', 'bodyShading', '先处理已有投影挂载与修形，再修补露底并按需制作下蹲明暗。'),
   bodyStage('step08_body-vtube', '头身面捕', null, '校准日常转头行程、头身联动与角色位移。'),
 ];

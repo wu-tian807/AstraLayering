@@ -17,10 +17,15 @@ export async function delivery(root: string, run: TaskRun) {
     }
     files.add(path);
   };
+  function checkRequired() {
+    if (!files.has('character.kra')) throw Error('缺少已完成的正式画稿 character.kra');
+    if (run.to === 'nine-axis' && !files.has('physics.json')) throw Error('头部九轴路线缺少完成的物理模型');
+  }
   if (run.archive) {
     const manifest = JSON.parse(await readFile(await safeTaskPath(root, 'manifest.json'), 'utf8'));
     if (manifest.format !== 'live2d-export') throw Error('工程交付清单格式错误');
     for (const file of Object.keys(manifest.files)) if (file !== 'run.json') add(file);
+    checkRequired();
     return { files, modelRoot: root, read: async (_file: string): Promise<Buffer | undefined> => undefined };
   }
   if (run.restoring) throw Error('步骤正在还原，请先继续完成还原：' + run.restoring.step);
@@ -28,8 +33,7 @@ export async function delivery(root: string, run: TaskRun) {
   const commit = await history.head();
   const [tree, changed] = await Promise.all([history.tree(commit, []), history.changed(commit)]);
   for (const file of tree.keys()) files.add(file);
-  if (!files.has('character.kra')) throw Error('缺少已完成的正式画稿 character.kra');
-  if (run.to === 'nine-axis' && !files.has('physics.json')) throw Error('头部九轴路线缺少完成的物理模型');
+  checkRequired();
   for (const file of files) {
     const path = await safeTaskPath(root, file, { allowMissing: true });
     if (!changed.has(file) && !(await lstat(path)).isFile()) throw Error('缺少正式文件：' + file);

@@ -45,7 +45,7 @@ ${bodyVerticalStep}：胸肩俯仰、下肢承重和必要的 XY 组合修形。
 step03_body-z：身体侧倾和承重。
 step04_zpos：日常靠近与退远，兼顾衣物遮挡和原有支撑。
 step05_xpos：按姿势条件选择是否让角色整体横移，复查转身和侧倾组合。
-step06_body-physics：头身联动与末梢惯性。
+step06_body-physics：头身四肢与迈步、衣裙与附肢、局部软组织、联合验收。
 step07_body-shading：先处理已有投影挂载与修形，再完成姿态明暗与画稿修补。
 step08_body-vtube：校准头身面捕与位置响应，交付 vtube.json。
 `;
@@ -66,6 +66,13 @@ export type BodyNineAxisDependencies = {
   environment?: WorkflowEnvironment;
   rig?: RigMaterialOptions;
   agents?: Pick<AgentDispatcher, 'run'> & Partial<Pick<AgentDispatcher, 'createSession'>>;
+};
+
+const physicsTitles: Record<string, string> = {
+  initial: '躯干、四肢与动态迈步',
+  garments: '衣裙、垂饰与附肢',
+  'soft-tissue': '局部软组织弹性',
+  combined: '身体物理 · 联合验收',
 };
 
 const exists = (path: string) => access(path).then(() => true, () => false);
@@ -107,7 +114,7 @@ export async function runWorkflow(options: BodyNineAxisOptions, dependencies: Bo
   const agents = () => dependencies.agents ?? new AgentDispatcher({ environment, cwd: directory, logDirectory: join(task, 'agents'), progress });
   const runNative = async (id: NativeBodyStep, output: string) => {
     const knowledge = know(id);
-    const rounds = know(id).rounds('main');
+    const rounds = knowledge.rounds('main');
     const plan = { rounds, completed: completedRounds(rounds.map(round => round.id)) };
     const prompt = (round: typeof plan.rounds[number]) => knowledge.render('main', {}, { taskRoot: task, round }).trim();
     if (options.dryRun) return plan.rounds.slice(plan.completed.length)
@@ -144,11 +151,15 @@ export async function runWorkflow(options: BodyNineAxisOptions, dependencies: Bo
         ...plan, signal: options.signal,
         async run(round, { first, last }) {
           const title = id === bodyShadingStep ? (first ? '身体投影挂载与修形' : '姿态明暗与画稿修补')
-            : id === bodyPhysicsStep ? (first ? '躯干与四肢联动' : round.id === 'garments' ? '衣裙与垂饰物理' : '身体物理 · 联合验收')
+            : id === bodyPhysicsStep ? physicsTitles[round.id]
             : first ? name : name + ' · 自查';
+          // A fresh thread needs the handoff, not the first round's authoring instructions.
+          const resumeContext = first ? undefined : id === bodyPhysicsStep
+            ? '身体物理已完成轮次（含按角色判断后略过的项目）为'
+              + rounds.slice(0, rounds.indexOf(round)).map(r => physicsTitles[r.id]).join('、') + '。沿用当前模型，继续本轮。'
+            : prompt(plan.rounds[0]);
           await runModelTurn(runner, { step: role, name: title, cwd: directory, outputDirectory: output,
-            tools, prompt: prompt(round), shell: id === bodyShadingStep,
-            resumeContext: first ? undefined : prompt(plan.rounds[0]) },
+            tools, prompt: prompt(round), shell: id === bodyShadingStep, resumeContext },
           () => verify(last), options.signal, round.id);
         },
         async commit() {},

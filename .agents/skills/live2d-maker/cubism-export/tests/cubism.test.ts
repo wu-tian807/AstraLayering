@@ -357,6 +357,7 @@ test('MOC3 v5 keeps shared visible receivers for explicit clips and inherited sh
   const png = await sharp({ create: { width: 64, height: 64, channels: 4, background: '#ffffff' } }).png().toBuffer();
   const asset = { id: randomUUID(), name: 'paint', width: 64, height: 64, bytes: png.length };
   const [face, legs, left, right, skin, legL, legR] = Array.from({ length: 7 }, () => randomUUID());
+  const [window, contents, opening, base, slider] = Array.from({ length: 5 }, () => randomUUID());
   const shadow = { blend: 'multiplicative', rawBlend: 0x102 };
   const { model } = atlasTestIr([asset], [
     { partId: face, id: skin, runtimeId: 'Skin' },
@@ -367,12 +368,22 @@ test('MOC3 v5 keeps shared visible receivers for explicit clips and inherited sh
     { partId: right, id: legR, runtimeId: 'LegR' },
     { partId: right, runtimeId: 'CrouchR', clipBy: [legR], ...shadow },
     { partId: legs, runtimeId: 'SkirtShadow', ...shadow },
+    { partId: window, id: opening, runtimeId: 'Opening', opacity: 0 },
+    { partId: contents, id: base, runtimeId: 'Base' },
+    { partId: contents, id: slider, runtimeId: 'Slider', rawBlend: 0x100 },
+    { partId: window, runtimeId: 'InteriorShade', clipBy: [base, slider], ...shadow },
+    { partId: face, runtimeId: 'Outline', clipBy: [opening], invertMask: true },
   ], new Map([[asset.id, png]]));
-  model.parts = [face, legs, left, right].map((id, index) => ({
-    id, parent_id: id === left || id === right ? legs : '', runtime_id: 'Part' + index,
+  model.parts = [face, legs, left, right, window, contents].map((id, index) => ({
+    id, parent_id: id === left || id === right ? legs : id === contents ? window : '', runtime_id: 'Part' + index,
     name: 'Part' + index, enabled: true, draw_order: index,
   }));
+  model.offscreens.push({
+    id: randomUUID(), runtime_id: 'Window', name: 'Window', part_id: window, enabled: true,
+    blend_mode: 0, flags: 4, masks: [opening], part_keyform_indices: [0], keyforms: [{ opacity: 1 }],
+  });
   lowerModelForMoc3V5(model);
+  assert.equal(model.meshes.find(m => m.runtimeId === 'Outline')!.invertMask, true);
   const { bytes } = await runCubismWasm({ operation: 'encode', format: 'moc3', name: 'shared-clips', model }, [png]);
   assert.equal(bytes.toString('ascii', 0, 4), 'MOC3');
   assert.equal(bytes[4], 5);
@@ -394,6 +405,11 @@ test('MOC3 v5 keeps shared visible receivers for explicit clips and inherited sh
   assert.deepEqual(masks('CrouchL'), ['LegL']);
   assert.deepEqual(masks('CrouchR'), ['LegR']);
   assert.deepEqual(masks('SkirtShadow'), ['LegL', 'LegR']);
+  assert.deepEqual(masks('Opening'), []);
+  assert.deepEqual(masks('Base'), ['Opening']);
+  assert.deepEqual(masks('Slider'), ['Opening']);
+  assert.deepEqual(masks('InteriorShade'), ['Opening']);
+  assert.deepEqual(masks('Outline'), ['Opening']);
 });
 
 test('packCubismTextures packs multiple textures into power-of-two atlas pages with valid UVs', async () => {
@@ -423,6 +439,45 @@ test('packCubismTextures packs multiple textures into power-of-two atlas pages w
     for (const [u, v] of mesh.uvs) {
       assert.ok(Number.isFinite(u) && u >= 0 && u <= 1);
       assert.ok(Number.isFinite(v) && v >= 0 && v <= 1);
+    }
+  }
+});
+
+test('packed and standalone PNGs preserve paint and extend hidden RGB without borrowing a neighbour', async () => {
+  // An interior cut has no connection to the rectangular atlas gutter.
+  const colors = [[235, 193, 147], [0, 80, 183], [21, 42, 13]];
+  const assets = [], pngs = new Map<string, Uint8Array>();
+  for (const [i, color] of colors.entries()) {
+    const id = randomUUID(), width = i === 2 ? 4096 : 12, height = 5;
+    const rgba = Buffer.alloc(width * height * 4);
+    for (const row of [1, 3]) for (let x = 1; x < width - 1; x++) {
+      rgba.set([...color, row === 1 ? 255 : 87], 4 * (row * width + x));
+    }
+    const png = await sharp(rgba, { raw: { width, height, channels: 4 } }).png().toBuffer();
+    pngs.set(id, png);
+    assets.push({ id, width, height, name: id, bytes: png.length });
+  }
+  const ir = atlasTestIr(assets, assets.map(({ id: assetId }) => ({ assetId, uvs: [[0, 1]] })), pngs);
+  await packCubismTextures(ir);
+  assert.equal(ir.model.assets.length, 2);
+  for (const [i, mesh] of ir.model.meshes.entries()) {
+    const png = ir.pngs.get(mesh.assetId)!;
+    const { data, info } = await sharp(png).raw().toBuffer({ resolveWithObject: true });
+    const [[u, v]] = mesh.uvs;
+    const origin = Math.round(u * info.width) + Math.round((1 - v) * info.height) * info.width;
+    const pixel = (x: number, y: number) => {
+      const start = (origin + x + y * info.width) * 4;
+      return [...data.subarray(start, start + 4)];
+    };
+    for (const [row, alpha] of [0, 255, 0, 87, 0].entries()) {
+      assert.deepEqual(pixel(4, row), [...colors[i], alpha]);
+    }
+    assert.deepEqual(pixel(0, 2), [...colors[i], 0]);
+    if (i < 2) assert.deepEqual(pixel(assets[i].width + 3, 2), [...colors[i], 0]);
+    // A bilinear sample halfway into the transparent cut retains the paint
+    // colour, so it can be composited over matching paint without a seam.
+    for (const [c, value] of colors[i].entries()) {
+      assert.equal((pixel(4, 1)[c] + pixel(4, 2)[c]) / 2, value);
     }
   }
 });

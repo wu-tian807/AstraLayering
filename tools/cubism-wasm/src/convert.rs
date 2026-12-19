@@ -49,16 +49,38 @@ struct Form {
 #[derive(Deserialize)]
 struct RotationForm {
     keys: Vec<f32>,
+    #[serde(flatten)]
+    pose: RotationValues,
+}
+
+#[derive(Deserialize)]
+struct RotationValues {
     origin: [f32; 2],
     angle: f32,
     scale: f32,
 }
 
 #[derive(Deserialize)]
+#[serde(untagged)]
+enum TransformDeltas {
+    Rotation(Vec<RotationValues>),
+    Warp(Vec<Vec<[f32; 2]>>),
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct TransformMorph {
+    parameter: String,
+    keys: Vec<f32>,
+    base_index: usize,
+    deltas: TransformDeltas,
+}
+
+#[derive(Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 enum Shapes {
     Rotation { forms: Vec<RotationForm> },
-    Warp { columns: u32, rows: u32, forms: Vec<Form> },
+    Warp { columns: u32, rows: u32, #[serde(default)] quad: bool, forms: Vec<Form> },
 }
 
 #[derive(Deserialize)]
@@ -70,6 +92,8 @@ pub struct Deformer {
     part_id: String,
     parent_id: String,
     axes: Vec<Axis>,
+    #[serde(default)]
+    morphs: Vec<TransformMorph>,
     #[serde(flatten)]
     shapes: Shapes,
 }
@@ -137,9 +161,9 @@ fn points(values: &[[f32; 2]]) -> Vec<Vec2> {
 
 fn rotation(form: &RotationForm) -> RotationPose {
     RotationPose {
-        origin: PreciseVec2::new(form.origin[0].into(), form.origin[1].into()),
-        angle: form.angle,
-        scale: form.scale,
+        origin: PreciseVec2::new(form.pose.origin[0].into(), form.pose.origin[1].into()),
+        angle: form.pose.angle,
+        scale: form.pose.scale,
         ..Default::default()
     }
 }
@@ -194,11 +218,11 @@ fn build(model: Model) -> Result<DocumentState, Status> {
                     }).collect(),
                 })
             }
-            Shapes::Warp { columns, rows, forms } => {
+            Shapes::Warp { columns, rows, quad, forms } => {
                 let base = forms.iter().find(|form| neutral(&form.keys))
                     .ok_or_else(|| Status::error("MISSING_NEUTRAL_FORM", &item.name))?;
                 (TransformData::Warp(WarpTransform {
-                    bezier: None, rows: *rows, columns: *columns, quad: false, points: points(&base.positions),
+                    bezier: None, rows: *rows, columns: *columns, quad: *quad, points: points(&base.positions),
                 }), SceneTrack::Warp {
                     target_id: item.id.clone().into(),
                     keyforms: forms.iter().map(|form| WarpKeyform {
@@ -208,12 +232,34 @@ fn build(model: Model) -> Result<DocumentState, Status> {
             }
         };
         builder.create_transform(Transform {
-            id: item.id, runtime_id: item.runtime_id, name: item.name,
+            id: item.id.clone(), runtime_id: item.runtime_id, name: item.name,
             part_id: PartId::optional(item.part_id), parent_id: SpaceParentId::transform(item.parent_id),
             data, ..Default::default()
         })?;
         if !item.axes.is_empty() {
             builder.create_scene_binding(SceneBinding { id: id(), axes: axes(&item.axes), track })?;
+        }
+        for morph in item.morphs {
+            let (target_kind, keyforms) = match morph.deltas {
+                TransformDeltas::Rotation(values) => (BlendShapeTargetKind::Rotation,
+                    DeltaKeyforms::Rotation(values.iter().map(|v| DeltaRotationKeyform {
+                        origin: Some(Vec2::new(v.origin[0], v.origin[1])),
+                        angle: Some(v.angle), scale: Some(v.scale), ..Default::default()
+                    }).collect())),
+                TransformDeltas::Warp(values) => (BlendShapeTargetKind::Warp,
+                    DeltaKeyforms::Warp(values.iter().map(|v| DeltaWarpKeyform {
+                        points: points(v), ..Default::default()
+                    }).collect())),
+            };
+            let table = id();
+            builder.create_blend_key_table(BlendShapeKeyTable {
+                id: table.clone(), parameter_id: morph.parameter, keys: morph.keys,
+                base_key_idx: morph.base_index, samples: Default::default(), base_sample_id: Default::default(),
+            })?;
+            builder.create_blend_binding(BlendShapeBinding {
+                id: id(), target_id: item.id.clone(), target_kind, key_table_id: table,
+                constraint_ids: Vec::new(), keyforms,
+            })?;
         }
     }
     let mut masks = Vec::new();

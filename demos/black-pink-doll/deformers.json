@@ -1,0 +1,2418 @@
+{
+  "version": 3,
+  "kind": "deformer-tree",
+  "axis": 1345.5,
+  "deformers": [
+    {
+      "id": "HeadRoll",
+      "kind": "rotation",
+      "parent": null,
+      "pivot": [
+        1348.5,
+        874
+      ]
+    },
+    {
+      "id": "FaceHead",
+      "parent": "HeadRoll",
+      "name": "面部整体",
+      "kind": "warp",
+      "bbox": [
+        1050,
+        440,
+        1650,
+        1080
+      ]
+    },
+    {
+      "id": "FaceSurface",
+      "parent": "FaceHead",
+      "name": "脸底与下颌投影",
+      "kind": "warp",
+      "bbox": [
+        1098,
+        460,
+        1598,
+        1043
+      ]
+    },
+    {
+      "id": "FaceEyeLeft",
+      "parent": "FaceHead",
+      "name": "左眼与上睑投影",
+      "kind": "warp",
+      "bbox": [
+        1374,
+        688,
+        1591,
+        834
+      ],
+      "mirror": "FaceEyeRight"
+    },
+    {
+      "id": "FaceEyeRight",
+      "parent": "FaceHead",
+      "name": "右眼与上睑投影",
+      "kind": "warp",
+      "bbox": [
+        1106,
+        687,
+        1301,
+        839
+      ],
+      "mirror": "FaceEyeLeft"
+    },
+    {
+      "id": "FaceBrowLeft",
+      "parent": "FaceHead",
+      "name": "左眉",
+      "kind": "warp",
+      "bbox": [
+        1412,
+        610,
+        1537,
+        649
+      ],
+      "mirror": "FaceBrowRight"
+    },
+    {
+      "id": "FaceBrowRight",
+      "parent": "FaceHead",
+      "name": "右眉",
+      "kind": "warp",
+      "bbox": [
+        1127,
+        616,
+        1272,
+        652
+      ],
+      "mirror": "FaceBrowLeft"
+    },
+    {
+      "id": "FaceMouth",
+      "parent": "FaceHead",
+      "name": "嘴唇与口腔",
+      "kind": "warp",
+      "bbox": [
+        1301,
+        870,
+        1391,
+        960
+      ]
+    },
+    {
+      "id": "FaceEarLeft",
+      "parent": "FaceHead",
+      "name": "左耳",
+      "kind": "warp",
+      "bbox": [
+        1511,
+        746,
+        1623,
+        900
+      ],
+      "mirror": "FaceEarRight"
+    },
+    {
+      "id": "FaceEarRight",
+      "parent": "FaceHead",
+      "name": "右耳",
+      "kind": "warp",
+      "bbox": [
+        1075,
+        749,
+        1181,
+        896
+      ],
+      "mirror": "FaceEarLeft"
+    },
+    {
+      "id": "FaceLidLeft",
+      "parent": "FaceEyeLeft",
+      "name": "左上眼睑与投影",
+      "kind": "warp",
+      "bbox": [
+        1374,
+        688,
+        1591,
+        805
+      ],
+      "mirror": "FaceLidRight"
+    },
+    {
+      "id": "FaceLidRight",
+      "parent": "FaceEyeRight",
+      "name": "右上眼睑与投影",
+      "kind": "warp",
+      "bbox": [
+        1106,
+        687,
+        1301,
+        807
+      ],
+      "mirror": "FaceLidLeft"
+    },
+    {
+      "id": "FaceOpenLeft",
+      "parent": "FaceEyeLeft",
+      "name": "左眼开口蒙版",
+      "kind": "warp",
+      "bbox": [
+        1405,
+        701,
+        1563,
+        835
+      ],
+      "mirror": "FaceOpenRight"
+    },
+    {
+      "id": "FaceOpenRight",
+      "parent": "FaceEyeRight",
+      "name": "右眼开口蒙版",
+      "kind": "warp",
+      "bbox": [
+        1135,
+        703,
+        1285,
+        835
+      ],
+      "mirror": "FaceOpenLeft"
+    },
+    {
+      "id": "HairBangsRight",
+      "parent": "HeadRoll",
+      "name": "黑刘海与额影",
+      "kind": "warp",
+      "bbox": [
+        1057,
+        300,
+        1380,
+        762
+      ]
+    },
+    {
+      "id": "HairBangsLeft",
+      "parent": "SilverFringe",
+      "name": "银刘海与额角影",
+      "kind": "warp",
+      "bbox": [
+        1346,
+        335,
+        1651,
+        765
+      ]
+    },
+    {
+      "id": "HairBangsCenter",
+      "parent": "HeadRoll",
+      "name": "中央银发与眉心影",
+      "kind": "warp",
+      "bbox": [
+        1301,
+        343,
+        1458,
+        740
+      ]
+    },
+    {
+      "id": "HairBangsArc",
+      "parent": "HeadRoll",
+      "name": "分缝上层弯发",
+      "kind": "warp",
+      "bbox": [
+        1259,
+        293,
+        1376,
+        618
+      ]
+    },
+    {
+      "id": "HairFrontRight",
+      "parent": "HeadRoll",
+      "name": "深色贴脸发与颊影",
+      "kind": "warp",
+      "bbox": [
+        1032,
+        291,
+        1348,
+        910
+      ]
+    },
+    {
+      "id": "HairFrontLeft",
+      "parent": "HeadRoll",
+      "name": "银色贴脸发与颊影",
+      "kind": "warp",
+      "bbox": [
+        1329,
+        272,
+        1680,
+        911
+      ]
+    },
+    {
+      "id": "HairSideRight",
+      "parent": "HeadRoll",
+      "name": "右侧发 · 深色与粉挑染",
+      "kind": "warp",
+      "bbox": [
+        975,
+        270,
+        1352,
+        1069
+      ]
+    },
+    {
+      "id": "HairSideLeft",
+      "parent": "HeadRoll",
+      "name": "左侧发 · 银色三尖",
+      "kind": "warp",
+      "bbox": [
+        1337,
+        270,
+        1711,
+        1051
+      ]
+    },
+    {
+      "id": "HairBack",
+      "parent": "HeadRoll",
+      "name": "后发 · 发冠至后颈",
+      "kind": "warp",
+      "bbox": [
+        992,
+        266,
+        1691,
+        1024
+      ]
+    },
+    {
+      "id": "TailRight",
+      "parent": "HeadRoll",
+      "name": "角色右马尾 · 主束及外卷",
+      "kind": "warp",
+      "bbox": [
+        737,
+        562,
+        1050,
+        1688
+      ]
+    },
+    {
+      "id": "TailLeft",
+      "parent": "HeadRoll",
+      "name": "角色左马尾 · 主束及外卷",
+      "kind": "warp",
+      "bbox": [
+        1652,
+        613,
+        1945,
+        1684
+      ]
+    },
+    {
+      "id": "HairAhoge",
+      "parent": "HeadRoll",
+      "name": "呆毛 · 发旋",
+      "kind": "warp",
+      "bbox": [
+        1226,
+        121,
+        1512,
+        315
+      ]
+    },
+    {
+      "id": "HairBowRightRuffle",
+      "parent": "FanR",
+      "name": "右发结 · 外褶",
+      "kind": "warp",
+      "bbox": [
+        787,
+        480,
+        1093,
+        790
+      ]
+    },
+    {
+      "id": "HairBowRightFlap",
+      "parent": "FanR",
+      "name": "右发结 · 黑色前片",
+      "kind": "warp",
+      "bbox": [
+        928,
+        439,
+        1092,
+        641
+      ]
+    },
+    {
+      "id": "HairBowLeftRuffle",
+      "parent": "FanL",
+      "name": "左发结 · 外褶",
+      "kind": "warp",
+      "bbox": [
+        1610,
+        474,
+        1895,
+        789
+      ]
+    },
+    {
+      "id": "HairBowLeftFlap",
+      "parent": "FanL",
+      "name": "左发结 · 黑色前片",
+      "kind": "warp",
+      "bbox": [
+        1597,
+        435,
+        1754,
+        635
+      ]
+    },
+    {
+      "id": "HairClipCross",
+      "parent": "SilverFringe",
+      "name": "十字发夹与银刘海投影",
+      "kind": "warp",
+      "bbox": [
+        1492,
+        465,
+        1618,
+        604
+      ]
+    },
+    {
+      "id": "HairClipHeart",
+      "parent": "SilverFringe",
+      "name": "心形发夹与银刘海投影",
+      "kind": "warp",
+      "bbox": [
+        1522,
+        585,
+        1625,
+        698
+      ]
+    },
+    {
+      "id": "HairBowLeftReturn",
+      "parent": "FanL",
+      "name": "左发结 · 后折面",
+      "kind": "warp",
+      "bbox": [
+        1730,
+        539,
+        1866,
+        736
+      ]
+    },
+    {
+      "id": "SilverFringe",
+      "name": "银刘海 · 夹饰共用发面",
+      "parent": "HeadRoll",
+      "bbox": [
+        1150,
+        260,
+        1800,
+        920
+      ],
+      "kind": "warp"
+    },
+    {
+      "id": "CurlSpring",
+      "name": "发旋 · 弹性弧",
+      "parent": "HairAhoge",
+      "bbox": [
+        1226,
+        121,
+        1512,
+        315
+      ],
+      "kind": "warp"
+    },
+    {
+      "id": "FanR",
+      "name": "右发结 · 褶面共支撑",
+      "parent": "HeadRoll",
+      "bbox": [
+        705,
+        390,
+        1240,
+        865
+      ],
+      "kind": "warp"
+    },
+    {
+      "id": "WispR",
+      "name": "右马尾 · 外卷细梢",
+      "parent": "TailRight",
+      "bbox": [
+        737,
+        562,
+        1050,
+        1688
+      ],
+      "kind": "warp"
+    },
+    {
+      "id": "FanL",
+      "name": "左发结 · 褶面共支撑",
+      "parent": "HeadRoll",
+      "bbox": [
+        1440,
+        390,
+        1980,
+        865
+      ],
+      "kind": "warp"
+    },
+    {
+      "id": "WispL",
+      "name": "左马尾 · 外卷细梢",
+      "parent": "TailLeft",
+      "bbox": [
+        1652,
+        613,
+        1945,
+        1684
+      ],
+      "kind": "warp"
+    },
+    {
+      "id": "BodyRoot",
+      "parent": null,
+      "name": "全身 · 足底支撑",
+      "kind": "rotation",
+      "pivot": [
+        1336,
+        3960
+      ]
+    },
+    {
+      "id": "PelvisPivot",
+      "parent": "BodyRoot",
+      "name": "骨盆 · 髋心",
+      "kind": "rotation",
+      "pivot": [
+        1333,
+        2020
+      ]
+    },
+    {
+      "id": "WaistPivot",
+      "parent": "PelvisPivot",
+      "name": "腰椎 · 束腰",
+      "kind": "rotation",
+      "pivot": [
+        1333,
+        1710
+      ]
+    },
+    {
+      "id": "RibPivot",
+      "parent": "WaistPivot",
+      "name": "胸廓 · 胸椎",
+      "kind": "rotation",
+      "pivot": [
+        1333,
+        1440
+      ]
+    },
+    {
+      "id": "NeckBase",
+      "parent": "RibPivot",
+      "name": "颈根 · 颈饰",
+      "kind": "rotation",
+      "pivot": [
+        1347,
+        1060
+      ]
+    },
+    {
+      "id": "ShoulderR",
+      "parent": "RibPivot",
+      "name": "右肩 · 上臂",
+      "kind": "rotation",
+      "pivot": [
+        1095,
+        1180
+      ]
+    },
+    {
+      "id": "ElbowR",
+      "parent": "ShoulderR",
+      "name": "右肘 · 前臂",
+      "kind": "rotation",
+      "pivot": [
+        980,
+        1610
+      ]
+    },
+    {
+      "id": "WristR",
+      "parent": "ElbowR",
+      "name": "右腕 · 手掌与指根",
+      "kind": "rotation",
+      "pivot": [
+        702,
+        2150
+      ]
+    },
+    {
+      "id": "UpperR",
+      "parent": "ShoulderR",
+      "name": "右上臂与袖山",
+      "kind": "warp",
+      "bbox": [
+        720,
+        1060,
+        1200,
+        1880
+      ]
+    },
+    {
+      "id": "ForeR",
+      "parent": "ElbowR",
+      "name": "右前臂与袖口",
+      "kind": "warp",
+      "bbox": [
+        540,
+        1480,
+        1150,
+        2220
+      ]
+    },
+    {
+      "id": "ShoulderL",
+      "parent": "RibPivot",
+      "name": "左肩 · 上臂",
+      "kind": "rotation",
+      "pivot": [
+        1595,
+        1180
+      ]
+    },
+    {
+      "id": "ElbowL",
+      "parent": "ShoulderL",
+      "name": "左肘 · 前臂",
+      "kind": "rotation",
+      "pivot": [
+        1710,
+        1610
+      ]
+    },
+    {
+      "id": "WristL",
+      "parent": "ElbowL",
+      "name": "左腕 · 手掌与指根",
+      "kind": "rotation",
+      "pivot": [
+        1958,
+        2150
+      ]
+    },
+    {
+      "id": "UpperL",
+      "parent": "ShoulderL",
+      "name": "左上臂与袖山",
+      "kind": "warp",
+      "bbox": [
+        1460,
+        1060,
+        1940,
+        1880
+      ]
+    },
+    {
+      "id": "ForeL",
+      "parent": "ElbowL",
+      "name": "左前臂与袖口",
+      "kind": "warp",
+      "bbox": [
+        1510,
+        1480,
+        2120,
+        2220
+      ]
+    },
+    {
+      "id": "LegR",
+      "parent": "BodyRoot",
+      "name": "右腿 · 髋膝至足底",
+      "kind": "warp",
+      "bbox": [
+        910,
+        1830,
+        1350,
+        3990
+      ]
+    },
+    {
+      "id": "LegL",
+      "parent": "BodyRoot",
+      "name": "左腿 · 髋膝至足底",
+      "kind": "warp",
+      "bbox": [
+        1330,
+        1830,
+        1770,
+        3990
+      ]
+    },
+    {
+      "id": "HipSurface",
+      "parent": "PelvisPivot",
+      "name": "骨盆与裙褶 · 环绕面",
+      "kind": "warp",
+      "bbox": [
+        630,
+        1500,
+        2030,
+        2820
+      ]
+    },
+    {
+      "id": "Bodice",
+      "parent": "WaistPivot",
+      "name": "高腰束带与系绳",
+      "kind": "warp",
+      "bbox": [
+        930,
+        1440,
+        1730,
+        1940
+      ]
+    },
+    {
+      "id": "RibSurface",
+      "parent": "RibPivot",
+      "name": "胸前与外套 · 胸廓转面",
+      "kind": "warp",
+      "bbox": [
+        880,
+        1000,
+        1780,
+        1960
+      ]
+    },
+    {
+      "id": "Neckline",
+      "parent": "RibPivot",
+      "name": "衬衫领与胸前蝴蝶结",
+      "kind": "warp",
+      "bbox": [
+        1070,
+        1000,
+        1590,
+        1440
+      ]
+    },
+    {
+      "id": "SleeveR",
+      "parent": "ElbowR",
+      "name": "右袖 · 袖山至腕口",
+      "kind": "warp",
+      "bbox": [
+        550,
+        1160,
+        1110,
+        2160
+      ]
+    },
+    {
+      "id": "SleeveL",
+      "parent": "ElbowL",
+      "name": "左袖 · 袖山至腕口",
+      "kind": "warp",
+      "bbox": [
+        1550,
+        1160,
+        2110,
+        2160
+      ]
+    },
+    {
+      "id": "ChokerSurface",
+      "parent": "NeckBase",
+      "name": "颈圈 · 环面与铆钉",
+      "kind": "warp",
+      "bbox": [
+        1248,
+        980,
+        1448,
+        1064
+      ]
+    },
+    {
+      "id": "SkirtDrape",
+      "parent": "HipSurface",
+      "name": "裙装 · 固腰至下摆",
+      "kind": "warp",
+      "bbox": [
+        700,
+        1700,
+        1960,
+        2900
+      ]
+    },
+    {
+      "id": "SkirtHem",
+      "parent": "SkirtDrape",
+      "name": "裙装 · 下层弧褶",
+      "kind": "warp",
+      "bbox": [
+        700,
+        1750,
+        1960,
+        2500
+      ]
+    },
+    {
+      "id": "WhiteFrill",
+      "parent": "SkirtHem",
+      "name": "裙装 · 白褶边与腿上投影",
+      "kind": "warp",
+      "bbox": [
+        730,
+        1840,
+        1930,
+        2640
+      ]
+    },
+    {
+      "id": "BackPanels",
+      "parent": "SkirtDrape",
+      "name": "后垂带 · 两翼折面",
+      "kind": "warp",
+      "bbox": [
+        730,
+        2200,
+        1930,
+        2800
+      ]
+    },
+    {
+      "id": "TagHinge",
+      "parent": "SkirtDrape",
+      "name": "吊牌 · 悬挂扣",
+      "kind": "rotation",
+      "pivot": [
+        1081,
+        1871
+      ]
+    },
+    {
+      "id": "TagLoop",
+      "parent": "TagHinge",
+      "name": "吊牌 · 下端环绳",
+      "kind": "rotation",
+      "pivot": [
+        998,
+        2051
+      ]
+    },
+    {
+      "id": "CoatSkirt",
+      "parent": "RibSurface",
+      "name": "短外套 · 下缘与挂件",
+      "kind": "warp",
+      "bbox": [
+        880,
+        1060,
+        1780,
+        1960
+      ]
+    },
+    {
+      "id": "ZipLink",
+      "parent": "CoatSkirt",
+      "name": "拉链 · 环节",
+      "kind": "rotation",
+      "pivot": [
+        1514,
+        1737
+      ]
+    },
+    {
+      "id": "ZipBar",
+      "parent": "ZipLink",
+      "name": "拉链 · 金属坠",
+      "kind": "rotation",
+      "pivot": [
+        1522,
+        1798
+      ]
+    },
+    {
+      "id": "CoatTies",
+      "parent": "CoatSkirt",
+      "name": "外套 · 抽绳自由端",
+      "kind": "warp",
+      "bbox": [
+        970,
+        1360,
+        1650,
+        1600
+      ]
+    },
+    {
+      "id": "LaceKnot",
+      "parent": "Bodice",
+      "name": "束腰 · 蝶环与带尾",
+      "kind": "warp",
+      "bbox": [
+        1200,
+        1540,
+        1460,
+        1940
+      ]
+    },
+    {
+      "id": "BowSilk",
+      "parent": "Neckline",
+      "name": "胸前蝴蝶结 · 双层软片",
+      "kind": "warp",
+      "bbox": [
+        1060,
+        1120,
+        1600,
+        1440
+      ]
+    },
+    {
+      "id": "BowSatin",
+      "parent": "BowSilk",
+      "name": "胸前 · 黑缎带与投影",
+      "kind": "warp",
+      "bbox": [
+        1190,
+        1120,
+        1470,
+        1420
+      ]
+    },
+    {
+      "id": "BowFan",
+      "parent": "BowSilk",
+      "name": "胸前 · 白色上片与投影",
+      "kind": "warp",
+      "bbox": [
+        1060,
+        1120,
+        1600,
+        1330
+      ]
+    },
+    {
+      "id": "HemShade",
+      "parent": "WhiteFrill",
+      "name": "裙下受影 · 保持腿间暗部",
+      "kind": "warp",
+      "bbox": [
+        850,
+        2220,
+        1850,
+        2700
+      ]
+    },
+    {
+      "id": "ThighR",
+      "parent": "LegR",
+      "name": "右腿 · 裙下承重至膝上",
+      "kind": "warp",
+      "bbox": [
+        910,
+        2130,
+        1350,
+        2930
+      ]
+    },
+    {
+      "id": "ThighL",
+      "parent": "LegL",
+      "name": "左腿 · 裙下承重至膝上",
+      "kind": "warp",
+      "bbox": [
+        1330,
+        2130,
+        1770,
+        2930
+      ]
+    },
+    {
+      "id": "JawNeckSupport",
+      "parent": null,
+      "name": "颈面与下颌接触蒙版",
+      "kind": "warp",
+      "bbox": [
+        570,
+        800,
+        2090,
+        2800
+      ],
+      "quad": true
+    },
+    {
+      "id": "NeckMount",
+      "parent": "JawNeckSupport",
+      "name": "颈柱与颈面接触",
+      "kind": "warp",
+      "bbox": [
+        940,
+        700,
+        1750,
+        1220
+      ]
+    },
+    {
+      "id": "BlinkLidLeft",
+      "parent": "FaceLidLeft",
+      "kind": "warp",
+      "bbox": [
+        1374,
+        688,
+        1591,
+        805
+      ],
+      "mirror": "BlinkLidRight"
+    },
+    {
+      "id": "BlinkLidRight",
+      "parent": "FaceLidRight",
+      "kind": "warp",
+      "bbox": [
+        1106,
+        687,
+        1301,
+        807
+      ],
+      "mirror": "BlinkLidLeft"
+    },
+    {
+      "id": "BlinkOpenLeft",
+      "parent": "FaceOpenLeft",
+      "kind": "warp",
+      "bbox": [
+        1405,
+        701,
+        1563,
+        835
+      ],
+      "mirror": "BlinkOpenRight"
+    },
+    {
+      "id": "BlinkOpenRight",
+      "parent": "FaceOpenRight",
+      "kind": "warp",
+      "bbox": [
+        1135,
+        703,
+        1285,
+        835
+      ],
+      "mirror": "BlinkOpenLeft"
+    }
+  ],
+  "parents": {
+    "6602669b-f0ef-4fa4-9927-8af912b80032": "FaceSurface",
+    "467ebc66-a82b-40df-aa70-90771ed3530e": "FaceSurface",
+    "3ea88526-af44-45ac-b4c1-0140ed68e56d": "FaceEyeLeft",
+    "e7054177-841a-4096-aed4-f2e766f9bb3b": "FaceEyeLeft",
+    "ebf67992-7665-4775-a9d5-bbda09532d68": "FaceLidLeft",
+    "739e64ad-e30b-4fcc-9045-a06956e12708": "FaceEyeLeft",
+    "14a2848e-9087-4348-b714-472c347e860b": "FaceEyeLeft",
+    "e0d71e01-3114-43ef-bb29-d2b86bb2e65f": "BlinkLidLeft",
+    "2864e1b7-16d0-47b6-9fa5-3d2d97e6cc52": "BlinkLidLeft",
+    "de379739-4579-4e90-a7ac-5a070e7868bd": "FaceEyeRight",
+    "9c4c0b75-3806-4100-84d0-ed95427cabb5": "FaceEyeRight",
+    "6df02fa2-f129-4f74-8d0f-b6c374067604": "FaceLidRight",
+    "f74e8251-342a-488f-8c33-cd1221faba19": "FaceEyeRight",
+    "fcdaeac2-ceae-410d-ab10-d240790917b5": "BlinkLidRight",
+    "37352e3e-79a9-4647-ad28-23ac4cbd0081": "BlinkLidRight",
+    "92d04d71-7369-498e-b450-d300d50919a1": "FaceBrowLeft",
+    "2ec446b2-7c45-4618-a2cc-4072317b5804": "FaceBrowRight",
+    "d9adc1cf-8989-448b-9558-992dd2e1e21f": "FaceMouth",
+    "d4b06539-338d-4189-b21b-b98a26c9aa92": "FaceMouth",
+    "8829ef52-671d-4376-839f-5ab6041e85dc": "FaceMouth",
+    "b1d43188-5e51-4771-b702-9c42edef9e3a": "FaceMouth",
+    "527c273c-abc3-4b34-8283-eb6358a54f34": "FaceMouth",
+    "2d97a4df-f8f3-4373-8e80-b68166f92bfd": "FaceMouth",
+    "22a97945-4cbd-4e80-9021-c84efbfa2c39": "FaceEarLeft",
+    "7a6c1bd8-725e-48fd-a9e1-78cdf96d8b7b": "FaceEarRight",
+    "6eada706-6f3b-41d1-b15c-0b3e96499234": "BlinkOpenLeft",
+    "504b8214-f69c-4ac4-a44b-9538b445a1db": "BlinkOpenRight",
+    "e91a5245-7416-42c4-a59f-85d1af90ad22": "FaceMouth",
+    "a72017ec-82d4-4c8c-88cb-c81e3987e151": "HairBangsRight",
+    "d07794e5-dc08-46d8-817f-5f8c85856386": "HairBangsRight",
+    "f183a91e-910b-4592-92f0-78608a35f9d7": "HairBangsLeft",
+    "f18f2412-20b9-4ba1-be89-ae9f61ca2baf": "HairBangsLeft",
+    "5fc5355e-bede-4bfa-bbad-c2acf1c8f8ee": "HairBangsCenter",
+    "7cf0d454-581f-4593-84e8-a6a2b6a94203": "HairBangsCenter",
+    "7d21ce68-f34f-4e68-be1b-066c61ff3b37": "HairBangsArc",
+    "082faa35-7954-4793-8873-83ad71ed13f9": "HairFrontRight",
+    "78793aae-d473-41dc-b0b8-88b515be6b5c": "HairFrontRight",
+    "5179c156-476c-4f09-a1c3-845556c41085": "HairFrontLeft",
+    "b60eb813-8887-4da1-b182-b15c43cae074": "HairFrontLeft",
+    "3c83e287-e525-4c9b-baf9-b60059b7deb1": "HairSideRight",
+    "20ad902d-83f1-4eae-bae8-78ef7c5b1121": "HairSideLeft",
+    "72e46c61-1947-451b-9ced-c52f5104e21c": "HairBack",
+    "45aee463-4f15-4682-ab5a-fb63a93f2b1c": "TailRight",
+    "8663bf4b-d654-40f1-acf6-39dec85c618b": "WispR",
+    "d7d22fdf-9f56-41ab-aaeb-dc3e216e0a68": "TailLeft",
+    "b28e7bd9-759f-47b8-aafb-a6e9d698a551": "WispL",
+    "00b80f5a-c7f5-4199-a68b-34d6e8eb7c33": "CurlSpring",
+    "b77dab6f-d734-4587-ad9a-cd25e51f1b5c": "HairBowRightRuffle",
+    "30eaf6c2-b6cc-4143-8b00-7b6bc127afb6": "HairBowRightFlap",
+    "4788fb8f-96b0-46fa-acda-39b8c2f4bd41": "HairBowLeftRuffle",
+    "72f41971-0568-42e7-8788-32726f788d72": "HairBowLeftFlap",
+    "77fef9ef-da1c-4f8a-86bc-a2bd6d0ce686": "HairClipCross",
+    "15c98617-2d46-459a-acb9-47dbbbcb2a04": "HairClipCross",
+    "b6786b57-b967-4d8d-a8b7-2f0a85eadd23": "HairClipHeart",
+    "03d59598-e66a-4a3b-a79c-aac886836272": "HairClipHeart",
+    "035b578e-5f37-4fb5-963f-bcd17ecb2a2d": "HairBowLeftReturn",
+    "98fa818b-73d8-4f48-8857-2b612181c5b8": "HairBowLeftFlap",
+    "59914a21-9779-4a95-a7ce-2390d6746eb4": "HairBowRightFlap",
+    "054feca0-a201-4cd5-b442-01319ad03b69": "NeckBase",
+    "6d4f0a23-9565-451b-863e-b1acec4cd19e": "ChokerSurface",
+    "1d5ab193-2735-4062-af4c-f3440e0e445b": "NeckBase",
+    "fbf69da6-fdac-4003-b4cf-a6e072cd66d0": "NeckBase",
+    "901b9a57-dae3-4b29-9f33-0c70fb657d11": "WristR",
+    "bcfe87a1-cc17-4fad-ac9f-1b30fa1dac0d": "WristR",
+    "d8efba0c-cdf4-40c1-8883-8140db95ce61": "WristR",
+    "2bc15255-9c52-4a74-bf7e-0cf0e7a505e7": "WristR",
+    "8a5d3ee4-336f-4b99-a02c-4aa3c09ea7bd": "WristR",
+    "7cdfbe49-9b40-4e90-8155-a78b3a41aa7c": "WristR",
+    "9adffade-7ef9-488f-b93c-c1daa3317239": "WristR",
+    "feb32a6f-0be7-41eb-bca4-d3b1c693847c": "UpperR",
+    "ec4505db-87eb-44cf-b66b-9a634c42a538": "ForeR",
+    "b194c405-e2cb-4db1-8c49-1e87831e6306": "ForeR",
+    "6c9e53b1-c423-41b9-b812-1a52db744e8d": "ForeR",
+    "ce7d6f74-9a62-4b73-8dbf-bc7feafdb067": "ForeR",
+    "e01990fa-1b4a-4b11-ad9b-49ef60869460": "WristL",
+    "76d2a9ea-485c-44d8-9133-d876f03316c4": "WristL",
+    "0b199a52-e3f6-49c9-abae-3ab8689ff0b8": "WristL",
+    "51441c0f-f0a9-47c0-9fe4-d4dbab6898d3": "WristL",
+    "4c41f111-b7ce-470e-a5b1-71cab0ca99f6": "WristL",
+    "5d3e1ea6-bf6f-4f3b-99c9-fa07dc6ff058": "WristL",
+    "269a9bed-a8dc-49e9-bf46-a0afd956d732": "WristL",
+    "23637efe-dd65-40df-aa48-f4af69e17163": "UpperL",
+    "e4f4d7f8-a522-438b-81e5-5b31dfd58b47": "ForeL",
+    "12c08f24-8c92-4051-bdfb-bae3fa2abe24": "ForeL",
+    "b1d52b99-623c-4b45-a73f-40757272e928": "ForeL",
+    "a40320b5-2415-4d03-918b-bdef17d877de": "ForeL",
+    "65432093-19ab-489e-a45c-d5b5602c2ad2": "ThighR",
+    "f36c3fe2-08dd-4c53-a529-8cef571b38ea": "ThighL",
+    "0e4f3f12-fdd6-42a8-8fa3-0012d15f0149": "HipSurface",
+    "cf2d1cf5-344c-4da7-8151-4e18350f275e": "HemShade",
+    "a5252435-c3b4-48f6-85a3-af1a953a013e": "BackPanels",
+    "7696a01e-7124-4444-b9c5-b94d7a8fcbf3": "BackPanels",
+    "4d02f8ab-619a-4f7b-b6d8-8fc8907a7b54": "HipSurface",
+    "06f70415-7899-45ae-9afa-8fe02fa5736e": "HipSurface",
+    "6c7241cb-a355-4120-8abe-5bcf40530d7c": "HipSurface",
+    "aebb7061-0b19-4b36-a7e3-e1acc8ea513e": "HipSurface",
+    "dc4dc611-a060-46a6-ace9-23443a39a649": "TagLoop",
+    "712f32c3-be8b-4b49-86b4-f52bc3620466": "TagHinge",
+    "2bb44abc-94e5-45d2-a851-51feb7b97d00": "SkirtDrape",
+    "d1e6f66a-7f6d-4aea-a1ac-d352faaac807": "SkirtDrape",
+    "eb89d361-4f75-4958-b48e-0f80009db981": "HipSurface",
+    "a7beba18-4449-4f94-8f45-5e61e6ebd098": "Bodice",
+    "3ba9d980-c5bb-4f66-a066-68fdcc8c58f2": "LaceKnot",
+    "30902b88-2432-4150-8538-acff9a1e0688": "LaceKnot",
+    "fe411807-fe69-4668-9198-31acf5e63cba": "LaceKnot",
+    "647d19b5-8aea-4cd7-93a6-7c70f18e584b": "LaceKnot",
+    "c3c329cb-8e10-42dd-8718-06f592c295fd": "Bodice",
+    "cd5057ed-38d1-4e60-9ffe-db304ca4a4c8": "Bodice",
+    "dc64124e-fa96-47e1-8f43-33da28e4a43c": "RibSurface",
+    "b71d722a-c9d9-45fd-bb4e-755bc6f0c8fc": "RibSurface",
+    "33d3dc78-9509-4635-954a-df94538d4ddb": "RibSurface",
+    "a235ae44-125f-43ee-a84b-4997f687dc2d": "CoatSkirt",
+    "55ddc4ae-d1bd-43e9-92ec-83ca3932cf91": "CoatSkirt",
+    "9d8d4ef5-305b-4e08-8eb1-354328a9a51d": "CoatSkirt",
+    "9b52b9c1-8da6-4ca6-b73f-71427f695427": "CoatSkirt",
+    "8b354bba-aa53-4916-9186-df169678fa11": "CoatSkirt",
+    "1bcbd6ce-365e-4c38-8411-0fc72421e64c": "CoatSkirt",
+    "0c8a4556-4105-4220-a2b0-a032c80cf643": "CoatSkirt",
+    "cb7d6be5-9e61-4196-b894-3d4e9ad0f76f": "CoatTies",
+    "bc7c660d-3b84-4b6a-8fa7-3543dde674ac": "CoatTies",
+    "29df6e9e-76bc-418b-8231-419d162a5aae": "CoatTies",
+    "6facde21-0b1f-4873-95cb-80a4ff2eab1c": "CoatSkirt",
+    "5c70dc3c-e41a-4cdd-8977-8efb57444a0a": "CoatSkirt",
+    "748c02d1-f98e-4b7d-b579-32b55a1d9696": "ZipLink",
+    "7f2fdde8-3c2c-45e0-b2e0-8aaf3ab52f6c": "CoatSkirt",
+    "80cc1f24-ba03-4b2b-8390-47277ac165e3": "ZipBar",
+    "b65ab275-910b-4b1c-9a67-dc1a1352e873": "BowSilk",
+    "d1daaf89-6ae8-4af8-8944-88154695bbd0": "BowFan",
+    "59cfbcc7-8841-411a-99dd-9f083ef03187": "BowSatin",
+    "17e06745-d235-456d-9d14-231f413a1a87": "BowSilk",
+    "cd71f960-327a-45d1-88a1-8c8ee55f425f": "BowFan",
+    "a7ed4170-036c-4b07-bf94-4fe5ff151d81": "BowSatin",
+    "e3787edb-fab7-4dc0-aed4-89ca893d4799": "BowSatin",
+    "33af809d-a590-4c61-badf-b067a3c0bb28": "BowSatin",
+    "c5972084-ee61-4ee2-a70c-ad99032d8729": "BowFan",
+    "be5e222b-fe24-43a1-bc27-e230cbe0c922": "BowFan",
+    "9fbd1a1c-1cc1-45b8-a255-d375ae0e7cc8": "Neckline",
+    "5b8247dd-bb44-41a1-8d99-c8bddb4ec7b5": "Neckline",
+    "9ad74550-4738-4405-a2a1-4ddd264d97da": "Neckline",
+    "16aa224e-de2f-4b54-947d-f208e19ce04f": "SleeveR",
+    "70114ae2-bc04-47a2-a038-c5336c75f63a": "SleeveR",
+    "b10e3391-1c37-4ce3-9651-2826e0485b23": "SleeveR",
+    "6220e6c2-a018-43c7-82be-73c854edb3d7": "SleeveR",
+    "2637084f-cff0-45a2-9dba-201f517f45f8": "SleeveL",
+    "b383c192-ffa0-48c1-9129-a7055cfb451c": "SleeveL",
+    "d727d3b2-4259-4332-a6d4-a1ddcf5d1acf": "SleeveL",
+    "6ed38774-9047-4b37-96c5-30ec114816f7": "SleeveL",
+    "8a054adb-c9c4-4d4b-a8bf-fac4c646eac3": "CoatSkirt",
+    "ed11b702-c65d-4f57-89de-992a2b33e21c": "HipSurface",
+    "7d1e67a7-1560-4c37-b5b5-82ed75dbe7e9": "WhiteFrill",
+    "36db54c0-0470-4087-a62d-ccc6407e6c9a": "SkirtHem",
+    "ee5c5e09-29ea-4868-8081-7f4c38ca7769": "SkirtDrape",
+    "cefe6437-2d69-4291-b824-0d846903f714": "SkirtDrape",
+    "321f6166-fc4c-499d-aec0-6b5f9b469c02": "SkirtDrape",
+    "7dd0f929-bf20-4509-90c0-640abe5a82dc": "HipSurface",
+    "8761c153-8060-4553-b2ff-29a90f99b90a": "SkirtDrape",
+    "0cf11f68-754e-40b8-bf10-6b9203cc6c7a": "HipSurface",
+    "067eeae5-b2cf-41f6-919c-828cdc3b49d7": "HipSurface",
+    "8b3444e2-1936-435a-8fd5-e70b851ab341": "RibSurface",
+    "1a62c8bd-b86b-434e-82a5-e88850257212": "Neckline",
+    "e12a19df-3ae9-4dbf-bc09-dfe951d76c01": "Neckline",
+    "fcc7c727-9431-4f6b-8bf3-8888c4b90ca5": "BowSilk",
+    "f6162831-717b-4833-a7a0-a45b9a511736": "BowSilk",
+    "1fd5ed9a-f330-40c6-91d4-a28daa4cd5d9": "Bodice",
+    "77e4b672-af29-48f8-b754-cd75c5272fd4": "Bodice",
+    "785884f9-860a-49e7-8027-2c42504e6a90": "Bodice",
+    "0cb7360f-c17f-4a5f-8f4c-72c24b723985": "Bodice",
+    "3c079f66-c693-44c0-9fb5-272c12e2644d": "Bodice",
+    "6c8b575a-7c53-4a1c-b1f2-f11040f39a65": "HemShade",
+    "3918e73f-433c-4953-8386-62f3befe8acb": "TagHinge",
+    "3aa77ddb-83ff-402d-92b3-899ca5f70ce2": "TagLoop",
+    "127028c2-35b8-4ff8-ab60-deb73d3817bc": "TagLoop",
+    "f4d2ef02-0626-4631-b3f2-ddd0f307438a": "ZipBar",
+    "31e88a10-d6dd-4cfa-b309-bbd770fca4a1": "ZipBar",
+    "c0e66ca6-3c27-44cb-b405-d55abb90f106": "ZipBar",
+    "4860ee5b-b3bf-43f0-947b-e6bc3800d01b": "ZipLink",
+    "411e213b-1631-4a56-8770-b09efb91cfe7": "CoatTies",
+    "86ad988f-682a-403c-8701-1a8bc0fbb9b5": "CoatTies",
+    "c31f592a-26ae-45ab-ab27-a823610382ab": "CoatTies",
+    "f9889103-4901-481e-8e77-f02606f3610a": "LaceKnot",
+    "dfc03d27-6921-4a2f-8f7b-e77b097bc5df": "LaceKnot",
+    "2d4f085b-12bb-4097-8827-004855fc38f4": "LaceKnot",
+    "d6951ef5-22c9-4ff6-be70-d0b25e85be26": "LaceKnot",
+    "b5d2b466-2c3c-40c8-bf89-bb457746e768": "LegR",
+    "6e31bd26-7d95-4f0a-a580-bbd8a6eec8b4": "LegL",
+    "b2da61fc-1b3d-438f-9648-d8fecc0bff87": "SleeveR",
+    "40b953ca-4a02-44ac-b491-68d03bb7e6f6": "SleeveL",
+    "b3d28e08-ff13-481c-9599-018adc1875d4": "SkirtDrape",
+    "15eed437-241d-4958-922c-f92a03b97324": "SkirtDrape",
+    "2456c973-9d12-448f-a634-4ac4123d86c8": "SkirtDrape",
+    "c10b52d9-7b63-4b52-b445-95c5cedd060a": "SkirtHem",
+    "65f3b70d-b84e-453d-86bd-4d01d2e02c5b": "SkirtHem",
+    "576eac3d-7a10-4710-b477-dbb0596e79b1": "SkirtHem",
+    "1e996f51-8139-4e18-93fb-23a236d90183": "RibSurface",
+    "8dc2b9e8-4c58-429a-9fcb-9ec463c61fcb": "RibSurface",
+    "8d28cbaf-01fa-4742-bfd9-70e9026a1563": "CoatSkirt",
+    "9ac9ae2d-570d-48c1-bd5c-7e2565b91581": "CoatSkirt",
+    "c62f8dec-5a0c-4333-89bc-0df2b6f88ff9": "Bodice",
+    "f73429c7-70ef-45f0-b08a-cf67e14c5ec1": "Bodice",
+    "42a1d496-7dca-4372-b12f-6f9076b8aaad": "HipSurface",
+    "744d3b6b-6492-497d-a2e9-2b0feb89840c": "NeckMount",
+    "6c15a079-c47c-4235-a764-3743c45c0549": "BlinkLidRight",
+    "3d201796-eacc-41b2-be1e-578b3e9c3eb9": "BlinkLidLeft",
+    "3e8da0bc-a221-4cd1-8fa9-14e02eec0908": "FaceEyeRight",
+    "81f12bb9-0e6c-4c9d-b394-7f74067068f8": "FaceEyeRight",
+    "102879db-6408-416a-9013-e3b5c9ae0e47": "FaceEyeRight",
+    "d0130eb6-56c7-4aa7-b8e5-bc7a268c9c29": "FaceEyeRight",
+    "8e947969-1607-4c78-a9ee-17a8716d8840": "FaceEyeLeft",
+    "d8bf1d6c-0dfe-4053-8bb6-222d0800a38e": "FaceEyeLeft",
+    "2df8e8ee-3839-4c32-80bf-eb8e65b0dd0a": "FaceEyeLeft",
+    "681a928c-12f7-43a4-abae-7b1a09977132": "FaceEyeLeft",
+    "9938e5f7-b1e1-42ee-909a-fb1c44c6159d": "HairFrontRight",
+    "e94488e5-ec90-4f58-a034-3494d1a75dc2": "HairFrontLeft",
+    "bc92f3a4-b920-4ff1-a4b4-9b8d1f6297f5": "NeckMount",
+    "4246859b-47ef-4e59-b746-58149f964d57": "FaceSurface",
+    "24e4ef66-63f7-4de2-90bb-a7dac49b7d4b": "FaceSurface"
+  },
+  "layerOverrides": {
+    "6602669b-f0ef-4fa4-9927-8af912b80032": {
+      "mesh": [
+        28,
+        30
+      ]
+    },
+    "467ebc66-a82b-40df-aa70-90771ed3530e": {
+      "mesh": [
+        16,
+        8
+      ],
+      "clip": {
+        "by": [
+          "744d3b6b-6492-497d-a2e9-2b0feb89840c"
+        ]
+      }
+    },
+    "a72017ec-82d4-4c8c-88cb-c81e3987e151": {
+      "mesh": [
+        26,
+        36
+      ]
+    },
+    "f183a91e-910b-4592-92f0-78608a35f9d7": {
+      "mesh": [
+        24,
+        32
+      ]
+    },
+    "5fc5355e-bede-4bfa-bbad-c2acf1c8f8ee": {
+      "mesh": [
+        16,
+        32
+      ]
+    },
+    "7d21ce68-f34f-4e68-be1b-066c61ff3b37": {
+      "mesh": [
+        14,
+        30
+      ]
+    },
+    "5179c156-476c-4f09-a1c3-845556c41085": {
+      "mesh": [
+        28,
+        44
+      ]
+    },
+    "082faa35-7954-4793-8873-83ad71ed13f9": {
+      "mesh": [
+        28,
+        44
+      ]
+    },
+    "78793aae-d473-41dc-b0b8-88b515be6b5c": {
+      "clip": {
+        "by": [
+          "6602669b-f0ef-4fa4-9927-8af912b80032"
+        ]
+      },
+      "mesh": [
+        14,
+        20
+      ]
+    },
+    "b60eb813-8887-4da1-b182-b15c43cae074": {
+      "clip": {
+        "by": [
+          "6602669b-f0ef-4fa4-9927-8af912b80032"
+        ]
+      },
+      "mesh": [
+        16,
+        20
+      ]
+    },
+    "d07794e5-dc08-46d8-817f-5f8c85856386": {
+      "mesh": [
+        26,
+        26
+      ],
+      "clip": {
+        "by": [
+          "6602669b-f0ef-4fa4-9927-8af912b80032"
+        ]
+      }
+    },
+    "7cf0d454-581f-4593-84e8-a6a2b6a94203": {
+      "mesh": [
+        16,
+        26
+      ],
+      "clip": {
+        "by": [
+          "6602669b-f0ef-4fa4-9927-8af912b80032"
+        ]
+      }
+    },
+    "f18f2412-20b9-4ba1-be89-ae9f61ca2baf": {
+      "mesh": [
+        20,
+        26
+      ],
+      "clip": {
+        "by": [
+          "6602669b-f0ef-4fa4-9927-8af912b80032"
+        ]
+      }
+    },
+    "3c83e287-e525-4c9b-baf9-b60059b7deb1": {
+      "mesh": [
+        32,
+        56
+      ]
+    },
+    "20ad902d-83f1-4eae-bae8-78ef7c5b1121": {
+      "mesh": [
+        32,
+        56
+      ]
+    },
+    "72e46c61-1947-451b-9ced-c52f5104e21c": {
+      "mesh": [
+        54,
+        60
+      ]
+    },
+    "45aee463-4f15-4682-ab5a-fb63a93f2b1c": {
+      "mesh": [
+        21,
+        75
+      ]
+    },
+    "8663bf4b-d654-40f1-acf6-39dec85c618b": {
+      "mesh": [
+        21,
+        64
+      ]
+    },
+    "d7d22fdf-9f56-41ab-aaeb-dc3e216e0a68": {
+      "mesh": [
+        21,
+        75
+      ]
+    },
+    "b28e7bd9-759f-47b8-aafb-a6e9d698a551": {
+      "mesh": [
+        21,
+        64
+      ]
+    },
+    "00b80f5a-c7f5-4199-a68b-34d6e8eb7c33": {
+      "mesh": [
+        26,
+        18
+      ]
+    },
+    "b77dab6f-d734-4587-ad9a-cd25e51f1b5c": {
+      "mesh": [
+        20,
+        20
+      ]
+    },
+    "4788fb8f-96b0-46fa-acda-39b8c2f4bd41": {
+      "mesh": [
+        20,
+        20
+      ]
+    },
+    "30eaf6c2-b6cc-4143-8b00-7b6bc127afb6": {
+      "mesh": [
+        12,
+        14
+      ]
+    },
+    "72f41971-0568-42e7-8788-32726f788d72": {
+      "mesh": [
+        12,
+        14
+      ]
+    },
+    "15c98617-2d46-459a-acb9-47dbbbcb2a04": {
+      "mesh": [
+        10,
+        10
+      ],
+      "clip": {
+        "by": [
+          "f183a91e-910b-4592-92f0-78608a35f9d7",
+          "5179c156-476c-4f09-a1c3-845556c41085",
+          "20ad902d-83f1-4eae-bae8-78ef7c5b1121"
+        ]
+      }
+    },
+    "03d59598-e66a-4a3b-a79c-aac886836272": {
+      "mesh": [
+        10,
+        10
+      ],
+      "clip": {
+        "by": [
+          "f183a91e-910b-4592-92f0-78608a35f9d7",
+          "5179c156-476c-4f09-a1c3-845556c41085",
+          "20ad902d-83f1-4eae-bae8-78ef7c5b1121"
+        ]
+      }
+    },
+    "035b578e-5f37-4fb5-963f-bcd17ecb2a2d": {
+      "mesh": [
+        12,
+        14
+      ]
+    },
+    "98fa818b-73d8-4f48-8857-2b612181c5b8": {
+      "clip": {
+        "by": [
+          "4788fb8f-96b0-46fa-acda-39b8c2f4bd41"
+        ]
+      },
+      "mesh": [
+        12,
+        13
+      ]
+    },
+    "59914a21-9779-4a95-a7ce-2390d6746eb4": {
+      "clip": {
+        "by": [
+          "b77dab6f-d734-4587-ad9a-cd25e51f1b5c"
+        ]
+      },
+      "mesh": [
+        12,
+        13
+      ]
+    },
+    "1bcbd6ce-365e-4c38-8411-0fc72421e64c": {
+      "mesh": [
+        44,
+        40
+      ]
+    },
+    "8b3444e2-1936-435a-8fd5-e70b851ab341": {
+      "mesh": [
+        32,
+        28
+      ]
+    },
+    "77e4b672-af29-48f8-b754-cd75c5272fd4": {
+      "mesh": [
+        24,
+        22
+      ]
+    },
+    "8761c153-8060-4553-b2ff-29a90f99b90a": {
+      "mesh": [
+        44,
+        28
+      ]
+    },
+    "36db54c0-0470-4087-a62d-ccc6407e6c9a": {
+      "mesh": [
+        60,
+        32
+      ]
+    },
+    "7d1e67a7-1560-4c37-b5b5-82ed75dbe7e9": {
+      "mesh": [
+        56,
+        30
+      ]
+    },
+    "65432093-19ab-489e-a45c-d5b5602c2ad2": {
+      "mesh": [
+        22,
+        96
+      ]
+    },
+    "f36c3fe2-08dd-4c53-a529-8cef571b38ea": {
+      "mesh": [
+        22,
+        96
+      ]
+    },
+    "16aa224e-de2f-4b54-947d-f208e19ce04f": {
+      "mesh": [
+        24,
+        48
+      ]
+    },
+    "2637084f-cff0-45a2-9dba-201f517f45f8": {
+      "mesh": [
+        24,
+        48
+      ]
+    },
+    "6d4f0a23-9565-451b-863e-b1acec4cd19e": {
+      "mesh": [
+        24,
+        10
+      ]
+    },
+    "a5252435-c3b4-48f6-85a3-af1a953a013e": {
+      "mesh": [
+        10,
+        30
+      ]
+    },
+    "7696a01e-7124-4444-b9c5-b94d7a8fcbf3": {
+      "mesh": [
+        10,
+        30
+      ]
+    },
+    "29df6e9e-76bc-418b-8231-419d162a5aae": {
+      "mesh": [
+        4,
+        14
+      ]
+    },
+    "bc7c660d-3b84-4b6a-8fa7-3543dde674ac": {
+      "mesh": [
+        4,
+        12
+      ]
+    },
+    "cb7d6be5-9e61-4196-b894-3d4e9ad0f76f": {
+      "mesh": [
+        4,
+        7
+      ]
+    },
+    "3ba9d980-c5bb-4f66-a066-68fdcc8c58f2": {
+      "mesh": [
+        4,
+        18
+      ]
+    },
+    "30902b88-2432-4150-8538-acff9a1e0688": {
+      "mesh": [
+        4,
+        18
+      ]
+    },
+    "cf2d1cf5-344c-4da7-8151-4e18350f275e": {
+      "mesh": [
+        40,
+        26
+      ],
+      "clip": {
+        "by": [
+          "65432093-19ab-489e-a45c-d5b5602c2ad2"
+        ]
+      }
+    },
+    "ee5c5e09-29ea-4868-8081-7f4c38ca7769": {
+      "mesh": [
+        52,
+        24
+      ],
+      "clip": {
+        "by": [
+          "36db54c0-0470-4087-a62d-ccc6407e6c9a"
+        ]
+      }
+    },
+    "1a62c8bd-b86b-434e-82a5-e88850257212": {
+      "mesh": [
+        14,
+        8
+      ],
+      "clip": {
+        "by": [
+          "8b3444e2-1936-435a-8fd5-e70b851ab341"
+        ]
+      }
+    },
+    "e12a19df-3ae9-4dbf-bc09-dfe951d76c01": {
+      "mesh": [
+        15,
+        9
+      ],
+      "clip": {
+        "by": [
+          "8b3444e2-1936-435a-8fd5-e70b851ab341"
+        ]
+      }
+    },
+    "fcc7c727-9431-4f6b-8bf3-8888c4b90ca5": {
+      "mesh": [
+        13,
+        19
+      ],
+      "clip": {
+        "by": [
+          "8b3444e2-1936-435a-8fd5-e70b851ab341"
+        ]
+      }
+    },
+    "f6162831-717b-4833-a7a0-a45b9a511736": {
+      "mesh": [
+        13,
+        18
+      ],
+      "clip": {
+        "by": [
+          "8b3444e2-1936-435a-8fd5-e70b851ab341"
+        ]
+      }
+    },
+    "cd71f960-327a-45d1-88a1-8c8ee55f425f": {
+      "mesh": [
+        16,
+        13
+      ],
+      "clip": {
+        "by": [
+          "17e06745-d235-456d-9d14-231f413a1a87"
+        ]
+      }
+    },
+    "d1daaf89-6ae8-4af8-8944-88154695bbd0": {
+      "mesh": [
+        16,
+        12
+      ],
+      "clip": {
+        "by": [
+          "b65ab275-910b-4b1c-9a67-dc1a1352e873"
+        ]
+      }
+    },
+    "8a054adb-c9c4-4d4b-a8bf-fac4c646eac3": {
+      "mesh": [
+        40,
+        32
+      ],
+      "clip": {
+        "by": [
+          "2637084f-cff0-45a2-9dba-201f517f45f8",
+          "16aa224e-de2f-4b54-947d-f208e19ce04f"
+        ]
+      }
+    },
+    "ce7d6f74-9a62-4b73-8dbf-bc7feafdb067": {
+      "mesh": [
+        12,
+        6
+      ],
+      "clip": {
+        "by": [
+          "901b9a57-dae3-4b29-9f33-0c70fb657d11",
+          "bcfe87a1-cc17-4fad-ac9f-1b30fa1dac0d",
+          "d8efba0c-cdf4-40c1-8883-8140db95ce61",
+          "2bc15255-9c52-4a74-bf7e-0cf0e7a505e7",
+          "7cdfbe49-9b40-4e90-8155-a78b3a41aa7c",
+          "9adffade-7ef9-488f-b93c-c1daa3317239"
+        ]
+      }
+    },
+    "8a5d3ee4-336f-4b99-a02c-4aa3c09ea7bd": {
+      "mesh": [
+        6,
+        7
+      ],
+      "clip": {
+        "by": [
+          "901b9a57-dae3-4b29-9f33-0c70fb657d11",
+          "bcfe87a1-cc17-4fad-ac9f-1b30fa1dac0d",
+          "d8efba0c-cdf4-40c1-8883-8140db95ce61",
+          "2bc15255-9c52-4a74-bf7e-0cf0e7a505e7"
+        ]
+      }
+    },
+    "a40320b5-2415-4d03-918b-bdef17d877de": {
+      "mesh": [
+        13,
+        7
+      ],
+      "clip": {
+        "by": [
+          "e01990fa-1b4a-4b11-ad9b-49ef60869460",
+          "76d2a9ea-485c-44d8-9133-d876f03316c4",
+          "0b199a52-e3f6-49c9-abae-3ab8689ff0b8",
+          "51441c0f-f0a9-47c0-9fe4-d4dbab6898d3",
+          "5d3e1ea6-bf6f-4f3b-99c9-fa07dc6ff058",
+          "269a9bed-a8dc-49e9-bf46-a0afd956d732"
+        ]
+      }
+    },
+    "4c41f111-b7ce-470e-a5b1-71cab0ca99f6": {
+      "mesh": [
+        6,
+        8
+      ],
+      "clip": {
+        "by": [
+          "e01990fa-1b4a-4b11-ad9b-49ef60869460",
+          "76d2a9ea-485c-44d8-9133-d876f03316c4",
+          "0b199a52-e3f6-49c9-abae-3ab8689ff0b8",
+          "51441c0f-f0a9-47c0-9fe4-d4dbab6898d3"
+        ]
+      }
+    },
+    "cefe6437-2d69-4291-b824-0d846903f714": {
+      "mesh": [
+        16,
+        15
+      ],
+      "clip": {
+        "by": [
+          "36db54c0-0470-4087-a62d-ccc6407e6c9a"
+        ]
+      }
+    },
+    "b10e3391-1c37-4ce3-9651-2826e0485b23": {
+      "mesh": [
+        20,
+        20
+      ],
+      "clip": {
+        "by": [
+          "16aa224e-de2f-4b54-947d-f208e19ce04f"
+        ]
+      }
+    },
+    "d727d3b2-4259-4332-a6d4-a1ddcf5d1acf": {
+      "mesh": [
+        20,
+        20
+      ],
+      "clip": {
+        "by": [
+          "2637084f-cff0-45a2-9dba-201f517f45f8"
+        ]
+      }
+    },
+    "0cf11f68-754e-40b8-bf10-6b9203cc6c7a": {
+      "mesh": [
+        40,
+        14
+      ],
+      "clip": {
+        "by": [
+          "8761c153-8060-4553-b2ff-29a90f99b90a"
+        ]
+      }
+    },
+    "a7ed4170-036c-4b07-bf94-4fe5ff151d81": {
+      "mesh": [
+        8,
+        16
+      ],
+      "clip": {
+        "by": [
+          "17e06745-d235-456d-9d14-231f413a1a87"
+        ]
+      }
+    },
+    "59cfbcc7-8841-411a-99dd-9f083ef03187": {
+      "mesh": [
+        8,
+        16
+      ],
+      "clip": {
+        "by": [
+          "b65ab275-910b-4b1c-9a67-dc1a1352e873"
+        ]
+      }
+    },
+    "6c8b575a-7c53-4a1c-b1f2-f11040f39a65": {
+      "mesh": [
+        36,
+        26
+      ],
+      "clip": {
+        "by": [
+          "f36c3fe2-08dd-4c53-a529-8cef571b38ea"
+        ]
+      }
+    },
+    "3918e73f-433c-4953-8386-62f3befe8acb": {
+      "mesh": [
+        13,
+        13
+      ],
+      "clip": {
+        "by": [
+          "8761c153-8060-4553-b2ff-29a90f99b90a"
+        ]
+      }
+    },
+    "3aa77ddb-83ff-402d-92b3-899ca5f70ce2": {
+      "mesh": [
+        8,
+        10
+      ],
+      "clip": {
+        "by": [
+          "8761c153-8060-4553-b2ff-29a90f99b90a"
+        ]
+      }
+    },
+    "127028c2-35b8-4ff8-ab60-deb73d3817bc": {
+      "mesh": [
+        8,
+        10
+      ],
+      "clip": {
+        "by": [
+          "36db54c0-0470-4087-a62d-ccc6407e6c9a"
+        ]
+      }
+    },
+    "f4d2ef02-0626-4631-b3f2-ddd0f307438a": {
+      "mesh": [
+        6,
+        11
+      ],
+      "clip": {
+        "by": [
+          "8761c153-8060-4553-b2ff-29a90f99b90a"
+        ]
+      }
+    },
+    "31e88a10-d6dd-4cfa-b309-bbd770fca4a1": {
+      "mesh": [
+        6,
+        11
+      ],
+      "clip": {
+        "by": [
+          "321f6166-fc4c-499d-aec0-6b5f9b469c02"
+        ]
+      }
+    },
+    "c0e66ca6-3c27-44cb-b405-d55abb90f106": {
+      "mesh": [
+        6,
+        11
+      ],
+      "clip": {
+        "by": [
+          "36db54c0-0470-4087-a62d-ccc6407e6c9a"
+        ]
+      }
+    },
+    "4860ee5b-b3bf-43f0-947b-e6bc3800d01b": {
+      "mesh": [
+        6,
+        6
+      ],
+      "clip": {
+        "by": [
+          "8761c153-8060-4553-b2ff-29a90f99b90a"
+        ]
+      }
+    },
+    "411e213b-1631-4a56-8770-b09efb91cfe7": {
+      "mesh": [
+        6,
+        13
+      ],
+      "clip": {
+        "by": [
+          "1bcbd6ce-365e-4c38-8411-0fc72421e64c"
+        ]
+      }
+    },
+    "86ad988f-682a-403c-8701-1a8bc0fbb9b5": {
+      "mesh": [
+        6,
+        10
+      ],
+      "clip": {
+        "by": [
+          "1bcbd6ce-365e-4c38-8411-0fc72421e64c"
+        ]
+      }
+    },
+    "c31f592a-26ae-45ab-ab27-a823610382ab": {
+      "mesh": [
+        6,
+        6
+      ],
+      "clip": {
+        "by": [
+          "1bcbd6ce-365e-4c38-8411-0fc72421e64c"
+        ]
+      }
+    },
+    "f9889103-4901-481e-8e77-f02606f3610a": {
+      "mesh": [
+        6,
+        23
+      ],
+      "clip": {
+        "by": [
+          "8761c153-8060-4553-b2ff-29a90f99b90a"
+        ]
+      }
+    },
+    "dfc03d27-6921-4a2f-8f7b-e77b097bc5df": {
+      "mesh": [
+        6,
+        23
+      ],
+      "clip": {
+        "by": [
+          "8761c153-8060-4553-b2ff-29a90f99b90a"
+        ]
+      }
+    },
+    "2d4f085b-12bb-4097-8827-004855fc38f4": {
+      "mesh": [
+        6,
+        23
+      ],
+      "clip": {
+        "by": [
+          "77e4b672-af29-48f8-b754-cd75c5272fd4"
+        ]
+      }
+    },
+    "d6951ef5-22c9-4ff6-be70-d0b25e85be26": {
+      "mesh": [
+        6,
+        23
+      ],
+      "clip": {
+        "by": [
+          "77e4b672-af29-48f8-b754-cd75c5272fd4"
+        ]
+      }
+    },
+    "b5d2b466-2c3c-40c8-bf89-bb457746e768": {
+      "clip": {
+        "by": [
+          "65432093-19ab-489e-a45c-d5b5602c2ad2"
+        ]
+      },
+      "mesh": [
+        21,
+        42
+      ],
+      "blendMode": "multiply"
+    },
+    "6e31bd26-7d95-4f0a-a580-bbd8a6eec8b4": {
+      "clip": {
+        "by": [
+          "f36c3fe2-08dd-4c53-a529-8cef571b38ea"
+        ]
+      },
+      "mesh": [
+        20,
+        42
+      ],
+      "blendMode": "multiply"
+    },
+    "b2da61fc-1b3d-438f-9648-d8fecc0bff87": {
+      "clip": {
+        "by": [
+          "16aa224e-de2f-4b54-947d-f208e19ce04f"
+        ]
+      },
+      "mesh": [
+        23,
+        45
+      ],
+      "blendMode": "multiply"
+    },
+    "40b953ca-4a02-44ac-b491-68d03bb7e6f6": {
+      "clip": {
+        "by": [
+          "2637084f-cff0-45a2-9dba-201f517f45f8"
+        ]
+      },
+      "mesh": [
+        22,
+        43
+      ],
+      "blendMode": "multiply"
+    },
+    "b3d28e08-ff13-481c-9599-018adc1875d4": {
+      "clip": {
+        "by": [
+          "8761c153-8060-4553-b2ff-29a90f99b90a"
+        ]
+      },
+      "mesh": [
+        26,
+        26
+      ],
+      "blendMode": "multiply"
+    },
+    "15eed437-241d-4958-922c-f92a03b97324": {
+      "clip": {
+        "by": [
+          "8761c153-8060-4553-b2ff-29a90f99b90a"
+        ]
+      },
+      "mesh": [
+        18,
+        26
+      ],
+      "blendMode": "multiply"
+    },
+    "2456c973-9d12-448f-a634-4ac4123d86c8": {
+      "clip": {
+        "by": [
+          "8761c153-8060-4553-b2ff-29a90f99b90a"
+        ]
+      },
+      "mesh": [
+        44,
+        26
+      ],
+      "blendMode": "multiply"
+    },
+    "c10b52d9-7b63-4b52-b445-95c5cedd060a": {
+      "clip": {
+        "by": [
+          "36db54c0-0470-4087-a62d-ccc6407e6c9a"
+        ]
+      },
+      "mesh": [
+        30,
+        29
+      ],
+      "blendMode": "multiply"
+    },
+    "65f3b70d-b84e-453d-86bd-4d01d2e02c5b": {
+      "clip": {
+        "by": [
+          "36db54c0-0470-4087-a62d-ccc6407e6c9a"
+        ]
+      },
+      "mesh": [
+        30,
+        29
+      ],
+      "blendMode": "multiply"
+    },
+    "576eac3d-7a10-4710-b477-dbb0596e79b1": {
+      "clip": {
+        "by": [
+          "36db54c0-0470-4087-a62d-ccc6407e6c9a"
+        ]
+      },
+      "mesh": [
+        61,
+        29
+      ],
+      "blendMode": "multiply"
+    },
+    "1e996f51-8139-4e18-93fb-23a236d90183": {
+      "clip": {
+        "by": [
+          "8b3444e2-1936-435a-8fd5-e70b851ab341"
+        ]
+      },
+      "mesh": [
+        14,
+        22
+      ],
+      "blendMode": "multiply"
+    },
+    "8dc2b9e8-4c58-429a-9fcb-9ec463c61fcb": {
+      "clip": {
+        "by": [
+          "8b3444e2-1936-435a-8fd5-e70b851ab341"
+        ]
+      },
+      "mesh": [
+        14,
+        22
+      ],
+      "blendMode": "multiply"
+    },
+    "8d28cbaf-01fa-4742-bfd9-70e9026a1563": {
+      "clip": {
+        "by": [
+          "1bcbd6ce-365e-4c38-8411-0fc72421e64c"
+        ]
+      },
+      "mesh": [
+        21,
+        35
+      ],
+      "blendMode": "multiply"
+    },
+    "9ac9ae2d-570d-48c1-bd5c-7e2565b91581": {
+      "clip": {
+        "by": [
+          "1bcbd6ce-365e-4c38-8411-0fc72421e64c"
+        ]
+      },
+      "mesh": [
+        21,
+        35
+      ],
+      "blendMode": "multiply"
+    },
+    "c62f8dec-5a0c-4333-89bc-0df2b6f88ff9": {
+      "clip": {
+        "by": [
+          "77e4b672-af29-48f8-b754-cd75c5272fd4"
+        ]
+      },
+      "mesh": [
+        11,
+        18
+      ],
+      "blendMode": "multiply"
+    },
+    "f73429c7-70ef-45f0-b08a-cf67e14c5ec1": {
+      "clip": {
+        "by": [
+          "77e4b672-af29-48f8-b754-cd75c5272fd4"
+        ]
+      },
+      "mesh": [
+        11,
+        18
+      ],
+      "blendMode": "multiply"
+    },
+    "42a1d496-7dca-4372-b12f-6f9076b8aaad": {
+      "mesh": [
+        8,
+        6
+      ]
+    },
+    "6c15a079-c47c-4235-a764-3743c45c0549": {
+      "mesh": [
+        48,
+        8
+      ]
+    },
+    "37352e3e-79a9-4647-ad28-23ac4cbd0081": {
+      "mesh": [
+        48,
+        8
+      ]
+    },
+    "3d201796-eacc-41b2-be1e-578b3e9c3eb9": {
+      "mesh": [
+        48,
+        8
+      ]
+    },
+    "2864e1b7-16d0-47b6-9fa5-3d2d97e6cc52": {
+      "mesh": [
+        48,
+        8
+      ]
+    },
+    "2ec446b2-7c45-4618-a2cc-4072317b5804": {
+      "mesh": [
+        12,
+        2
+      ]
+    },
+    "92d04d71-7369-498e-b450-d300d50919a1": {
+      "mesh": [
+        12,
+        2
+      ]
+    },
+    "fcdaeac2-ceae-410d-ab10-d240790917b5": {
+      "mesh": [
+        32,
+        6
+      ]
+    },
+    "504b8214-f69c-4ac4-a44b-9538b445a1db": {
+      "mesh": [
+        40,
+        8
+      ]
+    },
+    "3e8da0bc-a221-4cd1-8fa9-14e02eec0908": {
+      "mesh": [
+        16,
+        6
+      ]
+    },
+    "de379739-4579-4e90-a7ac-5a070e7868bd": {
+      "mesh": [
+        40,
+        8
+      ]
+    },
+    "e0d71e01-3114-43ef-bb29-d2b86bb2e65f": {
+      "mesh": [
+        32,
+        6
+      ]
+    },
+    "6eada706-6f3b-41d1-b15c-0b3e96499234": {
+      "mesh": [
+        40,
+        8
+      ]
+    },
+    "8e947969-1607-4c78-a9ee-17a8716d8840": {
+      "mesh": [
+        16,
+        6
+      ]
+    },
+    "3ea88526-af44-45ac-b4c1-0140ed68e56d": {
+      "mesh": [
+        40,
+        8
+      ]
+    },
+    "2d97a4df-f8f3-4373-8e80-b68166f92bfd": {
+      "mesh": [
+        46,
+        8
+      ]
+    },
+    "527c273c-abc3-4b34-8283-eb6358a54f34": {
+      "mesh": [
+        46,
+        24
+      ]
+    },
+    "b1d43188-5e51-4771-b702-9c42edef9e3a": {
+      "mesh": [
+        32,
+        8
+      ]
+    },
+    "8829ef52-671d-4376-839f-5ab6041e85dc": {
+      "mesh": [
+        18,
+        4
+      ]
+    },
+    "d4b06539-338d-4189-b21b-b98a26c9aa92": {
+      "mesh": [
+        30,
+        8
+      ]
+    },
+    "d9adc1cf-8989-448b-9558-992dd2e1e21f": {
+      "mesh": [
+        32,
+        16
+      ]
+    },
+    "321f6166-fc4c-499d-aec0-6b5f9b469c02": {
+      "mesh": [
+        10,
+        16
+      ]
+    },
+    "fe411807-fe69-4668-9198-31acf5e63cba": {
+      "mesh": [
+        7,
+        10
+      ]
+    },
+    "647d19b5-8aea-4cd7-93a6-7c70f18e584b": {
+      "mesh": [
+        7,
+        10
+      ]
+    },
+    "b65ab275-910b-4b1c-9a67-dc1a1352e873": {
+      "mesh": [
+        10,
+        16
+      ]
+    },
+    "17e06745-d235-456d-9d14-231f413a1a87": {
+      "mesh": [
+        10,
+        16
+      ]
+    },
+    "c5972084-ee61-4ee2-a70c-ad99032d8729": {
+      "mesh": [
+        12,
+        12
+      ]
+    },
+    "be5e222b-fe24-43a1-bc27-e230cbe0c922": {
+      "mesh": [
+        12,
+        12
+      ]
+    },
+    "e3787edb-fab7-4dc0-aed4-89ca893d4799": {
+      "mesh": [
+        7,
+        14
+      ]
+    },
+    "33af809d-a590-4c61-badf-b067a3c0bb28": {
+      "mesh": [
+        7,
+        14
+      ]
+    },
+    "712f32c3-be8b-4b49-86b4-f52bc3620466": {
+      "mesh": [
+        8,
+        10
+      ]
+    },
+    "dc4dc611-a060-46a6-ace9-23443a39a649": {
+      "mesh": [
+        6,
+        9
+      ]
+    },
+    "2bb44abc-94e5-45d2-a851-51feb7b97d00": {
+      "mesh": [
+        8,
+        14
+      ]
+    },
+    "d1e6f66a-7f6d-4aea-a1ac-d352faaac807": {
+      "mesh": [
+        10,
+        14
+      ]
+    },
+    "9938e5f7-b1e1-42ee-909a-fb1c44c6159d": {
+      "mesh": [
+        14,
+        20
+      ],
+      "clip": {
+        "by": [
+          "7a6c1bd8-725e-48fd-a9e1-78cdf96d8b7b"
+        ]
+      }
+    },
+    "e94488e5-ec90-4f58-a034-3494d1a75dc2": {
+      "mesh": [
+        16,
+        20
+      ],
+      "clip": {
+        "by": [
+          "22a97945-4cbd-4e80-9021-c84efbfa2c39"
+        ]
+      }
+    },
+    "4246859b-47ef-4e59-b746-58149f964d57": {
+      "mesh": [
+        28,
+        30
+      ],
+      "clip": {
+        "by": [
+          "bc92f3a4-b920-4ff1-a4b4-9b8d1f6297f5"
+        ],
+        "invert": true
+      }
+    },
+    "24e4ef66-63f7-4de2-90bb-a7dac49b7d4b": {
+      "mesh": [
+        48,
+        20
+      ],
+      "blendMode": "multiply",
+      "clip": {
+        "by": [
+          "bc92f3a4-b920-4ff1-a4b4-9b8d1f6297f5"
+        ]
+      }
+    },
+    "bc92f3a4-b920-4ff1-a4b4-9b8d1f6297f5": {
+      "mesh": [
+        48,
+        4
+      ]
+    }
+  }
+}

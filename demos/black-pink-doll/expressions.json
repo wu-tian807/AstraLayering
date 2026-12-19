@@ -1,0 +1,78 @@
+{
+  "version": 1,
+  "kind": "expressions",
+  "expressions": [
+    {
+      "id": "smile",
+      "name": "微笑",
+      "defaultActive": false,
+      "source": "smile"
+    },
+    {
+      "id": "happy",
+      "name": "大笑",
+      "defaultActive": false,
+      "source": "happy"
+    },
+    {
+      "id": "wink",
+      "name": "眨眼",
+      "defaultActive": false,
+      "source": "wink"
+    },
+    {
+      "id": "smug",
+      "name": "得意",
+      "defaultActive": false,
+      "source": "smug"
+    },
+    {
+      "id": "angry",
+      "name": "生气",
+      "defaultActive": false,
+      "source": "angry"
+    },
+    {
+      "id": "sad",
+      "name": "委屈",
+      "defaultActive": false,
+      "source": "sad"
+    },
+    {
+      "id": "pout",
+      "name": "嘟嘴",
+      "defaultActive": false,
+      "source": "pout"
+    },
+    {
+      "id": "surprised",
+      "name": "惊讶",
+      "defaultActive": false,
+      "source": "surprised"
+    },
+    {
+      "id": "confused",
+      "name": "疑惑",
+      "defaultActive": false,
+      "source": "confused"
+    },
+    {
+      "id": "focused",
+      "name": "专注",
+      "defaultActive": false,
+      "source": "focused"
+    },
+    {
+      "id": "sleepy",
+      "name": "困倦",
+      "defaultActive": false,
+      "source": "sleepy"
+    },
+    {
+      "id": "shy",
+      "name": "害羞",
+      "defaultActive": false,
+      "source": "shy"
+    }
+  ]
+}

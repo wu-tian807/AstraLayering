@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { strToU8, unzipSync, zipSync } from 'fflate';
+import { chromium } from 'playwright';
 import sharp from 'sharp';
 import { fixtureTracking } from '../../shared/tests/tracking-fixture.ts';
 import { seedBodyDrives } from '../../body-nine-axis/body-drives.ts';
@@ -17,6 +18,7 @@ import type { Motion3Document, NodePoseForm, StepSnapshot } from '../../shared/d
 import { buildCubismIR, normalizeDrawOrders } from '../ir-builder.ts';
 import { lowerModelForMoc3V5, packageRuntime, runtimeVtube } from '../export-cubism.ts';
 import { prepareRigPoses } from '../rig-poses.ts';
+import { runtimeIcon } from '../runtime-icon.ts';
 import { readCubismSources, type Diagnostic } from '../sources.ts';
 import { runCubismWasm } from '../wasm-runner.ts';
 
@@ -160,21 +162,23 @@ test('completed v3 KRA, group masking, native parameters and physics reach the C
   for (const asset of ir.model.assets) asset.bytes = png.length;
   const textures = ir.model.assets.map(() => png);
   const request = { name: 'physics', model: ir.model };
-  const blocked = await runCubismWasm({ ...request, format: 'cmo3', operation: 'encode' }, textures);
-  assert.ok(blocked.diagnostics?.some(item => item.code === 'PHYSICS_Y'));
-  assert.equal(blocked.bytes.length, 0);
-  // Separate supported CMO3 fixture. The runtime model below still has the Y channel.
-  const editable = structuredClone(ir.model);
-  const fringe = editable.physics!.data.settings.find(group => group.external_id === 'fringe')!;
-  fringe.inputs = fringe.inputs.filter(input => input.kind !== 'Y');
-  const cmo = await runCubismWasm({ ...request, model: editable, format: 'cmo3', operation: 'encode' }, textures);
-  const cmoRead = await runCubismWasm<{ physicsGroups: unknown; blendShapes: number; blendConstraints: number }>(
-    { operation: 'roundtrip', format: 'cmo3', name: '' }, [cmo.bytes],
-  );
-  assert.equal((cmoRead.physicsGroups as unknown[]).length, driven.physics!.groups.length);
-  assert.deepEqual((cmoRead.physicsGroups as unknown[]).slice(-1), [{ id: 'fringe', inputs: 1, outputs: 1, vertices: 2 }]);
-  assert.equal(cmoRead.blendShapes, 2);
-  assert.equal(cmoRead.blendConstraints, 2);
+  await t.test('cmo3 physics channels', async () => {
+    const blocked = await runCubismWasm({ ...request, format: 'cmo3', operation: 'encode' }, textures);
+    assert.ok(blocked.diagnostics?.some(item => item.code === 'PHYSICS_Y'));
+    assert.equal(blocked.bytes.length, 0);
+    // Separate supported CMO3 fixture. The runtime model below still has the Y channel.
+    const editable = structuredClone(ir.model);
+    const fringe = editable.physics!.data.settings.find(group => group.external_id === 'fringe')!;
+    fringe.inputs = fringe.inputs.filter(input => input.kind !== 'Y');
+    const cmo = await runCubismWasm({ ...request, model: editable, format: 'cmo3', operation: 'encode' }, textures);
+    const cmoRead = await runCubismWasm<{ physicsGroups: unknown; blendShapes: number; blendConstraints: number }>(
+      { operation: 'roundtrip', format: 'cmo3', name: '' }, [cmo.bytes],
+    );
+    assert.equal((cmoRead.physicsGroups as unknown[]).length, driven.physics!.groups.length);
+    assert.deepEqual((cmoRead.physicsGroups as unknown[]).slice(-1), [{ id: 'fringe', inputs: 1, outputs: 1, vertices: 2 }]);
+    assert.equal(cmoRead.blendShapes, 2);
+    assert.equal(cmoRead.blendConstraints, 2);
+  });
   lowerModelForMoc3V5(request.model);
   const moc = await runCubismWasm({ ...request, format: 'moc3', operation: 'encode' }, textures);
   assert.equal(moc.bytes.toString('ascii', 0, 4), 'MOC3');
@@ -184,7 +188,7 @@ test('completed v3 KRA, group masking, native parameters and physics reach the C
   );
   assert.equal(mocRead.blendConstraints, 2);
   for (const asset of ir.model.assets) ir.pngs.set(asset.id, png);
-  const zip = unzipSync(packageRuntime('physics', ir, moc).bytes);
+  const zip = unzipSync(packageRuntime('physics', ir, moc, png).bytes);
   const json = (path: string) => JSON.parse(Buffer.from(zip[path]).toString());
   const idleFile = 'animations/idle.motion3.json', waveFile = 'animations/wave.motion3.json';
   assert.equal(json(idleFile).Meta.Duration, 4);
@@ -201,6 +205,24 @@ test('completed v3 KRA, group masking, native parameters and physics reach the C
   const vts = json('physics.vtube.json');
   const depth = driven.vtube.ParameterSettings.findIndex(s => s.Input === 'FacePositionZ');
   assert.equal(vts.ParameterSettings[depth]?.OutputLive2D, 'ParamBodyPosZ');
+  assert.equal(vts.FileReferences.Icon, 'icon.png');
+  assert.deepEqual(Buffer.from(zip[vts.FileReferences.Icon]), png);
+  await t.test('Chromium 启动失败时仍交付 MOC3，不引用图标或改用 KRA 合成图', async t => {
+    const launch = t.mock.method(chromium, 'launch', async () => { throw Error('Chromium unavailable'); });
+    const icon = await runtimeIcon(sources, new Map());
+    assert.equal(launch.mock.callCount(), 1);
+    assert.equal(icon, undefined);
+    const result = packageRuntime('physics', ir, moc, icon);
+    assert.ok(result.report.ok && result.report.diagnostics.some(item => item.code === 'ICON_SKIPPED'));
+    const files = unzipSync(result.bytes);
+    assert.ok(!('icon.png' in files));
+    assert.deepEqual(JSON.parse(Buffer.from(files['physics.vtube.json']).toString()),
+      { ...vts, FileReferences: { ...vts.FileReferences, Icon: '' } });
+    for (const [path, bytes] of Object.entries(zip)) {
+      if (path !== 'icon.png' && path !== 'physics.vtube.json') assert.deepEqual(files[path], bytes, path);
+    }
+    assert.throws(() => packageRuntime('physics', ir, { ...moc, bytes: Buffer.alloc(0) }, icon), /MOC3/);
+  });
   assert.equal(vts.FileReferences.IdleAnimation, 'idle.motion3.json');
   assert.deepEqual(vts.Hotkeys[0], existing);
   assert.equal(vts.Hotkeys[1].Action, 'TriggerAnimation');
@@ -250,6 +272,51 @@ test('completed v3 KRA, group masking, native parameters and physics reach the C
   const native = await runCubismWasm({ ...request, model: hybridModel, format: 'moc3', operation: 'encode' }, textures);
   assert.equal(native.bytes[4], 5);
   assert.ok(native.bytes.includes(Buffer.from(roll.runtimeId + '\0')));
+
+  // A moving aperture and its contents must share the same native root even
+  // when an independent BlendShape changes the pivot in parent coordinates.
+  const offset = structuredClone(rotated);
+  offset.parameters.parameters.push({ id: 'Offset', min: -1, max: 1, default: 0 });
+  offset.parameters.bindings.push({ id: 'offset', mode: 'blend', source: 'motion',
+    axes: [{ parameterId: 'Offset', keys: [-1, 0, 1] }], baseKeyIndex: 1,
+    keyforms: { 0: 'rest', 1: 'rest', 2: 'offset' } });
+  offset.forms.get('motion')!.poses.offset = { Roll: { rotation: { translate: [8, 3], angle: 2, scale: 1.1 } } };
+  for (const kind of ['rotation', 'warp'] as const) {
+    if (kind === 'warp') {
+      offset.deformers.deformers[1] = { id: 'Roll', kind, parent: null, bbox: [0, 0, 64, 64], quad: true };
+      Object.assign(offset.forms.get('motion')!.poses, {
+        negative: { Roll: shift(-2) }, positive: { Roll: shift(2) }, offset: { Roll: shift(8) },
+      });
+    }
+    const plan = prepareRigPoses(offset, [], 'hybrid');
+    const panel: typeof hairMesh = { ...localHair, morphs: [] }, aperture: typeof maskMesh = { ...localMask, morphs: [] };
+    plan.bake(new Map([
+      [hair, { ...target, bounds: [...target.bounds], paintBounds: [...target.paintBounds], mesh: panel, groupMask: false }],
+      [mask, { ...target, bounds: [...target.bounds], paintBounds: [...target.paintBounds], mesh: aperture, groupMask: true, anchor: hair, hidden: true }],
+    ]), true);
+    const parent = plan.deformers[0];
+    assert.equal(parent.kind, kind);
+    assert.equal(panel.parentId, parent.id);
+    assert.equal(aperture.parentId, parent.id);
+    assert.equal(parent.forms.length, 3);
+    const parameter = plan.parameters.find(p => p.runtime_id === 'Offset')!.id;
+    assert.equal(parent.morphs?.[0].parameter, parameter);
+    assert.ok([panel, aperture].every(m => m.morphs.every(morph => morph.parameter !== parameter)));
+    if (parent.kind === 'rotation') {
+      const delta = parent.morphs![0].deltas[2];
+      assert.deepEqual(delta.origin, [8, -3]);
+      assert.ok(Math.abs(delta.angle + 2) < 1e-6 && Math.abs(delta.scale - 0.1) < 1e-6);
+    } else {
+      assert.deepEqual(panel.vertices[0], [0, 0]);
+      assert.deepEqual(parent.morphs![0].deltas[2], Array(4).fill([8, 0]));
+    }
+    const model = { ...hybridModel, meshes: [panel, aperture], parameters: plan.parameters,
+      deformers: plan.deformers, physics: plan.physics?.persistent };
+    const { bytes } = await runCubismWasm({ ...request, model, format: 'moc3', operation: 'encode' }, textures);
+    assert.equal(bytes[4], 5);
+    const counts = bytes.readUInt32LE(64);
+    assert.equal(bytes.readUInt32LE(counts + 4 * (kind === 'rotation' ? 33 : 27)), 1);
+  }
 
   // Multiple independent fades must not turn into a product of opacity and motion keys.
   const fading = structuredClone(snapshot);
@@ -509,6 +576,18 @@ test('Cubism uses the completed model even when current parameters are missing o
   assert.equal(sources.document, assembly);
   assert.equal(sources.rig?.parameters.bindings[0].id, 'headXY');
   assert.ok(sources.rig?.forms.has('head-xy'));
+  const files = ['character.kra', 'deformers.json', 'parameters.json', 'forms/head-xy.json'];
+  const archive = { ...task.state, archive: true };
+  const manifest = () => writeFile(join(root, 'manifest.json'), JSON.stringify({
+    format: 'live2d-export', files: Object.fromEntries(files.map(path => [path, {}])),
+  }));
+  await manifest();
+  await writeFile(join(root, 'motions.json'), 'unlisted draft');
+  assert.deepEqual((await readCubismSources(root, archive)).rig?.parameters, sources.rig?.parameters);
+  files.pop();
+  await manifest();
+  await assert.rejects(readCubismSources(root, archive), /published snapshot/);
+  await rm(join(root, 'motions.json'));
   await rm(join(root, 'parameters.json'));
   const saved = await readCubismSources(root, task.state);
   assert.deepEqual(saved.rig?.parameters, sources.rig?.parameters);

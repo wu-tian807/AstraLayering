@@ -1,0 +1,5982 @@
+{
+  "fps": 60,
+  "gravity": [
+    0,
+    1
+  ],
+  "wind": [
+    0,
+    0
+  ],
+  "version": 2,
+  "kind": "physics3",
+  "groups": [
+    {
+      "id": "BodyDrivePosX",
+      "normalization": {
+        "position": {
+          "minimum": -1,
+          "default": 0,
+          "maximum": 1
+        },
+        "angle": {
+          "minimum": -10,
+          "maximum": 10,
+          "default": 0
+        }
+      },
+      "inputs": [
+        {
+          "param": "ParamBodyPosInputX",
+          "type": "angle",
+          "weight": 100
+        },
+        {
+          "param": "ParamBodyPosInputX",
+          "type": "x",
+          "weight": 36
+        }
+      ],
+      "vertices": [
+        {
+          "position": [
+            0,
+            0
+          ],
+          "mobility": 1,
+          "delay": 1,
+          "acceleration": 1,
+          "radius": 0
+        },
+        {
+          "position": [
+            0,
+            7
+          ],
+          "mobility": 0.77,
+          "delay": 1,
+          "acceleration": 1,
+          "radius": 7
+        }
+      ],
+      "outputs": [
+        {
+          "param": "ParamBodyPosX",
+          "type": "angle",
+          "vertexIndex": 1,
+          "scale": 57.29577951308232,
+          "weight": 100
+        }
+      ]
+    },
+    {
+      "id": "HeadDriveX",
+      "normalization": {
+        "position": {
+          "minimum": -1,
+          "default": 0,
+          "maximum": 1
+        },
+        "angle": {
+          "minimum": -30,
+          "maximum": 30,
+          "default": 0
+        }
+      },
+      "inputs": [
+        {
+          "param": "ParamHeadInputX",
+          "type": "angle",
+          "weight": 100
+        }
+      ],
+      "vertices": [
+        {
+          "position": [
+            0,
+            0
+          ],
+          "mobility": 1,
+          "delay": 1,
+          "acceleration": 1,
+          "radius": 0
+        },
+        {
+          "position": [
+            0,
+            0.85
+          ],
+          "mobility": 0.4,
+          "delay": 1,
+          "acceleration": 2,
+          "radius": 0.85
+        }
+      ],
+      "outputs": [
+        {
+          "param": "ParamAngleX",
+          "type": "angle",
+          "vertexIndex": 1,
+          "scale": 57.29577951308232,
+          "weight": 100
+        }
+      ]
+    },
+    {
+      "id": "HeadDriveY",
+      "normalization": {
+        "position": {
+          "minimum": -1,
+          "default": 0,
+          "maximum": 1
+        },
+        "angle": {
+          "minimum": -25,
+          "maximum": 25,
+          "default": 0
+        }
+      },
+      "inputs": [
+        {
+          "param": "ParamHeadInputY",
+          "type": "angle",
+          "weight": 100
+        }
+      ],
+      "vertices": [
+        {
+          "position": [
+            0,
+            0
+          ],
+          "mobility": 1,
+          "delay": 1,
+          "acceleration": 1,
+          "radius": 0
+        },
+        {
+          "position": [
+            0,
+            0.85
+          ],
+          "mobility": 0.4,
+          "delay": 1,
+          "acceleration": 2,
+          "radius": 0.85
+        }
+      ],
+      "outputs": [
+        {
+          "param": "ParamAngleY",
+          "type": "angle",
+          "vertexIndex": 1,
+          "scale": 57.29577951308232,
+          "weight": 100
+        }
+      ]
+    },
+    {
+      "id": "HeadDriveZ",
+      "normalization": {
+        "position": {
+          "minimum": -1,
+          "default": 0,
+          "maximum": 1
+        },
+        "angle": {
+          "minimum": -30,
+          "maximum": 30,
+          "default": 0
+        }
+      },
+      "inputs": [
+        {
+          "param": "ParamHeadInputZ",
+          "type": "angle",
+          "weight": 100
+        }
+      ],
+      "vertices": [
+        {
+          "position": [
+            0,
+            0
+          ],
+          "mobility": 1,
+          "delay": 1,
+          "acceleration": 1,
+          "radius": 0
+        },
+        {
+          "position": [
+            0,
+            0.85
+          ],
+          "mobility": 0.4,
+          "delay": 1,
+          "acceleration": 2,
+          "radius": 0.85
+        }
+      ],
+      "outputs": [
+        {
+          "param": "ParamAngleZ",
+          "type": "angle",
+          "vertexIndex": 1,
+          "scale": 57.29577951308232,
+          "weight": 100
+        }
+      ]
+    },
+    {
+      "id": "BodyDriveX",
+      "normalization": {
+        "position": {
+          "minimum": -1,
+          "default": 0,
+          "maximum": 1
+        },
+        "angle": {
+          "minimum": -10,
+          "maximum": 10,
+          "default": 0
+        }
+      },
+      "inputs": [
+        {
+          "param": "ParamBodyInputX",
+          "type": "angle",
+          "weight": 100
+        },
+        {
+          "param": "ParamBodyInputX",
+          "type": "x",
+          "weight": 36
+        }
+      ],
+      "vertices": [
+        {
+          "position": [
+            0,
+            0
+          ],
+          "mobility": 1,
+          "delay": 1,
+          "acceleration": 1,
+          "radius": 0
+        },
+        {
+          "position": [
+            0,
+            7
+          ],
+          "mobility": 0.77,
+          "delay": 1,
+          "acceleration": 1,
+          "radius": 7
+        }
+      ],
+      "outputs": [
+        {
+          "param": "ParamBodyAngleX",
+          "type": "angle",
+          "vertexIndex": 1,
+          "scale": 57.29577951308232,
+          "weight": 100
+        }
+      ]
+    },
+    {
+      "id": "BodyDriveY",
+      "normalization": {
+        "position": {
+          "minimum": -0.58,
+          "default": 0,
+          "maximum": 0.58
+        },
+        "angle": {
+          "minimum": -12,
+          "maximum": 6,
+          "default": -3
+        }
+      },
+      "inputs": [
+        {
+          "param": "ParamBodyInputY",
+          "type": "angle",
+          "weight": 100
+        },
+        {
+          "param": "ParamBodyInputY",
+          "type": "x",
+          "weight": 45
+        },
+        {
+          "param": "ParamAngleX",
+          "type": "x",
+          "weight": 42
+        }
+      ],
+      "vertices": [
+        {
+          "position": [
+            0,
+            0
+          ],
+          "mobility": 1,
+          "delay": 1,
+          "acceleration": 1,
+          "radius": 0
+        },
+        {
+          "position": [
+            0,
+            7
+          ],
+          "mobility": 0.7,
+          "delay": 1,
+          "acceleration": 2.2,
+          "radius": 7
+        }
+      ],
+      "outputs": [
+        {
+          "param": "ParamBodyAngleY",
+          "type": "angle",
+          "vertexIndex": 1,
+          "scale": 57.29577951308232,
+          "weight": 100
+        }
+      ]
+    },
+    {
+      "id": "BodyDriveZ",
+      "normalization": {
+        "position": {
+          "minimum": -0.89,
+          "default": 0,
+          "maximum": 0.89
+        },
+        "angle": {
+          "minimum": -10,
+          "maximum": 10,
+          "default": 0
+        }
+      },
+      "inputs": [
+        {
+          "param": "ParamBodyInputZ",
+          "type": "angle",
+          "weight": 100
+        },
+        {
+          "param": "ParamBodyInputZ",
+          "type": "x",
+          "weight": 45
+        },
+        {
+          "param": "ParamAngleX",
+          "type": "x",
+          "weight": 42
+        }
+      ],
+      "vertices": [
+        {
+          "position": [
+            0,
+            0
+          ],
+          "mobility": 1,
+          "delay": 1,
+          "acceleration": 1,
+          "radius": 0
+        },
+        {
+          "position": [
+            0,
+            7
+          ],
+          "mobility": 0.7,
+          "delay": 1,
+          "acceleration": 2.2,
+          "radius": 7
+        }
+      ],
+      "outputs": [
+        {
+          "param": "ParamBodyAngleZ",
+          "type": "angle",
+          "vertexIndex": 1,
+          "scale": 57.29577951308232,
+          "weight": 100
+        }
+      ]
+    },
+    {
+      "id": "FollowX",
+      "name": "转向",
+      "normalization": {
+        "position": {
+          "minimum": -1,
+          "maximum": 1,
+          "default": 0
+        },
+        "angle": {
+          "minimum": -37.5,
+          "maximum": 37.5,
+          "default": 0
+        }
+      },
+      "inputs": [
+        {
+          "param": "ParamAngleX",
+          "type": "angle",
+          "weight": 100,
+          "reflect": true
+        }
+      ],
+      "vertices": [
+        {
+          "position": [
+            0,
+            0
+          ],
+          "radius": 0,
+          "mobility": 1,
+          "delay": 1,
+          "acceleration": 1
+        },
+        {
+          "position": [
+            0,
+            5
+          ],
+          "radius": 5,
+          "mobility": 0.59,
+          "delay": 0.995,
+          "acceleration": 1.85
+        }
+      ],
+      "outputs": [
+        {
+          "param": "ParamFollowX",
+          "type": "angle",
+          "scale": 1.5,
+          "weight": 100,
+          "vertexIndex": 1,
+          "reflect": true
+        }
+      ]
+    },
+    {
+      "id": "FollowY",
+      "name": "俯仰",
+      "normalization": {
+        "position": {
+          "minimum": -1,
+          "maximum": 1,
+          "default": 0
+        },
+        "angle": {
+          "minimum": -37.5,
+          "maximum": 37.5,
+          "default": 0
+        }
+      },
+      "inputs": [
+        {
+          "param": "ParamAngleY",
+          "type": "angle",
+          "weight": 100,
+          "reflect": true
+        }
+      ],
+      "vertices": [
+        {
+          "position": [
+            0,
+            0
+          ],
+          "radius": 0,
+          "mobility": 1,
+          "delay": 1,
+          "acceleration": 1
+        },
+        {
+          "position": [
+            0,
+            5
+          ],
+          "radius": 5,
+          "mobility": 0.59,
+          "delay": 0.995,
+          "acceleration": 1.85
+        }
+      ],
+      "outputs": [
+        {
+          "param": "ParamFollowY",
+          "type": "angle",
+          "scale": 1.5,
+          "weight": 100,
+          "vertexIndex": 1,
+          "reflect": true
+        }
+      ]
+    },
+    {
+      "id": "FollowZ",
+      "name": "侧倾",
+      "normalization": {
+        "position": {
+          "minimum": -1,
+          "maximum": 1,
+          "default": 0
+        },
+        "angle": {
+          "minimum": -37.5,
+          "maximum": 37.5,
+          "default": 0
+        }
+      },
+      "inputs": [
+        {
+          "param": "ParamAngleZ",
+          "type": "angle",
+          "weight": 100,
+          "reflect": true
+        }
+      ],
+      "vertices": [
+        {
+          "position": [
+            0,
+            0
+          ],
+          "radius": 0,
+          "mobility": 1,
+          "delay": 1,
+          "acceleration": 1
+        },
+        {
+          "position": [
+            0,
+            5
+          ],
+          "radius": 5,
+          "mobility": 0.59,
+          "delay": 0.995,
+          "acceleration": 1.85
+        }
+      ],
+      "outputs": [
+        {
+          "param": "ParamFollowZ",
+          "type": "angle",
+          "scale": 1.5,
+          "weight": 100,
+          "vertexIndex": 1,
+          "reflect": true
+        }
+      ]
+    },
+    {
+      "id": "FollowXSoft",
+      "name": "额前转向",
+      "normalization": {
+        "position": {
+          "minimum": -1,
+          "maximum": 1,
+          "default": 0
+        },
+        "angle": {
+          "minimum": -37.5,
+          "maximum": 37.5,
+          "default": 0
+        }
+      },
+      "inputs": [
+        {
+          "param": "ParamFollowX",
+          "type": "angle",
+          "weight": 100,
+          "reflect": true
+        }
+      ],
+      "vertices": [
+        {
+          "position": [
+            0,
+            0
+          ],
+          "radius": 0,
+          "mobility": 1,
+          "delay": 1,
+          "acceleration": 1
+        },
+        {
+          "position": [
+            0,
+            3.4
+          ],
+          "radius": 3.4,
+          "mobility": 0.52,
+          "delay": 0.99,
+          "acceleration": 1.75
+        }
+      ],
+      "outputs": [
+        {
+          "param": "ParamFollowXSoft",
+          "type": "angle",
+          "scale": 1.5,
+          "weight": 100,
+          "vertexIndex": 1,
+          "reflect": true
+        }
+      ]
+    },
+    {
+      "id": "FollowYSoft",
+      "name": "额前俯仰",
+      "normalization": {
+        "position": {
+          "minimum": -1,
+          "maximum": 1,
+          "default": 0
+        },
+        "angle": {
+          "minimum": -37.5,
+          "maximum": 37.5,
+          "default": 0
+        }
+      },
+      "inputs": [
+        {
+          "param": "ParamFollowY",
+          "type": "angle",
+          "weight": 100,
+          "reflect": true
+        }
+      ],
+      "vertices": [
+        {
+          "position": [
+            0,
+            0
+          ],
+          "radius": 0,
+          "mobility": 1,
+          "delay": 1,
+          "acceleration": 1
+        },
+        {
+          "position": [
+            0,
+            3.4
+          ],
+          "radius": 3.4,
+          "mobility": 0.52,
+          "delay": 0.99,
+          "acceleration": 1.75
+        }
+      ],
+      "outputs": [
+        {
+          "param": "ParamFollowYSoft",
+          "type": "angle",
+          "scale": 1.5,
+          "weight": 100,
+          "vertexIndex": 1,
+          "reflect": true
+        }
+      ]
+    },
+    {
+      "id": "FollowZSoft",
+      "name": "额前侧倾",
+      "normalization": {
+        "position": {
+          "minimum": -1,
+          "maximum": 1,
+          "default": 0
+        },
+        "angle": {
+          "minimum": -37.5,
+          "maximum": 37.5,
+          "default": 0
+        }
+      },
+      "inputs": [
+        {
+          "param": "ParamFollowZ",
+          "type": "angle",
+          "weight": 100,
+          "reflect": true
+        }
+      ],
+      "vertices": [
+        {
+          "position": [
+            0,
+            0
+          ],
+          "radius": 0,
+          "mobility": 1,
+          "delay": 1,
+          "acceleration": 1
+        },
+        {
+          "position": [
+            0,
+            3.4
+          ],
+          "radius": 3.4,
+          "mobility": 0.52,
+          "delay": 0.99,
+          "acceleration": 1.75
+        }
+      ],
+      "outputs": [
+        {
+          "param": "ParamFollowZSoft",
+          "type": "angle",
+          "scale": 1.5,
+          "weight": 100,
+          "vertexIndex": 1,
+          "reflect": true
+        }
+      ]
+    },
+    {
+      "id": "FollowTail",
+      "name": "马尾转向",
+      "normalization": {
+        "position": {
+          "minimum": -1,
+          "maximum": 1,
+          "default": 0
+        },
+        "angle": {
+          "minimum": -37.5,
+          "maximum": 37.5,
+          "default": 0
+        }
+      },
+      "inputs": [
+        {
+          "param": "ParamFollowX",
+          "type": "angle",
+          "weight": 100,
+          "reflect": true
+        }
+      ],
+      "vertices": [
+        {
+          "position": [
+            0,
+            0
+          ],
+          "radius": 0,
+          "mobility": 1,
+          "delay": 1,
+          "acceleration": 1
+        },
+        {
+          "position": [
+            0,
+            6
+          ],
+          "radius": 6,
+          "mobility": 0.59,
+          "delay": 0.995,
+          "acceleration": 1.45
+        }
+      ],
+      "outputs": [
+        {
+          "param": "ParamFollowTail",
+          "type": "angle",
+          "scale": 1.5,
+          "weight": 100,
+          "vertexIndex": 1,
+          "reflect": true
+        }
+      ]
+    },
+    {
+      "id": "BreathLag",
+      "name": "呼吸 · 外丝与衣料余韵",
+      "normalization": {
+        "position": {
+          "minimum": -10,
+          "maximum": 10,
+          "default": 0
+        },
+        "angle": {
+          "minimum": -25,
+          "maximum": 25,
+          "default": 0
+        }
+      },
+      "inputs": [
+        {
+          "param": "ParamBreath",
+          "type": "angle",
+          "weight": 100,
+          "reflect": false
+        }
+      ],
+      "vertices": [
+        {
+          "position": [
+            0,
+            0
+          ],
+          "radius": 0,
+          "mobility": 1,
+          "delay": 1,
+          "acceleration": 1
+        },
+        {
+          "position": [
+            0,
+            11
+          ],
+          "radius": 11,
+          "mobility": 0.64,
+          "delay": 0.71,
+          "acceleration": 1.02
+        }
+      ],
+      "outputs": [
+        {
+          "param": "ParamBreathLag",
+          "vertexIndex": 1,
+          "scale": 2.06,
+          "weight": 100,
+          "reflect": false,
+          "type": "angle"
+        }
+      ]
+    },
+    {
+      "id": "TailR",
+      "name": "右马尾",
+      "normalization": {
+        "position": {
+          "minimum": -7.5,
+          "default": 0,
+          "maximum": 7.5
+        },
+        "angle": {
+          "minimum": -50,
+          "default": 0,
+          "maximum": 50
+        }
+      },
+      "inputs": [
+        {
+          "param": "ParamFollowTail",
+          "type": "x",
+          "weight": 82,
+          "reflect": true
+        },
+        {
+          "param": "ParamFollowZSoft",
+          "type": "x",
+          "weight": 12,
+          "reflect": false
+        },
+        {
+          "param": "ParamFollowX",
+          "type": "angle",
+          "weight": 45,
+          "reflect": false
+        },
+        {
+          "param": "ParamFollowTail",
+          "type": "angle",
+          "weight": 45,
+          "reflect": true
+        },
+        {
+          "param": "ParamBreath",
+          "type": "angle",
+          "weight": 10,
+          "reflect": true
+        }
+      ],
+      "vertices": [
+        {
+          "position": [
+            0,
+            0
+          ],
+          "radius": 0,
+          "mobility": 1,
+          "delay": 1,
+          "acceleration": 1
+        },
+        {
+          "position": [
+            0,
+            10
+          ],
+          "radius": 10,
+          "mobility": 0.947,
+          "delay": 0.643,
+          "acceleration": 0.96
+        },
+        {
+          "position": [
+            0,
+            20.5
+          ],
+          "radius": 10.5,
+          "mobility": 0.942,
+          "delay": 0.669,
+          "acceleration": 0.93
+        },
+        {
+          "position": [
+            0,
+            30.5
+          ],
+          "radius": 10,
+          "mobility": 0.93,
+          "delay": 0.6925,
+          "acceleration": 1
+        }
+      ],
+      "outputs": [
+        {
+          "param": "ParamTailRRoot",
+          "type": "angle",
+          "scale": 0.769,
+          "weight": 100,
+          "vertexIndex": 1,
+          "reflect": false
+        },
+        {
+          "param": "ParamTailRBody",
+          "type": "angle",
+          "scale": 0.615,
+          "weight": 100,
+          "vertexIndex": 2,
+          "reflect": false
+        },
+        {
+          "param": "ParamTailRTip",
+          "type": "angle",
+          "scale": 0.599,
+          "weight": 100,
+          "vertexIndex": 3,
+          "reflect": false
+        }
+      ]
+    },
+    {
+      "id": "AirR",
+      "name": "右马尾外丝",
+      "normalization": {
+        "position": {
+          "minimum": -10,
+          "maximum": 10,
+          "default": 0
+        },
+        "angle": {
+          "minimum": -36,
+          "maximum": 36,
+          "default": 0
+        }
+      },
+      "inputs": [
+        {
+          "param": "ParamFollowTail",
+          "type": "x",
+          "weight": 83,
+          "reflect": true
+        },
+        {
+          "param": "ParamFollowYSoft",
+          "type": "x",
+          "weight": 17,
+          "reflect": false
+        },
+        {
+          "param": "ParamBreathLag",
+          "type": "angle",
+          "weight": 16,
+          "reflect": true
+        }
+      ],
+      "vertices": [
+        {
+          "position": [
+            0,
+            0
+          ],
+          "radius": 0,
+          "mobility": 1,
+          "delay": 1,
+          "acceleration": 1
+        },
+        {
+          "position": [
+            0,
+            9
+          ],
+          "radius": 9,
+          "mobility": 0.916,
+          "delay": 0.936,
+          "acceleration": 1.04
+        },
+        {
+          "position": [
+            0,
+            19
+          ],
+          "radius": 10,
+          "mobility": 0.935,
+          "delay": 0.88,
+          "acceleration": 0.97
+        }
+      ],
+      "outputs": [
+        {
+          "param": "ParamAirRRoot",
+          "type": "angle",
+          "scale": 0.85,
+          "weight": 100,
+          "vertexIndex": 1,
+          "reflect": false
+        },
+        {
+          "param": "ParamAirRBody",
+          "type": "angle",
+          "scale": 0.61,
+          "weight": 100,
+          "vertexIndex": 2,
+          "reflect": false
+        }
+      ]
+    },
+    {
+      "id": "SweepR",
+      "name": "右马尾俯仰",
+      "normalization": {
+        "position": {
+          "minimum": -14,
+          "default": 0,
+          "maximum": 14
+        },
+        "angle": {
+          "minimum": -10,
+          "default": 0,
+          "maximum": 10
+        }
+      },
+      "inputs": [
+        {
+          "param": "ParamFollowYSoft",
+          "type": "x",
+          "weight": 65,
+          "reflect": true
+        },
+        {
+          "param": "ParamBodyAngleY",
+          "type": "x",
+          "weight": 31
+        },
+        {
+          "param": "ParamBodyPosZ",
+          "type": "x",
+          "weight": 4,
+          "reflect": true
+        }
+      ],
+      "vertices": [
+        {
+          "position": [
+            0,
+            0
+          ],
+          "radius": 0,
+          "mobility": 1,
+          "delay": 1,
+          "acceleration": 1
+        },
+        {
+          "position": [
+            0,
+            10
+          ],
+          "radius": 10,
+          "mobility": 0.92,
+          "delay": 0.9,
+          "acceleration": 1.1
+        },
+        {
+          "position": [
+            0,
+            20.5
+          ],
+          "radius": 10.5,
+          "mobility": 0.939,
+          "delay": 0.864,
+          "acceleration": 1
+        },
+        {
+          "position": [
+            0,
+            29.5
+          ],
+          "radius": 9,
+          "mobility": 0.913,
+          "delay": 0.921,
+          "acceleration": 1.1
+        }
+      ],
+      "outputs": [
+        {
+          "param": "ParamSweepRRoot",
+          "type": "angle",
+          "scale": 0.88,
+          "weight": 100,
+          "vertexIndex": 1,
+          "reflect": false
+        },
+        {
+          "param": "ParamSweepRBody",
+          "type": "angle",
+          "scale": 0.541,
+          "weight": 100,
+          "vertexIndex": 2,
+          "reflect": false
+        },
+        {
+          "param": "ParamSweepRTip",
+          "type": "angle",
+          "scale": 0.514,
+          "weight": 100,
+          "vertexIndex": 3,
+          "reflect": false
+        }
+      ]
+    },
+    {
+      "id": "TailL",
+      "name": "左马尾",
+      "normalization": {
+        "position": {
+          "minimum": -7.5,
+          "default": 0,
+          "maximum": 7.5
+        },
+        "angle": {
+          "minimum": -50,
+          "default": 0,
+          "maximum": 50
+        }
+      },
+      "inputs": [
+        {
+          "param": "ParamFollowTail",
+          "type": "x",
+          "weight": 82,
+          "reflect": true
+        },
+        {
+          "param": "ParamFollowZSoft",
+          "type": "x",
+          "weight": 12,
+          "reflect": false
+        },
+        {
+          "param": "ParamFollowX",
+          "type": "angle",
+          "weight": 45,
+          "reflect": false
+        },
+        {
+          "param": "ParamFollowTail",
+          "type": "angle",
+          "weight": 45,
+          "reflect": true
+        },
+        {
+          "param": "ParamBreath",
+          "type": "angle",
+          "weight": 9,
+          "reflect": false
+        }
+      ],
+      "vertices": [
+        {
+          "position": [
+            0,
+            0
+          ],
+          "radius": 0,
+          "mobility": 1,
+          "delay": 1,
+          "acceleration": 1
+        },
+        {
+          "position": [
+            0,
+            9.85
+          ],
+          "radius": 9.85,
+          "mobility": 0.946,
+          "delay": 0.6655,
+          "acceleration": 0.98
+        },
+        {
+          "position": [
+            0,
+            20.15
+          ],
+          "radius": 10.3,
+          "mobility": 0.941,
+          "delay": 0.6855,
+          "acceleration": 0.944
+        },
+        {
+          "position": [
+            0,
+            30
+          ],
+          "radius": 9.85,
+          "mobility": 0.93,
+          "delay": 0.709,
+          "acceleration": 1
+        }
+      ],
+      "outputs": [
+        {
+          "param": "ParamTailLRoot",
+          "type": "angle",
+          "scale": 0.769,
+          "weight": 100,
+          "vertexIndex": 1,
+          "reflect": false
+        },
+        {
+          "param": "ParamTailLBody",
+          "type": "angle",
+          "scale": 0.615,
+          "weight": 100,
+          "vertexIndex": 2,
+          "reflect": false
+        },
+        {
+          "param": "ParamTailLTip",
+          "type": "angle",
+          "scale": 0.599,
+          "weight": 100,
+          "vertexIndex": 3,
+          "reflect": false
+        }
+      ]
+    },
+    {
+      "id": "AirL",
+      "name": "左马尾外丝",
+      "normalization": {
+        "position": {
+          "minimum": -10,
+          "maximum": 10,
+          "default": 0
+        },
+        "angle": {
+          "minimum": -36,
+          "maximum": 36,
+          "default": 0
+        }
+      },
+      "inputs": [
+        {
+          "param": "ParamFollowTail",
+          "type": "x",
+          "weight": 83,
+          "reflect": true
+        },
+        {
+          "param": "ParamFollowYSoft",
+          "type": "x",
+          "weight": 17,
+          "reflect": true
+        },
+        {
+          "param": "ParamBreathLag",
+          "type": "angle",
+          "weight": 15,
+          "reflect": false
+        }
+      ],
+      "vertices": [
+        {
+          "position": [
+            0,
+            0
+          ],
+          "radius": 0,
+          "mobility": 1,
+          "delay": 1,
+          "acceleration": 1
+        },
+        {
+          "position": [
+            0,
+            9.5
+          ],
+          "radius": 9.5,
+          "mobility": 0.92,
+          "delay": 0.953,
+          "acceleration": 1.07
+        },
+        {
+          "position": [
+            0,
+            19.5
+          ],
+          "radius": 10,
+          "mobility": 0.932,
+          "delay": 0.8945,
+          "acceleration": 1.02
+        }
+      ],
+      "outputs": [
+        {
+          "param": "ParamAirLRoot",
+          "type": "angle",
+          "scale": 0.85,
+          "weight": 100,
+          "vertexIndex": 1,
+          "reflect": false
+        },
+        {
+          "param": "ParamAirLBody",
+          "type": "angle",
+          "scale": 0.61,
+          "weight": 100,
+          "vertexIndex": 2,
+          "reflect": false
+        }
+      ]
+    },
+    {
+      "id": "SweepL",
+      "name": "左马尾俯仰",
+      "normalization": {
+        "position": {
+          "minimum": -14,
+          "default": 0,
+          "maximum": 14
+        },
+        "angle": {
+          "minimum": -10,
+          "default": 0,
+          "maximum": 10
+        }
+      },
+      "inputs": [
+        {
+          "param": "ParamFollowYSoft",
+          "type": "x",
+          "weight": 65,
+          "reflect": true
+        },
+        {
+          "param": "ParamBodyAngleY",
+          "type": "x",
+          "weight": 31
+        },
+        {
+          "param": "ParamBodyPosZ",
+          "type": "x",
+          "weight": 4,
+          "reflect": true
+        }
+      ],
+      "vertices": [
+        {
+          "position": [
+            0,
+            0
+          ],
+          "radius": 0,
+          "mobility": 1,
+          "delay": 1,
+          "acceleration": 1
+        },
+        {
+          "position": [
+            0,
+            10
+          ],
+          "radius": 10,
+          "mobility": 0.92,
+          "delay": 0.9,
+          "acceleration": 1.1
+        },
+        {
+          "position": [
+            0,
+            20.5
+          ],
+          "radius": 10.5,
+          "mobility": 0.939,
+          "delay": 0.864,
+          "acceleration": 1
+        },
+        {
+          "position": [
+            0,
+            29.5
+          ],
+          "radius": 9,
+          "mobility": 0.913,
+          "delay": 0.921,
+          "acceleration": 1.1
+        }
+      ],
+      "outputs": [
+        {
+          "param": "ParamSweepLRoot",
+          "type": "angle",
+          "scale": 0.88,
+          "weight": 100,
+          "vertexIndex": 1,
+          "reflect": false
+        },
+        {
+          "param": "ParamSweepLBody",
+          "type": "angle",
+          "scale": 0.541,
+          "weight": 100,
+          "vertexIndex": 2,
+          "reflect": false
+        },
+        {
+          "param": "ParamSweepLTip",
+          "type": "angle",
+          "scale": 0.514,
+          "weight": 100,
+          "vertexIndex": 3,
+          "reflect": false
+        }
+      ]
+    },
+    {
+      "id": "FringeR",
+      "name": "深色刘海",
+      "normalization": {
+        "position": {
+          "minimum": -10,
+          "maximum": 10,
+          "default": 0
+        },
+        "angle": {
+          "minimum": -19,
+          "maximum": 19,
+          "default": 0
+        }
+      },
+      "inputs": [
+        {
+          "param": "ParamFollowXSoft",
+          "type": "x",
+          "weight": 85,
+          "reflect": true
+        },
+        {
+          "param": "ParamFollowZSoft",
+          "type": "x",
+          "weight": 15,
+          "reflect": true
+        }
+      ],
+      "vertices": [
+        {
+          "position": [
+            0,
+            0
+          ],
+          "radius": 0,
+          "mobility": 1,
+          "delay": 1,
+          "acceleration": 1
+        },
+        {
+          "position": [
+            0,
+            8.4645
+          ],
+          "radius": 8.4645,
+          "mobility": 0.888575,
+          "delay": 0.959,
+          "acceleration": 1.521531100478469
+        },
+        {
+          "position": [
+            0,
+            16.511
+          ],
+          "radius": 8.0465,
+          "mobility": 0.8961600000000001,
+          "delay": 0.979,
+          "acceleration": 1.4449760765550241
+        }
+      ],
+      "outputs": [
+        {
+          "param": "ParamFringeRBend",
+          "type": "angle",
+          "scale": 0.965,
+          "weight": 100,
+          "vertexIndex": 1,
+          "reflect": false
+        },
+        {
+          "param": "ParamFringeREnd",
+          "type": "angle",
+          "scale": 0.763,
+          "weight": 100,
+          "vertexIndex": 2,
+          "reflect": false
+        }
+      ]
+    },
+    {
+      "id": "LiftFringeR",
+      "name": "深色刘海俯仰",
+      "normalization": {
+        "position": {
+          "minimum": -10,
+          "maximum": 10,
+          "default": 0
+        },
+        "angle": {
+          "minimum": -10,
+          "maximum": 10,
+          "default": 0
+        }
+      },
+      "inputs": [
+        {
+          "param": "ParamFollowYSoft",
+          "type": "x",
+          "weight": 97,
+          "reflect": true
+        }
+      ],
+      "vertices": [
+        {
+          "position": [
+            0,
+            0
+          ],
+          "radius": 0,
+          "mobility": 1,
+          "delay": 1,
+          "acceleration": 1
+        },
+        {
+          "position": [
+            0,
+            8.4645
+          ],
+          "radius": 8.4645,
+          "mobility": 0.886,
+          "delay": 0.9685,
+          "acceleration": 1.4832535885167466
+        }
+      ],
+      "outputs": [
+        {
+          "param": "ParamLiftFringeRArc",
+          "type": "angle",
+          "scale": 1.02,
+          "weight": 100,
+          "vertexIndex": 1,
+          "reflect": false
+        }
+      ]
+    },
+    {
+      "id": "FringeL",
+      "name": "银刘海与发夹",
+      "normalization": {
+        "position": {
+          "minimum": -10,
+          "maximum": 10,
+          "default": 0
+        },
+        "angle": {
+          "minimum": -17,
+          "maximum": 17,
+          "default": 0
+        }
+      },
+      "inputs": [
+        {
+          "param": "ParamFollowXSoft",
+          "type": "x",
+          "weight": 85,
+          "reflect": true
+        },
+        {
+          "param": "ParamFollowZSoft",
+          "type": "x",
+          "weight": 15,
+          "reflect": true
+        }
+      ],
+      "vertices": [
+        {
+          "position": [
+            0,
+            0
+          ],
+          "radius": 0,
+          "mobility": 1,
+          "delay": 1,
+          "acceleration": 1
+        },
+        {
+          "position": [
+            0,
+            8.829
+          ],
+          "radius": 8.829,
+          "mobility": 0.89015,
+          "delay": 0.959,
+          "acceleration": 1.4587155963302751
+        },
+        {
+          "position": [
+            0,
+            17.222
+          ],
+          "radius": 8.393,
+          "mobility": 0.89832,
+          "delay": 0.979,
+          "acceleration": 1.385321100917431
+        }
+      ],
+      "outputs": [
+        {
+          "param": "ParamFringeLBend",
+          "type": "angle",
+          "scale": 0.965,
+          "weight": 100,
+          "vertexIndex": 1,
+          "reflect": false
+        },
+        {
+          "param": "ParamFringeLEnd",
+          "type": "angle",
+          "scale": 0.763,
+          "weight": 100,
+          "vertexIndex": 2,
+          "reflect": false
+        }
+      ]
+    },
+    {
+      "id": "LiftFringeL",
+      "name": "银刘海与发夹俯仰",
+      "normalization": {
+        "position": {
+          "minimum": -10,
+          "maximum": 10,
+          "default": 0
+        },
+        "angle": {
+          "minimum": -10,
+          "maximum": 10,
+          "default": 0
+        }
+      },
+      "inputs": [
+        {
+          "param": "ParamFollowYSoft",
+          "type": "x",
+          "weight": 97,
+          "reflect": true
+        }
+      ],
+      "vertices": [
+        {
+          "position": [
+            0,
+            0
+          ],
+          "radius": 0,
+          "mobility": 1,
+          "delay": 1,
+          "acceleration": 1
+        },
+        {
+          "position": [
+            0,
+            8.829
+          ],
+          "radius": 8.829,
+          "mobility": 0.886,
+          "delay": 0.975,
+          "acceleration": 1.4220183486238531
+        }
+      ],
+      "outputs": [
+        {
+          "param": "ParamLiftFringeLArc",
+          "type": "angle",
+          "scale": 1.02,
+          "weight": 100,
+          "vertexIndex": 1,
+          "reflect": false
+        }
+      ]
+    },
+    {
+      "id": "Center",
+      "name": "眉心细发",
+      "normalization": {
+        "position": {
+          "minimum": -10,
+          "maximum": 10,
+          "default": 0
+        },
+        "angle": {
+          "minimum": -24,
+          "maximum": 24,
+          "default": 0
+        }
+      },
+      "inputs": [
+        {
+          "param": "ParamFollowXSoft",
+          "type": "x",
+          "weight": 85,
+          "reflect": true
+        },
+        {
+          "param": "ParamFollowZSoft",
+          "type": "x",
+          "weight": 15,
+          "reflect": true
+        }
+      ],
+      "vertices": [
+        {
+          "position": [
+            0,
+            0
+          ],
+          "radius": 0,
+          "mobility": 1,
+          "delay": 1,
+          "acceleration": 1
+        },
+        {
+          "position": [
+            0,
+            8.0433
+          ],
+          "radius": 8.0433,
+          "mobility": 0.886755,
+          "delay": 0.959,
+          "acceleration": 1.6012084592145015
+        },
+        {
+          "position": [
+            0,
+            15.6894
+          ],
+          "radius": 7.646100000000001,
+          "mobility": 0.893664,
+          "delay": 0.979,
+          "acceleration": 1.5206445115810674
+        }
+      ],
+      "outputs": [
+        {
+          "param": "ParamCenterBend",
+          "type": "angle",
+          "scale": 0.965,
+          "weight": 100,
+          "vertexIndex": 1,
+          "reflect": false
+        },
+        {
+          "param": "ParamCenterEnd",
+          "type": "angle",
+          "scale": 0.763,
+          "weight": 100,
+          "vertexIndex": 2,
+          "reflect": false
+        }
+      ]
+    },
+    {
+      "id": "LiftCenter",
+      "name": "眉心细发俯仰",
+      "normalization": {
+        "position": {
+          "minimum": -10,
+          "maximum": 10,
+          "default": 0
+        },
+        "angle": {
+          "minimum": -10,
+          "maximum": 10,
+          "default": 0
+        }
+      },
+      "inputs": [
+        {
+          "param": "ParamFollowYSoft",
+          "type": "x",
+          "weight": 97,
+          "reflect": true
+        }
+      ],
+      "vertices": [
+        {
+          "position": [
+            0,
+            0
+          ],
+          "radius": 0,
+          "mobility": 1,
+          "delay": 1,
+          "acceleration": 1
+        },
+        {
+          "position": [
+            0,
+            8.0433
+          ],
+          "radius": 8.0433,
+          "mobility": 0.886,
+          "delay": 0.975,
+          "acceleration": 1.5609264853977844
+        }
+      ],
+      "outputs": [
+        {
+          "param": "ParamLiftCenterArc",
+          "type": "angle",
+          "scale": 1.02,
+          "weight": 100,
+          "vertexIndex": 1,
+          "reflect": false
+        }
+      ]
+    },
+    {
+      "id": "Arc",
+      "name": "分缝弧发",
+      "normalization": {
+        "position": {
+          "minimum": -10,
+          "maximum": 10,
+          "default": 0
+        },
+        "angle": {
+          "minimum": -17,
+          "maximum": 17,
+          "default": 0
+        }
+      },
+      "inputs": [
+        {
+          "param": "ParamFollowXSoft",
+          "type": "x",
+          "weight": 85,
+          "reflect": true
+        },
+        {
+          "param": "ParamFollowZSoft",
+          "type": "x",
+          "weight": 15,
+          "reflect": true
+        }
+      ],
+      "vertices": [
+        {
+          "position": [
+            0,
+            0
+          ],
+          "radius": 0,
+          "mobility": 1,
+          "delay": 1,
+          "acceleration": 1
+        },
+        {
+          "position": [
+            0,
+            7.4196
+          ],
+          "radius": 7.4196,
+          "mobility": 0.88406,
+          "delay": 0.959,
+          "acceleration": 1.7358078602620088
+        },
+        {
+          "position": [
+            0,
+            14.4728
+          ],
+          "radius": 7.0532,
+          "mobility": 0.889968,
+          "delay": 0.986,
+          "acceleration": 1.648471615720524
+        }
+      ],
+      "outputs": [
+        {
+          "param": "ParamArcBend",
+          "type": "angle",
+          "scale": 0.965,
+          "weight": 100,
+          "vertexIndex": 1,
+          "reflect": false
+        },
+        {
+          "param": "ParamArcEnd",
+          "type": "angle",
+          "scale": 0.763,
+          "weight": 100,
+          "vertexIndex": 2,
+          "reflect": false
+        }
+      ]
+    },
+    {
+      "id": "LiftArc",
+      "name": "分缝弧发俯仰",
+      "normalization": {
+        "position": {
+          "minimum": -10,
+          "maximum": 10,
+          "default": 0
+        },
+        "angle": {
+          "minimum": -10,
+          "maximum": 10,
+          "default": 0
+        }
+      },
+      "inputs": [
+        {
+          "param": "ParamFollowYSoft",
+          "type": "x",
+          "weight": 97,
+          "reflect": true
+        }
+      ],
+      "vertices": [
+        {
+          "position": [
+            0,
+            0
+          ],
+          "radius": 0,
+          "mobility": 1,
+          "delay": 1,
+          "acceleration": 1
+        },
+        {
+          "position": [
+            0,
+            7.4196
+          ],
+          "radius": 7.4196,
+          "mobility": 0.886,
+          "delay": 0.975,
+          "acceleration": 1.6921397379912664
+        }
+      ],
+      "outputs": [
+        {
+          "param": "ParamLiftArcArc",
+          "type": "angle",
+          "scale": 1.02,
+          "weight": 100,
+          "vertexIndex": 1,
+          "reflect": false
+        }
+      ]
+    },
+    {
+      "id": "TempleR",
+      "name": "右贴颊发",
+      "normalization": {
+        "position": {
+          "minimum": -10,
+          "maximum": 10,
+          "default": 0
+        },
+        "angle": {
+          "minimum": -26,
+          "maximum": 26,
+          "default": 0
+        }
+      },
+      "inputs": [
+        {
+          "param": "ParamFollowXSoft",
+          "type": "x",
+          "weight": 85,
+          "reflect": true
+        },
+        {
+          "param": "ParamFollowZSoft",
+          "type": "x",
+          "weight": 15,
+          "reflect": true
+        }
+      ],
+      "vertices": [
+        {
+          "position": [
+            0,
+            0
+          ],
+          "radius": 0,
+          "mobility": 1,
+          "delay": 1,
+          "acceleration": 1
+        },
+        {
+          "position": [
+            0,
+            8.991
+          ],
+          "radius": 8.991,
+          "mobility": 0.89085,
+          "delay": 0.959,
+          "acceleration": 1.4324324324324325
+        },
+        {
+          "position": [
+            0,
+            17.538
+          ],
+          "radius": 8.547,
+          "mobility": 0.89928,
+          "delay": 0.979,
+          "acceleration": 1.3603603603603602
+        }
+      ],
+      "outputs": [
+        {
+          "param": "ParamTempleRBend",
+          "type": "angle",
+          "scale": 0.965,
+          "weight": 100,
+          "vertexIndex": 1,
+          "reflect": false
+        },
+        {
+          "param": "ParamTempleREnd",
+          "type": "angle",
+          "scale": 0.763,
+          "weight": 100,
+          "vertexIndex": 2,
+          "reflect": false
+        }
+      ]
+    },
+    {
+      "id": "LiftTempleR",
+      "name": "右贴颊发俯仰",
+      "normalization": {
+        "position": {
+          "minimum": -10,
+          "maximum": 10,
+          "default": 0
+        },
+        "angle": {
+          "minimum": -10,
+          "maximum": 10,
+          "default": 0
+        }
+      },
+      "inputs": [
+        {
+          "param": "ParamFollowYSoft",
+          "type": "x",
+          "weight": 97,
+          "reflect": true
+        }
+      ],
+      "vertices": [
+        {
+          "position": [
+            0,
+            0
+          ],
+          "radius": 0,
+          "mobility": 1,
+          "delay": 1,
+          "acceleration": 1
+        },
+        {
+          "position": [
+            0,
+            8.991
+          ],
+          "radius": 8.991,
+          "mobility": 0.886,
+          "delay": 0.984,
+          "acceleration": 1.3963963963963963
+        }
+      ],
+      "outputs": [
+        {
+          "param": "ParamLiftTempleRArc",
+          "type": "angle",
+          "scale": 1.02,
+          "weight": 100,
+          "vertexIndex": 1,
+          "reflect": false
+        }
+      ]
+    },
+    {
+      "id": "TempleL",
+      "name": "左贴颊发",
+      "normalization": {
+        "position": {
+          "minimum": -10,
+          "maximum": 10,
+          "default": 0
+        },
+        "angle": {
+          "minimum": -25,
+          "maximum": 25,
+          "default": 0
+        }
+      },
+      "inputs": [
+        {
+          "param": "ParamFollowXSoft",
+          "type": "x",
+          "weight": 85,
+          "reflect": true
+        },
+        {
+          "param": "ParamFollowZSoft",
+          "type": "x",
+          "weight": 15,
+          "reflect": true
+        }
+      ],
+      "vertices": [
+        {
+          "position": [
+            0,
+            0
+          ],
+          "radius": 0,
+          "mobility": 1,
+          "delay": 1,
+          "acceleration": 1
+        },
+        {
+          "position": [
+            0,
+            8.7156
+          ],
+          "radius": 8.7156,
+          "mobility": 0.88966,
+          "delay": 0.959,
+          "acceleration": 1.4776951672862453
+        },
+        {
+          "position": [
+            0,
+            17.0008
+          ],
+          "radius": 8.285200000000001,
+          "mobility": 0.897648,
+          "delay": 0.979,
+          "acceleration": 1.403345724907063
+        }
+      ],
+      "outputs": [
+        {
+          "param": "ParamTempleLBend",
+          "type": "angle",
+          "scale": 0.965,
+          "weight": 100,
+          "vertexIndex": 1,
+          "reflect": false
+        },
+        {
+          "param": "ParamTempleLEnd",
+          "type": "angle",
+          "scale": 0.763,
+          "weight": 100,
+          "vertexIndex": 2,
+          "reflect": false
+        }
+      ]
+    },
+    {
+      "id": "LiftTempleL",
+      "name": "左贴颊发俯仰",
+      "normalization": {
+        "position": {
+          "minimum": -10,
+          "maximum": 10,
+          "default": 0
+        },
+        "angle": {
+          "minimum": -10,
+          "maximum": 10,
+          "default": 0
+        }
+      },
+      "inputs": [
+        {
+          "param": "ParamFollowYSoft",
+          "type": "x",
+          "weight": 97,
+          "reflect": true
+        }
+      ],
+      "vertices": [
+        {
+          "position": [
+            0,
+            0
+          ],
+          "radius": 0,
+          "mobility": 1,
+          "delay": 1,
+          "acceleration": 1
+        },
+        {
+          "position": [
+            0,
+            8.7156
+          ],
+          "radius": 8.7156,
+          "mobility": 0.886,
+          "delay": 0.975,
+          "acceleration": 1.4405204460966543
+        }
+      ],
+      "outputs": [
+        {
+          "param": "ParamLiftTempleLArc",
+          "type": "angle",
+          "scale": 1.02,
+          "weight": 100,
+          "vertexIndex": 1,
+          "reflect": false
+        }
+      ]
+    },
+    {
+      "id": "SideR",
+      "name": "右耳侧挑染",
+      "normalization": {
+        "position": {
+          "minimum": -10,
+          "maximum": 10,
+          "default": 0
+        },
+        "angle": {
+          "minimum": -32,
+          "maximum": 32,
+          "default": 0
+        }
+      },
+      "inputs": [
+        {
+          "param": "ParamFollowXSoft",
+          "type": "x",
+          "weight": 85,
+          "reflect": true
+        },
+        {
+          "param": "ParamFollowZSoft",
+          "type": "x",
+          "weight": 15,
+          "reflect": true
+        }
+      ],
+      "vertices": [
+        {
+          "position": [
+            0,
+            0
+          ],
+          "radius": 0,
+          "mobility": 1,
+          "delay": 1,
+          "acceleration": 1
+        },
+        {
+          "position": [
+            0,
+            10.5624
+          ],
+          "radius": 10.5624,
+          "mobility": 0.89764,
+          "delay": 0.959,
+          "acceleration": 1.219325153374233
+        },
+        {
+          "position": [
+            0,
+            20.6032
+          ],
+          "radius": 10.0408,
+          "mobility": 0.9085920000000001,
+          "delay": 0.979,
+          "acceleration": 1.1579754601226993
+        }
+      ],
+      "outputs": [
+        {
+          "param": "ParamSideRBend",
+          "type": "angle",
+          "scale": 0.965,
+          "weight": 100,
+          "vertexIndex": 1,
+          "reflect": false
+        },
+        {
+          "param": "ParamSideREnd",
+          "type": "angle",
+          "scale": 0.763,
+          "weight": 100,
+          "vertexIndex": 2,
+          "reflect": false
+        }
+      ]
+    },
+    {
+      "id": "LiftSideR",
+      "name": "右耳侧挑染俯仰",
+      "normalization": {
+        "position": {
+          "minimum": -10,
+          "maximum": 10,
+          "default": 0
+        },
+        "angle": {
+          "minimum": -10,
+          "maximum": 10,
+          "default": 0
+        }
+      },
+      "inputs": [
+        {
+          "param": "ParamFollowYSoft",
+          "type": "x",
+          "weight": 97,
+          "reflect": true
+        }
+      ],
+      "vertices": [
+        {
+          "position": [
+            0,
+            0
+          ],
+          "radius": 0,
+          "mobility": 1,
+          "delay": 1,
+          "acceleration": 1
+        },
+        {
+          "position": [
+            0,
+            10.5624
+          ],
+          "radius": 10.5624,
+          "mobility": 0.886,
+          "delay": 0.975,
+          "acceleration": 1.1886503067484662
+        }
+      ],
+      "outputs": [
+        {
+          "param": "ParamLiftSideRArc",
+          "type": "angle",
+          "scale": 1.02,
+          "weight": 100,
+          "vertexIndex": 1,
+          "reflect": false
+        }
+      ]
+    },
+    {
+      "id": "SideL",
+      "name": "左耳侧散发",
+      "normalization": {
+        "position": {
+          "minimum": -10,
+          "maximum": 10,
+          "default": 0
+        },
+        "angle": {
+          "minimum": -31,
+          "maximum": 31,
+          "default": 0
+        }
+      },
+      "inputs": [
+        {
+          "param": "ParamFollowXSoft",
+          "type": "x",
+          "weight": 85,
+          "reflect": true
+        },
+        {
+          "param": "ParamFollowZSoft",
+          "type": "x",
+          "weight": 15,
+          "reflect": true
+        }
+      ],
+      "vertices": [
+        {
+          "position": [
+            0,
+            0
+          ],
+          "radius": 0,
+          "mobility": 1,
+          "delay": 1,
+          "acceleration": 1
+        },
+        {
+          "position": [
+            0,
+            10.0602
+          ],
+          "radius": 10.0602,
+          "mobility": 0.89547,
+          "delay": 0.959,
+          "acceleration": 1.280193236714976
+        },
+        {
+          "position": [
+            0,
+            19.6236
+          ],
+          "radius": 9.5634,
+          "mobility": 0.905616,
+          "delay": 0.979,
+          "acceleration": 1.2157809983896941
+        }
+      ],
+      "outputs": [
+        {
+          "param": "ParamSideLBend",
+          "type": "angle",
+          "scale": 0.965,
+          "weight": 100,
+          "vertexIndex": 1,
+          "reflect": false
+        },
+        {
+          "param": "ParamSideLEnd",
+          "type": "angle",
+          "scale": 0.763,
+          "weight": 100,
+          "vertexIndex": 2,
+          "reflect": false
+        }
+      ]
+    },
+    {
+      "id": "LiftSideL",
+      "name": "左耳侧散发俯仰",
+      "normalization": {
+        "position": {
+          "minimum": -10,
+          "maximum": 10,
+          "default": 0
+        },
+        "angle": {
+          "minimum": -10,
+          "maximum": 10,
+          "default": 0
+        }
+      },
+      "inputs": [
+        {
+          "param": "ParamFollowYSoft",
+          "type": "x",
+          "weight": 97,
+          "reflect": true
+        }
+      ],
+      "vertices": [
+        {
+          "position": [
+            0,
+            0
+          ],
+          "radius": 0,
+          "mobility": 1,
+          "delay": 1,
+          "acceleration": 1
+        },
+        {
+          "position": [
+            0,
+            10.0602
+          ],
+          "radius": 10.0602,
+          "mobility": 0.886,
+          "delay": 0.9855,
+          "acceleration": 1.247987117552335
+        }
+      ],
+      "outputs": [
+        {
+          "param": "ParamLiftSideLArc",
+          "type": "angle",
+          "scale": 1.02,
+          "weight": 100,
+          "vertexIndex": 1,
+          "reflect": false
+        }
+      ]
+    },
+    {
+      "id": "Nape",
+      "name": "后颈短发",
+      "normalization": {
+        "position": {
+          "minimum": -10,
+          "maximum": 10,
+          "default": 0
+        },
+        "angle": {
+          "minimum": -18,
+          "maximum": 18,
+          "default": 0
+        }
+      },
+      "inputs": [
+        {
+          "param": "ParamFollowXSoft",
+          "type": "x",
+          "weight": 85,
+          "reflect": true
+        },
+        {
+          "param": "ParamFollowZSoft",
+          "type": "x",
+          "weight": 15,
+          "reflect": true
+        }
+      ],
+      "vertices": [
+        {
+          "position": [
+            0,
+            0
+          ],
+          "radius": 0,
+          "mobility": 1,
+          "delay": 1,
+          "acceleration": 1
+        },
+        {
+          "position": [
+            0,
+            10.287
+          ],
+          "radius": 10.286999999999999,
+          "mobility": 0.89645,
+          "delay": 0.959,
+          "acceleration": 1.2519685039370079
+        },
+        {
+          "position": [
+            0,
+            20.066
+          ],
+          "radius": 9.779,
+          "mobility": 0.90696,
+          "delay": 0.979,
+          "acceleration": 1.1889763779527558
+        }
+      ],
+      "outputs": [
+        {
+          "param": "ParamNapeBend",
+          "type": "angle",
+          "scale": 0.965,
+          "weight": 100,
+          "vertexIndex": 1,
+          "reflect": false
+        },
+        {
+          "param": "ParamNapeEnd",
+          "type": "angle",
+          "scale": 0.763,
+          "weight": 100,
+          "vertexIndex": 2,
+          "reflect": false
+        }
+      ]
+    },
+    {
+      "id": "LiftNape",
+      "name": "后颈短发俯仰",
+      "normalization": {
+        "position": {
+          "minimum": -10,
+          "maximum": 10,
+          "default": 0
+        },
+        "angle": {
+          "minimum": -10,
+          "maximum": 10,
+          "default": 0
+        }
+      },
+      "inputs": [
+        {
+          "param": "ParamFollowYSoft",
+          "type": "x",
+          "weight": 97,
+          "reflect": true
+        }
+      ],
+      "vertices": [
+        {
+          "position": [
+            0,
+            0
+          ],
+          "radius": 0,
+          "mobility": 1,
+          "delay": 1,
+          "acceleration": 1
+        },
+        {
+          "position": [
+            0,
+            10.287
+          ],
+          "radius": 10.286999999999999,
+          "mobility": 0.886,
+          "delay": 0.975,
+          "acceleration": 1.220472440944882
+        }
+      ],
+      "outputs": [
+        {
+          "param": "ParamLiftNapeArc",
+          "type": "angle",
+          "scale": 1.02,
+          "weight": 100,
+          "vertexIndex": 1,
+          "reflect": false
+        }
+      ]
+    },
+    {
+      "id": "Curl",
+      "name": "呆毛",
+      "normalization": {
+        "position": {
+          "minimum": -10,
+          "maximum": 10,
+          "default": 0
+        },
+        "angle": {
+          "minimum": -12.5,
+          "maximum": 12.5,
+          "default": 0
+        }
+      },
+      "inputs": [
+        {
+          "param": "ParamFollowXSoft",
+          "type": "x",
+          "weight": 87,
+          "reflect": true
+        },
+        {
+          "param": "ParamFollowZSoft",
+          "type": "x",
+          "weight": 13,
+          "reflect": true
+        },
+        {
+          "param": "ParamFollowZSoft",
+          "type": "angle",
+          "weight": 80,
+          "reflect": false
+        },
+        {
+          "param": "ParamBreathLag",
+          "type": "angle",
+          "weight": 18,
+          "reflect": false
+        }
+      ],
+      "vertices": [
+        {
+          "position": [
+            0,
+            0
+          ],
+          "radius": 0,
+          "mobility": 1,
+          "delay": 1,
+          "acceleration": 1
+        },
+        {
+          "position": [
+            0,
+            4.6
+          ],
+          "radius": 4.6,
+          "mobility": 0.935,
+          "delay": 0.921,
+          "acceleration": 0.84
+        },
+        {
+          "position": [
+            0,
+            9.88
+          ],
+          "radius": 5.28,
+          "mobility": 0.902,
+          "delay": 0.974,
+          "acceleration": 1.056
+        },
+        {
+          "position": [
+            0,
+            15.08
+          ],
+          "radius": 5.2,
+          "mobility": 0.881,
+          "delay": 0.982,
+          "acceleration": 1.106
+        }
+      ],
+      "outputs": [
+        {
+          "param": "ParamCurlRoot",
+          "type": "angle",
+          "scale": 0.627,
+          "weight": 100,
+          "vertexIndex": 1,
+          "reflect": false
+        },
+        {
+          "param": "ParamCurlBody",
+          "type": "angle",
+          "scale": 0.489,
+          "weight": 100,
+          "vertexIndex": 2,
+          "reflect": false
+        },
+        {
+          "param": "ParamCurlTip",
+          "type": "angle",
+          "scale": 0.501,
+          "weight": 100,
+          "vertexIndex": 3,
+          "reflect": true
+        }
+      ]
+    },
+    {
+      "id": "CurlLift",
+      "name": "呆毛俯仰",
+      "normalization": {
+        "position": {
+          "minimum": -10,
+          "maximum": 10,
+          "default": 0
+        },
+        "angle": {
+          "minimum": -10,
+          "maximum": 10,
+          "default": 0
+        }
+      },
+      "inputs": [
+        {
+          "param": "ParamFollowYSoft",
+          "type": "x",
+          "weight": 97,
+          "reflect": true
+        }
+      ],
+      "vertices": [
+        {
+          "position": [
+            0,
+            0
+          ],
+          "radius": 0,
+          "mobility": 1,
+          "delay": 1,
+          "acceleration": 1
+        },
+        {
+          "position": [
+            0,
+            7.4
+          ],
+          "radius": 7.4,
+          "mobility": 0.914,
+          "delay": 0.92,
+          "acceleration": 1.31
+        },
+        {
+          "position": [
+            0,
+            14.6
+          ],
+          "radius": 7.2,
+          "mobility": 0.89,
+          "delay": 0.92,
+          "acceleration": 1.52
+        }
+      ],
+      "outputs": [
+        {
+          "param": "ParamCurlLiftRoot",
+          "type": "angle",
+          "scale": 0.85,
+          "weight": 100,
+          "vertexIndex": 1,
+          "reflect": false
+        },
+        {
+          "param": "ParamCurlLiftBody",
+          "type": "angle",
+          "scale": 0.648,
+          "weight": 100,
+          "vertexIndex": 2,
+          "reflect": true
+        }
+      ]
+    },
+    {
+      "id": "FanR",
+      "name": "右发结",
+      "normalization": {
+        "position": {
+          "minimum": -10,
+          "maximum": 10,
+          "default": 0
+        },
+        "angle": {
+          "minimum": -12,
+          "maximum": 12,
+          "default": 0
+        }
+      },
+      "inputs": [
+        {
+          "param": "ParamFollowXSoft",
+          "type": "x",
+          "weight": 88,
+          "reflect": true
+        },
+        {
+          "param": "ParamFollowZSoft",
+          "type": "x",
+          "weight": 12,
+          "reflect": true
+        },
+        {
+          "param": "ParamFollowZSoft",
+          "type": "angle",
+          "weight": 100,
+          "reflect": false
+        }
+      ],
+      "vertices": [
+        {
+          "position": [
+            0,
+            0
+          ],
+          "radius": 0,
+          "mobility": 1,
+          "delay": 1,
+          "acceleration": 1
+        },
+        {
+          "position": [
+            0,
+            5.36
+          ],
+          "radius": 5.36,
+          "mobility": 0.928,
+          "delay": 0.923,
+          "acceleration": 0.944
+        },
+        {
+          "position": [
+            0,
+            10.64
+          ],
+          "radius": 5.28,
+          "mobility": 0.901,
+          "delay": 0.954,
+          "acceleration": 1.042
+        },
+        {
+          "position": [
+            0,
+            15.74
+          ],
+          "radius": 5.1,
+          "mobility": 0.879,
+          "delay": 0.975,
+          "acceleration": 1.071
+        }
+      ],
+      "outputs": [
+        {
+          "param": "ParamFanRRoot",
+          "type": "angle",
+          "scale": 0.65,
+          "weight": 100,
+          "vertexIndex": 1,
+          "reflect": false
+        },
+        {
+          "param": "ParamFanRBody",
+          "type": "angle",
+          "scale": 0.51,
+          "weight": 100,
+          "vertexIndex": 2,
+          "reflect": false
+        },
+        {
+          "param": "ParamFanRTip",
+          "type": "angle",
+          "scale": 0.466,
+          "weight": 100,
+          "vertexIndex": 3,
+          "reflect": true
+        }
+      ]
+    },
+    {
+      "id": "FanLiftR",
+      "name": "右褶边翻动",
+      "normalization": {
+        "position": {
+          "minimum": -10,
+          "maximum": 10,
+          "default": 0
+        },
+        "angle": {
+          "minimum": -10,
+          "maximum": 10,
+          "default": 0
+        }
+      },
+      "inputs": [
+        {
+          "param": "ParamFollowYSoft",
+          "type": "x",
+          "weight": 100,
+          "reflect": true
+        }
+      ],
+      "vertices": [
+        {
+          "position": [
+            0,
+            0
+          ],
+          "radius": 0,
+          "mobility": 1,
+          "delay": 1,
+          "acceleration": 1
+        },
+        {
+          "position": [
+            0,
+            7.7
+          ],
+          "radius": 7.7,
+          "mobility": 0.911,
+          "delay": 0.956,
+          "acceleration": 1.399
+        },
+        {
+          "position": [
+            0,
+            15.05
+          ],
+          "radius": 7.35,
+          "mobility": 0.887,
+          "delay": 0.965,
+          "acceleration": 1.48
+        }
+      ],
+      "outputs": [
+        {
+          "param": "ParamFanLiftRRoot",
+          "type": "angle",
+          "scale": 0.82,
+          "weight": 100,
+          "vertexIndex": 1,
+          "reflect": false
+        },
+        {
+          "param": "ParamFanLiftRBody",
+          "type": "angle",
+          "scale": 0.688,
+          "weight": 100,
+          "vertexIndex": 2,
+          "reflect": false
+        }
+      ]
+    },
+    {
+      "id": "FanL",
+      "name": "左发结",
+      "normalization": {
+        "position": {
+          "minimum": -10,
+          "maximum": 10,
+          "default": 0
+        },
+        "angle": {
+          "minimum": -12,
+          "maximum": 12,
+          "default": 0
+        }
+      },
+      "inputs": [
+        {
+          "param": "ParamFollowXSoft",
+          "type": "x",
+          "weight": 88,
+          "reflect": true
+        },
+        {
+          "param": "ParamFollowZSoft",
+          "type": "x",
+          "weight": 12,
+          "reflect": true
+        },
+        {
+          "param": "ParamFollowZSoft",
+          "type": "angle",
+          "weight": 100,
+          "reflect": false
+        }
+      ],
+      "vertices": [
+        {
+          "position": [
+            0,
+            0
+          ],
+          "radius": 0,
+          "mobility": 1,
+          "delay": 1,
+          "acceleration": 1
+        },
+        {
+          "position": [
+            0,
+            5.6066
+          ],
+          "radius": 5.606560000000001,
+          "mobility": 0.928,
+          "delay": 0.923,
+          "acceleration": 0.944
+        },
+        {
+          "position": [
+            0,
+            11.1294
+          ],
+          "radius": 5.522880000000001,
+          "mobility": 0.901,
+          "delay": 0.962,
+          "acceleration": 1.042
+        },
+        {
+          "position": [
+            0,
+            16.464
+          ],
+          "radius": 5.3346,
+          "mobility": 0.879,
+          "delay": 0.975,
+          "acceleration": 1.071
+        }
+      ],
+      "outputs": [
+        {
+          "param": "ParamFanLRoot",
+          "type": "angle",
+          "scale": 0.65,
+          "weight": 100,
+          "vertexIndex": 1,
+          "reflect": false
+        },
+        {
+          "param": "ParamFanLBody",
+          "type": "angle",
+          "scale": 0.51,
+          "weight": 100,
+          "vertexIndex": 2,
+          "reflect": false
+        },
+        {
+          "param": "ParamFanLTip",
+          "type": "angle",
+          "scale": 0.466,
+          "weight": 100,
+          "vertexIndex": 3,
+          "reflect": true
+        }
+      ]
+    },
+    {
+      "id": "FanLiftL",
+      "name": "左褶边翻动",
+      "normalization": {
+        "position": {
+          "minimum": -10,
+          "maximum": 10,
+          "default": 0
+        },
+        "angle": {
+          "minimum": -10,
+          "maximum": 10,
+          "default": 0
+        }
+      },
+      "inputs": [
+        {
+          "param": "ParamFollowYSoft",
+          "type": "x",
+          "weight": 100,
+          "reflect": true
+        }
+      ],
+      "vertices": [
+        {
+          "position": [
+            0,
+            0
+          ],
+          "radius": 0,
+          "mobility": 1,
+          "delay": 1,
+          "acceleration": 1
+        },
+        {
+          "position": [
+            0,
+            8.0542
+          ],
+          "radius": 8.0542,
+          "mobility": 0.911,
+          "delay": 0.956,
+          "acceleration": 1.399
+        },
+        {
+          "position": [
+            0,
+            15.7423
+          ],
+          "radius": 7.6880999999999995,
+          "mobility": 0.887,
+          "delay": 0.965,
+          "acceleration": 1.48
+        }
+      ],
+      "outputs": [
+        {
+          "param": "ParamFanLiftLRoot",
+          "type": "angle",
+          "scale": 0.82,
+          "weight": 100,
+          "vertexIndex": 1,
+          "reflect": false
+        },
+        {
+          "param": "ParamFanLiftLBody",
+          "type": "angle",
+          "scale": 0.688,
+          "weight": 100,
+          "vertexIndex": 2,
+          "reflect": false
+        }
+      ]
+    },
+    {
+      "id": "StridePulse",
+      "name": "横移 · 屈膝与落脚",
+      "normalization": {
+        "position": {
+          "minimum": -10,
+          "default": 0,
+          "maximum": 10
+        },
+        "angle": {
+          "minimum": -10,
+          "default": 0,
+          "maximum": 10
+        }
+      },
+      "inputs": [
+        {
+          "param": "ParamBodyPosX",
+          "type": "x",
+          "weight": 100,
+          "reflect": true
+        }
+      ],
+      "vertices": [
+        {
+          "position": [
+            0,
+            0
+          ],
+          "radius": 0,
+          "mobility": 1,
+          "delay": 1,
+          "acceleration": 1
+        },
+        {
+          "position": [
+            0,
+            3.5
+          ],
+          "radius": 3.5,
+          "mobility": 0.08,
+          "delay": 1,
+          "acceleration": 5
+        }
+      ],
+      "outputs": [
+        {
+          "param": "ParamStridePulse",
+          "vertexIndex": 1,
+          "scale": 2.25,
+          "weight": 100,
+          "type": "angle"
+        }
+      ]
+    },
+    {
+      "id": "LooseArmR",
+      "name": "右垂臂 · 肩肘腕至五指",
+      "normalization": {
+        "position": {
+          "minimum": -10,
+          "default": 0,
+          "maximum": 10
+        },
+        "angle": {
+          "minimum": -10,
+          "default": 0,
+          "maximum": 10
+        }
+      },
+      "inputs": [
+        {
+          "param": "ParamBodyAngleX",
+          "type": "x",
+          "weight": 25
+        },
+        {
+          "param": "ParamBodyAngleZ",
+          "type": "x",
+          "weight": 31
+        },
+        {
+          "param": "ParamBodyPosX",
+          "type": "x",
+          "weight": 35,
+          "reflect": true
+        },
+        {
+          "param": "ParamBodyAngleY",
+          "type": "x",
+          "weight": 9
+        }
+      ],
+      "vertices": [
+        {
+          "position": [
+            0,
+            0
+          ],
+          "radius": 0,
+          "mobility": 1,
+          "delay": 1,
+          "acceleration": 1
+        },
+        {
+          "position": [
+            0,
+            9
+          ],
+          "radius": 9,
+          "mobility": 0.842,
+          "delay": 0.88,
+          "acceleration": 1.34
+        },
+        {
+          "position": [
+            0,
+            18.5
+          ],
+          "radius": 9.5,
+          "mobility": 0.865,
+          "delay": 0.89,
+          "acceleration": 1.35
+        },
+        {
+          "position": [
+            0,
+            25.5
+          ],
+          "radius": 7,
+          "mobility": 0.856,
+          "delay": 0.97,
+          "acceleration": 1.36
+        },
+        {
+          "position": [
+            0,
+            30.9
+          ],
+          "radius": 5.4,
+          "mobility": 0.834,
+          "delay": 1,
+          "acceleration": 1.46
+        },
+        {
+          "position": [
+            0,
+            35.1
+          ],
+          "radius": 4.2,
+          "mobility": 0.81,
+          "delay": 1,
+          "acceleration": 1.56
+        }
+      ],
+      "outputs": [
+        {
+          "param": "ParamArmR",
+          "vertexIndex": 1,
+          "scale": 2.34,
+          "weight": 100,
+          "type": "angle"
+        },
+        {
+          "param": "ParamElbowR",
+          "vertexIndex": 2,
+          "scale": 3.25,
+          "weight": 100,
+          "type": "angle"
+        },
+        {
+          "param": "ParamWristR",
+          "vertexIndex": 3,
+          "scale": 4.7,
+          "weight": 100,
+          "type": "angle"
+        },
+        {
+          "param": "ParamFingerR",
+          "vertexIndex": 4,
+          "scale": 5.35,
+          "weight": 100,
+          "type": "angle"
+        },
+        {
+          "param": "ParamOuterR",
+          "vertexIndex": 5,
+          "scale": 6.1,
+          "weight": 100,
+          "type": "angle"
+        }
+      ]
+    },
+    {
+      "id": "LooseArmL",
+      "name": "左垂臂 · 肩肘腕至五指",
+      "normalization": {
+        "position": {
+          "minimum": -10,
+          "default": 0,
+          "maximum": 10
+        },
+        "angle": {
+          "minimum": -10,
+          "default": 0,
+          "maximum": 10
+        }
+      },
+      "inputs": [
+        {
+          "param": "ParamBodyAngleX",
+          "type": "x",
+          "weight": 25
+        },
+        {
+          "param": "ParamBodyAngleZ",
+          "type": "x",
+          "weight": 31
+        },
+        {
+          "param": "ParamBodyPosX",
+          "type": "x",
+          "weight": 35,
+          "reflect": true
+        },
+        {
+          "param": "ParamBodyAngleY",
+          "type": "x",
+          "weight": 9,
+          "reflect": true
+        }
+      ],
+      "vertices": [
+        {
+          "position": [
+            0,
+            0
+          ],
+          "radius": 0,
+          "mobility": 1,
+          "delay": 1,
+          "acceleration": 1
+        },
+        {
+          "position": [
+            0,
+            9.2
+          ],
+          "radius": 9.2,
+          "mobility": 0.848,
+          "delay": 0.867,
+          "acceleration": 1.35
+        },
+        {
+          "position": [
+            0,
+            18.9
+          ],
+          "radius": 9.7,
+          "mobility": 0.869,
+          "delay": 0.89,
+          "acceleration": 1.32
+        },
+        {
+          "position": [
+            0,
+            25.9
+          ],
+          "radius": 7,
+          "mobility": 0.85,
+          "delay": 0.963,
+          "acceleration": 1.33
+        },
+        {
+          "position": [
+            0,
+            31.5
+          ],
+          "radius": 5.6,
+          "mobility": 0.84,
+          "delay": 1,
+          "acceleration": 1.44
+        },
+        {
+          "position": [
+            0,
+            35.7
+          ],
+          "radius": 4.2,
+          "mobility": 0.82,
+          "delay": 1,
+          "acceleration": 1.55
+        }
+      ],
+      "outputs": [
+        {
+          "param": "ParamArmL",
+          "vertexIndex": 1,
+          "scale": 2.34,
+          "weight": 100,
+          "type": "angle"
+        },
+        {
+          "param": "ParamElbowL",
+          "vertexIndex": 2,
+          "scale": 3.25,
+          "weight": 100,
+          "type": "angle"
+        },
+        {
+          "param": "ParamWristL",
+          "vertexIndex": 3,
+          "scale": 4.7,
+          "weight": 100,
+          "type": "angle"
+        },
+        {
+          "param": "ParamFingerL",
+          "vertexIndex": 4,
+          "scale": 5.35,
+          "weight": 100,
+          "type": "angle"
+        },
+        {
+          "param": "ParamOuterL",
+          "vertexIndex": 5,
+          "scale": 6.1,
+          "weight": 100,
+          "type": "angle"
+        }
+      ]
+    },
+    {
+      "id": "LooseSleeveY",
+      "name": "起落与远近 · 袖身到腕口",
+      "normalization": {
+        "position": {
+          "minimum": -10,
+          "default": 0,
+          "maximum": 10
+        },
+        "angle": {
+          "minimum": -10,
+          "default": 0,
+          "maximum": 10
+        }
+      },
+      "inputs": [
+        {
+          "param": "ParamBodyAngleY",
+          "type": "x",
+          "weight": 86,
+          "reflect": true
+        },
+        {
+          "param": "ParamBodyPosZ",
+          "type": "x",
+          "weight": 14
+        }
+      ],
+      "vertices": [
+        {
+          "position": [
+            0,
+            0
+          ],
+          "radius": 0,
+          "mobility": 1,
+          "delay": 1,
+          "acceleration": 1
+        },
+        {
+          "position": [
+            0,
+            10
+          ],
+          "radius": 10,
+          "mobility": 0.844,
+          "delay": 0.9,
+          "acceleration": 1.55
+        },
+        {
+          "position": [
+            0,
+            18
+          ],
+          "radius": 8,
+          "mobility": 0.858,
+          "delay": 0.94,
+          "acceleration": 1.45
+        }
+      ],
+      "outputs": [
+        {
+          "param": "ParamSleeveLift",
+          "vertexIndex": 1,
+          "scale": 1.28,
+          "weight": 100,
+          "type": "angle"
+        },
+        {
+          "param": "ParamCuffLift",
+          "vertexIndex": 2,
+          "scale": 1.08,
+          "weight": 100,
+          "type": "angle"
+        }
+      ]
+    },
+    {
+      "id": "TravelHair",
+      "name": "双马尾 · 转身侧倾与迈步",
+      "normalization": {
+        "position": {
+          "minimum": -10,
+          "default": 0,
+          "maximum": 10
+        },
+        "angle": {
+          "minimum": -10,
+          "default": 0,
+          "maximum": 10
+        }
+      },
+      "inputs": [
+        {
+          "param": "ParamBodyAngleX",
+          "type": "x",
+          "weight": 28
+        },
+        {
+          "param": "ParamBodyAngleZ",
+          "type": "x",
+          "weight": 30
+        },
+        {
+          "param": "ParamBodyPosX",
+          "type": "x",
+          "weight": 42
+        }
+      ],
+      "vertices": [
+        {
+          "position": [
+            0,
+            0
+          ],
+          "radius": 0,
+          "mobility": 1,
+          "delay": 1,
+          "acceleration": 1
+        },
+        {
+          "position": [
+            0,
+            9.8
+          ],
+          "radius": 9.8,
+          "mobility": 0.912,
+          "delay": 0.86,
+          "acceleration": 1.05
+        },
+        {
+          "position": [
+            0,
+            20.1
+          ],
+          "radius": 10.3,
+          "mobility": 0.913,
+          "delay": 0.865,
+          "acceleration": 1.08
+        },
+        {
+          "position": [
+            0,
+            29.200000000000003
+          ],
+          "radius": 9.1,
+          "mobility": 0.898,
+          "delay": 0.9,
+          "acceleration": 1.11
+        }
+      ],
+      "outputs": [
+        {
+          "param": "ParamTravelRoot",
+          "vertexIndex": 1,
+          "scale": 1.49,
+          "weight": 100,
+          "type": "angle"
+        },
+        {
+          "param": "ParamTravelBody",
+          "vertexIndex": 2,
+          "scale": 1.53,
+          "weight": 100,
+          "type": "angle"
+        },
+        {
+          "param": "ParamTravelEnd",
+          "vertexIndex": 3,
+          "scale": 1.57,
+          "weight": 100,
+          "type": "angle"
+        }
+      ]
+    },
+    {
+      "id": "TierSweep",
+      "name": "裙摆 · 腰下惯性到白褶边",
+      "normalization": {
+        "position": {
+          "minimum": -10,
+          "default": 0,
+          "maximum": 10
+        },
+        "angle": {
+          "minimum": -20,
+          "maximum": 20,
+          "default": 0
+        }
+      },
+      "inputs": [
+        {
+          "param": "ParamBodyAngleX",
+          "type": "x",
+          "weight": 37,
+          "reflect": true
+        },
+        {
+          "param": "ParamBodyAngleZ",
+          "type": "x",
+          "weight": 25
+        },
+        {
+          "param": "ParamBodyPosX",
+          "type": "x",
+          "weight": 38,
+          "reflect": true
+        },
+        {
+          "param": "ParamBreath",
+          "type": "angle",
+          "weight": 13,
+          "reflect": true
+        }
+      ],
+      "vertices": [
+        {
+          "position": [
+            0,
+            0
+          ],
+          "radius": 0,
+          "mobility": 1,
+          "delay": 1,
+          "acceleration": 1
+        },
+        {
+          "position": [
+            0,
+            9.8
+          ],
+          "radius": 9.8,
+          "mobility": 0.877,
+          "delay": 0.88,
+          "acceleration": 1.16
+        },
+        {
+          "position": [
+            0,
+            19.1
+          ],
+          "radius": 9.3,
+          "mobility": 0.882,
+          "delay": 0.89,
+          "acceleration": 1.14
+        },
+        {
+          "position": [
+            0,
+            27.700000000000003
+          ],
+          "radius": 8.6,
+          "mobility": 0.86,
+          "delay": 0.94,
+          "acceleration": 1.21
+        },
+        {
+          "position": [
+            0,
+            34.800000000000004
+          ],
+          "radius": 7.1,
+          "mobility": 0.887,
+          "delay": 0.99,
+          "acceleration": 1.28
+        }
+      ],
+      "outputs": [
+        {
+          "param": "ParamSkirtDrift",
+          "vertexIndex": 1,
+          "scale": 1.87,
+          "weight": 100,
+          "type": "angle"
+        },
+        {
+          "param": "ParamSkirtArc",
+          "vertexIndex": 2,
+          "scale": 1.96,
+          "weight": 100,
+          "type": "angle"
+        },
+        {
+          "param": "ParamSkirtEdge",
+          "vertexIndex": 3,
+          "scale": 2.03,
+          "weight": 100,
+          "type": "angle"
+        },
+        {
+          "param": "ParamFrillX",
+          "vertexIndex": 4,
+          "scale": 2.55,
+          "weight": 100,
+          "type": "angle"
+        }
+      ]
+    },
+    {
+      "id": "TierLoft",
+      "name": "裙摆 · 起落与远近蓬开",
+      "normalization": {
+        "position": {
+          "minimum": -10,
+          "default": 0,
+          "maximum": 10
+        },
+        "angle": {
+          "minimum": -30,
+          "maximum": 30,
+          "default": 0
+        }
+      },
+      "inputs": [
+        {
+          "param": "ParamBodyAngleY",
+          "type": "x",
+          "weight": 80
+        },
+        {
+          "param": "ParamBodyPosZ",
+          "type": "x",
+          "weight": 20,
+          "reflect": true
+        },
+        {
+          "param": "ParamBreathLag",
+          "type": "angle",
+          "weight": 23,
+          "reflect": false
+        }
+      ],
+      "vertices": [
+        {
+          "position": [
+            0,
+            0
+          ],
+          "radius": 0,
+          "mobility": 1,
+          "delay": 1,
+          "acceleration": 1
+        },
+        {
+          "position": [
+            0,
+            10
+          ],
+          "radius": 10,
+          "mobility": 0.888,
+          "delay": 0.86,
+          "acceleration": 1.21
+        },
+        {
+          "position": [
+            0,
+            19
+          ],
+          "radius": 9,
+          "mobility": 0.901,
+          "delay": 0.9,
+          "acceleration": 1.16
+        },
+        {
+          "position": [
+            0,
+            26.1
+          ],
+          "radius": 7.1,
+          "mobility": 0.916,
+          "delay": 0.95,
+          "acceleration": 1.23
+        }
+      ],
+      "outputs": [
+        {
+          "param": "ParamSkirtAir",
+          "vertexIndex": 1,
+          "scale": 1.22,
+          "weight": 100,
+          "type": "angle"
+        },
+        {
+          "param": "ParamSkirtDrop",
+          "vertexIndex": 2,
+          "scale": 1.25,
+          "weight": 100,
+          "type": "angle"
+        },
+        {
+          "param": "ParamFrillY",
+          "vertexIndex": 3,
+          "scale": 1.72,
+          "weight": 100,
+          "type": "angle"
+        }
+      ]
+    },
+    {
+      "id": "PanelSweep",
+      "name": "后垂带 · 沉摆与梢端",
+      "normalization": {
+        "position": {
+          "minimum": -10,
+          "default": 0,
+          "maximum": 10
+        },
+        "angle": {
+          "minimum": -10,
+          "default": 0,
+          "maximum": 10
+        }
+      },
+      "inputs": [
+        {
+          "param": "ParamBodyAngleX",
+          "type": "x",
+          "weight": 39,
+          "reflect": true
+        },
+        {
+          "param": "ParamBodyAngleZ",
+          "type": "x",
+          "weight": 26
+        },
+        {
+          "param": "ParamBodyPosX",
+          "type": "x",
+          "weight": 35,
+          "reflect": true
+        }
+      ],
+      "vertices": [
+        {
+          "position": [
+            0,
+            0
+          ],
+          "radius": 0,
+          "mobility": 1,
+          "delay": 1,
+          "acceleration": 1
+        },
+        {
+          "position": [
+            0,
+            11.6
+          ],
+          "radius": 11.6,
+          "mobility": 0.901,
+          "delay": 0.822,
+          "acceleration": 1.01
+        },
+        {
+          "position": [
+            0,
+            21.799999999999997
+          ],
+          "radius": 10.2,
+          "mobility": 0.897,
+          "delay": 0.865,
+          "acceleration": 1.03
+        }
+      ],
+      "outputs": [
+        {
+          "param": "ParamPanelX",
+          "vertexIndex": 1,
+          "scale": 1.81,
+          "weight": 100,
+          "type": "angle"
+        },
+        {
+          "param": "ParamPanelEnd",
+          "vertexIndex": 2,
+          "scale": 1.68,
+          "weight": 100,
+          "type": "angle"
+        }
+      ]
+    },
+    {
+      "id": "PanelLoft",
+      "name": "后垂带 · 起落折面",
+      "normalization": {
+        "position": {
+          "minimum": -10,
+          "default": 0,
+          "maximum": 10
+        },
+        "angle": {
+          "minimum": -10,
+          "default": 0,
+          "maximum": 10
+        }
+      },
+      "inputs": [
+        {
+          "param": "ParamBodyAngleY",
+          "type": "x",
+          "weight": 83
+        },
+        {
+          "param": "ParamBodyPosZ",
+          "type": "x",
+          "weight": 17,
+          "reflect": true
+        }
+      ],
+      "vertices": [
+        {
+          "position": [
+            0,
+            0
+          ],
+          "radius": 0,
+          "mobility": 1,
+          "delay": 1,
+          "acceleration": 1
+        },
+        {
+          "position": [
+            0,
+            11.2
+          ],
+          "radius": 11.2,
+          "mobility": 0.917,
+          "delay": 0.78,
+          "acceleration": 1.03
+        },
+        {
+          "position": [
+            0,
+            20.9
+          ],
+          "radius": 9.7,
+          "mobility": 0.91,
+          "delay": 0.81,
+          "acceleration": 1.08
+        }
+      ],
+      "outputs": [
+        {
+          "param": "ParamPanelY",
+          "vertexIndex": 1,
+          "scale": 1.06,
+          "weight": 100,
+          "type": "angle"
+        },
+        {
+          "param": "ParamPanelCurl",
+          "vertexIndex": 2,
+          "scale": 1.05,
+          "weight": 100,
+          "type": "angle"
+        }
+      ]
+    },
+    {
+      "id": "CoatSwing",
+      "name": "外套下缘 · 环扣至拉链坠",
+      "normalization": {
+        "position": {
+          "minimum": -10,
+          "default": 0,
+          "maximum": 10
+        },
+        "angle": {
+          "minimum": -10,
+          "default": 0,
+          "maximum": 10
+        }
+      },
+      "inputs": [
+        {
+          "param": "ParamBodyAngleX",
+          "type": "x",
+          "weight": 37,
+          "reflect": true
+        },
+        {
+          "param": "ParamBodyAngleZ",
+          "type": "x",
+          "weight": 26
+        },
+        {
+          "param": "ParamBodyPosX",
+          "type": "x",
+          "weight": 37,
+          "reflect": true
+        }
+      ],
+      "vertices": [
+        {
+          "position": [
+            0,
+            0
+          ],
+          "radius": 0,
+          "mobility": 1,
+          "delay": 1,
+          "acceleration": 1
+        },
+        {
+          "position": [
+            0,
+            9.4
+          ],
+          "radius": 9.4,
+          "mobility": 0.867,
+          "delay": 0.935,
+          "acceleration": 1.28
+        },
+        {
+          "position": [
+            0,
+            16.6
+          ],
+          "radius": 7.2,
+          "mobility": 0.896,
+          "delay": 0.985,
+          "acceleration": 1.25
+        },
+        {
+          "position": [
+            0,
+            25
+          ],
+          "radius": 8.4,
+          "mobility": 0.873,
+          "delay": 0.92,
+          "acceleration": 1.2
+        }
+      ],
+      "outputs": [
+        {
+          "param": "ParamCoatX",
+          "vertexIndex": 1,
+          "scale": 1.93,
+          "weight": 100,
+          "type": "angle"
+        },
+        {
+          "param": "ParamZipX",
+          "vertexIndex": 2,
+          "scale": 2.34,
+          "weight": 100,
+          "type": "angle"
+        },
+        {
+          "param": "ParamZipBarX",
+          "vertexIndex": 3,
+          "scale": 2.38,
+          "weight": 100,
+          "type": "angle"
+        }
+      ]
+    },
+    {
+      "id": "CoatLift",
+      "name": "外套下缘 · 收放与坠片翻动",
+      "normalization": {
+        "position": {
+          "minimum": -10,
+          "default": 0,
+          "maximum": 10
+        },
+        "angle": {
+          "minimum": -10,
+          "default": 0,
+          "maximum": 10
+        }
+      },
+      "inputs": [
+        {
+          "param": "ParamBodyAngleY",
+          "type": "x",
+          "weight": 82
+        },
+        {
+          "param": "ParamBodyPosZ",
+          "type": "x",
+          "weight": 18,
+          "reflect": true
+        }
+      ],
+      "vertices": [
+        {
+          "position": [
+            0,
+            0
+          ],
+          "radius": 0,
+          "mobility": 1,
+          "delay": 1,
+          "acceleration": 1
+        },
+        {
+          "position": [
+            0,
+            9.2
+          ],
+          "radius": 9.2,
+          "mobility": 0.867,
+          "delay": 0.92,
+          "acceleration": 1.29
+        },
+        {
+          "position": [
+            0,
+            16.5
+          ],
+          "radius": 7.3,
+          "mobility": 0.889,
+          "delay": 0.97,
+          "acceleration": 1.31
+        },
+        {
+          "position": [
+            0,
+            25.1
+          ],
+          "radius": 8.6,
+          "mobility": 0.9,
+          "delay": 0.93,
+          "acceleration": 1.21
+        }
+      ],
+      "outputs": [
+        {
+          "param": "ParamCoatY",
+          "vertexIndex": 1,
+          "scale": 1.22,
+          "weight": 100,
+          "type": "angle"
+        },
+        {
+          "param": "ParamZipY",
+          "vertexIndex": 2,
+          "scale": 1.53,
+          "weight": 100,
+          "type": "angle"
+        },
+        {
+          "param": "ParamZipBarY",
+          "vertexIndex": 3,
+          "scale": 1.65,
+          "weight": 100,
+          "type": "angle"
+        }
+      ]
+    },
+    {
+      "id": "TagSwing",
+      "name": "裙牌 · 贴裙主片与自由环绳",
+      "normalization": {
+        "position": {
+          "minimum": -10,
+          "default": 0,
+          "maximum": 10
+        },
+        "angle": {
+          "minimum": -10,
+          "default": 0,
+          "maximum": 10
+        }
+      },
+      "inputs": [
+        {
+          "param": "ParamBodyAngleX",
+          "type": "x",
+          "weight": 39,
+          "reflect": true
+        },
+        {
+          "param": "ParamBodyAngleZ",
+          "type": "x",
+          "weight": 26
+        },
+        {
+          "param": "ParamBodyPosX",
+          "type": "x",
+          "weight": 35,
+          "reflect": true
+        }
+      ],
+      "vertices": [
+        {
+          "position": [
+            0,
+            0
+          ],
+          "radius": 0,
+          "mobility": 1,
+          "delay": 1,
+          "acceleration": 1
+        },
+        {
+          "position": [
+            0,
+            9.5
+          ],
+          "radius": 9.5,
+          "mobility": 0.87,
+          "delay": 0.89,
+          "acceleration": 1.2
+        },
+        {
+          "position": [
+            0,
+            17.2
+          ],
+          "radius": 7.7,
+          "mobility": 0.925,
+          "delay": 0.945,
+          "acceleration": 1.25
+        }
+      ],
+      "outputs": [
+        {
+          "param": "ParamTagX",
+          "vertexIndex": 1,
+          "scale": 1.99,
+          "weight": 100,
+          "type": "angle"
+        },
+        {
+          "param": "ParamLoopX",
+          "vertexIndex": 2,
+          "scale": 2.04,
+          "weight": 100,
+          "type": "angle"
+        }
+      ]
+    },
+    {
+      "id": "TagLift",
+      "name": "裙牌 · 翘动与吊环起伏",
+      "normalization": {
+        "position": {
+          "minimum": -10,
+          "default": 0,
+          "maximum": 10
+        },
+        "angle": {
+          "minimum": -10,
+          "default": 0,
+          "maximum": 10
+        }
+      },
+      "inputs": [
+        {
+          "param": "ParamBodyAngleY",
+          "type": "x",
+          "weight": 81
+        },
+        {
+          "param": "ParamBodyPosZ",
+          "type": "x",
+          "weight": 19,
+          "reflect": true
+        }
+      ],
+      "vertices": [
+        {
+          "position": [
+            0,
+            0
+          ],
+          "radius": 0,
+          "mobility": 1,
+          "delay": 1,
+          "acceleration": 1
+        },
+        {
+          "position": [
+            0,
+            9.2
+          ],
+          "radius": 9.2,
+          "mobility": 0.865,
+          "delay": 0.87,
+          "acceleration": 1.25
+        },
+        {
+          "position": [
+            0,
+            17.4
+          ],
+          "radius": 8.2,
+          "mobility": 0.917,
+          "delay": 0.92,
+          "acceleration": 1.17
+        }
+      ],
+      "outputs": [
+        {
+          "param": "ParamTagY",
+          "vertexIndex": 1,
+          "scale": 1.22,
+          "weight": 100,
+          "type": "angle"
+        },
+        {
+          "param": "ParamLoopY",
+          "vertexIndex": 2,
+          "scale": 1.29,
+          "weight": 100,
+          "type": "angle"
+        }
+      ]
+    },
+    {
+      "id": "SilkSweep",
+      "name": "胸结 · 白片与黑缎带侧摆",
+      "normalization": {
+        "position": {
+          "minimum": -10,
+          "default": 0,
+          "maximum": 10
+        },
+        "angle": {
+          "minimum": -10,
+          "default": 0,
+          "maximum": 10
+        }
+      },
+      "inputs": [
+        {
+          "param": "ParamBodyAngleX",
+          "type": "x",
+          "weight": 36,
+          "reflect": true
+        },
+        {
+          "param": "ParamBodyAngleZ",
+          "type": "x",
+          "weight": 31,
+          "reflect": true
+        },
+        {
+          "param": "ParamBodyPosX",
+          "type": "x",
+          "weight": 33,
+          "reflect": true
+        }
+      ],
+      "vertices": [
+        {
+          "position": [
+            0,
+            0
+          ],
+          "radius": 0,
+          "mobility": 1,
+          "delay": 1,
+          "acceleration": 1
+        },
+        {
+          "position": [
+            0,
+            8.8
+          ],
+          "radius": 8.8,
+          "mobility": 0.896,
+          "delay": 0.95,
+          "acceleration": 1.27
+        },
+        {
+          "position": [
+            0,
+            16.8
+          ],
+          "radius": 8,
+          "mobility": 0.917,
+          "delay": 0.96,
+          "acceleration": 1.26
+        }
+      ],
+      "outputs": [
+        {
+          "param": "ParamSilkX",
+          "vertexIndex": 1,
+          "scale": 2.08,
+          "weight": 100,
+          "type": "angle"
+        },
+        {
+          "param": "ParamSatinX",
+          "vertexIndex": 2,
+          "scale": 1.93,
+          "weight": 100,
+          "type": "angle"
+        }
+      ]
+    },
+    {
+      "id": "SilkLift",
+      "name": "胸结 · 层叠翻动",
+      "normalization": {
+        "position": {
+          "minimum": -10,
+          "default": 0,
+          "maximum": 10
+        },
+        "angle": {
+          "minimum": -30,
+          "maximum": 30,
+          "default": 0
+        }
+      },
+      "inputs": [
+        {
+          "param": "ParamBodyAngleY",
+          "type": "x",
+          "weight": 77
+        },
+        {
+          "param": "ParamBodyPosZ",
+          "type": "x",
+          "weight": 23,
+          "reflect": true
+        },
+        {
+          "param": "ParamBreath",
+          "type": "angle",
+          "weight": 26,
+          "reflect": false
+        }
+      ],
+      "vertices": [
+        {
+          "position": [
+            0,
+            0
+          ],
+          "radius": 0,
+          "mobility": 1,
+          "delay": 1,
+          "acceleration": 1
+        },
+        {
+          "position": [
+            0,
+            9
+          ],
+          "radius": 9,
+          "mobility": 0.891,
+          "delay": 0.95,
+          "acceleration": 1.23
+        },
+        {
+          "position": [
+            0,
+            17.1
+          ],
+          "radius": 8.1,
+          "mobility": 0.913,
+          "delay": 0.97,
+          "acceleration": 1.25
+        }
+      ],
+      "outputs": [
+        {
+          "param": "ParamSilkY",
+          "vertexIndex": 1,
+          "scale": 1.34,
+          "weight": 100,
+          "type": "angle"
+        },
+        {
+          "param": "ParamSatinY",
+          "vertexIndex": 2,
+          "scale": 1.26,
+          "weight": 100,
+          "type": "angle"
+        }
+      ]
+    },
+    {
+      "id": "DrawcordSweep",
+      "name": "外套抽绳 · 摆动",
+      "normalization": {
+        "position": {
+          "minimum": -10,
+          "default": 0,
+          "maximum": 10
+        },
+        "angle": {
+          "minimum": -10,
+          "default": 0,
+          "maximum": 10
+        }
+      },
+      "inputs": [
+        {
+          "param": "ParamBodyAngleX",
+          "type": "x",
+          "weight": 38,
+          "reflect": true
+        },
+        {
+          "param": "ParamBodyAngleZ",
+          "type": "x",
+          "weight": 27,
+          "reflect": true
+        },
+        {
+          "param": "ParamBodyPosX",
+          "type": "x",
+          "weight": 35,
+          "reflect": true
+        }
+      ],
+      "vertices": [
+        {
+          "position": [
+            0,
+            0
+          ],
+          "radius": 0,
+          "mobility": 1,
+          "delay": 1,
+          "acceleration": 1
+        },
+        {
+          "position": [
+            0,
+            7.9
+          ],
+          "radius": 7.9,
+          "mobility": 0.901,
+          "delay": 0.98,
+          "acceleration": 1.31
+        },
+        {
+          "position": [
+            0,
+            14.9
+          ],
+          "radius": 7,
+          "mobility": 0.921,
+          "delay": 1,
+          "acceleration": 1.38
+        }
+      ],
+      "outputs": [
+        {
+          "param": "ParamCordX",
+          "vertexIndex": 1,
+          "scale": 2.01,
+          "weight": 100,
+          "type": "angle"
+        },
+        {
+          "param": "ParamCordEnd",
+          "vertexIndex": 2,
+          "scale": 1.99,
+          "weight": 100,
+          "type": "angle"
+        }
+      ]
+    },
+    {
+      "id": "DrawcordLift",
+      "name": "外套抽绳 · 起落",
+      "normalization": {
+        "position": {
+          "minimum": -10,
+          "default": 0,
+          "maximum": 10
+        },
+        "angle": {
+          "minimum": -30,
+          "maximum": 30,
+          "default": 0
+        }
+      },
+      "inputs": [
+        {
+          "param": "ParamBodyAngleY",
+          "type": "x",
+          "weight": 78
+        },
+        {
+          "param": "ParamBodyPosZ",
+          "type": "x",
+          "weight": 22,
+          "reflect": true
+        },
+        {
+          "param": "ParamBreathLag",
+          "type": "angle",
+          "weight": 24,
+          "reflect": false
+        }
+      ],
+      "vertices": [
+        {
+          "position": [
+            0,
+            0
+          ],
+          "radius": 0,
+          "mobility": 1,
+          "delay": 1,
+          "acceleration": 1
+        },
+        {
+          "position": [
+            0,
+            7.9
+          ],
+          "radius": 7.9,
+          "mobility": 0.901,
+          "delay": 0.97,
+          "acceleration": 1.32
+        },
+        {
+          "position": [
+            0,
+            15.100000000000001
+          ],
+          "radius": 7.2,
+          "mobility": 0.918,
+          "delay": 0.99,
+          "acceleration": 1.35
+        }
+      ],
+      "outputs": [
+        {
+          "param": "ParamCordY",
+          "vertexIndex": 1,
+          "scale": 1.28,
+          "weight": 100,
+          "type": "angle"
+        },
+        {
+          "param": "ParamCordFlip",
+          "vertexIndex": 2,
+          "scale": 1.25,
+          "weight": 100,
+          "type": "angle"
+        }
+      ]
+    },
+    {
+      "id": "LacingSweep",
+      "name": "束腰蝴蝶结 · 横摆",
+      "normalization": {
+        "position": {
+          "minimum": -10,
+          "default": 0,
+          "maximum": 10
+        },
+        "angle": {
+          "minimum": -10,
+          "default": 0,
+          "maximum": 10
+        }
+      },
+      "inputs": [
+        {
+          "param": "ParamBodyAngleX",
+          "type": "x",
+          "weight": 39,
+          "reflect": true
+        },
+        {
+          "param": "ParamBodyAngleZ",
+          "type": "x",
+          "weight": 23
+        },
+        {
+          "param": "ParamBodyPosX",
+          "type": "x",
+          "weight": 38,
+          "reflect": true
+        }
+      ],
+      "vertices": [
+        {
+          "position": [
+            0,
+            0
+          ],
+          "radius": 0,
+          "mobility": 1,
+          "delay": 1,
+          "acceleration": 1
+        },
+        {
+          "position": [
+            0,
+            9.8
+          ],
+          "radius": 9.8,
+          "mobility": 0.892,
+          "delay": 0.89,
+          "acceleration": 1.16
+        },
+        {
+          "position": [
+            0,
+            18.700000000000003
+          ],
+          "radius": 8.9,
+          "mobility": 0.894,
+          "delay": 0.91,
+          "acceleration": 1.14
+        }
+      ],
+      "outputs": [
+        {
+          "param": "ParamWaistTieX",
+          "vertexIndex": 1,
+          "scale": 1.84,
+          "weight": 100,
+          "type": "angle"
+        },
+        {
+          "param": "ParamWaistEnd",
+          "vertexIndex": 2,
+          "scale": 1.7,
+          "weight": 100,
+          "type": "angle"
+        }
+      ]
+    },
+    {
+      "id": "LacingLift",
+      "name": "束腰蝴蝶结 · 开合",
+      "normalization": {
+        "position": {
+          "minimum": -10,
+          "default": 0,
+          "maximum": 10
+        },
+        "angle": {
+          "minimum": -10,
+          "default": 0,
+          "maximum": 10
+        }
+      },
+      "inputs": [
+        {
+          "param": "ParamBodyAngleY",
+          "type": "x",
+          "weight": 82
+        },
+        {
+          "param": "ParamBodyPosZ",
+          "type": "x",
+          "weight": 18,
+          "reflect": true
+        }
+      ],
+      "vertices": [
+        {
+          "position": [
+            0,
+            0
+          ],
+          "radius": 0,
+          "mobility": 1,
+          "delay": 1,
+          "acceleration": 1
+        },
+        {
+          "position": [
+            0,
+            9.4
+          ],
+          "radius": 9.4,
+          "mobility": 0.904,
+          "delay": 0.89,
+          "acceleration": 1.16
+        },
+        {
+          "position": [
+            0,
+            18.200000000000003
+          ],
+          "radius": 8.8,
+          "mobility": 0.919,
+          "delay": 0.91,
+          "acceleration": 1.18
+        }
+      ],
+      "outputs": [
+        {
+          "param": "ParamWaistTieY",
+          "vertexIndex": 1,
+          "scale": 1.19,
+          "weight": 100,
+          "type": "angle"
+        },
+        {
+          "param": "ParamWaistFan",
+          "vertexIndex": 2,
+          "scale": 1.13,
+          "weight": 100,
+          "type": "angle"
+        }
+      ]
+    },
+    {
+      "id": "LoadR",
+      "name": "右腿 · 起落和重心",
+      "normalization": {
+        "position": {
+          "minimum": -10,
+          "default": 0,
+          "maximum": 10
+        },
+        "angle": {
+          "minimum": -10,
+          "default": 0,
+          "maximum": 10
+        }
+      },
+      "inputs": [
+        {
+          "param": "ParamBodyAngleY",
+          "type": "x",
+          "weight": 60,
+          "reflect": true
+        },
+        {
+          "param": "ParamBodyPosZ",
+          "type": "x",
+          "weight": 23
+        },
+        {
+          "param": "ParamBodyAngleZ",
+          "type": "x",
+          "weight": 11,
+          "reflect": true
+        },
+        {
+          "param": "ParamBodyAngleX",
+          "type": "x",
+          "weight": 6
+        }
+      ],
+      "vertices": [
+        {
+          "position": [
+            0,
+            0
+          ],
+          "radius": 0,
+          "mobility": 1,
+          "delay": 1,
+          "acceleration": 1
+        },
+        {
+          "position": [
+            0,
+            8.2
+          ],
+          "radius": 8.2,
+          "mobility": 0.885,
+          "delay": 0.93,
+          "acceleration": 1.6
+        }
+      ],
+      "outputs": [
+        {
+          "param": "ParamLoadR",
+          "vertexIndex": 1,
+          "weight": 100,
+          "scale": 2.46,
+          "type": "angle"
+        }
+      ]
+    },
+    {
+      "id": "LoadL",
+      "name": "左腿 · 起落和重心",
+      "normalization": {
+        "position": {
+          "minimum": -10,
+          "default": 0,
+          "maximum": 10
+        },
+        "angle": {
+          "minimum": -10,
+          "default": 0,
+          "maximum": 10
+        }
+      },
+      "inputs": [
+        {
+          "param": "ParamBodyAngleY",
+          "type": "x",
+          "weight": 60,
+          "reflect": true
+        },
+        {
+          "param": "ParamBodyPosZ",
+          "type": "x",
+          "weight": 23
+        },
+        {
+          "param": "ParamBodyAngleZ",
+          "type": "x",
+          "weight": 11
+        },
+        {
+          "param": "ParamBodyAngleX",
+          "type": "x",
+          "weight": 6,
+          "reflect": true
+        }
+      ],
+      "vertices": [
+        {
+          "position": [
+            0,
+            0
+          ],
+          "radius": 0,
+          "mobility": 1,
+          "delay": 1,
+          "acceleration": 1
+        },
+        {
+          "position": [
+            0,
+            8
+          ],
+          "radius": 8,
+          "mobility": 0.88,
+          "delay": 0.94,
+          "acceleration": 1.62
+        }
+      ],
+      "outputs": [
+        {
+          "param": "ParamLoadL",
+          "vertexIndex": 1,
+          "weight": 100,
+          "scale": 2.46,
+          "type": "angle"
+        }
+      ]
+    },
+    {
+      "id": "WeightShift",
+      "name": "腿部 · 换重心横向惯性",
+      "normalization": {
+        "position": {
+          "minimum": -10,
+          "default": 0,
+          "maximum": 10
+        },
+        "angle": {
+          "minimum": -10,
+          "default": 0,
+          "maximum": 10
+        }
+      },
+      "inputs": [
+        {
+          "param": "ParamBodyAngleX",
+          "type": "x",
+          "weight": 35,
+          "reflect": true
+        },
+        {
+          "param": "ParamBodyAngleZ",
+          "type": "x",
+          "weight": 35
+        },
+        {
+          "param": "ParamBodyPosX",
+          "type": "x",
+          "weight": 30,
+          "reflect": true
+        }
+      ],
+      "vertices": [
+        {
+          "position": [
+            0,
+            0
+          ],
+          "radius": 0,
+          "mobility": 1,
+          "delay": 1,
+          "acceleration": 1
+        },
+        {
+          "position": [
+            0,
+            8.1
+          ],
+          "radius": 8.1,
+          "mobility": 0.877,
+          "delay": 0.94,
+          "acceleration": 1.64
+        }
+      ],
+      "outputs": [
+        {
+          "param": "ParamWeightShift",
+          "vertexIndex": 1,
+          "weight": 100,
+          "scale": 2.1,
+          "type": "angle"
+        }
+      ]
+    },
+    {
+      "id": "StepSpeed",
+      "name": "落脚 · 双向步速分量",
+      "normalization": {
+        "position": {
+          "minimum": -10,
+          "default": 0,
+          "maximum": 10
+        },
+        "angle": {
+          "minimum": -15,
+          "default": 0,
+          "maximum": 15
+        }
+      },
+      "inputs": [
+        {
+          "param": "ParamStridePulse",
+          "type": "angle",
+          "weight": 100
+        }
+      ],
+      "vertices": [
+        {
+          "position": [
+            0,
+            0
+          ],
+          "radius": 0,
+          "mobility": 1,
+          "delay": 1,
+          "acceleration": 1
+        },
+        {
+          "position": [
+            0,
+            4.9
+          ],
+          "radius": 4.9,
+          "mobility": 0.34,
+          "delay": 0.96,
+          "acceleration": 3.3
+        }
+      ],
+      "outputs": [
+        {
+          "param": "ParamStepPlus",
+          "vertexIndex": 1,
+          "scale": 3.81971863,
+          "weight": 100,
+          "type": "angle"
+        },
+        {
+          "param": "ParamStepMinus",
+          "vertexIndex": 1,
+          "scale": 3.81971863,
+          "weight": 100,
+          "reflect": true,
+          "type": "angle"
+        }
+      ]
+    },
+    {
+      "id": "FootSide",
+      "name": "落脚 · 收脚换边延时",
+      "normalization": {
+        "position": {
+          "minimum": -10,
+          "default": 0,
+          "maximum": 10
+        },
+        "angle": {
+          "minimum": -10,
+          "default": 0,
+          "maximum": 10
+        }
+      },
+      "inputs": [
+        {
+          "param": "ParamBodyPosX",
+          "type": "angle",
+          "weight": 100
+        }
+      ],
+      "vertices": [
+        {
+          "position": [
+            0,
+            0
+          ],
+          "radius": 0,
+          "mobility": 1,
+          "delay": 1,
+          "acceleration": 1
+        },
+        {
+          "position": [
+            0,
+            10.2
+          ],
+          "radius": 10.2,
+          "mobility": 0.63,
+          "delay": 0.97,
+          "acceleration": 0.88
+        }
+      ],
+      "outputs": [
+        {
+          "param": "ParamFootSide",
+          "vertexIndex": 1,
+          "scale": 57.29577951308232,
+          "weight": 100,
+          "type": "angle"
+        }
+      ]
+    },
+    {
+      "id": "LandingR",
+      "name": "右腿 · 触地吸震",
+      "normalization": {
+        "position": {
+          "minimum": -10,
+          "default": 0,
+          "maximum": 10
+        },
+        "angle": {
+          "minimum": -10,
+          "default": 0,
+          "maximum": 10
+        }
+      },
+      "inputs": [
+        {
+          "param": "ParamStepPlus",
+          "type": "x",
+          "weight": 39
+        },
+        {
+          "param": "ParamStepMinus",
+          "type": "x",
+          "weight": 39
+        }
+      ],
+      "vertices": [
+        {
+          "position": [
+            0,
+            0
+          ],
+          "radius": 0,
+          "mobility": 1,
+          "delay": 1,
+          "acceleration": 1
+        },
+        {
+          "position": [
+            0,
+            7.5
+          ],
+          "radius": 7.5,
+          "mobility": 0.891,
+          "delay": 0.86,
+          "acceleration": 1.3
+        }
+      ],
+      "outputs": [
+        {
+          "param": "ParamLandingR",
+          "vertexIndex": 1,
+          "scale": 2.29,
+          "weight": 100,
+          "type": "angle"
+        }
+      ]
+    },
+    {
+      "id": "LandingL",
+      "name": "左腿 · 触地吸震",
+      "normalization": {
+        "position": {
+          "minimum": -10,
+          "default": 0,
+          "maximum": 10
+        },
+        "angle": {
+          "minimum": -10,
+          "default": 0,
+          "maximum": 10
+        }
+      },
+      "inputs": [
+        {
+          "param": "ParamStepPlus",
+          "type": "x",
+          "weight": 39
+        },
+        {
+          "param": "ParamStepMinus",
+          "type": "x",
+          "weight": 39
+        }
+      ],
+      "vertices": [
+        {
+          "position": [
+            0,
+            0
+          ],
+          "radius": 0,
+          "mobility": 1,
+          "delay": 1,
+          "acceleration": 1
+        },
+        {
+          "position": [
+            0,
+            7.7
+          ],
+          "radius": 7.7,
+          "mobility": 0.895,
+          "delay": 0.86,
+          "acceleration": 1.3
+        }
+      ],
+      "outputs": [
+        {
+          "param": "ParamLandingL",
+          "vertexIndex": 1,
+          "scale": 2.29,
+          "weight": 100,
+          "type": "angle"
+        }
+      ]
+    },
+    {
+      "id": "EyeLidCascadeL",
+      "name": "左眼 · 上睑到睫尖",
+      "normalization": {
+        "position": {
+          "minimum": -10,
+          "default": 0,
+          "maximum": 10
+        },
+        "angle": {
+          "minimum": -10,
+          "default": 0,
+          "maximum": 10
+        }
+      },
+      "inputs": [
+        {
+          "param": "ParamEyeLOpen",
+          "type": "x",
+          "weight": 18
+        },
+        {
+          "param": "ParamEyeLSmile",
+          "type": "x",
+          "weight": 10,
+          "reflect": true
+        },
+        {
+          "param": "ParamAngleX",
+          "type": "x",
+          "weight": 35
+        },
+        {
+          "param": "ParamAngleY",
+          "type": "x",
+          "weight": 25
+        },
+        {
+          "param": "ParamAngleZ",
+          "type": "x",
+          "weight": 12
+        }
+      ],
+      "vertices": [
+        {
+          "position": [
+            0,
+            0
+          ],
+          "radius": 0,
+          "mobility": 1,
+          "delay": 1,
+          "acceleration": 1
+        },
+        {
+          "position": [
+            0,
+            8.8
+          ],
+          "radius": 8.8,
+          "mobility": 0.87,
+          "delay": 0.98,
+          "acceleration": 1.8
+        },
+        {
+          "position": [
+            0,
+            16.3
+          ],
+          "radius": 7.5,
+          "mobility": 0.78,
+          "delay": 0.99,
+          "acceleration": 1.75
+        },
+        {
+          "position": [
+            0,
+            24.700000000000003
+          ],
+          "radius": 8.4,
+          "mobility": 0.79,
+          "delay": 0.99,
+          "acceleration": 1.75
+        },
+        {
+          "position": [
+            0,
+            33.900000000000006
+          ],
+          "radius": 9.2,
+          "mobility": 0.8,
+          "delay": 0.97,
+          "acceleration": 1.55
+        }
+      ],
+      "outputs": [
+        {
+          "param": "ParamLidArcL",
+          "vertexIndex": 1,
+          "scale": 2.85,
+          "reflect": true,
+          "weight": 100,
+          "type": "angle"
+        },
+        {
+          "param": "ParamLidWaveL",
+          "vertexIndex": 2,
+          "scale": 2.48,
+          "weight": 100,
+          "type": "angle"
+        },
+        {
+          "param": "ParamLashFanL",
+          "vertexIndex": 3,
+          "scale": 2.97,
+          "weight": 100,
+          "type": "angle"
+        },
+        {
+          "param": "ParamLashTipL",
+          "vertexIndex": 4,
+          "scale": 3.43,
+          "weight": 100,
+          "type": "angle"
+        }
+      ]
+    },
+    {
+      "id": "EyeLidCascadeR",
+      "name": "右眼 · 上睑到睫尖",
+      "normalization": {
+        "position": {
+          "minimum": -10,
+          "default": 0,
+          "maximum": 10
+        },
+        "angle": {
+          "minimum": -10,
+          "default": 0,
+          "maximum": 10
+        }
+      },
+      "inputs": [
+        {
+          "param": "ParamEyeROpen",
+          "type": "x",
+          "weight": 18
+        },
+        {
+          "param": "ParamEyeRSmile",
+          "type": "x",
+          "weight": 10,
+          "reflect": true
+        },
+        {
+          "param": "ParamAngleX",
+          "type": "x",
+          "weight": 35
+        },
+        {
+          "param": "ParamAngleY",
+          "type": "x",
+          "weight": 25
+        },
+        {
+          "param": "ParamAngleZ",
+          "type": "x",
+          "weight": 12,
+          "reflect": true
+        }
+      ],
+      "vertices": [
+        {
+          "position": [
+            0,
+            0
+          ],
+          "radius": 0,
+          "mobility": 1,
+          "delay": 1,
+          "acceleration": 1
+        },
+        {
+          "position": [
+            0,
+            8.8
+          ],
+          "radius": 8.8,
+          "mobility": 0.87,
+          "delay": 0.98,
+          "acceleration": 1.8
+        },
+        {
+          "position": [
+            0,
+            16.3
+          ],
+          "radius": 7.5,
+          "mobility": 0.78,
+          "delay": 0.99,
+          "acceleration": 1.75
+        },
+        {
+          "position": [
+            0,
+            24.700000000000003
+          ],
+          "radius": 8.4,
+          "mobility": 0.79,
+          "delay": 0.99,
+          "acceleration": 1.75
+        },
+        {
+          "position": [
+            0,
+            33.900000000000006
+          ],
+          "radius": 9.2,
+          "mobility": 0.8,
+          "delay": 0.97,
+          "acceleration": 1.55
+        }
+      ],
+      "outputs": [
+        {
+          "param": "ParamLidArcR",
+          "vertexIndex": 1,
+          "scale": 2.85,
+          "reflect": true,
+          "weight": 100,
+          "type": "angle"
+        },
+        {
+          "param": "ParamLidWaveR",
+          "vertexIndex": 2,
+          "scale": 2.48,
+          "weight": 100,
+          "type": "angle"
+        },
+        {
+          "param": "ParamLashFanR",
+          "vertexIndex": 3,
+          "scale": 2.97,
+          "weight": 100,
+          "type": "angle"
+        },
+        {
+          "param": "ParamLashTipR",
+          "vertexIndex": 4,
+          "scale": 3.43,
+          "weight": 100,
+          "type": "angle"
+        }
+      ]
+    },
+    {
+      "id": "EyeCrystalL",
+      "name": "左眼 · 晶体与光波",
+      "normalization": {
+        "position": {
+          "minimum": -10,
+          "default": 0,
+          "maximum": 10
+        },
+        "angle": {
+          "minimum": -10,
+          "default": 0,
+          "maximum": 10
+        }
+      },
+      "inputs": [
+        {
+          "param": "ParamEyeLOpen",
+          "type": "x",
+          "weight": 22
+        },
+        {
+          "param": "ParamEyeBallX",
+          "type": "x",
+          "weight": 29
+        },
+        {
+          "param": "ParamEyeBallY",
+          "type": "x",
+          "weight": 14
+        },
+        {
+          "param": "ParamEyeLSmile",
+          "type": "x",
+          "weight": 10,
+          "reflect": true
+        },
+        {
+          "param": "ParamAngleX",
+          "type": "x",
+          "weight": 13
+        },
+        {
+          "param": "ParamAngleY",
+          "type": "x",
+          "weight": 9
+        },
+        {
+          "param": "ParamAngleZ",
+          "type": "x",
+          "weight": 3
+        }
+      ],
+      "vertices": [
+        {
+          "position": [
+            0,
+            0
+          ],
+          "radius": 0,
+          "mobility": 1,
+          "delay": 1,
+          "acceleration": 1
+        },
+        {
+          "position": [
+            0,
+            7.6
+          ],
+          "radius": 7.6,
+          "mobility": 0.882,
+          "delay": 0.98,
+          "acceleration": 1.42
+        },
+        {
+          "position": [
+            0,
+            16.2
+          ],
+          "radius": 8.6,
+          "mobility": 0.885,
+          "delay": 0.98,
+          "acceleration": 1.09
+        },
+        {
+          "position": [
+            0,
+            26.4
+          ],
+          "radius": 10.2,
+          "mobility": 0.9,
+          "delay": 0.96,
+          "acceleration": 0.95
+        },
+        {
+          "position": [
+            0,
+            37.9
+          ],
+          "radius": 11.5,
+          "mobility": 0.913,
+          "delay": 0.94,
+          "acceleration": 0.93
+        },
+        {
+          "position": [
+            0,
+            50.4
+          ],
+          "radius": 12.5,
+          "mobility": 0.923,
+          "delay": 0.95,
+          "acceleration": 0.9
+        }
+      ],
+      "outputs": [
+        {
+          "param": "ParamCrystalStretchL",
+          "type": "angle",
+          "vertexIndex": 1,
+          "scale": 2.15,
+          "weight": 100,
+          "reflect": true
+        },
+        {
+          "param": "ParamCrystalBounceL",
+          "type": "angle",
+          "vertexIndex": 2,
+          "scale": 1.78,
+          "weight": 100
+        },
+        {
+          "param": "ParamCrystalRippleL",
+          "type": "angle",
+          "vertexIndex": 3,
+          "scale": 1.81,
+          "weight": 100
+        },
+        {
+          "param": "ParamCrystalDriftL",
+          "type": "angle",
+          "vertexIndex": 4,
+          "scale": 1.72,
+          "weight": 100
+        },
+        {
+          "param": "ParamCrystalGleamL",
+          "type": "angle",
+          "vertexIndex": 5,
+          "scale": 1.78,
+          "weight": 100
+        }
+      ]
+    },
+    {
+      "id": "EyeCrystalR",
+      "name": "右眼 · 晶体与光波",
+      "normalization": {
+        "position": {
+          "minimum": -10,
+          "default": 0,
+          "maximum": 10
+        },
+        "angle": {
+          "minimum": -10,
+          "default": 0,
+          "maximum": 10
+        }
+      },
+      "inputs": [
+        {
+          "param": "ParamEyeROpen",
+          "type": "x",
+          "weight": 22
+        },
+        {
+          "param": "ParamEyeBallX",
+          "type": "x",
+          "weight": 29
+        },
+        {
+          "param": "ParamEyeBallY",
+          "type": "x",
+          "weight": 14
+        },
+        {
+          "param": "ParamEyeRSmile",
+          "type": "x",
+          "weight": 10,
+          "reflect": true
+        },
+        {
+          "param": "ParamAngleX",
+          "type": "x",
+          "weight": 13
+        },
+        {
+          "param": "ParamAngleY",
+          "type": "x",
+          "weight": 9
+        },
+        {
+          "param": "ParamAngleZ",
+          "type": "x",
+          "weight": 3,
+          "reflect": true
+        }
+      ],
+      "vertices": [
+        {
+          "position": [
+            0,
+            0
+          ],
+          "radius": 0,
+          "mobility": 1,
+          "delay": 1,
+          "acceleration": 1
+        },
+        {
+          "position": [
+            0,
+            7.6
+          ],
+          "radius": 7.6,
+          "mobility": 0.882,
+          "delay": 0.98,
+          "acceleration": 1.42
+        },
+        {
+          "position": [
+            0,
+            16.2
+          ],
+          "radius": 8.6,
+          "mobility": 0.885,
+          "delay": 0.98,
+          "acceleration": 1.09
+        },
+        {
+          "position": [
+            0,
+            26.4
+          ],
+          "radius": 10.2,
+          "mobility": 0.9,
+          "delay": 0.96,
+          "acceleration": 0.95
+        },
+        {
+          "position": [
+            0,
+            37.9
+          ],
+          "radius": 11.5,
+          "mobility": 0.913,
+          "delay": 0.94,
+          "acceleration": 0.93
+        },
+        {
+          "position": [
+            0,
+            50.4
+          ],
+          "radius": 12.5,
+          "mobility": 0.923,
+          "delay": 0.95,
+          "acceleration": 0.9
+        }
+      ],
+      "outputs": [
+        {
+          "param": "ParamCrystalStretchR",
+          "type": "angle",
+          "vertexIndex": 1,
+          "scale": 2.15,
+          "weight": 100,
+          "reflect": true
+        },
+        {
+          "param": "ParamCrystalBounceR",
+          "type": "angle",
+          "vertexIndex": 2,
+          "scale": 1.78,
+          "weight": 100
+        },
+        {
+          "param": "ParamCrystalRippleR",
+          "type": "angle",
+          "vertexIndex": 3,
+          "scale": 1.81,
+          "weight": 100
+        },
+        {
+          "param": "ParamCrystalDriftR",
+          "type": "angle",
+          "vertexIndex": 4,
+          "scale": 1.72,
+          "weight": 100
+        },
+        {
+          "param": "ParamCrystalGleamR",
+          "type": "angle",
+          "vertexIndex": 5,
+          "scale": 1.78,
+          "weight": 100
+        }
+      ]
+    }
+  ]
+}
