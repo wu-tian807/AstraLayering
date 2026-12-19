@@ -115,16 +115,16 @@ test('a stopped publisher shows pending commit on the owning cards and keeps rec
   }
 });
 
-test('completed archive steps show finished rounds without agent logs', async t => {
+test('只读包展示已完成的步骤，不从当前配置推算轮次', async t => {
   const f = await fixture(t);
   const delivered = { 'nine-axis/step03_angles': [], 'nine-axis/step04_hair': [] };
   const index = await executionIndex(f.root, {}, new Set(), f.errors, delivered);
-  const head = await f.get({ index: index.get('nine-axis') });
+  const head = await f.get({ archive: true, index: index.get('nine-axis') });
   assert.deepEqual(f.errors, []);
-  for (const [field, rounds] of [['angles', angleRounds], ['hair', hairRounds]] as const) {
-    assert.equal(head[field]?.next, 'done');
-    assert.deepEqual(head[field]?.rounds, Object.fromEntries(rounds.map(id => [id, 'done'])));
-  }
+  assert.equal(head.states.step03_angles, 'done');
+  assert.equal(head.states.step04_hair, 'done');
+  assert.equal(head.angles, undefined);
+  assert.equal(head.hair, undefined);
 });
 
 test('empty tasks use the current staged progress and a live section reports startup before the first model call', async t => {

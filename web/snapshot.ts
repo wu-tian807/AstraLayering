@@ -75,9 +75,9 @@ export async function snapshot(directory: string, name: string, dir: string, kno
   const fileVersions: Record<string, string> = {};
   const files = await inventory(directory, fileVersions), fileSet = new Set(files);
   const archive = record.run?.archive ? record.run : undefined;
-  const completed = archive && new Set(archivedSteps(archive));
+  const completedKeys = archive && new Set(archivedSteps(archive));
   const indexed = await executionIndex(directory, record.run?.executions ?? {}, fileSet, errors,
-    completed && Object.fromEntries([...completed].map(key => [key, []])))
+    completedKeys && Object.fromEntries([...completedKeys].map(key => [key, archive?.delivered?.[key] ?? []])))
     .catch(error => { errors.push(String(error)); return new Map<string, never>(); });
   const optional = async (path: string) => jsonFile(directory, path).catch(error => { errors.push(String(error)); return undefined; });
   const exists = async (path: string) => {
@@ -120,7 +120,7 @@ export async function snapshot(directory: string, name: string, dir: string, kno
       try { validateGroups(document?.groups ?? []); groups = document?.groups ?? []; }
       catch (error) { errors.push(id + ': ' + String(error)); }
       const failedSince = !active && failed && current ? record.run?.runner?.startedAt : undefined;
-      const progress = await partProgress(directory, id, groups, fileSet, errors, active ? record.run?.runner?.startedAt : undefined, failedSince, failed, indexed.get(id), completed);
+      const progress = await partProgress(directory, id, groups, fileSet, errors, active ? record.run?.runner?.startedAt : undefined, failedSince, failed, indexed.get(id), completedKeys);
       Object.assign(states, progress.states); Object.assign(messages, progress.messages);
       if (id === 'part-layering' && subject?.mode === 'blocked') {
         states.subject = states.preparation = 'failed';
@@ -228,7 +228,7 @@ export async function snapshot(directory: string, name: string, dir: string, kno
       ...(record.state === 'running' ? { pid: record.pid, version: record.version, startedAt: record.startedAt } : {}) };
     const observed = indexed.get(section.id);
     const outputs = observed ? Object.fromEntries(Object.entries(observed.steps).filter(([, entry]) => entry.outputs?.length).map(([stepId, entry]) => [stepId, entry.outputs!])) : undefined;
-    const unitPlans = plannedRounds(section.id, Object.keys(section.states), knowledge);
+    const unitPlans = archive ? {} : plannedRounds(section.id, Object.keys(section.states), knowledge);
     const view = { ...section, krita, unitPlans, ...(observed && { versions: observed.versions, units: observed.units, replies: observed.replies, workspaces: observed.workspaces, latest: observed.latest,
       ...(outputs && Object.keys(outputs).length && { outputs }),
       ...(observed.threadId && { threadId: observed.threadId }) }) };

@@ -56,8 +56,8 @@ export async function modelProgress(directory: string, files: Set<string>, error
     : activity.failed ? 'failed' : activity.active ? 'running' : summary;
   function progress<T extends string>(id: string, order: readonly T[]) {
     const entry = index?.steps[id];
-    if (!entry || entry.state === 'pending') return;
-    // Exported archives keep the completed step but omit its session rounds.
+    if (activity.archive || !entry || entry.state === 'pending') return;
+    // Live steps can publish without individual agent rounds.
     const done = new Set(entry.state === 'completed' && !entry.units.length ? order
       : entry.units.filter(unit => unit.state === 'completed').map(unit => unit.id));
     const next = order.find(round => !done.has(round)) ?? 'done';

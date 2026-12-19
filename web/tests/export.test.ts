@@ -23,6 +23,7 @@ test('exported snapshot exposes final artwork and ready sections without reconst
   assert.equal(after.sections.find(s => s.id === 'raster-layering')?.states.step01, 'done');
   assert.equal(after.files.some(path => path.includes('workspace')), false);
   assert.ok(after.sections.every(section => !section.steps?.length));
+  assert.ok(after.sections.every(section => !Object.keys(section.unitPlans).length));
   assert.ok(after.files.includes('character.kra'));
   assert.ok(after.files.includes('character.png'));
   assert.equal(after.files.some(path => path.startsWith('agents/')), false);
@@ -34,6 +35,7 @@ test('导入 .run 后只读进度来自明确记录，旧包仍能显示阶段�
   f.run.to = 'nine-axis';
   f.run.live = true;
   for (const id of ['normal-depth', 'body-nine-axis', 'facial-rig', 'default-motion'] as const) delete f.run.sections[id];
+  await f.manager.seed('nine-axis', [], 'step03_angles');
   await f.put('physics.json', '{}');
   await f.manager.seed('nine-axis', ['physics.json'], 'step07_head-physics');
   await f.manager.seed('nine-axis', ['character.kra', 'shadows.json'], 'step08_jaw-line');
@@ -47,9 +49,11 @@ test('导入 .run 后只读进度来自明确记录，旧包仍能显示阶段�
     assert.equal(model.status, 'done');
     assert.equal(model.states.step01_video, 'unrecorded');
     assert.equal(model.steps.length, 0);
+    assert.equal('angles' in model && model.angles !== undefined, false);
     return model.states;
   };
   assert.equal(run.live, true);
+  assert.equal((await head()).step03_angles, 'done');
   assert.equal((await readStep(step)).status, 'completed');
   assert.equal((await head())['step07_head-physics'], 'done');
   delete run.completedSteps;

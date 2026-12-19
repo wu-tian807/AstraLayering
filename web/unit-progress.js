@@ -32,6 +32,7 @@ function rowsFor(step, section, units, review) {
 }
 
 export function unitProgress(step, { index, section = {}, esc, icon, statusMark, statusLabel, evidence }) {
+  if (step.status === 'unrecorded') return '';
   const units = section.units?.[step.id];
   if (units?.length === 0 && step.status === 'done')
     return '<p class="unit-archive" title="已保存交付结果，未记录本步的 Agent 轮次">仅有交付记录</p>';
