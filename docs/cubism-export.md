@@ -4,6 +4,10 @@ Cubism 导出面向 **Cubism 5.3+ 编辑器和 MOC3 v5 运行时**，以只读�
 
 CLI 与工作台用法见[工作流说明](../.agents/skills/live2d-maker/workflow/README.md#导出-cubism)。
 
+## 纹理防漏色
+
+导出时沿每个部件的轮廓和内部切口，把边缘颜色延伸到完全透明的像素。保留所有透明度和可见像素的颜色。图集按区域直接复制 RGBA，独立大纹理也做同样处理。这样在缩小显示或部件落在像素之间时，采样不会混入切口处的透明黑。交付后重新合成或优化 PNG 可能清掉透明区的颜色，详见 [Cubism 纹理设置](https://docs.live2d.com/zh-CHS/cubism-editor-manual/texture-setting/)。
+
 ## v3 快照
 
 导出器与 Studio 共用快照发现规则、KRA 图层目录和 Rig 求值器。任务已完成时，导出优先读取正式 v3 快照及其配套 KRA。快照由 `deformers.json`、`parameters.json`、被引用的 `forms/*.json` 以及可选的 `physics.json`、`vtube.json`、`motions.json`（及 `animations/*.motion3.json`）、`expressions.json`（及 `expressions/*.exp3.json`）组成。旧版任务继续使用旧九轴交付文件。

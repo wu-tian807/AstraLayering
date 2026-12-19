@@ -74,6 +74,47 @@ function clipMeshToUnitUv(mesh: IR['model']['meshes'][number]) {
   mesh.morphs.forEach((morph, mi) => { morph.positions = morphs[mi]; });
 }
 
+// Runtime samplers can interpolate straight RGB before applying alpha. Extend
+// colour along each painted contour, including internal cuts and holes. Process
+// each tile separately so an adjacent asset can never supply its edge colour.
+async function texturePixels(png: Uint8Array, margin = 0) {
+  let image = sharp(png).ensureAlpha();
+  if (margin) image = image.extend({ top: margin, bottom: margin, left: margin, right: margin, extendWith: 'copy' });
+  const { data, info: { width, height } } = await image.raw().toBuffer({ resolveWithObject: true });
+  const weights = new Uint8Array(width * height);
+  for (let i = 0; i < weights.length; i++) weights[i] = data[4 * i + 3];
+
+  // Complete a ring before using it as a source. Alpha weights limit the
+  // influence of nearly invisible antialiasing samples on the first ring.
+  const ring: number[] = [];
+  for (let pass = 0; pass < padding + margin; pass++) {
+    for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
+      const i = y * width + x;
+      if (weights[i]) continue;
+      let red = 0, green = 0, blue = 0, total = 0;
+      for (let row = Math.max(0, y - 1); row <= Math.min(height - 1, y + 1); row++) {
+        for (let col = Math.max(0, x - 1); col <= Math.min(width - 1, x + 1); col++) {
+          const j = row * width + col, weight = weights[j];
+          if (!weight) continue;
+          red += data[4 * j] * weight;
+          green += data[4 * j + 1] * weight;
+          blue += data[4 * j + 2] * weight;
+          total += weight;
+        }
+      }
+      if (!total) continue;
+      data[4 * i] = Math.round(red / total);
+      data[4 * i + 1] = Math.round(green / total);
+      data[4 * i + 2] = Math.round(blue / total);
+      ring.push(i);
+    }
+    if (!ring.length) break;
+    for (const i of ring) weights[i] = 255;
+    ring.length = 0;
+  }
+  return { data, width, height };
+}
+
 export async function packCubismTextures(ir: IR) {
   type Placement = { asset: Asset; x: number; y: number };
   type Page = { rows: { y: number; height: number; nextX: number }[]; placed: Placement[]; width: number; height: number };
@@ -82,7 +123,10 @@ export async function packCubismTextures(ir: IR) {
   for (const asset of [...ir.model.assets].sort((a, b) => b.height - a.height || b.width - a.width)) {
     const w = asset.width + padding * 2, h = asset.height + padding * 2;
     if (w > limit || h > limit) {
-      standalone.push(asset);
+      const { data, width, height } = await texturePixels(ir.pngs.get(asset.id)!);
+      const png = await sharp(data, { raw: { width, height, channels: 4 } }).png().toBuffer();
+      ir.pngs.set(asset.id, png);
+      standalone.push({ ...asset, bytes: png.length });
       continue;
     }
     let page = pages.find(item => item.rows.some(row => row.height >= h && row.nextX + w <= limit) || item.height + h <= limit);
@@ -96,11 +140,14 @@ export async function packCubismTextures(ir: IR) {
   const meshes = Map.groupBy(ir.model.meshes, mesh => mesh.assetId);
   for (const [index, page] of pages.entries()) {
     const id = randomUUID(), width = powerOfTwo(page.width), height = powerOfTwo(page.height);
-    const composite: { input: Buffer; left: number; top: number }[] = [];
+    // Tiles never overlap. Alpha compositing would discard RGB at alpha zero.
+    const pixels = Buffer.alloc(width * height * 4);
     for (const { asset, x, y } of page.placed) {
-      const input = await sharp(ir.pngs.get(asset.id)!)
-        .extend({ top: padding, bottom: padding, left: padding, right: padding, extendWith: 'copy' }).png().toBuffer();
-      composite.push({ input, left: x, top: y });
+      const tile = await texturePixels(ir.pngs.get(asset.id)!, padding);
+      const stride = tile.width * 4;
+      for (let row = 0; row < tile.height; row++) {
+        tile.data.copy(pixels, ((y + row) * width + x) * 4, row * stride, (row + 1) * stride);
+      }
       const clamp = (value: number) => Math.max(0, Math.min(1, value));
       for (const mesh of meshes.get(asset.id) ?? []) {
         clipMeshToUnitUv(mesh);
@@ -112,7 +159,7 @@ export async function packCubismTextures(ir: IR) {
       }
       ir.pngs.delete(asset.id);
     }
-    const png = await sharp({ create: { width, height, channels: 4, background: '#00000000' } }).composite(composite).png().toBuffer();
+    const png = await sharp(pixels, { raw: { width, height, channels: 4 } }).png().toBuffer();
     ir.pngs.set(id, png);
     standalone.push({ id, name: 'TextureAtlas' + (index + 1), width, height, bytes: png.length });
   }

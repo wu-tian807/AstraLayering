@@ -443,6 +443,45 @@ test('packCubismTextures packs multiple textures into power-of-two atlas pages w
   }
 });
 
+test('packed and standalone PNGs preserve paint and extend hidden RGB without borrowing a neighbour', async () => {
+  // An interior cut has no connection to the rectangular atlas gutter.
+  const colors = [[235, 193, 147], [0, 80, 183], [21, 42, 13]];
+  const assets = [], pngs = new Map<string, Uint8Array>();
+  for (const [i, color] of colors.entries()) {
+    const id = randomUUID(), width = i === 2 ? 4096 : 12, height = 5;
+    const rgba = Buffer.alloc(width * height * 4);
+    for (const row of [1, 3]) for (let x = 1; x < width - 1; x++) {
+      rgba.set([...color, row === 1 ? 255 : 87], 4 * (row * width + x));
+    }
+    const png = await sharp(rgba, { raw: { width, height, channels: 4 } }).png().toBuffer();
+    pngs.set(id, png);
+    assets.push({ id, width, height, name: id, bytes: png.length });
+  }
+  const ir = atlasTestIr(assets, assets.map(({ id: assetId }) => ({ assetId, uvs: [[0, 1]] })), pngs);
+  await packCubismTextures(ir);
+  assert.equal(ir.model.assets.length, 2);
+  for (const [i, mesh] of ir.model.meshes.entries()) {
+    const png = ir.pngs.get(mesh.assetId)!;
+    const { data, info } = await sharp(png).raw().toBuffer({ resolveWithObject: true });
+    const [[u, v]] = mesh.uvs;
+    const origin = Math.round(u * info.width) + Math.round((1 - v) * info.height) * info.width;
+    const pixel = (x: number, y: number) => {
+      const start = (origin + x + y * info.width) * 4;
+      return [...data.subarray(start, start + 4)];
+    };
+    for (const [row, alpha] of [0, 255, 0, 87, 0].entries()) {
+      assert.deepEqual(pixel(4, row), [...colors[i], alpha]);
+    }
+    assert.deepEqual(pixel(0, 2), [...colors[i], 0]);
+    if (i < 2) assert.deepEqual(pixel(assets[i].width + 3, 2), [...colors[i], 0]);
+    // A bilinear sample halfway into the transparent cut retains the paint
+    // colour, so it can be composited over matching paint without a seam.
+    for (const [c, value] of colors[i].entries()) {
+      assert.equal((pixel(4, 1)[c] + pixel(4, 2)[c]) / 2, value);
+    }
+  }
+});
+
 test('4K atlas with 60 2-axis meshes and BlendShape morphs encodes cleanly in WASM without OOM', async () => {
   const atlas = await sharp({ create: { width: 4096, height: 4096, channels: 4, background: '#359c90ff' } }).png().toBuffer();
   const assetId = randomUUID(), paramX = randomUUID(), paramY = randomUUID(), morphId = randomUUID();
