@@ -338,6 +338,7 @@ export class PhysicsPanel {
     this.preview.clearForces();
     this.rebuildRuntime();
     this.setDriveGraph(buildDriveGraph({
+      descriptors: this.rig?.motionDescriptors?.(),
       motions: this.rig?.snapshot?.motions,
       animations: this.rig?.snapshot?.animations,
       physics: config,
@@ -517,9 +518,9 @@ export class PhysicsPanel {
     return values;
   }
 
-  tick(now) {
+  tick(now, step) {
     if (!this.activeRuntime) return false;
-    const dt = this.time === undefined ? 0 : Math.min(0.1, Math.max(0, (now - this.time) / 1000));
+    const dt = step ?? (this.time === undefined ? 0 : Math.min(0.1, Math.max(0, (now - this.time) / 1000)));
     this.time = now;
     if (dt <= 0) return false;
     const ref = this.lastRenderedOutput;
@@ -596,7 +597,7 @@ export class PhysicsPanel {
       fps: this.config?.fps ?? null,
       groups: this.config?.groups?.map(g => g.id) ?? [],
       groupKinds: Object.fromEntries(this.graph?.groupKinds ?? []),
-      output: this.lastOutput ? { ...this.lastOutput } : null,
+      output: this.rig?.playback?.past?.physics ? { ...this.rig.playback.past.solved } : this.lastOutput ? { ...this.lastOutput } : null,
     };
   }
 }

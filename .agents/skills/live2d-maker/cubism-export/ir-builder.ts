@@ -1,3 +1,4 @@
+import { partIdForLayer } from '../shared/deformer/motion.js';
 import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -116,7 +117,7 @@ function paintTree(sources: Sources, diagnostics: Diagnostic[], rig?: ReturnType
         const id = randomUUID();
         const nativeOrder = rig?.layers.get(uuid)?.order;
         const drawOrder = nativeOrder === undefined ? order * 2 : nativeOrder * 100;
-        const part: Part = { id, parent_id: parentPart, runtime_id: runtimeId('Part_', id), name, enabled: true, draw_order: drawOrder };
+        const part: Part = { id, parent_id: parentPart, runtime_id: partIdForLayer(uuid), name, enabled: true, draw_order: drawOrder };
         const partIndex = parts.length, paintIndex = paints.length, groupIndex = groupCandidates.length, orderStart = order;
         parts.push(part);
         const children = walk(
@@ -314,6 +315,13 @@ export async function buildCubismIR(
   const diagnostics = [...sources.diagnostics];
   const rig = sources.rig && prepareRigPoses(sources.rig, diagnostics, mode);
   const { paints, parts, offscreens, clip } = paintTree(sources, diagnostics, rig);
+  const partIds = new Set(parts.map(part => part.runtime_id));
+  for (const [source, clip] of sources.rig?.animations ?? []) {
+    for (const curve of clip.Curves) if (curve.Target === 'PartOpacity' && !partIds.has(curve.Id)) {
+      diagnostics.push({ severity: 'loss', code: 'MOTION_PART_UNMATCHED', objectId: curve.Id,
+        message: `动画 ${source} 的部件 ${curve.Id} 未匹配，保留原曲线。请核对图层组 UUID。` });
+    }
+  }
   const paintOrder = new Map(paints.map((paint, index) => [paint.id, index * 2]));
   const poses = preparePoses(sources, mode, keepRanges), physics = bakePhysics(sources.head, sources.physics, poses.params);
   const rigTargets = new Map<string, BakeTarget>();

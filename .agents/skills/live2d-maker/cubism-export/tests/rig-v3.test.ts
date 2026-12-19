@@ -112,6 +112,10 @@ test('completed v3 KRA, group masking, native parameters and physics reach the C
   assert.ok(sources.rig);
   const ir = await buildCubismIR(sources, 'hybrid', false);
   assert.deepEqual(ir.diagnostics.filter(item => item.severity !== 'info'), []);
+  const rebuilt = await buildCubismIR(sources, 'hybrid', false);
+  const partId = 'Part_' + group.replaceAll('-', '');
+  assert.equal(ir.model.parts.find(p => p.name === 'Group')?.runtime_id, partId);
+  assert.equal(rebuilt.model.parts.find(p => p.name === 'Group')?.runtime_id, partId);
   const packaged = JSON.parse(JSON.stringify(runtimeVtube('physics', ir.vtube!, true)));
   assert.equal(packaged.FileReferences.Model, 'physics.model3.json');
   assert.deepEqual(packaged.ParameterSettings, driven.vtube.ParameterSettings);
@@ -193,7 +197,33 @@ test('completed v3 KRA, group masking, native parameters and physics reach the C
   const idleFile = 'animations/idle.motion3.json', waveFile = 'animations/wave.motion3.json';
   assert.equal(json(idleFile).Meta.Duration, 4);
   assert.equal(json(idleFile).Meta.TotalSegmentCount, 6);
-  assert.deepEqual(json(waveFile), wave);
+  assert.deepEqual(json(waveFile), { ...wave, Meta: { ...wave.Meta, Loop: false } });
+  assert.equal(wave.Meta.Loop, true); // do not mutate the source document
+  const withTriggers = {
+    ...ir,
+    motions: [
+      { ref: { id: 'pose', source: 'wave', role: 'trigger' as const }, doc: wave },
+      { ref: { id: 'hit', source: 'wave', role: 'trigger' as const, fadeIn: .1, fadeOut: .2 },
+        doc: { ...wave, Meta: { ...wave.Meta, UserDataCount: 1, TotalUserDataSize: 3 }, UserData: [{ Time: .25, Value: '击' }] } },
+    ],
+    vtube: { ...ir.vtube!, Hotkeys: [
+      { Action: 'TriggerAnimation', File: 'pose.motion3.json', HotkeyID: 'held', StopsOnLastFrame: true },
+      { Action: 'TriggerAnimation', File: 'hit.motion3.json', HotkeyID: 'action', StopsOnLastFrame: false },
+    ] },
+  };
+  const output = packageRuntime('poses', withTriggers, moc, png).files;
+  const read = (file: string) => JSON.parse(Buffer.from(output[file]).toString());
+  const action = read('animations/hit.motion3.json');
+  assert.deepEqual(action.UserData, [{ Time: .25, Value: '击' }]);
+  assert.equal(action.Meta.UserDataCount, 1);
+  assert.equal(action.Meta.TotalUserDataSize, 3);
+  assert.deepEqual(read('poses.vtube.json').Hotkeys.slice(0, 2), withTriggers.vtube.Hotkeys);
+  assert.equal(read('animations/pose.motion3.json').UserData, undefined);
+  assert.deepEqual(read('poses.model3.json').FileReferences.Motions.Tap[1],
+    { File: 'animations/hit.motion3.json', FadeInTime: .1, FadeOutTime: .2 });
+  for (const path of Object.keys(output)) {
+    assert.match(path, /^(?:poses\.(?:moc3|(?:cdi3|model3|physics3|vtube)\.json)|animations\/[^/]+\.motion3\.json|expressions\/[^/]+\.exp3\.json|(?:[^/]+\/)?[^/]+\.png)$/);
+  }
   assert.deepEqual(json('physics.model3.json').FileReferences.Motions, {
     Idle: [{ File: idleFile }], Tap: [{ File: waveFile }],
   });
@@ -462,6 +492,30 @@ test('completed v3 KRA, group masking, native parameters and physics reach the C
   const changed = surface.forms.find(f => f.keys.every(k => k === 6))!;
   assert.deepEqual(rest.positions[0], changed.positions[0]);
   assert.notDeepEqual(rest.positions[4], changed.positions[4]);
+  // A sibling can use the same physics output in a joint grid. That must
+  // not force this small curved parent through a four-corner approximation.
+  const compact = structuredClone(snapshot);
+  compact.deformers.layerOverrides = { [hair]: { mesh: [2, 2] } };
+  compact.deformers.deformers.push({ id: 'sibling', kind: 'warp', parent: null, bbox: [0, 0, 64, 64] });
+  const compactPoses = compact.forms.get('motion')!.poses;
+  compactPoses.turn = { head: detail.forms.get('motion')!.poses.right[hair] };
+  compactPoses.sibling = { sibling: shift(3) };
+  compact.parameters.bindings = [compact.parameters.bindings[0],
+    { id: 'offset', mode: 'primary', source: 'motion',
+      axes: [{ parameterId: 'ParamHairSway', keys: [-2, 1, 6] }],
+      keyforms: { 0: 'left', 1: 'rest', 2: 'right' } },
+    { id: 'coupled', mode: 'blend', source: 'motion',
+      axes: [{ parameterId: 'ParamHairSway', keys: [1, 6] }, { parameterId: 'ParamHairLift', keys: [0, 6] }],
+      keyforms: { '0,0': 'rest', '0,1': 'rest', '1,0': 'rest', '1,1': 'sibling' } }];
+  const compactPlan = prepareRigPoses(compact, [], 'hybrid');
+  const strand = structuredClone(placeholder);
+  compactPlan.bake(new Map([[hair, { mesh: strand, bounds: [0, 0, 64, 64],
+    paintBounds: [0, 0, 64, 64], hidden: false, groupMask: false }]]), true);
+  const turnIndex = strand.axes.findIndex(a => a.parameter === compactPlan.parameters[0].id);
+  const bent = strand.forms.find(f => f.keys[turnIndex] === 25 && f.keys[1 - turnIndex] === 1);
+  assert.ok(bent);
+  assert.deepEqual(bent.positions[0], [-32, 32]);
+  assert.deepEqual(bent.positions[4], [0, -5]);
   // Without a physics boundary the same grid must remain fully materialized.
   const flat = prepareRigPoses({ ...layered, physics: undefined }, [], 'bake');
   const unparented = { ...hairMesh, parentId: '', morphs: [] };

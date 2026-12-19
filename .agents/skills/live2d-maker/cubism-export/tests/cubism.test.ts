@@ -147,6 +147,29 @@ test('receiver gates respect positive-only and negative-only parameter domains t
   }
 });
 
+test('an authored shadow fade is not multiplied again by the same caster and receiver switch', () => {
+  const ids = ['caster', 'receiver', 'shadow'];
+  const { layers } = parseRigCatalog('<DOC><IMAGE width="512" height="512"><layers>' + ids.map(uuid =>
+    `<layer name="part" uuid="{${uuid}}" nodetype="paintlayer" visible="1" opacity="255"/>`).join('') +
+    '</layers></IMAGE></DOC>');
+  const ir = atlasTestIr([], ids.map(id => ({ runtimeId: 'ArtMesh_' + id })), new Map());
+  const { model } = ir;
+  const parameter = randomUUID();
+  model.parameters.push({ id: parameter, runtime_id: 'switch', name: 'switch', minimum: 0, maximum: 1, default_value: 0 });
+  const [, receiver, shade] = model.meshes;
+  shade.clipBy = [receiver.id];
+  shade.opacity = .6;
+  for (const mesh of model.meshes) {
+    mesh.morphs = [{ parameter, keys: [0, 1], baseIndex: 0, opacityDeltas: [0, -mesh.opacity],
+      positions: [0, 1].map(() => mesh.vertices.map(() => [0, 0])) }];
+  }
+  lowerShadowMasks(model, layers, [{ shadowLayerUuid: 'shadow', casterLayerUuids: ['caster'],
+    receiverLayerUuids: ['receiver'] }], ir.diagnostics);
+  assert.equal(model.deformers.length, 0);
+  assert.deepEqual(shade.morphs[0].opacityDeltas, [0, -.6]);
+  assert.deepEqual(ir.diagnostics, []);
+});
+
 test('a projection survives either active caster and disappears when both switches turn off', () => {
   const ids = ['a', 'b', 'target', 'shadow'];
   const { layers } = parseRigCatalog('<DOC><IMAGE width="512" height="512"><layers>' + ids.map(uuid =>

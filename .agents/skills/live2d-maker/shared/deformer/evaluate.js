@@ -161,7 +161,28 @@ function select(binding, values) {
     }
     stride *= keys.length;
   }
-  return { enabled, strength, slots };
+  return { enabled, strength, slots, values };
+}
+
+// A sleeve and a hand may share one visibility axis but have different pose
+// axes. Factor only complete hidden slices, as in Cubism's exported masks.
+// A diagonal or other inseparable visibility grid keeps its joint weight.
+function opacityGates(binding, visible, ids) {
+  let stride = 1;
+  const gates = [];
+  for (const axis of binding.axes) {
+    const on = axis.keys.map(() => false);
+    const index = i => Math.floor(i / stride) % on.length;
+    for (let i = 0; i < visible.length; i++) if (visible[i]) on[index(i)] = true;
+    if (on.includes(false)) {
+      const key = JSON.stringify([axis.parameterId, axis.keys, axis.interpolation, on]);
+      if (!ids.has(key)) ids.set(key, ids.size);
+      gates.push({ axis, on, stride, id: ids.get(key) });
+    }
+    stride *= on.length;
+  }
+  const joint = visible.some((v, i) => !v && gates.every(g => g.on[Math.floor(i / g.stride) % g.on.length]));
+  return joint ? null : gates;
 }
 
 const channelFields = {
@@ -330,10 +351,18 @@ function evaluateLocal(plan, selections) {
   };
   if (mixes.opacity) for (const track of plan.tracks) {
     if (!track.visibleKeys) continue;
-    const { slots, strength } = selections[track.bindingIndex];
+    const { slots, strength, values } = selections[track.bindingIndex];
     if (strength !== 1 || slots.length < 2) continue;
-    const weight = slots.reduce((sum, slot) => sum + (track.visibleKeys[slot.index] ? slot.weight : 0), 0);
-    if (weight > 0 && weight < 1) (appearance.opacityFades ??= new Map()).set(track.bindingIndex, weight);
+    if (track.gates) {
+      for (const { axis, on, id } of track.gates) {
+        if (axis.interpolation !== 'linear') continue;
+        const [i, t] = segment(axis.keys, values[axis.parameterId]);
+        if (t && on[i] !== on[i + 1]) (appearance.opacityFades ??= new Map()).set(id, on[i] ? 1 - t : t);
+      }
+    } else {
+      const weight = slots.reduce((sum, slot) => sum + (track.visibleKeys[slot.index] ? slot.weight : 0), 0);
+      if (weight > 0 && weight < 1) (appearance.opacityFades ??= new Map()).set(track.jointId, weight);
+    }
   }
   return {
     appearance,
@@ -577,6 +606,7 @@ function prepareEvaluator(snapshot, singleFrame) {
     grid: def.kind === 'warp' && prepareGrid(def.bbox, grids.get(def.id), def.quad),
   }));
   const nodeById = new Map(nodes.map(n => [n.id, n]));
+  const gateIds = new Map();
   const meshes = [];
   for (const layer of layers) {
     const bbox = layer.bbox;
@@ -605,7 +635,15 @@ function prepareEvaluator(snapshot, singleFrame) {
     for (const track of tracks.get(id) ?? []) {
       if (!track.channels.has('opacity')) continue;
       const visible = track.poses.map(pose => (own(pose, id)?.opacity ?? layer.effectiveOpacity) > 0);
-      if (visible.includes(false) && visible.includes(true)) track.visibleKeys = visible;
+      if (visible.includes(false) && visible.includes(true)) {
+        track.visibleKeys = visible;
+        track.gates = opacityGates(parameters.bindings[track.bindingIndex], visible, gateIds);
+        if (!track.gates) {
+          const key = JSON.stringify([track.bindingIndex, visible]);
+          if (!gateIds.has(key)) gateIds.set(key, gateIds.size);
+          track.jointId = gateIds.get(key);
+        }
+      }
     }
     meshes.push({
       id, layer: { ...layer, alphaInheritedFrom: [...layer.alphaInheritedFrom] },

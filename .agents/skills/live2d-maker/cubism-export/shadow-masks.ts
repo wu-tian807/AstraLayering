@@ -8,6 +8,7 @@ import type { Diagnostic, Shadow } from './sources.ts';
 
 type Model = { meshes: Mesh[]; deformers: Deformer[]; parameters: Parameter[] };
 type Gate = { parameter: string; keys: number[]; on: boolean[] };
+const gateKey = ({ parameter, keys, on }: Gate) => JSON.stringify([parameter, keys, on]);
 const runtime = (uuid: string) => 'ArtMesh_' + uuid.replaceAll('-', '');
 
 export const canAppear = (mesh: Mesh) => mesh.opacity > 0 || mesh.forms.some(f => (f.opacity ?? 0) > 0)
@@ -157,7 +158,6 @@ export function lowerShadowMasks(model: Model, layers: KraLayerSnapshot[], shado
       for (const morph of shadow.morphs) delete morph.opacityDeltas;
       continue;
     }
-    const applied = new Set<string>();
     const warned = new Set<string>();
     const warn = (mesh: Mesh) => {
       if (warned.has(mesh.id)) return;
@@ -165,19 +165,22 @@ export function lowerShadowMasks(model: Model, layers: KraLayerSnapshot[], shado
       diagnostics.push({ severity: 'info', code: 'SHADOW_INDEPENDENT_SOURCES', objectId: shadow.id,
         message: shadow.name + ' 的显隐组合需要复核，请检查 ' + mesh.name + ' 隐藏时的投影。' });
     };
+    // A painted shadow may already carry the same switch as the caster
+    // and mask. A second parent would square the fade between its keys.
+    const applied = new Set(switches(shadow, warn).map(gateKey));
     const requireAny = (sources: Mesh[]) => {
       if (!sources.length) return;
-      const sets = sources.map(source => switches(source, warn));
+      const sets = sources.map(source => switches(source, warn).filter(g => !applied.has(gateKey(g))));
       const common = new Set<string>();
       for (const gate of sets[0]) {
-        const key = JSON.stringify(gate);
-        if (!sets.every(list => list.some(g => JSON.stringify(g) === key))) continue;
+        const key = gateKey(gate);
+        if (!sets.every(list => list.some(g => gateKey(g) === key))) continue;
         common.add(key);
         if (applied.has(key)) continue;
         if (!wrap(model, shadow, [[gate]])) warn(sources[0]);
         applied.add(key);
       }
-      const rest = sets.map(list => list.filter(g => !common.has(JSON.stringify(g))));
+      const rest = sets.map(list => list.filter(g => !common.has(gateKey(g))));
       if (rest.every(list => list.length) && !wrap(model, shadow, rest)) warn(sources[0]);
     };
     requireAny(casters);

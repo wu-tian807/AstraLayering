@@ -56,6 +56,10 @@ def run(output, core):
     params = [s.decode() for s in get('GetParameterIds', P(S))[:n]]
     defaults = get('GetParameterDefaultValues', P(F))[:n]
     values = get('GetParameterValues', P(F))
+    part_count = get('GetPartCount', I)
+    parts = [s.decode() for s in get('GetPartIds', P(S))[:part_count]] if part_count else []
+    opacities = get('GetPartOpacities', P(F))
+    initial_opacities = list(opacities[:part_count]) if part_count else []
     canvas, origin, ppu = (F * 2)(), (F * 2)(), F()
     call('ReadCanvasInfo', None, [V, P(F), P(F), P(F)], model, canvas, origin, ct.byref(ppu))
     vertices, indices, masks = mesh('VertexCounts'), mesh('IndexCounts'), mesh('MaskCounts')
@@ -65,9 +69,13 @@ def run(output, core):
                       masks=[ids[j] for j in mask_ids[i][:masks[i]]] if masks[i] else [],
                       uvs=uv[i][:2 * vertices[i]], indices=triangles[i][:indices[i]]) for i in range(count)]
     send(json.dumps(dict(canvas=list(canvas), origin=list(origin), ppu=ppu.value, params=params,
-                         drawables=drawables), separators=(',', ':'), allow_nan=False).encode())
+                         parts=parts, drawables=drawables), separators=(',', ':'), allow_nan=False).encode())
     for line in stream:
-        pose = json.loads(line)
+        packet = json.loads(line)
+        pose = packet['params'] if isinstance(packet.get('params'), dict) else packet
+        weights = packet.get('parts', {}) if pose is not packet else {}
+        for i, key in enumerate(parts):
+            opacities[i] = weights.get(key, initial_opacities[i])
         for i, key in enumerate(params):
             values[i] = pose.get(key, defaults[i])
         get('ResetDrawableDynamicFlags', None)

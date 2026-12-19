@@ -94,7 +94,7 @@ export function planPreview(snapshot: StepSnapshot, keys: Key[], scope: PreviewS
   const mapper = tracking ? createVTubeMapper({ ParameterSettings: catalog.settings }) : undefined;
   const defaults = Object.fromEntries(snapshot.parameters.parameters.map(p => [p.id, p.default]));
   const exprPlayer = !isolate && expressionRefs.length
-    ? createExpressionPlayer(snapshot.expressions!, snapshot.expressionDocs!)
+    ? createExpressionPlayer(snapshot.expressions!, snapshot.expressionDocs!, snapshot.vtube)
     : undefined;
   function clampAll(valuesMap: Values) {
     for (const id of Object.keys(valuesMap)) {
@@ -124,12 +124,12 @@ export function planPreview(snapshot: StepSnapshot, keys: Key[], scope: PreviewS
     (i > 0 && ticks[i] <= ticks[i - 1]))) throw Error('Use increasing times from 0 to at most 12 seconds, at least one frame apart');
   const solver = snapshot.physics && createPhysicsRuntime(snapshot.physics, snapshot.parameters);
   const player = snapshot.motions?.motions.some(ref => ref.role === 'idle')
-    ? createMotionPlayer(snapshot.motions, snapshot.animations!, snapshot.vtube) : undefined;
+    ? createMotionPlayer(snapshot.motions, snapshot.animations!, snapshot.vtube, snapshot.parameters) : undefined;
   function animated(input: Values, dt: number) {
     let raw = drivers(input, 1 / fps);
     if (player) {
       player.step(dt);
-      raw = player.apply({ ...raw }, defaults);
+      raw = player.apply(tracking ? {} : { ...raw }, defaults, tracking ? raw : undefined);
     }
     raw = clampAll(raw);
     if (exprPlayer) {
@@ -139,6 +139,12 @@ export function planPreview(snapshot: StepSnapshot, keys: Key[], scope: PreviewS
     return raw;
   }
   const frames: RenderFrame[] = [];
+  function recordFrame(params: Values) {
+    const state = player?.appearance();
+    const appearance = state && (state.parts.size || state.opacity !== 1)
+      ? { opacity: state.opacity, parts: [...state.parts] } : undefined;
+    frames.push({ params: { ...params }, ...(appearance && { appearance }) });
+  }
   const meter = physicsStats && snapshot.physics ? outputMeter(snapshot.physics, specs) : undefined;
   const [first, last] = window ? summarySpan(window) : [0, Infinity];
   function observe() {
@@ -192,7 +198,7 @@ export function planPreview(snapshot: StepSnapshot, keys: Key[], scope: PreviewS
       if (checkPause) {
         pauseQuiet = isQuiet(params, state) ? pauseQuiet + 1 : 0;
       }
-      frames.push({ params: { ...params } });
+      recordFrame(params);
     }
   }
   // End the recording only after mapped inputs, expression fades and moving particles have settled.
@@ -208,7 +214,7 @@ export function planPreview(snapshot: StepSnapshot, keys: Key[], scope: PreviewS
       const raw = animated(input, 1 / fps);
       const params = solver?.step(raw, 1 / fps) ?? raw;
       quiet = isQuiet(params, observe()) ? quiet + 1 : 0;
-      frames.push({ params: { ...params } });
+      recordFrame(params);
       if (quiet >= hold) break;
     }
     tailTruncated = quiet < hold;

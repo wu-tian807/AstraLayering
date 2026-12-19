@@ -3,7 +3,7 @@ import { mkdtemp, readFile, rm, stat, unlink, writeFile } from 'node:fs/promises
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { createMotionPlayer, evaluateMotion3Curve, mergeIdleMotions, parseMotion3 } from '../deformer/motion.js';
+import { applyMotionAppearance, partIdForLayer, createMotionPlayer, evaluateMotion3Curve, mergeIdleMotions, parseMotion3 } from '../deformer/motion.js';
 import { validateMotion3Document, validateMotionDocument } from '../deformer/validate.js';
 import { validateSnapshot } from '../deformer/mutate.js';
 import { defineSnapshotChain, openSnapshotStage, snapshotFiles } from '../deformer/snapshot-chain.ts';
@@ -103,7 +103,7 @@ test('idles run together, triggers override, stop, fade automatically and reset,
   assert.deepEqual(player.apply({}), { x: .5, y: .25 });
   player.trigger('tap');
   player.step(.125);
-  near(player.apply({}).x, .5625); // 25% of the way from .625 to .375
+  near(player.apply({}).x, .625 - .25 * (1 - Math.cos(Math.PI / 4)) / 2); // Cubism sine easing
   player.step(.125);
   near(player.apply({}).x, .75);
   player.step(.25);
@@ -212,6 +212,42 @@ test('smooth pose changes keep a live base, survive interruption and release wit
   assert.deepEqual(player.apply({ x: .3 }), { x: .3 });
 });
 
+test('parameter fades override hotkey defaults on entry, interruption, hold and release', () => {
+  const a = clip('x', .1), b = clip('x', .1);
+  a.Curves = [
+    { Target: 'Parameter', Id: 'x', Segments: [0, 1, 0, .1, 1], FadeInTime: .4, FadeOutTime: .2 },
+    { Target: 'Parameter', Id: 'y', Segments: [0, 1, 0, .1, 1], FadeInTime: -1, FadeOutTime: -1 },
+    { Target: 'Parameter', Id: 'z', Segments: [0, 1, 0, .1, 1], FadeInTime: 0, FadeOutTime: .4 },
+  ];
+  b.Curves = [{ Target: 'Parameter', Id: 'x', Segments: [0, 3, 0, .1, 3], FadeInTime: .4, FadeOutTime: .2 }];
+  const player = createMotionPlayer(manifest(trigger, { ...trigger, id: 'b', source: 'b' }),
+    new Map([['tap', a], ['b', b]]), { ParameterSettings: [], Hotkeys: [
+      { Action: 'TriggerAnimation', File: 'tap.motion3.json', StopsOnLastFrame: true, FadeSecondsAmount: .2 },
+      { Action: 'TriggerAnimation', File: 'b.motion3.json', StopsOnLastFrame: true, FadeSecondsAmount: 0 },
+    ] });
+  const values = () => player.apply({ x: 0, y: 0, z: 0 });
+  player.trigger('tap');
+  assert.deepEqual(values(), { x: 0, y: 0, z: 1 });
+  player.step(.2);
+  near(values().x, .5);
+  near(values().y, 1);
+  assert.equal(player.playing, true);
+  player.step(.2);
+  assert.equal(player.playing, false);
+  player.trigger('b');
+  near(values().x, 1);
+  player.step(.2);
+  near(values().x, 2);
+  near(values().y, 0);
+  near(values().z, .5);
+  player.trigger('b');
+  near(values().x, 2);
+  player.step(.1);
+  near(values().x, 1);
+  player.step(.1);
+  assert.equal(player.playing, false);
+});
+
 test('idle merge tiles independent periods, events and handles, recalculating standard statistics', () => {
   const a = clip(), b = clip('y', 3);
   a.Curves[0].Segments = [0, 0, 1, 0, 1, 1, 1, 2, 0];
@@ -279,7 +315,7 @@ test('multi-step publication reuses root motion clips, checks missing indexes an
   assert.deepEqual(JSON.parse(await readFile(join(root, 'next/motions.json'), 'utf8')), manifest());
 });
 
-test('timed view_rig applies idles after mapping and before the pendulum, without changing independent poses', () => {
+test('timed view_rig lets active tracking win over idle before physics, without suppressing idle for unmapped inputs', () => {
   const snapshot = rig();
   snapshot.vtube = { ParameterSettings: [{ Input: 'FaceAngleX', OutputLive2D: 'x', InputRangeLower: -1,
     InputRangeUpper: 1, OutputRangeLower: -1, OutputRangeUpper: 1 }] };
@@ -291,7 +327,9 @@ test('timed view_rig applies idles after mapping and before the pendulum, withou
   }] };
   const signals = { FaceAngleX: -1 };
   assert.equal(planPreview(snapshot, [{ signals }]).frames[0].params.x, -1);
-  const result = planPreview(snapshot, [{ time: 0, signals }, { time: 1, signals }]);
+  const tracked = planPreview(snapshot, [{ time: 0, signals }, { time: 1, signals }]);
+  assert.ok(tracked.frames.every(frame => frame.params.x === -1));
+  const result = planPreview(snapshot, [{ time: 0, params: {} }, { time: 1, params: {} }]);
   const solver = createPhysicsRuntime(snapshot.physics, snapshot.parameters);
   solver.stabilize({ x: 0 });
   for (let i = 1; i <= fps; i++) {
@@ -301,6 +339,22 @@ test('timed view_rig applies idles after mapping and before the pendulum, withou
   }
   assert.ok(result.frames.some(frame => Math.abs(frame.params.y) > .001));
   assert.ok(result.frames.length <= 3 * fps + 1);
+});
+
+test('active channels win over idle, triggers fade back into live tracking and diagnostics follow the same writes', () => {
+  const player = createMotionPlayer(manifest(idle, { ...trigger, fadeIn: 0 }), new Map([
+    [idle.source, clip('x')], [trigger.source, clip('x', 2, .5)],
+  ]), { ParameterSettings: [], Hotkeys: [{ Action: 'TriggerAnimation', File: 'tap.motion3.json' }] });
+  player.trigger(trigger.id);
+  player.step(1);
+  const writes: [string, number][] = [];
+  near(player.apply({}, {}, { x: -.8 }, (_, source, value) => writes.push([source, value])).x, .5);
+  assert.deepEqual(writes, [['idle', 1], ['tracking', -.8], ['trigger', .5]]);
+  player.step(.75);
+  near(player.apply({}, {}, { x: .25 }).x, .1875);
+  player.step(.5);
+  near(player.apply({}, {}, { x: -.4 }).x, -.4);
+  near(player.apply({}, {}, { y: 1 }).x, .25);
 });
 
 test('mergeIdleMotions uses Step at sawtooth loop seams without backward interpolation at higher frame rates', () => {
@@ -456,4 +510,56 @@ test('repeat parameters enter physics and Multiply expressions consistently with
     { ref: { id: 'a', source: 'a', role: 'idle', fadeIn: 0 }, doc: clip('x', 20.001, 1) },
     { ref: { id: 'b', source: 'b', role: 'idle', fadeIn: 0, blend: 'add' }, doc: clip('x', 20.002, 1) },
   ]), /Too many|too many/i);
+});
+
+test('a native one-shot replaces a held trigger, restarts continuously and releases to the live baseline', () => {
+  const refs = ['hold', 'hit'].map(id => ({ ...trigger, id, source: id }));
+  const hold = clip('hand');
+  hold.Curves[0].Segments = [0, 1, 0, 2, 1];
+  const keys = refs.map(({ id }) => ({ Action: 'TriggerAnimation', File: 'motion/' + id.toUpperCase() + '.motion3.json',
+    StopsOnLastFrame: id === 'hold', FadeSecondsAmount: .2 }));
+  const player = createMotionPlayer(manifest(...refs), new Map([['hold', hold], ['hit', clip('hand')]]),
+    { ParameterSettings: [], Hotkeys: keys });
+  player.trigger('hold');
+  player.step(3);
+  assert.equal(player.state()[0].held, true);
+  player.trigger('hit');
+  near(player.apply({}).hand, 1);
+  player.step(.8);
+  const hand = player.apply({}).hand;
+  player.trigger('hit');
+  near(player.apply({}).hand, hand);
+  player.step(2.1);
+  assert.equal(player.playing, false);
+  assert.deepEqual(player.apply({}, {}, { hand: .3 }), { hand: .3 });
+});
+
+test('Cubism model effects, nested parts and timeline events include every crossed loop exactly once', () => {
+  const doc = clip('x', 1);
+  doc.Curves = [
+    { Target: 'Model', Id: 'EyeBlink', Segments: [0, .5] },
+    { Target: 'Model', Id: 'LipSync', Segments: [0, .3] },
+    { Target: 'Model', Id: 'Opacity', Segments: [0, .6] },
+    { Target: 'Parameter', Id: 'ParamEyeLOpen', Segments: [0, .8] },
+    { Target: 'Parameter', Id: 'ParamMouthOpenY', Segments: [0, .1] },
+    { Target: 'PartOpacity', Id: 'Part_ab', Segments: [0, .5] },
+    { Target: 'PartOpacity', Id: 'Part_c', Segments: [0, .4] },
+  ];
+  doc.UserData = [{ Time: .25, Value: 'hit' }, { Time: 0, Value: 'start' }, { Time: 1, Value: 'end' }];
+  const player = createMotionPlayer(manifest(idle), new Map([[idle.source, doc]]));
+  const received: string[] = [];
+  player.onEvent = e => received.push(e.iteration + e.value);
+  player.step(0); player.step(0); player.step(.25); player.step(2); player.step(0);
+  assert.deepEqual(received, ['0start', '0hit', '0end', '1start', '1hit', '1end', '2start', '2hit']);
+  assert.deepEqual(player.apply({}), { ParamEyeLOpen: .4, ParamEyeROpen: .5, ParamMouthOpenY: .4 });
+  const appearance = player.appearance();
+  near(appearance.opacity, .6);
+  assert.equal(partIdForLayer('{A-B}'), 'Part_ab');
+  const frame = { parameters: {}, drawables: [{ id: 'mesh', opacity: .8, visible: true }] };
+  const layers = [{ uuid: 'a-b', parentUuid: null }, { uuid: 'c', parentUuid: 'a-b' }, { uuid: 'mesh', parentUuid: 'c' }];
+  const out = applyMotionAppearance(frame as any, layers as any, appearance);
+  near(out.drawables[0].opacity, .16);
+  near(frame.drawables[0].opacity, .8);
+  player.idleEnabled = false;
+  assert.deepEqual(player.appearance(), { opacity: 1, parts: new Map() });
 });

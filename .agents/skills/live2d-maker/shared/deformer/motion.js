@@ -49,38 +49,112 @@ export function evaluateMotion3Curve(curve, time, duration, loop = false, areBez
   return cubic(v0, data[start + 4], data[start + 6], v1, u);
 }
 
-function fadeTime(ref, curve, meta, direction) {
-  const field = direction === 'fadeIn' ? 'FadeInTime' : 'FadeOutTime';
-  return ref[direction] ?? (curve[field] >= 0 ? curve[field] : meta[field] >= 0 ? meta[field] : 0.25);
+// A negative Cubism fade inherits the motion setting. An explicit zero is a cut.
+function fadeTime(...times) {
+  return times.find(t => Number.isFinite(t) && t >= 0) ?? 1;
 }
 const ramp = (elapsed, duration) => duration ? Math.min(1, Math.max(0, elapsed / duration)) : 1;
-const ease = (elapsed, duration) => (1 - Math.cos(Math.PI * ramp(elapsed, duration))) / 2;
+export const ease = (elapsed, duration) => (1 - Math.cos(Math.PI * ramp(elapsed, duration))) / 2;
 
 // A trigger's exported filename uses the manifest ID, even when several
-// entries read the same source clip. VTS animations share a playback slot.
+// entries read the same source clip.
 export const triggerFile = id => id + '.motion3.json';
 export const hotkeyFile = file => file.trim().replaceAll('\\', '/').split('/').at(-1);
 
-export function createMotionPlayer(motionsDoc, animationsMap, vtube) {
+export function hotkeysByFile(vtube, action) {
   const triggers = new Map();
   if (Array.isArray(vtube?.Hotkeys)) for (const key of vtube.Hotkeys) {
-    if (key?.Action !== 'TriggerAnimation' || key.IsActive === false || typeof key.File !== 'string') continue;
+    if (key?.Action !== action || key.IsActive === false || typeof key.File !== 'string') continue;
     const file = hotkeyFile(key.File).toLowerCase();
     if (!triggers.has(file)) triggers.set(file, key);
   }
-  const entries = validateMotionDocument(motionsDoc).motions.map(ref => {
+  return triggers;
+}
+
+export function motionHotkeys(doc, vtube) {
+  const triggers = hotkeysByFile(vtube, 'TriggerAnimation');
+  return new Map(doc.motions.filter(ref => ref.role === 'trigger')
+    .map(ref => [ref.id, triggers.get(triggerFile(ref.id).toLowerCase())]).filter(([, key]) => key));
+}
+
+export const partIdForLayer = uuid => 'Part_' + uuid.replace(/[{}-]/g, '').toLowerCase();
+
+// Core multiplies the full chain of parent part opacities into each drawable.
+// Preserve the KRA paint stack and clipping source, and fade the composite only once.
+export function applyMotionAppearance(frame, layers, appearance) {
+  if (!appearance) return frame;
+  const { parts, opacity } = appearance;
+  if (!parts.size) return opacity === 1 ? frame : { ...frame, modelOpacity: opacity };
+  const byId = new Map(layers.map(l => [l.uuid, l]));
+  const weights = new Map();
+  function weight(id) {
+    if (weights.has(id)) return weights.get(id);
+    const layer = byId.get(id);
+    if (!layer) return 1;
+    const value = (parts.get(partIdForLayer(id)) ?? 1) * weight(layer.parentUuid);
+    weights.set(id, value);
+    return value;
+  }
+  return { ...frame, modelOpacity: opacity, drawables: frame.drawables.map(d => {
+    const w = weight(byId.get(d.id)?.parentUuid);
+    return w === 1 ? d : { ...d, visible: d.visible && w > 0, opacity: d.opacity * w, maskOpacity: d.maskOpacity ?? d.opacity };
+  }) };
+}
+
+export function standardParameterGroups(ids) {
+  const runtime = new Set(ids);
+  const groups = [];
+  if (runtime.has('ParamEyeLOpen') && runtime.has('ParamEyeROpen')) {
+    groups.push({ Target: 'Parameter', Name: 'EyeBlink', Ids: ['ParamEyeLOpen', 'ParamEyeROpen'] });
+  }
+  if (runtime.has('ParamMouthOpenY')) groups.push({ Target: 'Parameter', Name: 'LipSync', Ids: ['ParamMouthOpenY'] });
+  return groups;
+}
+
+// A Model effect modulates an explicit parameter curve, or supplies its value
+// directly for members of the group which have no parameter curve.
+function parameterTracks(curves, groups) {
+  const params = new Map(curves.filter(c => c.Target === 'Parameter').map(c => [c.Id, { id: c.Id, curve: c }]));
+  for (const group of groups) {
+    const effect = curves.find(c => c.Target === 'Model' && c.Id === group.Name);
+    if (!effect) continue;
+    for (const id of group.Ids) {
+      if (params.has(id)) params.get(id).effect = effect;
+      else params.set(id, { id, curve: effect });
+    }
+  }
+  return [...params.values()];
+}
+const sample = (e, curve) => evaluateMotion3Curve(curve, e.time, e.meta.Duration, e.loop, e.meta.AreBeziersRestricted);
+function sampleTrack(e, track) {
+  const value = sample(e, track.curve);
+  if (!track.effect) return value;
+  const effect = sample(e, track.effect);
+  return track.effect.Id === 'EyeBlink' ? value * effect : value + effect;
+}
+
+export function createMotionPlayer(motionsDoc, animationsMap, vtube, parameters) {
+  const manifest = validateMotionDocument(motionsDoc);
+  const triggers = motionHotkeys(manifest, vtube);
+  const groups = standardParameterGroups(parameters?.parameters.map(p => p.id) ??
+    ['ParamEyeLOpen', 'ParamEyeROpen', 'ParamMouthOpenY']);
+  const entries = manifest.motions.map(ref => {
     const doc = animationsMap.get(ref.source);
     if (!doc) throw Error('Missing animation: ' + ref.source);
-    const { Meta, Curves } = parseMotion3(doc);
-    const tracks = Curves.filter(c => c.Target === 'Parameter').map(curve => ({
-      curve, fadeIn: fadeTime(ref, curve, Meta, 'fadeIn'), fadeOut: fadeTime(ref, curve, Meta, 'fadeOut'),
-    }));
+    const { Meta, Curves, UserData = [] } = parseMotion3(doc);
     const loop = ref.loop ?? ref.role === 'idle';
-    const hotkey = ref.role === 'trigger' && triggers.get(triggerFile(ref.id).toLowerCase());
+    const hotkey = triggers.get(ref.id);
     const hold = !loop && hotkey?.StopsOnLastFrame === true;
     const fade = hotkey?.FadeSecondsAmount;
-    const transition = Number.isFinite(fade) && fade >= 0 ? fade : undefined;
-    const settle = hold ? Math.max(Meta.Duration, ...tracks.map(t => transition ?? t.fadeIn)) : 0;
+    // A hotkey supplies a motion-wide transition. Preserve authored per-curve
+    // fades, and keep the natural tail of a one-shot independent of cancellation.
+    const tracks = parameterTracks(Curves, groups).map(({ id, curve, effect }) => ({
+      id, curve, effect,
+      fadeIn: fadeTime(curve.FadeInTime, fade, ref.fadeIn, Meta.FadeInTime),
+      fadeOut: fadeTime(curve.FadeOutTime, ref.fadeOut, Meta.FadeOutTime),
+      release: fadeTime(curve.FadeOutTime, fade, ref.fadeOut, Meta.FadeOutTime),
+    }));
+    const settle = hold ? Math.max(Meta.Duration, ...tracks.map(t => t.fadeIn)) : 0;
     const descriptor = Object.freeze({
       ...(hold ? { hold: true } : {}),
       id: ref.id,
@@ -90,18 +164,23 @@ export function createMotionPlayer(motionsDoc, animationsMap, vtube) {
       blend: ref.blend ?? 'override',
       loop,
       duration: Meta.Duration,
-      params: Object.freeze([...new Set(tracks.map(track => track.curve.Id))]),
+      fadeIn: Math.max(0, ...tracks.map(t => t.fadeIn)),
+      fadeOut: Math.max(0, ...tracks.map(t => hold || loop ? t.release : t.fadeOut)),
+      parts: Object.freeze(Curves.filter(c => c.Target === 'PartOpacity').map(c => c.Id)),
+      params: Object.freeze(tracks.map(track => track.id)),
     });
-    return { ref, descriptor, tracks, meta: Meta, loop, hold, transition, settle, exclusive: !!hotkey, time: 0, enabled: ref.role === 'idle', playing: false };
+    const events = UserData.filter(ev => ev.Time >= 0 && ev.Time <= Meta.Duration).sort((a, b) => a.Time - b.Time);
+    const opacity = Curves.filter(c => c.Target === 'PartOpacity' || (c.Target === 'Model' && c.Id === 'Opacity'));
+    return { ref, descriptor, tracks, events, opacity, meta: Meta, loop, hold, settle, exclusive: !!hotkey, time: 0, enabled: ref.role === 'idle', playing: false };
   });
   // Apply triggers on top of all idle tracks, retaining manifest order within each role.
   entries.sort((a, b) => Number(a.ref.role === 'trigger') - Number(b.ref.role === 'trigger'));
   const descriptors = Object.freeze(entries.map(e => e.descriptor));
-  const start = entry => Object.assign(entry, { time: 0, stoppedAt: undefined, playing: true });
+  const start = entry => Object.assign(entry, { time: 0, started: false, stoppedAt: undefined, playing: true });
   const active = e => e.playing && (e.ref.role !== 'idle' || (player.idleEnabled && e.enabled));
   const held = e => e.hold && e.time >= e.settle && e.stoppedAt === undefined;
   const sampleTime = e => e.hold ? Math.min(e.time, e.meta.Duration) : e.time;
-  const enterTime = (e, track) => Math.min(e.transition ?? track.fadeIn, e.loop || e.hold ? Infinity : e.meta.Duration);
+  const enterTime = (e, track) => Math.min(track.fadeIn, e.loop || e.hold ? Infinity : e.meta.Duration);
   // Only the trigger's contribution is frozen on interruption. Keep the live
   // base and additive neutral separate so tracking and idle continue underneath.
   let outgoing = new Map(), elapsed = 0;
@@ -116,9 +195,9 @@ export function createMotionPlayer(motionsDoc, animationsMap, vtube) {
     const e = current();
     if (!e) return result;
     for (const track of e.tracks) {
-      const { curve, fadeOut } = track;
-      const id = curve.Id, from = outgoing.get(id);
-      const target = evaluateMotion3Curve(curve, sampleTime(e), e.meta.Duration, e.loop, e.meta.AreBeziersRestricted);
+      const { id, fadeOut } = track;
+      const from = outgoing.get(id);
+      const target = sampleTrack(e, track);
       const w = ease(e.time, enterTime(e, track));
       const tail = e.hold || e.loop ? 1 : ease(e.meta.Duration - e.time, fadeOut);
       const add = e.ref.blend === 'add';
@@ -128,7 +207,7 @@ export function createMotionPlayer(motionsDoc, animationsMap, vtube) {
         value: ((from?.value ?? 0) * (1 - w) + target * w) * tail,
         override: ((from?.override ?? 0) * (1 - w) + (add ? 0 : w)) * tail,
         add: ((from?.add ?? 0) * (1 - w) + (add ? w : 0)) * tail,
-        duration: e.transition ?? fadeOut,
+        duration: track.release,
       });
     }
     return result;
@@ -140,7 +219,7 @@ export function createMotionPlayer(motionsDoc, animationsMap, vtube) {
     elapsed = 0;
     // Retain a shared starting value for as long as the incoming fade needs it.
     for (const track of next?.tracks ?? []) {
-      const from = outgoing.get(track.curve.Id);
+      const from = outgoing.get(track.id);
       if (from) from.duration = enterTime(next, track);
     }
     for (const [id, from] of outgoing) if (!from.duration) outgoing.delete(id);
@@ -152,6 +231,7 @@ export function createMotionPlayer(motionsDoc, animationsMap, vtube) {
   }
   const player = {
     idleEnabled: true,
+    onEvent: undefined,
     get playing() { return outgoing.size > 0 || entries.some(e => active(e) && !held(e)); },
     reset() {
       outgoing.clear();
@@ -218,29 +298,72 @@ export function createMotionPlayer(motionsDoc, animationsMap, vtube) {
         elapsed += dt;
         for (const [id, from] of outgoing) if (elapsed >= from.duration) outgoing.delete(id);
       }
+      const pending = [];
       for (const e of entries) if (active(e)) {
         if (held(e)) continue;
-        e.time += dt;
-        if (e.hold) e.time = Math.min(e.time, e.settle);
+        const before = e.time;
+        e.time = Math.min(before + dt, e.hold ? e.settle : Infinity);
+        if (this.onEvent && e.events.length && e.stoppedAt === undefined) {
+          const duration = e.meta.Duration;
+          const last = e.loop ? Math.floor(e.time / duration) : 0;
+          for (let i = e.loop ? Math.floor(before / duration) : 0; i <= last; i++) {
+            for (const ev of e.events) {
+              const t = i * duration + ev.Time;
+              if ((t > before || (!e.started && t === 0)) && t <= e.time) {
+                pending.push({ offset: t - before, event: { id: e.ref.id, time: ev.Time, value: ev.Value, iteration: i } });
+              }
+            }
+          }
+        }
+        e.started = true;
         if (expired(e)) e.playing = false;
       }
+      for (const { event } of pending.sort((a, b) => a.offset - b.offset)) this.onEvent?.(event);
     },
-    apply(values, defaults = {}) {
-      for (const e of entries) if (!e.exclusive && active(e)) {
+    appearance(state = { opacity: 1, parts: new Map() }) {
+      const read = e => {
+        for (const curve of e.opacity) {
+          const value = Math.max(0, Math.min(1, sample(e, curve)));
+          if (curve.Target === 'Model') state.opacity = value;
+          else state.parts.set(curve.Id, value);
+        }
+      };
+      for (const e of entries) if (!e.exclusive && active(e)) read(e);
+      const trigger = current();
+      if (trigger) read(trigger);
+      return state;
+    },
+    apply(values, defaults = {}, tracking, trace) {
+      // Only actively driven channels supersede idle. A configured but idle
+      // mapping must not silence an animation. Restore tracking before triggers.
+      function applyTrack(e) {
         const { ref, time, loop, meta, stoppedAt } = e;
-        for (const { curve, fadeIn, fadeOut } of e.tracks) {
-          const id = curve.Id, neutral = Object.hasOwn(defaults, id) ? defaults[id] : 0;
+        for (const track of e.tracks) {
+          const { id, fadeIn, fadeOut } = track;
+          const neutral = Object.hasOwn(defaults, id) ? defaults[id] : 0;
           const base = Object.hasOwn(values, id) ? values[id] : neutral;
-          let weight = ramp(stoppedAt ?? time, fadeIn);
-          if (!loop) weight *= ramp(meta.Duration - time, fadeOut);
-          if (stoppedAt !== undefined) weight *= 1 - ramp(time - stoppedAt, fadeOut);
-          const target = evaluateMotion3Curve(curve, time, meta.Duration, loop, meta.AreBeziersRestricted);
+          let weight = ease(stoppedAt ?? time, fadeIn);
+          if (!loop) weight *= ease(meta.Duration - time, fadeOut);
+          if (stoppedAt !== undefined) weight *= 1 - ease(time - stoppedAt, fadeOut);
+          const target = sampleTrack(e, track);
           values[id] = base + weight * (target - (ref.blend === 'add' ? neutral : base));
+          if (weight) trace?.(id, ref.role, values[id], ref.name || ref.id);
         }
       }
+      for (const e of entries) if (e.ref.role === 'idle' && active(e)) applyTrack(e);
+      if (tracking) for (const [id, value] of Object.entries(tracking)) {
+        values[id] = value;
+        trace?.(id, 'tracking', value);
+      }
+      for (const e of entries) if (e.ref.role === 'trigger' && !e.exclusive && active(e)) applyTrack(e);
+      const trigger = current();
       for (const [id, mix] of slot()) {
         const neutral = defaults[id] ?? 0, base = values[id] ?? neutral;
         values[id] = base * (1 - mix.override) + mix.value - neutral * mix.add;
+        if (trace && (mix.override || mix.add)) {
+          const owner = trigger?.descriptor.params.includes(id) ? trigger : undefined;
+          trace(id, 'trigger', values[id], owner?.descriptor.name);
+        }
       }
       return values;
     },

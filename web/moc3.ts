@@ -155,12 +155,14 @@ export class Moc3Sessions {
     }
   }
 
-  frame(session: string, params: unknown) {
+  frame(session: string, params: unknown, parts: unknown = {}) {
     const core = this.cores.get(session);
     if (!core) throw Error('MOC3 对照已结束，请重新打开文件夹');
     if (!params || typeof params !== 'object' || Array.isArray(params) ||
       Object.values(params).some(value => !Number.isFinite(value))) throw Error('模型参数需要有限数值');
-    return core.exchange(JSON.stringify(params) + '\n');
+    if (!parts || typeof parts !== 'object' || Array.isArray(parts) ||
+      Object.values(parts).some(value => !Number.isFinite(value) || value < 0 || value > 1)) throw Error('部件透明度应在 0 到 1 之间');
+    return core.exchange(JSON.stringify({ params, parts }) + '\n');
   }
 
   close(session: string) { this.cores.get(session)?.close(); }

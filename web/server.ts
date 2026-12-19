@@ -242,11 +242,11 @@ export async function createWorkbench({ settingsPath = join(root, '.web/settings
             response.once('close', () => { if (!response.writableFinished) moc3.close(data.session); });
             json(data, 201); return;
           }
-          const { session, params } = await body(request);
+          const { session, params, parts } = await body(request);
           if (path === '/api/studio/moc3/locate') { json({ available: Boolean(await locateCore()) }); return; }
           if (path === '/api/studio/moc3/close') { moc3.close(session); json({}); return; }
           if (path === '/api/studio/moc3/frame') {
-            const data = await moc3.frame(session, params);
+            const data = await moc3.frame(session, params, parts);
             response.writeHead(200, { 'Content-Type': 'application/octet-stream' });
             response.end(data); return;
           }

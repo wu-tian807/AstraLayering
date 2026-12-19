@@ -4,7 +4,7 @@ import {
   nineAxisPresetEntries, pointerSignal, smoothMouseValue,
 } from './nine-axis-follow.js';
 import { reversedMapping, vtuberEditor } from './vtuber-panel.js';
-import { createExpressionPlayer, resolveExpressionFade, createMotionPlayer, validateExpression3Document, validateMotion3Document, createVTubeMapper, evaluateVTubeMapping, createPaintEvaluator, validateDeformerTree, validateFormGroup, validateParameters } from './deformer/index.js';
+import { partIdForLayer, applyMotionAppearance, standardParameterGroups, createExpressionPlayer, createMotionPlayer, validateExpression3Document, validateMotion3Document, createVTubeMapper, evaluateVTubeMapping, createPaintEvaluator, validateDeformerTree, validateFormGroup, validateParameters } from './deformer/index.js';
 import { createShadowVisibility } from './deformer/shadow-visibility.js';
 import { Moc3Compare } from './moc3-compare.js';
 import { RigRenderer, createRigBitmap } from './rig-renderer.js';
@@ -1170,9 +1170,10 @@ export class RigPanel {
     this.requestDraw?.();
   }
 
-  tickCustomMouse(now) {
+  tickCustomMouse(now, step) {
     if (!this.customMousePending) return false;
-    const dt = mouseDeltaSeconds(now, this.customMouseLastTime);
+    const dt = step ?? mouseDeltaSeconds(now, this.customMouseLastTime);
+    if (!dt) return false;
     this.customMouseLastTime = now;
     const prev = this.customMouseParams ?? {};
     const next = {};
@@ -1245,6 +1246,7 @@ export class RigPanel {
   droppedMotionInfo() { return this.droppedMotionMeta ?? null; }
 
   setIdleEnabled(enabled) {
+    this.playback?.input();
     if (!this.player) return;
     this.player.idleEnabled = Boolean(enabled);
     this.motionTime = undefined;
@@ -1253,6 +1255,7 @@ export class RigPanel {
   }
 
   setIdleTrackEnabled(id, enabled) {
+    this.playback?.input();
     if (!this.player) return;
     this.player.setIdleTrackEnabled(id, enabled);
     if (enabled && !this.player.idleEnabled) this.player.idleEnabled = true;
@@ -1262,6 +1265,7 @@ export class RigPanel {
   }
 
   restartIdle() {
+    this.playback?.input();
     if (!this.player) return;
     this.player.restartIdle();
     if (!this.player.idleEnabled) this.player.idleEnabled = true;
@@ -1272,6 +1276,7 @@ export class RigPanel {
 
   triggerMotion(id) {
     if (!this.player) return;
+    this.playback?.input('TriggerAnimation', id);
     if (!this.animating) this.motionTime = undefined;
     this.player.trigger(id);
     this.requestDraw();
@@ -1279,12 +1284,14 @@ export class RigPanel {
 
   stopMotion(id) {
     if (!this.player) return;
+    this.playback?.input('TriggerAnimation', id);
     if (!this.animating) this.motionTime = undefined;
     this.player.stop(id);
     this.requestDraw();
   }
 
   replayDroppedMotion() {
+    this.playback?.input();
     if (!this.droppedPlayer) return;
     if (!this.animating) this.motionTime = undefined;
     this.droppedPlayer.trigger('preview');
@@ -1292,6 +1299,7 @@ export class RigPanel {
   }
 
   clearDroppedMotion() {
+    this.playback?.input();
     this.droppedPlayer = null;
     this.droppedMotionMeta = null;
     this.syncControlValues();
@@ -1303,21 +1311,27 @@ export class RigPanel {
     this.droppedPlayer = null;
     this.droppedMotionMeta = null;
     const { motions, animations, vtube } = this.snapshot ?? {};
-    this.player = motions?.motions.length ? createMotionPlayer(motions, animations, vtube) : null;
+    this.player = motions?.motions.length ? createMotionPlayer(motions, animations, vtube, this.snapshot.parameters) : null;
+    if (this.player) this.player.onEvent = detail => document.dispatchEvent(new CustomEvent('astra:motion-event', { detail }));
     this.onMotionsChanged?.();
   }
 
   previewMotion(name, raw) {
+    this.playback?.input();
     const doc = validateMotion3Document(raw);
-    const tracks = doc.Curves.filter(c => c.Target === 'Parameter' && Object.hasOwn(this.initialParams, c.Id));
-    if (!tracks.length) throw Error('动画与当前模型没有同名参数');
+    const parts = new Set(this.snapshot.layers.filter(l => l.nodeType === 'grouplayer').map(l => partIdForLayer(l.uuid)));
+    const effects = new Set(['Opacity', ...standardParameterGroups(Object.keys(this.initialParams)).map(group => group.Name)]);
+    const tracks = doc.Curves.filter(c => c.Target === 'Parameter' ? Object.hasOwn(this.initialParams, c.Id)
+      : c.Target === 'PartOpacity' ? parts.has(c.Id) : effects.has(c.Id));
+    const unmatched = doc.Curves.filter(c => c.Target === 'PartOpacity' && !parts.has(c.Id)).map(c => c.Id);
+    if (!tracks.length) throw Error(unmatched.length ? '未匹配部件 ' + unmatched.join('、') : '动画与当前模型没有匹配的曲线');
     const ref = { id: 'preview', role: 'trigger', source: 'preview' };
     const preview = { ...doc, Curves: tracks };
-    this.droppedPlayer = createMotionPlayer({ version: 1, kind: 'motions', motions: [ref] }, new Map([['preview', preview]]));
+    this.droppedPlayer = createMotionPlayer({ version: 1, kind: 'motions', motions: [ref] }, new Map([['preview', preview]]), null, this.snapshot.parameters);
     this.droppedMotionMeta = {
       name,
       duration: doc.Meta.Duration,
-      params: [...new Set(tracks.map(c => c.Id))],
+      params: this.droppedPlayer.descriptors()[0].params, unmatched,
     };
     if (!this.animating) this.motionTime = undefined;
     this.droppedPlayer.trigger(ref.id);
@@ -1339,7 +1353,7 @@ export class RigPanel {
     this.droppedExpressionMeta = null;
     const { expressions, expressionDocs } = this.snapshot ?? {};
     this.expressionPlayer = expressions?.expressions.length
-      ? createExpressionPlayer(expressions, expressionDocs) : null;
+      ? createExpressionPlayer(expressions, expressionDocs, this.snapshot.vtube) : null;
     this.expressionButtons = new Map();
     const list = $('#rig-expression-toggles');
     list.replaceChildren();
@@ -1370,6 +1384,7 @@ export class RigPanel {
     const item = this.expressionButtons?.get(entryKey);
     if (!item) return;
     if (!this.animating) this.motionTime = undefined;
+    this.playback?.input('ToggleExpression', item.id);
     const isActive = item.player.activeIds.includes(item.id);
     if (this.expressionMode === 'single') {
       if (isActive) {
@@ -1393,6 +1408,7 @@ export class RigPanel {
   }
 
   clearExpressions() {
+    this.playback?.input();
     if (!this.hasActiveExpressions) return;
     if (!this.animating) this.motionTime = undefined;
     this.expressionPlayer?.setActive([], false);
@@ -1404,6 +1420,7 @@ export class RigPanel {
   }
 
   resetExpressions() {
+    this.playback?.input();
     this.expressionPlayer?.reset();
     this.droppedExpressionPlayer?.setActive([], false);
     this.syncExpressionUI();
@@ -1472,7 +1489,7 @@ export class RigPanel {
         card.className = 'expression-active-card';
         const head = document.createElement('div');
         head.className = 'expression-active-head';
-        const { fadeIn, fadeOut } = resolveExpressionFade(entry.ref, entry.doc);
+        const { fadeIn, fadeOut } = entry.player.fadeFor(entry.id);
         head.innerHTML = `<strong>${esc(entry.name)}</strong><span class="muted">${formatValue(fadeIn)}s / ${formatValue(fadeOut)}s</span>`;
         const paramsWrap = document.createElement('div');
         paramsWrap.className = 'expression-active-params';
@@ -1515,12 +1532,12 @@ export class RigPanel {
       || this.expressionPlayer?.fading || this.droppedExpressionPlayer?.fading;
   }
 
-  tickMotions(now) {
+  tickMotions(now, step) {
     if (!this.animating || !this.active) {
       this.motionTime = undefined;
       return false;
     }
-    const dt = Math.min(0.1, Math.max(0, (now - (this.motionTime ?? now)) / 1000));
+    const dt = step ?? Math.min(0.1, Math.max(0, (now - (this.motionTime ?? now)) / 1000));
     this.motionTime = now;
     this.player?.step(dt);
     this.droppedPlayer?.step(dt);
@@ -1529,21 +1546,26 @@ export class RigPanel {
     return true;
   }
 
-  preExpressionParams() {
-    const out = this.inputParams();
-    this.player?.apply(out, this.initialParams);
-    this.droppedPlayer?.apply(out, this.initialParams);
+  preExpressionParams(trace) {
+    const out = { ...this.baseParams };
+    const tracking = this.trackingParams();
+    if (this.player) this.player.apply(out, this.initialParams, tracking, trace);
+    else for (const [id, value] of Object.entries(tracking)) {
+      out[id] = value;
+      trace?.(id, 'tracking', value);
+    }
+    this.droppedPlayer?.apply(out, this.initialParams, undefined, trace);
     for (const spec of this.snapshot?.parameters.parameters ?? []) {
       if (Object.hasOwn(out, spec.id)) out[spec.id] = clampParameter(spec, out[spec.id]);
     }
     return out;
   }
 
-  applyExpressionsTo(base) {
+  applyExpressionsTo(base, trace) {
     const out = { ...base };
     if (this.expressionPlayer || this.droppedExpressionPlayer) {
-      this.expressionPlayer?.apply(out, this.initialParams);
-      this.droppedExpressionPlayer?.apply(out, this.initialParams);
+      this.expressionPlayer?.apply(out, this.initialParams, trace);
+      this.droppedExpressionPlayer?.apply(out, this.initialParams, trace);
       for (const spec of this.snapshot?.parameters.parameters ?? []) {
         if (Object.hasOwn(out, spec.id)) out[spec.id] = clampParameter(spec, out[spec.id]);
       }
@@ -1552,12 +1574,15 @@ export class RigPanel {
   }
 
   // PhysicsPanel passes this animated pose to runtime.step before rendering.
-  effectiveParams() {
-    return this.applyExpressionsTo(this.preExpressionParams());
+  effectiveParams(trace) {
+    return this.applyExpressionsTo(this.preExpressionParams(trace), trace);
   }
 
-  inputParams() {
-    const out = { ...this.baseParams };
+  trackingParams() {
+    const out = {};
+    for (const signal of this.trialSignals?.keys() ?? []) {
+      for (const { OutputLive2D: id } of this.catalog?.signals.get(signal) ?? []) out[id] = this.baseParams[id];
+    }
     if (this.customMouseFollow && this.customMouseParams && !this.physics?.inspecting) {
       for (const [id, value] of Object.entries(this.customMouseParams)) {
         if (Number.isFinite(value)) out[id] = value;
@@ -1731,12 +1756,20 @@ export class RigPanel {
   present() {
     const built = this.ensureEvaluator();
     if (!built) return;
-    const params = this.effectiveParams();
-    const solved = this.physics?.outputParams(params) ?? params;
+    const past = this.playback?.past;
+    const writes = this.playback?.enabled && !past ? new Map() : null;
+    const params = past?.params ?? this.effectiveParams(writes ? this.playback.trace(writes) : undefined);
+    const solved = past?.solved ?? this.physics?.outputParams(params) ?? params;
     const includeHidden = this.showWireframe || !!this.selectedDeformer || this.wantMaskGeometry;
     let frame = this.lastFrame;
     const paramSpecs = this.snapshot?.parameters?.parameters;
-    const sameParams = !!(frame &&
+    const appearance = past?.appearance ?? this.player?.appearance() ?? { opacity: 1, parts: new Map() };
+    if (!past) this.droppedPlayer?.appearance(appearance);
+    if (past) this.playback.inspect();
+    else if (writes) this.playback.capture({
+      base: { ...this.baseParams }, params, solved, appearance, writes, physics: !!this.physics?.activeRuntime,
+    });
+    const sameParams = !!(frame && !this.lastAnimatedParts && !appearance.parts.size &&
       paramSpecs?.length &&
       this.lastEvalEvaluator === built.evaluator &&
       this.lastEvalHidden === includeHidden &&
@@ -1748,16 +1781,19 @@ export class RigPanel {
         includeHiddenGeometry: includeHidden,
         readonlyBuffers: true,
       });
-      frame = this.projections.apply(evaluated, { enabled: this.shadowsEnabled, selected: this.selectedLayers });
+      this.lastAnimatedParts = appearance.parts.size;
+      const painted = applyMotionAppearance(evaluated, built.baseLayers, { parts: appearance.parts, opacity: 1 });
+      frame = this.projections.apply(painted, { enabled: this.shadowsEnabled, selected: this.selectedLayers });
       this.lastFrame = frame;
       this.lastEvalEvaluator = built.evaluator;
       this.lastEvalHidden = includeHidden;
       this.lastEvalParams = { ...solved };
-      this.syncLayerPanelState(built.baseLayers, evaluated);
+      this.syncLayerPanelState(built.baseLayers, painted);
     }
     const rect = this.stage.canvasFrame();
+    if (appearance.opacity !== 1) frame = { ...frame, modelOpacity: appearance.opacity };
     this.renderer.renderFrame(frame, rect, built.baseLayers, this.snapshot.deformers.layerOverrides);
-    if (this.compare?.current) void this.compare.draw(solved, rect);
+    if (this.compare?.current) void this.compare.draw(solved, rect, appearance);
     this.renderOverlay();
   }
 
@@ -1857,7 +1893,7 @@ export class RigPanel {
       active: this.active,
       inspecting: this.inspecting,
       following: this.customMouseFollow && !this.physics?.inspecting,
-      params: this.effectiveParams(),
+      params: this.playback?.past?.params ?? this.effectiveParams(),
       baseParams: { ...this.baseParams },
       drawables: this.lastFrame?.drawables?.map(d => ({
         id: d.id,

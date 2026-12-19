@@ -1186,7 +1186,8 @@ test('Studio reads hold and toggle from the snapshot and matches native geometry
   if (!page) return;
   const f = await createCubismFixture(t, { withPhysics: true });
   f.snapshot.motions = { version: 1, kind: 'motions', motions: [
-    { id: 'pose', name: 'Pose', role: 'trigger', source: 'sample', fadeIn: 0 },
+    { id: 'pose', name: 'Pose', role: 'trigger', source: 'sample', fadeIn: .32, fadeOut: .3 },
+    { id: 'once', name: 'Once', role: 'trigger', source: 'sample', fadeIn: 0, fadeOut: .05 },
   ] };
   f.snapshot.animations = new Map([['sample', {
     Version: 3 as const, Meta: { Duration: .1, Fps: 30, Loop: false, AreBeziersRestricted: true, CurveCount: 1,
@@ -1195,6 +1196,7 @@ test('Studio reads hold and toggle from the snapshot and matches native geometry
   }]]);
   f.snapshot.vtube = { ...f.snapshot.vtube, ParameterSettings: [], Hotkeys: [
     { Action: 'TriggerAnimation', File: 'pose.motion3.json', StopsOnLastFrame: true },
+    { Action: 'TriggerAnimation', File: 'once.motion3.json', StopsOnLastFrame: false },
   ] };
   await saveStepSnapshot(f.project, f.stepDir, f.snapshot);
   const { url } = await startWorkbench(t, { defaultDir: f.dir, settingsPath: join(f.root, 'settings.json') });
@@ -1202,11 +1204,41 @@ test('Studio reads hold and toggle from the snapshot and matches native geometry
   await page.waitForSelector('#moc3-open');
   await page.click('#motions-tab');
   const pose = page.locator('#rig-triggers [data-motion-id="pose"]');
+  const once = page.locator('#rig-triggers [data-motion-id="once"]');
+  assert.equal(await pose.getByRole('button').count(), 1);
+  assert.equal(await once.getByRole('button').count(), 1);
+  await pose.getByText('持续姿势').waitFor();
+  await once.getByText('单次播放').waitFor();
+  assert.match(await pose.locator('summary').innerText(), /0\.32s.*0\.3s/);
+  await page.evaluate(() => {
+    const root = window as any;
+    root.fadeSamples = [];
+    function record() {
+      root.fadeSamples.push(root.studioDiagnostics().rig.params.ParamBlush);
+      root.sampleId = requestAnimationFrame(record);
+    }
+    record();
+  });
   await pose.getByRole('button', { name: 'Pose' }).click();
   await pose.getByText('保持中').waitFor();
   assert.equal(await page.evaluate(() => (window as any).studioDiagnostics().rig.params.ParamBlush), 1);
   await pose.getByRole('button', { name: 'Pose' }).click();
   await page.waitForFunction(() => (window as any).studioDiagnostics().rig.params.ParamBlush === 0);
+  const samples: number[] = await page.evaluate(() => {
+    const root = window as any;
+    cancelAnimationFrame(root.sampleId);
+    return root.fadeSamples;
+  });
+  const peak = samples.indexOf(1);
+  assert.ok(peak > 0 && samples.slice(0, peak).some(x => x > 0 && x < 1), JSON.stringify(samples));
+  assert.ok(samples.slice(peak).some(x => x > 0 && x < 1), JSON.stringify(samples));
+  await pose.getByText('持续姿势').waitFor();
+  await pose.getByRole('button', { name: 'Pose' }).click();
+  await pose.getByText('保持中').waitFor();
+  await once.getByRole('button', { name: 'Once' }).click();
+  await pose.getByText('持续姿势').waitFor();
+  await page.waitForFunction(() => (window as any).studioDiagnostics().rig.params.ParamBlush === 0);
+  assert.equal(await once.getByRole('button', { name: 'Once' }).getAttribute('aria-pressed'), null);
 
   const native = await page.evaluate(async () => {
     const path = '/studio/moc3-compare.js';
@@ -1504,4 +1536,125 @@ test('Studio expressions tab supports single/stack preview, preserves model base
   assert.equal(await page.evaluate(() => 'UnknownParam' in (window as any).studioDiagnostics().rig.params), false);
   assert.equal(await page.locator('#rig-drop-expression').textContent(), 'external.exp3.json');
   assert.deepEqual(JSON.parse(await readFile(join(f.project, f.stepDir, 'expressions.json'), 'utf8')), f.snapshot.expressions);
+});
+
+test('Studio previews a chord on one clock, freezes physics, replays sampled results and releases only its own targets', async t => {
+  const page = await openPage(t, { viewport: { width: 1060, height: 730 } });
+  if (!page) return;
+  const errors: string[] = [];
+  page.on('pageerror', e => errors.push(e.message));
+  const f = await createCubismFixture(t, { withVTube: true, withPhysics: true });
+  const chord = { Trigger1: 'G', Trigger2: 'N1' };
+  f.snapshot.vtube!.Hotkeys = [
+    { Action: 'TriggerAnimation', File: 'animations\\POSE.motion3.json', Triggers: chord,
+      StopsOnLastFrame: true, FadeSecondsAmount: .1, DeactivateAfterKeyUp: true },
+    { Action: 'ToggleExpression', File: 'smile.exp3.JSON', Triggers: chord, FadeSecondsAmount: .1 },
+    { Action: 'RemoveAllExpressions', Triggers: { Trigger1: 'R' } },
+    { Action: 'ToggleExpression', File: 'smile.exp3.json', Triggers: { Trigger1: 'T' },
+      DeactivateAfterSeconds: true, DeactivateAfterSecondsAmount: .25 },
+    { Action: 'TriggerAnimation', File: 'missing.motion3.json', Triggers: { Trigger1: 'M' } },
+    { Action: 'ToggleExpression', File: 'smile.exp3.json', Triggers: { Trigger1: 'B' }, IsActive: false },
+  ];
+  f.snapshot.motions = { version: 1, kind: 'motions', motions: [
+    { id: 'pose', name: 'Raise', role: 'trigger', source: 'source' },
+  ] };
+  f.snapshot.animations = new Map([['source', {
+    Version: 3, Meta: { Duration: .15, Fps: 60, Loop: false, AreBeziersRestricted: true },
+    Curves: [{ Target: 'Parameter', Id: 'ParamAngleX', Segments: [0, 20, 0, .15, 20] }],
+    UserData: [{ Time: .01, Value: 'marker' }],
+  }]]);
+  f.snapshot.expressions = { version: 1, kind: 'expressions', expressions: [
+    { id: 'smile', name: 'Smile', source: 'smile' },
+  ] };
+  f.snapshot.expressionDocs = new Map([['smile', { Type: 'Live2D Expression', Parameters: [
+    { Id: 'ParamBlush', Value: 1, Blend: 'Overwrite' },
+  ] }]]);
+  await saveStepSnapshot(f.project, f.stepDir, f.snapshot);
+  const { url } = await startWorkbench(t, { defaultDir: f.dir, settingsPath: join(f.root, 'settings.json') });
+  await page.goto(url + '/studio?folder=' + encodeURIComponent(f.project) + '&workspace=motions');
+  await page.waitForSelector('#playback-pause', { timeout: 15_000 });
+  await page.click('#playback-details summary');
+  assert.match(await page.locator('#playback-notes').innerText(), /missing.motion3.json/);
+  await page.selectOption('#playback-param', 'ParamBlush');
+  await page.click('#playback-pause');
+  await page.evaluate(() => {
+    const w = window as any;
+    w.markers = 0;
+    document.addEventListener('astra:motion-event', () => w.markers++);
+  });
+  const sample = () => page.evaluate(() => {
+    const d = (window as any).studioDiagnostics();
+    return [d.rig.params.ParamAngleX, d.rig.params.ParamBlush, d.physics.output.ParamHairSway, (window as any).markers];
+  });
+  await page.keyboard.down('g');
+  await page.keyboard.down('1');
+  await page.keyboard.down('1');
+  await page.click('#playback-next');
+  await page.waitForFunction(() => (window as any).markers === 1);
+  const first = await sample();
+  assert.ok(Math.abs(first[1] - (1 - Math.cos(Math.PI / 6)) / 2) < 1e-6, String(first));
+  assert.ok(Math.abs(first[0] - 20 * first[1]) < 1e-6);
+  assert.match(await page.innerText('#playback-trace'), /Smile/);
+  await page.click('#playback-next');
+  await page.waitForFunction(() => (window as any).studioDiagnostics().rig.params.ParamBlush > .2);
+  const second = await sample();
+  await page.click('#playback-prev');
+  await page.waitForFunction(() => (window as any).studioDiagnostics().rig.params.ParamBlush < .1);
+  assert.deepEqual(await sample(), first);
+  await page.click('#playback-next');
+  assert.deepEqual(await sample(), second);
+  await page.keyboard.up('1');
+  await page.keyboard.up('g');
+  await page.click('#playback-pause');
+  await page.waitForFunction(() => {
+    const d = (window as any).studioDiagnostics().rig.params;
+    return d.ParamAngleX === 0 && d.ParamBlush === 1;
+  });
+  await page.keyboard.press('r');
+  await page.waitForFunction(() => (window as any).studioDiagnostics().rig.params.ParamBlush === 0);
+  await page.keyboard.press('t');
+  await page.waitForFunction(() => (window as any).studioDiagnostics().rig.params.ParamBlush > .8);
+  await page.waitForFunction(() => (window as any).studioDiagnostics().rig.params.ParamBlush === 0);
+  await page.keyboard.press('b');
+  await page.locator('#layer-filter').press('t');
+  assert.equal(await page.locator('#rig-expression-toggles button').getAttribute('aria-pressed'), 'false');
+  await page.click('#rig-tab');
+  assert.equal(await page.locator('#playback-debug').isVisible(), false);
+  assert.deepEqual(errors, []);
+});
+
+test('Studio restores the current mapped input over idle after the trigger fades out', async t => {
+  const page = await openPage(t);
+  if (!page) return;
+  const f = await createCubismFixture(t, { withVTube: true });
+  const motion = (value: number) => ({
+    Version: 3 as const, Meta: { Duration: 1, Fps: 60, Loop: false, AreBeziersRestricted: true },
+    Curves: [{ Target: 'Parameter' as const, Id: 'ParamAngleX', Segments: [0, value, 0, 1, value] }],
+  });
+  f.snapshot.vtube!.Hotkeys = [{ Action: 'TriggerAnimation', File: 'turn.motion3.json',
+    StopsOnLastFrame: true, FadeSecondsAmount: .12, Triggers: { Trigger1: 'J' } }];
+  f.snapshot.motions = { version: 1, kind: 'motions', motions: [
+    { id: 'idle', role: 'idle', source: 'idle', fadeIn: 0 },
+    { id: 'turn', role: 'trigger', source: 'turn' },
+  ] };
+  f.snapshot.animations = new Map([['idle', motion(5)], ['turn', motion(-15)]]);
+  await saveStepSnapshot(f.project, f.stepDir, f.snapshot);
+  const { url } = await startWorkbench(t, { defaultDir: f.dir, settingsPath: join(f.root, 'settings.json') });
+  await page.goto(url + '/studio?workspace=rig&folder=' + encodeURIComponent(f.project));
+  const atAngle = (angle: number) => page.waitForFunction(a => (window as any).studioDiagnostics?.().rig.params.ParamAngleX === a,
+    angle, { timeout: 12_000 });
+  await atAngle(5);
+  await page.click('#rig-signals > summary');
+  await page.locator('#rig-signal-FaceAngleX').press('End');
+  await atAngle(30);
+  await page.click('#motions-tab');
+  await page.click('#playback-details summary');
+  await page.selectOption('#playback-param', 'ParamAngleX');
+  await page.keyboard.press('j');
+  await atAngle(-15);
+  await page.waitForFunction(() => document.querySelector('#playback-trace')?.textContent?.includes('-15'));
+  assert.deepEqual((await page.innerText('#playback-trace')).split('\n').slice(-3).map(line => Number(line.split('　').at(-1))),
+    [5, 30, -15]);
+  await page.keyboard.press('j');
+  await atAngle(30);
 });

@@ -522,6 +522,52 @@ test('an independent caster fades its shadow without dimming static translucent 
   assert.equal(render(1).visible, false);
 });
 
+test('a painted projection counts its own fade once and only unweights the matching receiver mask', () => {
+  const s = rig('p');
+  s.layers.push(layer('receiver'), layer('shade'), layer('other'));
+  s.layers[2].opacity = s.layers[2].effectiveOpacity = .6;
+  drive(s, 'fade', { on: { mesh: { opacity: 0 }, receiver: { opacity: 0 }, shade: { opacity: 0 } } }, [axis('p')]);
+  const table = createShadowVisibility(s.layers, { shadows: ['shade', 'other'].map(shadowLayerUuid => ({
+    shadowLayerUuid, casterLayerUuids: ['mesh'], receiverLayerUuids: ['receiver'],
+  })) });
+  const frame = table.apply(evaluateRig(s, { p: .5 }));
+  near(mesh(frame, 'receiver').opacity, .5);
+  near(mesh(frame, 'shade').opacity, .3);
+  assert.deepEqual(mesh(frame, 'shade').clip?.rawMasks, new Set(['receiver']));
+  assert.equal(mesh(frame, 'other').clip?.rawMasks, undefined);
+  assert.equal(mesh(frame, 'other').opacity, 1);
+  assert.equal(mesh(table.apply(evaluateRig(s, { p: 1 })), 'shade').visible, false);
+});
+
+test('separate caster and receiver grids share a fade axis but retain independent pose weights', () => {
+  const s = rig('hand', 'sleeve', 'action');
+  s.layers.push(layer('receiver'), layer('shade'));
+  const keys = { '0,0': 'rest', '0,1': 'off', '1,0': 'off', '1,1': 'off' };
+  drive(s, 'caster', { off: { mesh: { opacity: 0 } } }, [axis('action'), axis('sleeve')], keys);
+  drive(s, 'handPose', { off: { receiver: { opacity: 0 }, shade: { opacity: 0 } } },
+    [axis('hand'), axis('action')], keys);
+  const table = createShadowVisibility(s.layers, { shadows: [{
+    shadowLayerUuid: 'shade', casterLayerUuids: ['mesh'], receiverLayerUuids: ['receiver'],
+  }] });
+  const shade = (hand: number, sleeve: number, action: number) =>
+    mesh(table.apply(evaluateRig(s, { hand, sleeve, action })), 'shade');
+  near(shade(0, 0, .5).opacity, .5);
+  near(shade(.5, .5, .5).opacity, .125);
+  near(shade(.25, .5, .2).opacity, .3);
+  assert.equal(shade(0, 0, 1).visible, false);
+});
+
+test('a diagonal opacity grid keeps its joint fade', () => {
+  const s = rig('a', 'b');
+  s.layers.push(layer('receiver'), layer('shade'));
+  drive(s, 'diagonal', { off: { mesh: { opacity: 0 } } }, [axis('a'), axis('b')],
+    { '0,0': 'rest', '0,1': 'off', '1,0': 'off', '1,1': 'rest' });
+  const table = createShadowVisibility(s.layers, { shadows: [{
+    shadowLayerUuid: 'shade', casterLayerUuids: ['mesh'], receiverLayerUuids: ['receiver'],
+  }] });
+  near(mesh(table.apply(evaluateRig(s, { a: .25, b: .25 })), 'shade').opacity, .625);
+});
+
 test('tracking feeds the public evaluator while the evaluator never accesses outer tracking metadata', () => {
   const s = rig('a');
   drive(s, 'opacity', { on: { mesh: { opacity: 0 } } }, [axis('a')]);
