@@ -24,7 +24,7 @@ AstraLayering 用 AI 拆分立绘、补全遮挡、绑定角色。下面的演�
 
 ![真人面捕回放，安魂曲的头、肩、腰和脚随输入一起运动](showcase/requiem/tracking.gif)
 
-点头、侧倾，再往旁边挪一步。看头、肩、腰和脚怎样接力。
+只用头部面捕，安魂曲就能跟着你转身、迈步。
 
 [**看完整演示 · 25.7 秒**](showcase/requiem/tracking.mp4)　·　[真人面捕数据](showcase/requiem/mocap/README.md)
 
