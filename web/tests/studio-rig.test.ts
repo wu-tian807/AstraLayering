@@ -9,6 +9,7 @@ import { strToU8, zipSync } from 'fflate';
 import sharp from 'sharp';
 import { openPage } from './browser-page.ts';
 import { startWorkbench } from './workbench-server.ts';
+import { readMoc } from '../moc3.ts';
 import { isStudioPath, studioProject } from '../studio-project.ts';
 import { initialAngleSnapshot } from '../../.agents/skills/live2d-maker/nine-axis/tests/head-fixture.ts';
 import { createViewRigTool } from '../../.agents/skills/live2d-maker/shared/tools/view_rig/index.ts';
@@ -1224,6 +1225,23 @@ test('Studio reads hold and toggle from the snapshot and matches native geometry
   const invalid = await page.request.post(url + '/api/studio/moc3/open', { data: Buffer.from('invalid'),
     headers: { 'Content-Type': 'application/octet-stream' } });
   assert.equal(invalid.status(), 400);
+});
+
+test('MOC3 input packet accepts large keyform tables and still bounds chunked uploads', async () => {
+  const block = Buffer.alloc(1024 * 1024);
+  const upload = (blocks: number) => ({
+    headers: { 'content-type': 'application/octet-stream' },
+    async *[Symbol.asyncIterator]() {
+      yield Buffer.from('MO');
+      yield Buffer.from('C3');
+      for (let i = 0; i < blocks; i++) yield block;
+    },
+  });
+  const packet = await readMoc(upload(82));
+  assert.equal(packet.length, 82 * block.length + 8);
+  assert.equal(packet.readUInt32LE(), packet.length - 4);
+  assert.equal(packet.toString('ascii', 4, 8), 'MOC3');
+  await assert.rejects(readMoc(upload(256)), /256 MiB/);
 });
 
 test('MOC3 comparison loads a folder, draws the matched frame in each mode and closes the Core session', async t => {

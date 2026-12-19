@@ -51,11 +51,8 @@ def run():
     stream = sys.stdin.buffer
     size, = struct.unpack('<I', stream.read(4))
     storage, addr = aligned(size)
-    data = stream.read(size)
-    if len(data) != size:
+    if stream.readinto((ct.c_ubyte * size).from_address(addr)) != size:
         raise ValueError('MOC3 数据不完整')
-    ct.memmove(addr, data, size)
-    del data
     if not hasattr(core, 'csmHasMocConsistency') or not call('HasMocConsistency', I, [V, U], addr, size):
         raise ValueError('本机 Core 无法验证此 MOC3，请核对文件和运行库版本')
     moc = call('ReviveMocInPlace', V, [V, U], addr, size)

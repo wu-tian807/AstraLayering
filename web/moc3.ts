@@ -6,22 +6,28 @@ import { fileURLToPath } from 'node:url';
 import { managedPythonExecutable, pythonReleases } from '../.agents/skills/live2d-maker/shared/python.ts';
 
 const bridge = fileURLToPath(new URL('./moc3-core.py', import.meta.url));
-const maxBytes = 64 * 1024 * 1024;
+// Dense keyform tables can be much larger than the meshes returned by Core.
+const maxMocMiB = 256;
+const maxReplyBytes = 64 * 1024 * 1024;
 
-async function readMoc(request: IncomingMessage) {
+export async function readMoc(request: AsyncIterable<Uint8Array> & Pick<IncomingMessage, 'headers'>) {
   if (request.headers['content-type'] !== 'application/octet-stream') throw Error('需要 MOC3 二进制文件');
-  const chunks: Buffer[] = [];
+  const limit = maxMocMiB * 1024 * 1024;
+  const declared = Number(request.headers['content-length']);
+  if (declared > limit) throw Error(`对照文件超过 ${maxMocMiB} MiB`);
+  const header = Buffer.alloc(4);
+  const chunks: Uint8Array[] = [header];
   let size = 0;
   for await (const chunk of request) {
-    size += chunk.length;
-    if (size > maxBytes) throw Error('对照文件超过 64 MiB');
+    size += chunk.byteLength;
+    if (size > limit) throw Error(`对照文件超过 ${maxMocMiB} MiB`);
     chunks.push(chunk);
   }
-  const bytes = Buffer.concat(chunks);
-  if (size < 64 || bytes.toString('latin1', 0, 4) !== 'MOC3') throw Error('无效的 MOC3 文件');
-  const header = Buffer.alloc(4);
+  if (Number.isFinite(declared) && size !== declared) throw Error('MOC3 数据不完整');
   header.writeUInt32LE(size);
-  return Buffer.concat([header, bytes]);
+  const packet = Buffer.concat(chunks, size + 4);
+  if (size < 64 || packet.toString('latin1', 4, 8) !== 'MOC3') throw Error('无效的 MOC3 文件');
+  return packet;
 }
 
 class Core {
@@ -52,7 +58,7 @@ class Core {
       if (!expected && size >= 4) {
         expected = (chunks[0].length >= 4 ? chunks[0] : Buffer.concat(chunks)).readUInt32LE() + 4;
       }
-      if (expected > maxBytes || (expected && size > expected)) return this.close(Error('Core 返回数据异常'));
+      if (expected > maxReplyBytes || (expected && size > expected)) return this.close(Error('Core 返回数据异常'));
       if (!expected || size < expected) return;
       const result = Buffer.concat(chunks).subarray(4);
       chunks.length = size = expected = 0;

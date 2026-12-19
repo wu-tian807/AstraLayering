@@ -99,7 +99,7 @@ nine_axis_view_video_model=MiniMax-H3
 
 转动模型、拖动参数或播放动作时，两侧共用同一帧的参数和取景。物理只在工作台计算一次。对照使用工作台的 WebGL 绘制路径，适合检查导出的网格、裁切、绘制顺序和贴图。VTube Studio 的实际面捕、按键输入、抗锯齿和最终混合效果仍需在应用中确认。未匹配的参数会在画布下方列出。
 
-对照功能仅限本机，需 Python 3 和支持 `csmHasMocConsistency` 的本地 Cubism Core。工作台优先使用托管 Python，并查找 macOS 或 Windows 上 Steam 默认安装位置的 VTube Studio。其他位置可在启动工作台前将环境变量 `ASTRA_CUBISM_CORE` 指向自己的原生动态库绝对路径。工作台不分发 Core。请选择可信模型，单个 MOC3 上限为 64 MiB。只有模型二进制与参数传到本机服务，图集由浏览器读取。点击「结束对照」释放模型。
+对照功能仅限本机，需 Python 3 和支持 `csmHasMocConsistency` 的本地 Cubism Core。工作台优先使用托管 Python，并查找 macOS 或 Windows 上 Steam 默认安装位置的 VTube Studio。其他位置可在启动工作台前将环境变量 `ASTRA_CUBISM_CORE` 指向自己的原生动态库绝对路径。工作台不分发 Core。请选择可信模型，单个 MOC3 上限为 256 MiB。只有模型二进制与参数传到本机服务，图集由浏览器读取。点击「结束对照」释放模型。
 
 ### 触发姿势
 
