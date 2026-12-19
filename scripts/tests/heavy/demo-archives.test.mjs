@@ -11,8 +11,6 @@ import { studioProject } from '../../../web/studio-project.ts';
 import { bodyMaterialSelection } from '../../../.agents/skills/live2d-maker/body-nine-axis/materials.ts';
 import { readCubismSources } from '../../../.agents/skills/live2d-maker/cubism-export/sources.ts';
 import { exportFiles } from '../../../.agents/skills/live2d-maker/workflow/export.ts';
-import { nineAxisSteps } from '../../../.agents/skills/live2d-maker/shared/nine-axis.ts';
-import { bodyModels } from '../../../.agents/skills/live2d-maker/body-nine-axis/physics-stage.ts';
 import { walkGroups } from '../../../.agents/skills/live2d-maker/shared/part/groups.ts';
 import { groupItem } from '../../../.agents/skills/live2d-maker/shared/step-paths.js';
 import { LayoutError } from '../../../.agents/skills/live2d-maker/workflow/layout.ts';
@@ -151,46 +149,14 @@ test('the packaged Pink Doll archive opens its own KRA and shadow relations in S
   assert.equal(view.sections.find(s => s.id === 'shadow').status, 'done');
 });
 
-test('Black Pink Doll opens the cumulative body model and inherited physics in Studio and Cubism', async t => {
-  const name = 'black-pink-doll', base = 'demos/' + name;
-  const { task, directory, copy, put, delivered, finish, staticLayers } = await fixture(t, name);
-  await staticLayers();
-  const current = 'body-nine-axis/step08_body-vtube';
-  const shading = 'body-nine-axis/step06_body-shading';
-  await copy('character.kra', shading + '/character-nine-axis.kra');
-  await copy('shadows.json', shading + '/shadows.json');
-  for (const file of ['deformers.json', 'physics.json', 'vtube.json']) await copy(file, current + '/' + file);
-  const parameters = await json(base + '/' + current + '/parameters.json');
-  const forms = new Map();
-  for (const binding of parameters.bindings) {
-    const source = binding.source;
-    if (!forms.has(source)) {
-      const form = await json(base + '/' + source);
-      if (form.id === 'physics') form.id = source.startsWith('body-') ? 'body-physics' : 'head-physics';
-      await put('forms/' + form.id + '.json', Buffer.from(JSON.stringify(form)));
-      forms.set(source, form.id);
-    }
-    binding.source = forms.get(source);
-  }
-  await put('parameters.json', Buffer.from(JSON.stringify(parameters)));
-  for (const direction of ['left', 'up', 'down']) {
-    await copy('videos/' + direction + '.mp4', 'nine-axis/step01_video/' + direction + '.mp4');
-    await copy('frames/' + direction + '.png', 'nine-axis/step02_frames/' + direction + '.png');
-  }
-  const stages = [['nine-axis', nineAxisSteps], ['body-nine-axis', bodyModels.ids]];
-  for (const [section, ids] of stages) {
-    for (const id of ids) delivered[section + '/' + id] = [];
-  }
-  delivered['nine-axis/step01_video'] = ['videos/left.mp4', 'videos/up.mp4', 'videos/down.mp4'];
-  delivered['nine-axis/step02_frames'] = ['frames/left.png', 'frames/up.png', 'frames/down.png'];
-  delivered[current] = ['deformers.json', 'parameters.json', 'vtube.json', 'physics.json'];
-  const run = await finish();
+test('Black Pink Doll opens its delivered rig, expressions, tracking and idle in Studio and Cubism', async () => {
+  const name = 'black-pink-doll', directory = join(root, 'demos'), task = join(directory, name);
+  const run = await saved(task, 'run.json');
+  assert.equal(run.archive, true);
   assert.equal(run.status, 'completed');
-  assert.equal(run.to, 'shadow');
-  assert.equal(run.sections['nine-axis'], undefined);
-  assert.equal(run.runner, undefined);
-  assert.equal(run.krita, undefined);
-  assert.equal(run.knowledge, undefined);
+  assert.equal(run.executions, undefined);
+  await verifyExport(task);
+
   const project = await studioProject(task, name, directory, 'mask');
   assert.equal(project.rig.available, true, project.rig.error);
   assert.equal(project.rig.stepDir, '.');
@@ -201,39 +167,20 @@ test('Black Pink Doll opens the cumulative body model and inherited physics in S
   assert.equal(project.vtube.path, 'vtube.json');
   const { rig, document } = await readCubismSources(task, run);
   assert.equal(document, join(task, project.files.document.path));
-  for (const form of ['head-xy', 'hair-xy', 'accessories-xy', 'jaw-xy', 'head-z', 'head-physics',
-    'bodyY', 'bodyX', 'bodyZ', 'bodyDistance', 'bodyTranslation', 'bodyShading', 'body-physics']) {
-    assert.ok(rig.forms.has(form), form);
-  }
-  assert.deepEqual(rig.physics, await json(base + '/' + current + '/physics.json'));
-  assert.deepEqual(rig.physics, await json(base + '/body-nine-axis/step07_body-physics/physics.json'));
-  const headPhysics = await json(base + '/nine-axis/step09_head-physics/physics.json');
-  const groups = new Set(rig.physics.groups.map(group => group.id));
-  assert.ok(headPhysics.groups.length && headPhysics.groups.every(group => groups.has(group.id)));
-  assert.deepEqual(rig.vtube, await json(base + '/' + current + '/vtube.json'));
+  for (const binding of rig.parameters.bindings) assert.ok(rig.forms.has(binding.source), binding.source);
+  assert.deepEqual(rig.physics, await saved(task, 'physics.json'));
+  assert.deepEqual(rig.vtube, await saved(task, 'vtube.json'));
   const mapped = (input, output) => rig.vtube.ParameterSettings.some(p => p.Input === input && p.OutputLive2D === output);
   for (const axis of ['X', 'Y', 'Z']) {
     assert.ok(mapped('FaceAngle' + axis, 'ParamHeadInput' + axis));
     assert.ok(mapped('FaceAngle' + axis, 'ParamBodyInput' + axis));
     assert.ok(rig.physics.groups.some(group => group.outputs.some(o => o.param === 'ParamBodyAngle' + axis)));
   }
-  assert.ok(mapped('FacePositionZ', 'ParamBodyDistanceInput'));
-
-  await verifyExport(task);
-  const view = await snapshot(task, name, directory);
-  assert.deepEqual(view.errors, []);
-  for (const id of Object.keys(run.sections)) {
-    const section = view.sections.find(s => s.id === id);
-    assert.equal(section?.status, 'done', id + ' ' + JSON.stringify(section?.states));
-  }
-  for (const [id, steps] of stages) {
-    const section = view.sections.find(s => s.id === id);
-    assert.equal(section.status, 'done', id);
-    for (const step of steps) assert.equal(section.states[step], 'done', step);
-  }
-  const head = view.sections.find(s => s.id === 'nine-axis');
-  assert.equal(head.hair.next, 'done');
-  assert.deepEqual(head.hair.rounds, { front: 'done', side: 'done', back: 'done', remaining: 'done', up: 'done', down: 'done', xy: 'done' });
+  assert.ok(mapped('FacePositionX', 'ParamBodyPosInputX'));
+  assert.ok(mapped('FacePositionZ', 'ParamBodyPosZ'));
+  assert.ok(rig.motions.motions.some(motion => motion.role === 'idle'));
+  assert.ok(rig.expressions.expressions.length > 0);
+  assert.deepEqual((await snapshot(task, name, directory)).errors, []);
 });
 
 describe('standalone demo versions built from the tracked differences', () => {

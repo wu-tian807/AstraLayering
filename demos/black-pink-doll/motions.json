@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "kind": "motions",
+  "motions": [
+    {
+      "id": "breath",
+      "role": "idle",
+      "name": "舒缓的全身呼吸",
+      "loop": true,
+      "fadeIn": 0.25,
+      "fadeOut": 0.35,
+      "blend": "add",
+      "source": "breath"
+    }
+  ]
+}

@@ -1,0 +1,463 @@
+{
+  "version": 3,
+  "shadows": [
+    {
+      "shadowLayerUuid": "d07794e5-dc08-46d8-817f-5f8c85856386",
+      "casterLayerUuids": [
+        "a72017ec-82d4-4c8c-88cb-c81e3987e151"
+      ],
+      "receiverLayerUuids": [
+        "6602669b-f0ef-4fa4-9927-8af912b80032"
+      ]
+    },
+    {
+      "shadowLayerUuid": "7cf0d454-581f-4593-84e8-a6a2b6a94203",
+      "casterLayerUuids": [
+        "5fc5355e-bede-4bfa-bbad-c2acf1c8f8ee"
+      ],
+      "receiverLayerUuids": [
+        "6602669b-f0ef-4fa4-9927-8af912b80032"
+      ]
+    },
+    {
+      "shadowLayerUuid": "f18f2412-20b9-4ba1-be89-ae9f61ca2baf",
+      "casterLayerUuids": [
+        "f183a91e-910b-4592-92f0-78608a35f9d7"
+      ],
+      "receiverLayerUuids": [
+        "6602669b-f0ef-4fa4-9927-8af912b80032"
+      ]
+    },
+    {
+      "shadowLayerUuid": "78793aae-d473-41dc-b0b8-88b515be6b5c",
+      "casterLayerUuids": [
+        "082faa35-7954-4793-8873-83ad71ed13f9"
+      ],
+      "receiverLayerUuids": [
+        "6602669b-f0ef-4fa4-9927-8af912b80032"
+      ]
+    },
+    {
+      "shadowLayerUuid": "b60eb813-8887-4da1-b182-b15c43cae074",
+      "casterLayerUuids": [
+        "5179c156-476c-4f09-a1c3-845556c41085"
+      ],
+      "receiverLayerUuids": [
+        "6602669b-f0ef-4fa4-9927-8af912b80032"
+      ]
+    },
+    {
+      "shadowLayerUuid": "467ebc66-a82b-40df-aa70-90771ed3530e",
+      "casterLayerUuids": [
+        "6602669b-f0ef-4fa4-9927-8af912b80032"
+      ],
+      "receiverLayerUuids": [
+        "744d3b6b-6492-497d-a2e9-2b0feb89840c"
+      ]
+    },
+    {
+      "shadowLayerUuid": "cf2d1cf5-344c-4da7-8151-4e18350f275e",
+      "casterLayerUuids": [
+        "7d1e67a7-1560-4c37-b5b5-82ed75dbe7e9"
+      ],
+      "receiverLayerUuids": [
+        "f36c3fe2-08dd-4c53-a529-8cef571b38ea",
+        "65432093-19ab-489e-a45c-d5b5602c2ad2"
+      ]
+    },
+    {
+      "shadowLayerUuid": "6df02fa2-f129-4f74-8d0f-b6c374067604",
+      "casterLayerUuids": [
+        "37352e3e-79a9-4647-ad28-23ac4cbd0081"
+      ],
+      "receiverLayerUuids": [
+        "de379739-4579-4e90-a7ac-5a070e7868bd",
+        "9c4c0b75-3806-4100-84d0-ed95427cabb5"
+      ]
+    },
+    {
+      "shadowLayerUuid": "ebf67992-7665-4775-a9d5-bbda09532d68",
+      "casterLayerUuids": [
+        "2864e1b7-16d0-47b6-9fa5-3d2d97e6cc52"
+      ],
+      "receiverLayerUuids": [
+        "3ea88526-af44-45ac-b4c1-0140ed68e56d",
+        "e7054177-841a-4096-aed4-f2e766f9bb3b"
+      ]
+    },
+    {
+      "shadowLayerUuid": "15c98617-2d46-459a-acb9-47dbbbcb2a04",
+      "casterLayerUuids": [
+        "77fef9ef-da1c-4f8a-86bc-a2bd6d0ce686"
+      ],
+      "receiverLayerUuids": [
+        "f183a91e-910b-4592-92f0-78608a35f9d7"
+      ]
+    },
+    {
+      "shadowLayerUuid": "03d59598-e66a-4a3b-a79c-aac886836272",
+      "casterLayerUuids": [
+        "b6786b57-b967-4d8d-a8b7-2f0a85eadd23"
+      ],
+      "receiverLayerUuids": [
+        "f183a91e-910b-4592-92f0-78608a35f9d7"
+      ]
+    },
+    {
+      "shadowLayerUuid": "1a62c8bd-b86b-434e-82a5-e88850257212",
+      "casterLayerUuids": [
+        "5b8247dd-bb44-41a1-8d99-c8bddb4ec7b5"
+      ],
+      "receiverLayerUuids": [
+        "8b3444e2-1936-435a-8fd5-e70b851ab341"
+      ]
+    },
+    {
+      "shadowLayerUuid": "e12a19df-3ae9-4dbf-bc09-dfe951d76c01",
+      "casterLayerUuids": [
+        "9fbd1a1c-1cc1-45b8-a255-d375ae0e7cc8"
+      ],
+      "receiverLayerUuids": [
+        "8b3444e2-1936-435a-8fd5-e70b851ab341"
+      ]
+    },
+    {
+      "shadowLayerUuid": "fcc7c727-9431-4f6b-8bf3-8888c4b90ca5",
+      "casterLayerUuids": [
+        "17e06745-d235-456d-9d14-231f413a1a87"
+      ],
+      "receiverLayerUuids": [
+        "8b3444e2-1936-435a-8fd5-e70b851ab341"
+      ]
+    },
+    {
+      "shadowLayerUuid": "f6162831-717b-4833-a7a0-a45b9a511736",
+      "casterLayerUuids": [
+        "b65ab275-910b-4b1c-9a67-dc1a1352e873"
+      ],
+      "receiverLayerUuids": [
+        "8b3444e2-1936-435a-8fd5-e70b851ab341"
+      ]
+    },
+    {
+      "shadowLayerUuid": "cd71f960-327a-45d1-88a1-8c8ee55f425f",
+      "casterLayerUuids": [
+        "be5e222b-fe24-43a1-bc27-e230cbe0c922"
+      ],
+      "receiverLayerUuids": [
+        "17e06745-d235-456d-9d14-231f413a1a87"
+      ]
+    },
+    {
+      "shadowLayerUuid": "d1daaf89-6ae8-4af8-8944-88154695bbd0",
+      "casterLayerUuids": [
+        "c5972084-ee61-4ee2-a70c-ad99032d8729"
+      ],
+      "receiverLayerUuids": [
+        "b65ab275-910b-4b1c-9a67-dc1a1352e873"
+      ]
+    },
+    {
+      "shadowLayerUuid": "8a054adb-c9c4-4d4b-a8bf-fac4c646eac3",
+      "casterLayerUuids": [
+        "1bcbd6ce-365e-4c38-8411-0fc72421e64c"
+      ],
+      "receiverLayerUuids": [
+        "2637084f-cff0-45a2-9dba-201f517f45f8",
+        "16aa224e-de2f-4b54-947d-f208e19ce04f"
+      ]
+    },
+    {
+      "shadowLayerUuid": "ce7d6f74-9a62-4b73-8dbf-bc7feafdb067",
+      "casterLayerUuids": [
+        "6c9e53b1-c423-41b9-b812-1a52db744e8d",
+        "b194c405-e2cb-4db1-8c49-1e87831e6306"
+      ],
+      "receiverLayerUuids": [
+        "901b9a57-dae3-4b29-9f33-0c70fb657d11",
+        "bcfe87a1-cc17-4fad-ac9f-1b30fa1dac0d",
+        "d8efba0c-cdf4-40c1-8883-8140db95ce61",
+        "2bc15255-9c52-4a74-bf7e-0cf0e7a505e7",
+        "7cdfbe49-9b40-4e90-8155-a78b3a41aa7c",
+        "9adffade-7ef9-488f-b93c-c1daa3317239"
+      ]
+    },
+    {
+      "shadowLayerUuid": "8a5d3ee4-336f-4b99-a02c-4aa3c09ea7bd",
+      "casterLayerUuids": [
+        "9adffade-7ef9-488f-b93c-c1daa3317239"
+      ],
+      "receiverLayerUuids": [
+        "901b9a57-dae3-4b29-9f33-0c70fb657d11",
+        "bcfe87a1-cc17-4fad-ac9f-1b30fa1dac0d",
+        "d8efba0c-cdf4-40c1-8883-8140db95ce61",
+        "2bc15255-9c52-4a74-bf7e-0cf0e7a505e7"
+      ]
+    },
+    {
+      "shadowLayerUuid": "a40320b5-2415-4d03-918b-bdef17d877de",
+      "casterLayerUuids": [
+        "b1d52b99-623c-4b45-a73f-40757272e928",
+        "12c08f24-8c92-4051-bdfb-bae3fa2abe24"
+      ],
+      "receiverLayerUuids": [
+        "e01990fa-1b4a-4b11-ad9b-49ef60869460",
+        "76d2a9ea-485c-44d8-9133-d876f03316c4",
+        "0b199a52-e3f6-49c9-abae-3ab8689ff0b8",
+        "51441c0f-f0a9-47c0-9fe4-d4dbab6898d3",
+        "5d3e1ea6-bf6f-4f3b-99c9-fa07dc6ff058",
+        "269a9bed-a8dc-49e9-bf46-a0afd956d732"
+      ]
+    },
+    {
+      "shadowLayerUuid": "4c41f111-b7ce-470e-a5b1-71cab0ca99f6",
+      "casterLayerUuids": [
+        "269a9bed-a8dc-49e9-bf46-a0afd956d732"
+      ],
+      "receiverLayerUuids": [
+        "e01990fa-1b4a-4b11-ad9b-49ef60869460",
+        "76d2a9ea-485c-44d8-9133-d876f03316c4",
+        "0b199a52-e3f6-49c9-abae-3ab8689ff0b8",
+        "51441c0f-f0a9-47c0-9fe4-d4dbab6898d3"
+      ]
+    },
+    {
+      "shadowLayerUuid": "ee5c5e09-29ea-4868-8081-7f4c38ca7769",
+      "casterLayerUuids": [
+        "8761c153-8060-4553-b2ff-29a90f99b90a"
+      ],
+      "receiverLayerUuids": [
+        "36db54c0-0470-4087-a62d-ccc6407e6c9a"
+      ]
+    },
+    {
+      "shadowLayerUuid": "cefe6437-2d69-4291-b824-0d846903f714",
+      "casterLayerUuids": [
+        "321f6166-fc4c-499d-aec0-6b5f9b469c02",
+        "067eeae5-b2cf-41f6-919c-828cdc3b49d7"
+      ],
+      "receiverLayerUuids": [
+        "36db54c0-0470-4087-a62d-ccc6407e6c9a"
+      ]
+    },
+    {
+      "shadowLayerUuid": "b10e3391-1c37-4ce3-9651-2826e0485b23",
+      "casterLayerUuids": [
+        "6220e6c2-a018-43c7-82be-73c854edb3d7"
+      ],
+      "receiverLayerUuids": [
+        "2637084f-cff0-45a2-9dba-201f517f45f8",
+        "16aa224e-de2f-4b54-947d-f208e19ce04f"
+      ]
+    },
+    {
+      "shadowLayerUuid": "d727d3b2-4259-4332-a6d4-a1ddcf5d1acf",
+      "casterLayerUuids": [
+        "6ed38774-9047-4b37-96c5-30ec114816f7"
+      ],
+      "receiverLayerUuids": [
+        "2637084f-cff0-45a2-9dba-201f517f45f8",
+        "16aa224e-de2f-4b54-947d-f208e19ce04f"
+      ]
+    },
+    {
+      "shadowLayerUuid": "0cf11f68-754e-40b8-bf10-6b9203cc6c7a",
+      "casterLayerUuids": [
+        "6c7241cb-a355-4120-8abe-5bcf40530d7c",
+        "4d02f8ab-619a-4f7b-b6d8-8fc8907a7b54"
+      ],
+      "receiverLayerUuids": [
+        "8761c153-8060-4553-b2ff-29a90f99b90a"
+      ]
+    },
+    {
+      "shadowLayerUuid": "a7ed4170-036c-4b07-bf94-4fe5ff151d81",
+      "casterLayerUuids": [
+        "33af809d-a590-4c61-badf-b067a3c0bb28"
+      ],
+      "receiverLayerUuids": [
+        "17e06745-d235-456d-9d14-231f413a1a87"
+      ]
+    },
+    {
+      "shadowLayerUuid": "59cfbcc7-8841-411a-99dd-9f083ef03187",
+      "casterLayerUuids": [
+        "e3787edb-fab7-4dc0-aed4-89ca893d4799"
+      ],
+      "receiverLayerUuids": [
+        "b65ab275-910b-4b1c-9a67-dc1a1352e873"
+      ]
+    },
+    {
+      "shadowLayerUuid": "98fa818b-73d8-4f48-8857-2b612181c5b8",
+      "casterLayerUuids": [
+        "72f41971-0568-42e7-8788-32726f788d72"
+      ],
+      "receiverLayerUuids": [
+        "4788fb8f-96b0-46fa-acda-39b8c2f4bd41"
+      ]
+    },
+    {
+      "shadowLayerUuid": "59914a21-9779-4a95-a7ce-2390d6746eb4",
+      "casterLayerUuids": [
+        "30eaf6c2-b6cc-4143-8b00-7b6bc127afb6"
+      ],
+      "receiverLayerUuids": [
+        "b77dab6f-d734-4587-ad9a-cd25e51f1b5c"
+      ]
+    },
+    {
+      "shadowLayerUuid": "9938e5f7-b1e1-42ee-909a-fb1c44c6159d",
+      "casterLayerUuids": [
+        "082faa35-7954-4793-8873-83ad71ed13f9"
+      ],
+      "receiverLayerUuids": [
+        "7a6c1bd8-725e-48fd-a9e1-78cdf96d8b7b"
+      ]
+    },
+    {
+      "shadowLayerUuid": "e94488e5-ec90-4f58-a034-3494d1a75dc2",
+      "casterLayerUuids": [
+        "5179c156-476c-4f09-a1c3-845556c41085"
+      ],
+      "receiverLayerUuids": [
+        "22a97945-4cbd-4e80-9021-c84efbfa2c39"
+      ]
+    },
+    {
+      "shadowLayerUuid": "6c8b575a-7c53-4a1c-b1f2-f11040f39a65",
+      "casterLayerUuids": [
+        "7d1e67a7-1560-4c37-b5b5-82ed75dbe7e9"
+      ],
+      "receiverLayerUuids": [
+        "f36c3fe2-08dd-4c53-a529-8cef571b38ea"
+      ]
+    },
+    {
+      "shadowLayerUuid": "3918e73f-433c-4953-8386-62f3befe8acb",
+      "casterLayerUuids": [
+        "712f32c3-be8b-4b49-86b4-f52bc3620466"
+      ],
+      "receiverLayerUuids": [
+        "8761c153-8060-4553-b2ff-29a90f99b90a"
+      ]
+    },
+    {
+      "shadowLayerUuid": "3aa77ddb-83ff-402d-92b3-899ca5f70ce2",
+      "casterLayerUuids": [
+        "dc4dc611-a060-46a6-ace9-23443a39a649"
+      ],
+      "receiverLayerUuids": [
+        "8761c153-8060-4553-b2ff-29a90f99b90a"
+      ]
+    },
+    {
+      "shadowLayerUuid": "127028c2-35b8-4ff8-ab60-deb73d3817bc",
+      "casterLayerUuids": [
+        "dc4dc611-a060-46a6-ace9-23443a39a649"
+      ],
+      "receiverLayerUuids": [
+        "36db54c0-0470-4087-a62d-ccc6407e6c9a"
+      ]
+    },
+    {
+      "shadowLayerUuid": "f4d2ef02-0626-4631-b3f2-ddd0f307438a",
+      "casterLayerUuids": [
+        "80cc1f24-ba03-4b2b-8390-47277ac165e3"
+      ],
+      "receiverLayerUuids": [
+        "8761c153-8060-4553-b2ff-29a90f99b90a"
+      ]
+    },
+    {
+      "shadowLayerUuid": "31e88a10-d6dd-4cfa-b309-bbd770fca4a1",
+      "casterLayerUuids": [
+        "80cc1f24-ba03-4b2b-8390-47277ac165e3"
+      ],
+      "receiverLayerUuids": [
+        "321f6166-fc4c-499d-aec0-6b5f9b469c02"
+      ]
+    },
+    {
+      "shadowLayerUuid": "c0e66ca6-3c27-44cb-b405-d55abb90f106",
+      "casterLayerUuids": [
+        "80cc1f24-ba03-4b2b-8390-47277ac165e3"
+      ],
+      "receiverLayerUuids": [
+        "36db54c0-0470-4087-a62d-ccc6407e6c9a"
+      ]
+    },
+    {
+      "shadowLayerUuid": "4860ee5b-b3bf-43f0-947b-e6bc3800d01b",
+      "casterLayerUuids": [
+        "748c02d1-f98e-4b7d-b579-32b55a1d9696"
+      ],
+      "receiverLayerUuids": [
+        "8761c153-8060-4553-b2ff-29a90f99b90a"
+      ]
+    },
+    {
+      "shadowLayerUuid": "411e213b-1631-4a56-8770-b09efb91cfe7",
+      "casterLayerUuids": [
+        "29df6e9e-76bc-418b-8231-419d162a5aae"
+      ],
+      "receiverLayerUuids": [
+        "1bcbd6ce-365e-4c38-8411-0fc72421e64c"
+      ]
+    },
+    {
+      "shadowLayerUuid": "86ad988f-682a-403c-8701-1a8bc0fbb9b5",
+      "casterLayerUuids": [
+        "bc7c660d-3b84-4b6a-8fa7-3543dde674ac"
+      ],
+      "receiverLayerUuids": [
+        "1bcbd6ce-365e-4c38-8411-0fc72421e64c"
+      ]
+    },
+    {
+      "shadowLayerUuid": "c31f592a-26ae-45ab-ab27-a823610382ab",
+      "casterLayerUuids": [
+        "cb7d6be5-9e61-4196-b894-3d4e9ad0f76f"
+      ],
+      "receiverLayerUuids": [
+        "1bcbd6ce-365e-4c38-8411-0fc72421e64c"
+      ]
+    },
+    {
+      "shadowLayerUuid": "f9889103-4901-481e-8e77-f02606f3610a",
+      "casterLayerUuids": [
+        "30902b88-2432-4150-8538-acff9a1e0688"
+      ],
+      "receiverLayerUuids": [
+        "8761c153-8060-4553-b2ff-29a90f99b90a"
+      ]
+    },
+    {
+      "shadowLayerUuid": "dfc03d27-6921-4a2f-8f7b-e77b097bc5df",
+      "casterLayerUuids": [
+        "3ba9d980-c5bb-4f66-a066-68fdcc8c58f2"
+      ],
+      "receiverLayerUuids": [
+        "8761c153-8060-4553-b2ff-29a90f99b90a"
+      ]
+    },
+    {
+      "shadowLayerUuid": "2d4f085b-12bb-4097-8827-004855fc38f4",
+      "casterLayerUuids": [
+        "30902b88-2432-4150-8538-acff9a1e0688"
+      ],
+      "receiverLayerUuids": [
+        "77e4b672-af29-48f8-b754-cd75c5272fd4"
+      ]
+    },
+    {
+      "shadowLayerUuid": "d6951ef5-22c9-4ff6-be70-d0b25e85be26",
+      "casterLayerUuids": [
+        "3ba9d980-c5bb-4f66-a066-68fdcc8c58f2"
+      ],
+      "receiverLayerUuids": [
+        "77e4b672-af29-48f8-b754-cd75c5272fd4"
+      ]
+    }
+  ]
+}

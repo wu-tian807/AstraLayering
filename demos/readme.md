@@ -6,7 +6,7 @@
 | --- | --- | --- |
 | 狸猫女孩 | 新版 4K 人物部件拆分（77 个终止件，三态贝塞尔轮廓 + 5 件直复用 PNG） | [案例](tanuki-girl/README.md) · [矢量预览](tanuki-girl/part-layering/preview.svg) |
 | Pink Doll | 60 层人物、11 层衣服，组装、阴影与完整头部九轴 | [案例](pink-doll/README.md) · [KRA](pink-doll/shadow/step01_mask/character-shadowed.kra) |
-| Black Pink Doll | 头部 Step09、6DOF 身体 Step08 与基础五官 Step01–Step03（4×4 精细二维嘴形），已按导出打包格式清理中间过程 | [案例](black-pink-doll/README.md) · [五官 KRA](black-pink-doll/facial-rig/step02_clean-overlays/character-facial.kra) · [物理](black-pink-doll/body-nine-axis/step08_body-vtube/physics.json) |
+| Black Pink Doll | 完整头身九轴、五官表情、身体物理、面捕与呼吸待机 | [只读成果](black-pink-doll/) · [KRA](black-pink-doll/character.kra) · [物理](black-pink-doll/physics.json) · [面捕](black-pink-doll/vtube.json) |
 | Pink Doll (old) | 前倾、后仰及依赖的身体 Z 轴差异 | [案例](pink-doll-old/README.md) · [前倾模型](pink-doll-old/body-nine-axis/step06_body-lean/deformers.json) |
 | Pink Elf | 70 层人物、32 层衣服，组装与阴影 | [案例](pink-elf/README.md) · [KRA](pink-elf/shadow/step01_mask/character-shadowed.kra) |
 | Jianma | 人物与衣服分层、穿戴组装与阴影 | [案例](jianma/README.md) · [KRA](jianma/shadow/step01_mask/character-shadowed.kra) |
@@ -22,9 +22,9 @@ KRA 保留可编辑图层，PNG 展示合成结果。下面依次是 Jianma、Pi
 
 ## 九轴工程
 
-新版工作台和安装包使用 [Pink Doll v2](pink-doll-v2/) 的静态画稿、预览和投影关系。下列九轴工程使用旧版任务格式，打开或重新导出时请使用对应版本的程序。
+[Black Pink Doll](black-pink-doll/) 是当前工作台可直接打开的只读成果，包含完整模型及其实际引用的关键形、表情与动画。[Pink Doll v2](pink-doll-v2/) 提供静态画稿、预览和投影关系。
 
-[Pink Doll](pink-doll/README.md) 保留到身体 Body Z。[Black Pink Doll](black-pink-doll/README.md) 包含身体 Step08 和五官 Step03。
+[Pink Doll](pink-doll/README.md) 保留到身体 Body Z，使用旧版任务格式，打开或重新导出时请使用对应版本的程序。
 
 [Pink Doll (old)](pink-doll-old/README.md) 在仓库只保存新增动作、不同的上游模型和必要的回放依赖。在仓库根目录安装项目依赖后运行以下命令，输出目录需要是新目录。
 
