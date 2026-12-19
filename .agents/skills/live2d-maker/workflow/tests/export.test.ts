@@ -5,7 +5,7 @@ import { join, resolve } from 'node:path';
 import { test } from 'node:test';
 import { createHash } from 'node:crypto';
 import { unzipSync } from 'fflate';
-import { completeRun, exportCompletedRun } from '../export.ts';
+import { completeRun, exportCompletedRun, exportFiles } from '../export.ts';
 import { parseExportArguments } from '../export-run.ts';
 import { configureRun, acquireTaskLock } from '../state.ts';
 import { exportFixture } from './export-fixture.ts';
@@ -52,6 +52,13 @@ test('directory and ZIP exports contain only completed artifacts and portable fa
     assert.equal(createHash('sha256').update(bytes).digest('hex'), manifest.files[path].sha256, path);
   }
   assert.equal(Object.keys(content).length, paths.length + 1);
+  // Older v2 archives carried an extra per-step index. Only the manifest
+  // determines the files included when exporting them again.
+  const legacy = { ...run, delivered: { 'shadow/step01_mask': ['character.kra', 'character.png', 'shadows.json'] } };
+  const { entries } = await exportFiles(output, legacy);
+  assert.deepEqual([...entries.keys()].sort(), [...paths].sort());
+  const portable = JSON.parse(entries.get('run.json')!.bytes!.toString());
+  assert.deepEqual(portable, run);
   const copy = join(f.base, 'reexport');
   await exportCompletedRun({ name: f.name, dir: join(f.base, 'archive'), output: copy });
   assert.deepEqual(await readFile(join(copy, 'character.kra')), f.kra);
