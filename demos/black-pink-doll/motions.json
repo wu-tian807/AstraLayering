@@ -11,6 +11,36 @@
       "fadeOut": 0.35,
       "blend": "add",
       "source": "breath"
+    },
+    {
+      "id": "ACT_RubEyesWake",
+      "name": "揉眼两下",
+      "role": "trigger",
+      "source": "ACT_RubEyesWake",
+      "loop": false,
+      "blend": "override",
+      "fadeIn": 0.34,
+      "fadeOut": 0.32
+    },
+    {
+      "id": "ACT_HammerBonk",
+      "name": "锅底敲屏",
+      "role": "trigger",
+      "source": "ACT_HammerBonk",
+      "loop": false,
+      "blend": "override",
+      "fadeIn": 0.16,
+      "fadeOut": 0.22
+    },
+    {
+      "id": "ACT_WakeEyes",
+      "name": "醒来与环顾",
+      "role": "trigger",
+      "source": "ACT_WakeEyes",
+      "loop": false,
+      "blend": "override",
+      "fadeIn": 0.14,
+      "fadeOut": 0.2
     }
   ]
 }

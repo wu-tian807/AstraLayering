@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "kind": "form-group",
+  "id": "showFlash",
+  "poses": {
+    "v1": {
+      "904cddcd-679e-4cd6-bdbe-0206deb9ad75": {
+        "opacity": 1
+      }
+    }
+  }
+}

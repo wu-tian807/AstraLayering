@@ -12,13 +12,14 @@ export { labeledSheet, svgOverlay } from '../preview-layout.ts';
 
 export type Crop = 'head' | 'half' | 'full' | Bbox;
 export type Reference = string | { path: string; bounds?: Bbox };
-export type RenderFrame = { label?: string; params: Record<string, number> };
+type FrameAppearance = { opacity: number; parts: [string, number][] };
+export type RenderFrame = { label?: string; params: Record<string, number>; appearance?: FrameAppearance };
 export type Rig = Awaited<ReturnType<typeof readRig>>;
 type RenderRig = Pick<Rig, 'snapshot' | 'textures'>;
 
 const origin = 'http://rig-preview.local';
 const modules = new Map([
-  ...['render.js', 'paint.js', 'evaluate.js', 'uv-grid.js', 'validate.js', 'glue.js', 'physics.js', 'shadow-visibility.js'].map(name =>
+  ...['render.js', 'paint.js', 'evaluate.js', 'uv-grid.js', 'validate.js', 'glue.js', 'physics.js', 'motion.js', 'shadow-visibility.js'].map(name =>
     ['/' + name, new URL('../deformer/' + name, import.meta.url)] as const),
   ...['three.module.js', 'three.core.js'].map(name =>
     ['/' + name, new URL(name, import.meta.resolve('three'))] as const),
@@ -29,6 +30,7 @@ const html = `<!doctype html><meta charset="utf-8">
 <script type="module">
 import { RigRenderer, createRigBitmap } from '/render.js';
 import { createPaintEvaluator } from '/evaluate.js';
+import { applyMotionAppearance } from '/motion.js';
 import { createShadowVisibility } from '/shadow-visibility.js';
 try {
   const { snapshot, forms, baseline, ids, selection, crop, size, shadows } = await (await fetch('/rig.json')).json();
@@ -45,12 +47,13 @@ try {
   const projections = createShadowVisibility(snapshot.layers, shadows);
   const evaluator = createPaintEvaluator(snapshot);
   const baselineEvaluator = baseline && createPaintEvaluator({ ...baseline.snapshot, forms: new Map(baseline.forms) });
-  window.drawRig = (params, useBaseline) => {
+  window.drawRig = (params, useBaseline, effects) => {
     // Single-frame evaluation matches Studio at equilibrium and keeps each
     // contact-sheet cell independent of the order of the sampled parameters.
     const source = useBaseline ? baselineEvaluator : evaluator;
     const evaluated = source.evaluate(source.stabilize(params), { applyPhysics: false, includeHiddenGeometry: true, readonlyBuffers: true });
-    const frame = projections.apply(evaluated, { selected: shown });
+    const painted = applyMotionAppearance(evaluated, snapshot.layers, effects && { opacity: effects.opacity, parts: new Map(effects.parts) });
+    const frame = projections.apply(painted, { selected: shown });
     const appearance = useBaseline ? baseline.snapshot.deformers : snapshot.deformers;
     view.renderFrame(frame, { x0, y0, width: right - x0, height: bottom - y0 }, snapshot.layers, appearance.layerOverrides);
     return {
@@ -161,7 +164,7 @@ export async function* renderSequence(rig: RenderRig, frames: RenderFrame[], sel
     await page.goto(origin);
     type BrowserRig = {
       rigLoaded?: boolean; rigError?: string;
-      drawRig(params: Record<string, number>, useBaseline: boolean): {
+      drawRig(params: Record<string, number>, useBaseline: boolean, appearance?: FrameAppearance): {
         png: string; parameters: Record<string, number>; drawnLayers: string[]; blendWarnings: string[]; webglVersion: string;
       };
     };
@@ -171,12 +174,12 @@ export async function* renderSequence(rig: RenderRig, frames: RenderFrame[], sel
     });
     const error = await page.evaluate(() => (globalThis as unknown as BrowserRig).rigError);
     if (error) throw Error('WebGL rig preview failed: ' + error);
-    const draws = frames.map(({ params }) => ({ params, useBaseline: false }));
-    if (baseline) draws.push({ params: {}, useBaseline: true });
+    const draws = frames.map(({ params, appearance }) => ({ params, appearance, useBaseline: false }));
+    if (baseline) draws.push({ params: {}, appearance: undefined, useBaseline: true });
     for (const draw of draws) {
       signal.throwIfAborted();
-      const { png, ...metadata } = await page.evaluate(({ params, useBaseline }) =>
-        (globalThis as unknown as BrowserRig).drawRig(params, useBaseline), draw);
+      const { png, ...metadata } = await page.evaluate(({ params, useBaseline, appearance }) =>
+        (globalThis as unknown as BrowserRig).drawRig(params, useBaseline, appearance), draw);
       yield { png: Buffer.from(png, 'base64'), ...metadata };
     }
   } finally {

@@ -214,7 +214,7 @@ export class Moc3Compare {
     }
   }
 
-  async draw(solved, rect) {
+  async draw(solved, rect, appearance) {
     const current = this.current;
     if (!current) return;
     if (current.busy) { current.redraw = true; return; }
@@ -227,13 +227,16 @@ export class Moc3Compare {
       capture(before, source, background);
       const params = { ...solved };
       for (const [to, from] of links) if (Number.isFinite(params[from])) params[to] = params[from];
-      const data = await post('frame', { session, params });
+      const parts = Object.fromEntries(appearance?.parts ?? []);
+      const missing = Object.keys(parts).filter(id => !model.parts?.includes(id));
+      if (missing.length) $('status').textContent = 'MOC3 未匹配部件 ' + missing.join('、');
+      const data = await post('frame', { session, params, parts });
       if (current !== this.current) return;
       const canvas = renderer.renderer.domElement;
       if (canvas.width !== before.width || canvas.height !== before.height) {
         renderer.renderer.setSize(before.width, before.height, false);
       }
-      renderer.renderFrame(nativeFrame(model, data), rect);
+      renderer.renderFrame({ ...nativeFrame(model, data), modelOpacity: appearance?.opacity }, rect);
       capture(after, canvas, background);
       composite($('output'), before, after, $('mode').value, $('opacity').valueAsNumber / 100);
     } catch (error) {

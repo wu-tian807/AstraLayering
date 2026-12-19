@@ -163,8 +163,7 @@
         "1bcbd6ce-365e-4c38-8411-0fc72421e64c"
       ],
       "receiverLayerUuids": [
-        "2637084f-cff0-45a2-9dba-201f517f45f8",
-        "16aa224e-de2f-4b54-947d-f208e19ce04f"
+        "2637084f-cff0-45a2-9dba-201f517f45f8"
       ]
     },
     {
@@ -457,6 +456,15 @@
       ],
       "receiverLayerUuids": [
         "77e4b672-af29-48f8-b754-cd75c5272fd4"
+      ]
+    },
+    {
+      "shadowLayerUuid": "bf5f87c7-3fda-4f59-b616-fedbdd0bea7f",
+      "casterLayerUuids": [
+        "1bcbd6ce-365e-4c38-8411-0fc72421e64c"
+      ],
+      "receiverLayerUuids": [
+        "16aa224e-de2f-4b54-947d-f208e19ce04f"
       ]
     }
   ]

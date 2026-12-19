@@ -1,0 +1,167 @@
+{
+  "version": 1,
+  "kind": "form-group",
+  "id": "showEyes",
+  "poses": {
+    "v0": {
+      "6c15a079-c47c-4235-a764-3743c45c0549": {
+        "opacity": 0
+      },
+      "37352e3e-79a9-4647-ad28-23ac4cbd0081": {
+        "opacity": 0
+      },
+      "3d201796-eacc-41b2-be1e-578b3e9c3eb9": {
+        "opacity": 0
+      },
+      "2864e1b7-16d0-47b6-9fa5-3d2d97e6cc52": {
+        "opacity": 0
+      },
+      "fcdaeac2-ceae-410d-ab10-d240790917b5": {
+        "opacity": 0
+      },
+      "3e8da0bc-a221-4cd1-8fa9-14e02eec0908": {
+        "opacity": 0
+      },
+      "f74e8251-342a-488f-8c33-cd1221faba19": {
+        "opacity": 0
+      },
+      "6df02fa2-f129-4f74-8d0f-b6c374067604": {
+        "opacity": 0
+      },
+      "81f12bb9-0e6c-4c9d-b394-7f74067068f8": {
+        "opacity": 0
+      },
+      "102879db-6408-416a-9013-e3b5c9ae0e47": {
+        "opacity": 0
+      },
+      "d0130eb6-56c7-4aa7-b8e5-bc7a268c9c29": {
+        "opacity": 0
+      },
+      "9c4c0b75-3806-4100-84d0-ed95427cabb5": {
+        "opacity": 0
+      },
+      "de379739-4579-4e90-a7ac-5a070e7868bd": {
+        "opacity": 0
+      },
+      "e0d71e01-3114-43ef-bb29-d2b86bb2e65f": {
+        "opacity": 0
+      },
+      "14a2848e-9087-4348-b714-472c347e860b": {
+        "opacity": 0
+      },
+      "8e947969-1607-4c78-a9ee-17a8716d8840": {
+        "opacity": 0
+      },
+      "739e64ad-e30b-4fcc-9045-a06956e12708": {
+        "opacity": 0
+      },
+      "ebf67992-7665-4775-a9d5-bbda09532d68": {
+        "opacity": 0
+      },
+      "d8bf1d6c-0dfe-4053-8bb6-222d0800a38e": {
+        "opacity": 0
+      },
+      "2df8e8ee-3839-4c32-80bf-eb8e65b0dd0a": {
+        "opacity": 0
+      },
+      "681a928c-12f7-43a4-abae-7b1a09977132": {
+        "opacity": 0
+      },
+      "e7054177-841a-4096-aed4-f2e766f9bb3b": {
+        "opacity": 0
+      },
+      "3ea88526-af44-45ac-b4c1-0140ed68e56d": {
+        "opacity": 0
+      },
+      "77093845-f515-404e-93bb-537e06aa80bb": {
+        "opacity": 1
+      },
+      "d158d6be-170c-47f5-bd8a-59e76980171c": {
+        "opacity": 1
+      }
+    },
+    "v4": {
+      "6c15a079-c47c-4235-a764-3743c45c0549": {
+        "opacity": 0
+      },
+      "37352e3e-79a9-4647-ad28-23ac4cbd0081": {
+        "opacity": 0
+      },
+      "3d201796-eacc-41b2-be1e-578b3e9c3eb9": {
+        "opacity": 0
+      },
+      "2864e1b7-16d0-47b6-9fa5-3d2d97e6cc52": {
+        "opacity": 0
+      },
+      "fcdaeac2-ceae-410d-ab10-d240790917b5": {
+        "opacity": 0
+      },
+      "3e8da0bc-a221-4cd1-8fa9-14e02eec0908": {
+        "opacity": 0
+      },
+      "f74e8251-342a-488f-8c33-cd1221faba19": {
+        "opacity": 0
+      },
+      "6df02fa2-f129-4f74-8d0f-b6c374067604": {
+        "opacity": 0
+      },
+      "81f12bb9-0e6c-4c9d-b394-7f74067068f8": {
+        "opacity": 0
+      },
+      "102879db-6408-416a-9013-e3b5c9ae0e47": {
+        "opacity": 0
+      },
+      "d0130eb6-56c7-4aa7-b8e5-bc7a268c9c29": {
+        "opacity": 0
+      },
+      "9c4c0b75-3806-4100-84d0-ed95427cabb5": {
+        "opacity": 0
+      },
+      "de379739-4579-4e90-a7ac-5a070e7868bd": {
+        "opacity": 0
+      },
+      "e0d71e01-3114-43ef-bb29-d2b86bb2e65f": {
+        "opacity": 0
+      },
+      "14a2848e-9087-4348-b714-472c347e860b": {
+        "opacity": 0
+      },
+      "8e947969-1607-4c78-a9ee-17a8716d8840": {
+        "opacity": 0
+      },
+      "739e64ad-e30b-4fcc-9045-a06956e12708": {
+        "opacity": 0
+      },
+      "ebf67992-7665-4775-a9d5-bbda09532d68": {
+        "opacity": 0
+      },
+      "d8bf1d6c-0dfe-4053-8bb6-222d0800a38e": {
+        "opacity": 0
+      },
+      "2df8e8ee-3839-4c32-80bf-eb8e65b0dd0a": {
+        "opacity": 0
+      },
+      "681a928c-12f7-43a4-abae-7b1a09977132": {
+        "opacity": 0
+      },
+      "e7054177-841a-4096-aed4-f2e766f9bb3b": {
+        "opacity": 0
+      },
+      "3ea88526-af44-45ac-b4c1-0140ed68e56d": {
+        "opacity": 0
+      },
+      "c08be4a3-7ff9-4e31-8589-9ca6be719794": {
+        "opacity": 1
+      },
+      "26fa7796-0810-4455-88b0-61c9c4ec5d1b": {
+        "opacity": 1
+      },
+      "4998de1c-9cda-473f-8bc1-bf8999f2d3b0": {
+        "opacity": 1
+      },
+      "fa312725-daa8-4210-a764-4c9f42edc8f1": {
+        "opacity": 1
+      }
+    }
+  }
+}

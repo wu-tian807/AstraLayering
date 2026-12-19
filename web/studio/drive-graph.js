@@ -9,15 +9,16 @@ export const PHYSICS_KIND_META = Object.freeze({
   mixed: Object.freeze({ short: '混合', label: '无源 + 有源混合', chip: 'chip-mixed' }),
 });
 
-function collectMotionCurves(motions, animations) {
+function collectMotionCurves(motions, animations, descriptors) {
   const byMotion = new Map();
   const idleParamSources = new Map([['ParamBreath', ['呼吸']]]);
   const triggerParamSources = new Map();
   const refs = motions?.motions ?? [];
   for (const ref of refs) {
     const doc = animations instanceof Map ? animations.get(ref.source) : animations?.[ref.source];
-    const params = [];
-    if (doc?.Curves) {
+    const compiled = descriptors?.find(d => d.id === ref.id);
+    const params = [...(compiled?.params ?? [])];
+    if (!compiled && doc?.Curves) {
       const seen = new Set();
       for (const curve of doc.Curves) {
         if (curve.Target !== 'Parameter' || seen.has(curve.Id)) continue;
@@ -41,10 +42,10 @@ function mergeKind(current, next) {
   return !current || current === next ? next : 'mixed';
 }
 
-export function buildDriveGraph({ motions = null, animations = null, physics = null } = {}) {
+export function buildDriveGraph({ descriptors = null, motions = null, animations = null, physics = null } = {}) {
   const groups = physics?.groups ?? [];
   const groupById = new Map(groups.map(g => [g.id, g]));
-  const { byMotion, idleParamSources, triggerParamSources } = collectMotionCurves(motions, animations);
+  const { byMotion, idleParamSources, triggerParamSources } = collectMotionCurves(motions, animations, descriptors);
 
   const groupKinds = new Map();
   const groupInputs = new Map();

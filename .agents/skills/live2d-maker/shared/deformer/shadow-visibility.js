@@ -93,8 +93,8 @@ export function createShadowVisibility(layers, document) {
       return true;
     }
     const suppressed = hidden(shown, enabled, true);
-    // The renderer already multiplies a clip by the receiver opacity. If
-    // caster and receiver share a switch, count that transition only once.
+    // Count each transition once, including a fade authored directly on
+    // the shadow. The receiver otherwise contributes through the clip.
     const fades = new Map();
     for (const { id, caster, receiver } of relations) {
       if (!caster || suppressed.has(id)) continue;
@@ -105,6 +105,7 @@ export function createShadowVisibility(layers, document) {
         if (!shown(source)) continue;
         let weight = 1;
         for (const [key, value] of drawables.get(source).opacityFades ?? []) {
+          if (drawables.get(id)?.opacityFades?.get(key) === value) continue;
           if (live.length && live.every(raw => drawables.get(raw).opacityFades?.get(key) === value)) continue;
           weight *= value;
         }
@@ -122,7 +123,17 @@ export function createShadowVisibility(layers, document) {
       const clip = row.clip;
       const sources = clip?.by ?? [...ids];
       const by = sources.filter(raw => !ids.has(shadowUuid(raw)) || shown(shadowUuid(raw)));
-      if (!clip || sources.length !== by.length) clips.set(id, { ...clip, by });
+      // When the paint already fades with the receiver, clip by its
+      // silhouette. Keep this local to the pair: a different shadow may
+      // use the same receiver without sharing its animation.
+      const rawMasks = row.opacityFades && by.filter(raw => {
+        const key = shadowUuid(raw);
+        const weights = drawables.get(key)?.opacityFades;
+        return ids.has(key) && weights?.size &&
+          [...weights].every(([axis, w]) => row.opacityFades.get(axis) === w);
+      });
+      if (rawMasks?.length) clips.set(id, { ...clip, by, rawMasks: new Set(rawMasks) });
+      else if (!clip || sources.length !== by.length) clips.set(id, { ...clip, by });
     }
     if (!selected && !suppressed.size && !clips.size && !fades.size) return frame;
     return { ...frame, drawables: frame.drawables.map(row => {

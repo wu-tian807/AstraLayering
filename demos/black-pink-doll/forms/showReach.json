@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "kind": "form-group",
+  "id": "showReach",
+  "poses": {
+    "v1": {
+      "RestCheek": {
+        "rotation": {
+          "angle": -10,
+          "translate": [
+            0,
+            89
+          ],
+          "scale": 0.97
+        }
+      }
+    }
+  }
+}

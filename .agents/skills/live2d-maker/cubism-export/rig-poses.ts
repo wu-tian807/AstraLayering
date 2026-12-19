@@ -185,8 +185,7 @@ export function prepareRigPoses(source: StepSnapshot, diagnostics: Diagnostic[],
     return [...tracks];
   }
 
-  function axesFor(id: string) {
-    const tracks = relevantTracks(id);
+  function axesFor(id: string, tracks = relevantTracks(id)) {
     const byId = Map.groupBy(tracks.flatMap(track => track.axes.map(axis => ({
       keys: byParameter.get(axis.parameterId)!.kind === 'blend_shape' ? axis.keys : gridSamples(track, axis),
       parameterId: axis.parameterId, outOfRange: axis.outOfRange, constraints: track.constraints ?? [],
@@ -347,7 +346,9 @@ export function prepareRigPoses(source: StepSnapshot, diagnostics: Diagnostic[],
       });
       if (rest) Object.assign(mesh, appearance(rest));
       const trackOwner = groupMask && anchorBox ? anchor! : id;
-      let axes = axesFor(trackOwner);
+      const appearanceParams = new Set<string>(), paramDepth = new Map<string, number>();
+      const tracks = relevantTracks(trackOwner, appearanceParams, paramDepth);
+      let axes = axesFor(trackOwner, tracks);
       if (groupMask && anchor && !anchorBox && relevantTracks(anchor).length) {
         diagnostics.push({ severity: 'loss', code: 'RIG_V3_STATIC_GROUP_MASK', objectId: id,
           message: `${mesh.name} 的跟随图层没有可用贴图，组蒙版将固定在原位。` });
@@ -355,9 +356,7 @@ export function prepareRigPoses(source: StepSnapshot, diagnostics: Diagnostic[],
       // Preflight needs the actual visibility keys for inherited clips and
       // shadow switches. Reuse the same sampling jobs on placeholder quads.
       if (!materialized) {
-        const appearance = new Set<string>();
-        relevantTracks(trackOwner, appearance);
-        axes = axes.filter(a => appearance.has(a.parameter.runtime_id));
+        axes = axes.filter(a => appearanceParams.has(a.parameter.runtime_id));
         if (!axes.length || groupMask) continue;
       }
       let primary = axes.filter(axis => axis.parameter.kind !== 'blend_shape');
@@ -381,12 +380,13 @@ export function prepareRigPoses(source: StepSnapshot, diagnostics: Diagnostic[],
       const unusedHidden = hidden && !groupMask && !maskSources.has(id);
       let project = materialized ? positions : () => mesh.vertices;
       const totalForms = primary.reduce((n, axis) => n * axis.keys.length, 1);
-      const hasMultiAxisDriven = primary.some(a => outputs.has(a.parameter.runtime_id) && multiAxisBlendIds.has(a.parameter.runtime_id));
+      // A parameter's Cubism type is model-wide, but only a joint physics
+      // track on this mesh or its ancestors requires a split. An unrelated
+      // track sharing its view axis must not flatten a curved local grid.
+      const hasMultiAxisDriven = tracks.some(t => t.mode === 'blend' && t.axes.length > 1 &&
+        t.axes.some(a => outputs.has(a.parameterId)));
       if (materialized && !unusedHidden && primary.length > 1 && (hasMultiAxisDriven || (mode !== 'bake' && totalForms > 64))) {
         const groups = primary.map(a => [a]);
-        const appearance = new Set<string>();
-        const paramDepth = new Map<string, number>();
-        const tracks = relevantTracks(trackOwner, appearance, paramDepth);
         for (const track of tracks) {
           const ids = new Set(track.axes.map(a => a.parameterId));
           if (localConstraints.has(track)) for (const c of track.constraints!) ids.add(c.parameterId);
@@ -413,7 +413,7 @@ export function prepareRigPoses(source: StepSnapshot, diagnostics: Diagnostic[],
             const byView = new Map<SampleAxis, SampleAxis[]>();
             for (const driver of grid) {
               const id = driver.parameter.runtime_id;
-              if (!outputs.has(id) || primaryIds.has(id) || appearance.has(id)) continue;
+              if (!outputs.has(id) || primaryIds.has(id) || appearanceParams.has(id)) continue;
               const uses = tracks.filter(t => t.axes.some(a => a.parameterId === id));
               const others = new Set(uses.flatMap(t => t.axes.map(a => a.parameterId)).filter(key => key !== id));
               const view = grid.find(a => others.has(a.parameter.runtime_id) && primaryIds.has(a.parameter.runtime_id));
@@ -442,7 +442,7 @@ export function prepareRigPoses(source: StepSnapshot, diagnostics: Diagnostic[],
           // Warp forms store geometry only. Keep every component that changes
           // opacity, order or color on the ArtMesh, regardless of axis order.
           const absolute = groups.filter(grid => !corrections.has(grid));
-          const onMesh = absolute.filter(grid => grid.some(a => appearance.has(a.parameter.runtime_id)));
+          const onMesh = absolute.filter(grid => grid.some(a => appearanceParams.has(a.parameter.runtime_id)));
           if (!onMesh.length) onMesh.push(absolute.at(-1)!);
           primary = onMesh.flat();
           // For non-uniform group masks or small layers with dense meshes (e.g. 32x4 eye lids),

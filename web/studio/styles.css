@@ -1192,6 +1192,21 @@ dialog select {
 .expression-active-head strong { font-weight: 600; min-width: 0; overflow-wrap: anywhere; }
 .expression-active-params { display: flex; flex-wrap: wrap; gap: 4px; }
 .expression-active-params .param-chip { font-size: 10px; font-variant-numeric: tabular-nums; }
+#playback-debug {
+  position: sticky; top: 0; z-index: 2; padding: 10px 12px;
+  border-bottom: 1px solid var(--line); background: var(--panel);
+}
+.playback-tools { display: flex; gap: 4px; }
+.playback-tools > * { flex: 1; padding: 5px 1px; min-width: 0; font-size: 11px; }
+#playback-pause { color: #cbd8ff; background: #36415b; border-color: #546891; }
+#playback-debug select { background: #1f2228; border: 1px solid #424753; color: inherit; border-radius: 4px; }
+#playback-state { margin-top: 5px; color: #b9caff; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+#playback-details { margin-top: 6px; max-height: 34vh; overflow: auto; scrollbar-width: thin; }
+#playback-param { width: 100%; font-size: 11px; padding: 4px; margin: 8px 0 4px; }
+#playback-trace, #playback-keys, #playback-notes { display: block; font-size: 11px; line-height: 1.6; overflow-wrap: anywhere; white-space: pre-line; }
+#playback-trace { color: #a1e0d0; font-variant-numeric: tabular-nums; }
+#playback-keys:not(:empty) { margin-top: 8px; border-top: 1px solid var(--line); padding-top: 6px; }
+#playback-notes { color: #e5c388; }
 .motions-list { display: flex; flex-direction: column; gap: 8px; }
 .motion-card { padding: 8px; border-radius: 5px; border: 1px solid var(--line); background: rgba(255, 255, 255, .03); display: flex; flex-direction: column; gap: 6px; }
 .motion-card.is-muted { opacity: .62; }
@@ -1226,7 +1241,13 @@ dialog select {
 
 /* Model parameter 2DOF custom mouse mapping */
 #rig-triggers { flex-wrap: wrap; margin-bottom: 0; }
-#rig-triggers button { overflow-wrap: anywhere; }
+#rig-triggers button { overflow-wrap: anywhere; width: 100%; text-align: left; padding: 7px 9px; }
+#rig-triggers .chip-trigger { flex-shrink: 0; }
+#rig-triggers .is-playing { border-color: #738dc8; background: #323c54; }
+#rig-triggers .is-playing button { background: #414f70; border-color: #8ca7e5; }
+#rig-triggers .is-playing button .chip-trigger { background: #20483f; color: #99f6d5; }
+#rig-triggers summary { font-size: 11px; cursor: pointer; color: var(--muted); }
+#rig-triggers details[open] .motion-card-meta { margin-top: 6px; }
 .rig-mouse-actions { display: flex; gap: 6px; margin-bottom: 6px; }
 .rig-mouse-actions > button { flex: 1; padding: 6px 10px; font-size: 12px; }
 #rig-body-flips > button[aria-pressed="true"] { background: #6b4530; border-color: #d9956a; color: #fff3eb; }

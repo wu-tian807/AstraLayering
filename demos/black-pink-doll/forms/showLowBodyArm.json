@@ -1,0 +1,31 @@
+{
+  "version": 1,
+  "kind": "form-group",
+  "id": "showLowBodyArm",
+  "poses": {
+    "v0": {
+      "LowShoulder": {
+        "rotation": {
+          "angle": -5.8,
+          "translate": [
+            8,
+            9
+          ],
+          "scale": 1
+        }
+      }
+    },
+    "v2": {
+      "LowShoulder": {
+        "rotation": {
+          "angle": 5.8,
+          "translate": [
+            -8,
+            -9
+          ],
+          "scale": 1
+        }
+      }
+    }
+  }
+}

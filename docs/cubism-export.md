@@ -30,6 +30,14 @@ v3 物理使用源快照的摆锤、归一化、参数绑定和输出比例。�
 
 `.model3.json` 中的 `FileReferences.Motions.Idle` 和 `Tap` 分别用带 `animations/` 的相对路径引用待机和触发动画，`FileReferences.Expressions` 用 `expressions/<id>.exp3.json` 引用表情预设。`.vtube.json` 的 `FileReferences.IdleAnimation`、`TriggerAnimation` 与 `ToggleExpression` 热键的 `File` 只写文件名。导出保留原有热键，并为缺少触发项的动画和表情追加热键。编辑模型的 `.cmo3` 文件不嵌入动画与表情文件。
 
+### 工作台预览与宿主验证
+
+在工作台的「动画」或「表情」页内，点击卡片可以单独测试一项。展开「参数来源与热键」查看当前模型启用的按键组合。在页面内按键可以一起触发同键绑定的动画与表情。预览支持 `TriggerAnimation`、`ToggleExpression` 和 `RemoveAllExpressions`，按绑定处理松键与定时解除。未匹配的目标及未模拟的组合会列在下方。输入框和弹窗内不接管按键。
+
+动画、表情、跟踪平滑与物理共用预览时钟。暂停后可以回看最近 300 个已显示的采样帧。到达最新帧后，每次「下一帧」推进 1/60 秒。回看沿用当帧物理结果，事件不会重发。操作新姿势会回到实时位置。预览速度、历史和临时状态仅保留在本次调试中。
+
+MOC3 对照使用同一组参数核对几何与显隐。VTube Studio 的全局热键和插件事件仍需在宿主中验证。常驻姿态使用标准表情预设，短动作可驱动单独的参数。两者的组合由模型关键形决定，导出包不需要外部控制程序。
+
 ## 模块组成
 
 - [sources.ts](../.agents/skills/live2d-maker/cubism-export/sources.ts)：校验已完成产物、`maindoc.xml` 与绑定图层 UUID，生成阻塞与转换损失诊断。

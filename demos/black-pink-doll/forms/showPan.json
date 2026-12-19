@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "kind": "form-group",
+  "id": "showPan",
+  "poses": {
+    "v1": {
+      "8fe44ba3-37cf-4731-a847-33f4f955fdbc": {
+        "opacity": 1
+      }
+    }
+  }
+}

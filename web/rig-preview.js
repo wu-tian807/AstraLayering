@@ -1,6 +1,6 @@
 import {
   createPhysicsRuntime,
-  createMotionPlayer,
+  createMotionPlayer, applyMotionAppearance,
   createExpressionPlayer,
   createPaintEvaluator,
   validateDeformerTree,
@@ -259,7 +259,7 @@ export class RigPreview {
       this.applyHeadVisibility();
       const isolated = this.sectionPrefix === 'body-nine-axis' || this.sectionPrefix === 'facial-rig';
       this.motionPlayer = !isolated && data.motions?.motions.some(ref => ref.role === 'idle')
-        ? createMotionPlayer(data.motions, new Map(Object.entries(data.animations)), data.vtube) : null;
+        ? createMotionPlayer(data.motions, new Map(Object.entries(data.animations)), data.vtube, parameters) : null;
       this.expressionPlayer = !isolated && data.expressions?.expressions.some(ref => ref.defaultActive)
         ? createExpressionPlayer(data.expressions, new Map(Object.entries(data.expressionDocs ?? {}))) : null;
       this.motionDefaults = Object.fromEntries(parameters.parameters.map(p => [p.id, p.default]));
@@ -461,7 +461,8 @@ export class RigPreview {
       const width = height * aspect;
       frameRect = { x0: (left + right - width) / 2, y0: (top + bottom - height) / 2, width, height };
     }
-    this.renderer.renderFrame(this.projections.apply(frame, { selected: this.selectedLayers }), frameRect, this.renderLayers, overrides);
+    const painted = applyMotionAppearance(frame, this.renderLayers, this.motionPlayer?.appearance());
+    this.renderer.renderFrame(this.projections.apply(painted, { selected: this.selectedLayers }), frameRect, this.renderLayers, overrides);
     // A physics document can be present on all three cards. Let secondary
     // motion settle, then wait for the next input, blink or model update.
     if (this.physicsRuntime) {

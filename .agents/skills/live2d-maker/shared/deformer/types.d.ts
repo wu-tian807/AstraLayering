@@ -211,9 +211,10 @@ export interface EvaluatedDrawable {
   blendMode: BlendMode;
   doubleSided: boolean;
   textureRepeat: boolean;
-  clip?: ClipDef;
+  clip?: ClipDef & { rawMasks?: ReadonlySet<string> };
 }
 export interface EvaluatedRigFrame {
+  modelOpacity?: number;
   parameters: Record<string, number>;
   drawables: EvaluatedDrawable[];
 }

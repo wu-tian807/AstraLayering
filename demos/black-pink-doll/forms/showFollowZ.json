@@ -1,0 +1,71 @@
+{
+  "version": 1,
+  "kind": "form-group",
+  "id": "showFollowZ",
+  "poses": {
+    "v0": {
+      "RestCheek": {
+        "rotation": {
+          "angle": 0,
+          "translate": [
+            -21,
+            39
+          ],
+          "scale": 1
+        }
+      },
+      "TempleUpper": {
+        "rotation": {
+          "translate": [
+            -15.33,
+            28.86
+          ],
+          "angle": -3.864586,
+          "scale": 1.054088
+        }
+      },
+      "ServeUpper": {
+        "rotation": {
+          "translate": [
+            -3.234,
+            12.012
+          ],
+          "angle": -1.133069,
+          "scale": 1.023272
+        }
+      }
+    },
+    "v2": {
+      "RestCheek": {
+        "rotation": {
+          "angle": 0,
+          "translate": [
+            30,
+            -33
+          ],
+          "scale": 1
+        }
+      },
+      "TempleUpper": {
+        "rotation": {
+          "translate": [
+            21.9,
+            -24.42
+          ],
+          "angle": 3.064186,
+          "scale": 0.940251
+        }
+      },
+      "ServeUpper": {
+        "rotation": {
+          "translate": [
+            4.62,
+            -10.164
+          ],
+          "angle": 0.584146,
+          "scale": 0.978321
+        }
+      }
+    }
+  }
+}

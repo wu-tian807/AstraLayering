@@ -1,0 +1,103 @@
+{
+  "version": 1,
+  "kind": "form-group",
+  "id": "showAimBody",
+  "poses": {
+    "v0_0": {
+      "AimBody": {
+        "rotation": {
+          "angle": 0,
+          "translate": [
+            -28.0,
+            16.0
+          ],
+          "scale": 1
+        }
+      }
+    },
+    "v0_1": {
+      "AimBody": {
+        "rotation": {
+          "angle": 0,
+          "translate": [
+            -13.0,
+            -1.0
+          ],
+          "scale": 1
+        }
+      }
+    },
+    "v0_2": {
+      "AimBody": {
+        "rotation": {
+          "angle": 0,
+          "translate": [
+            -4.0,
+            -12.0
+          ],
+          "scale": 1
+        }
+      }
+    },
+    "v1_0": {
+      "AimBody": {
+        "rotation": {
+          "angle": 0,
+          "translate": [
+            0.0,
+            17.0
+          ],
+          "scale": 1
+        }
+      }
+    },
+    "v1_2": {
+      "AimBody": {
+        "rotation": {
+          "angle": 0,
+          "translate": [
+            0.0,
+            -11.0
+          ],
+          "scale": 1
+        }
+      }
+    },
+    "v2_0": {
+      "AimBody": {
+        "rotation": {
+          "angle": 0,
+          "translate": [
+            28.0,
+            16.0
+          ],
+          "scale": 1
+        }
+      }
+    },
+    "v2_1": {
+      "AimBody": {
+        "rotation": {
+          "angle": 0,
+          "translate": [
+            13.0,
+            -1.0
+          ],
+          "scale": 1
+        }
+      }
+    },
+    "v2_2": {
+      "AimBody": {
+        "rotation": {
+          "angle": 0,
+          "translate": [
+            4.0,
+            -12.0
+          ],
+          "scale": 1
+        }
+      }
+    }
+  }
+}

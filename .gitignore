@@ -4,9 +4,11 @@ __pycache__/
 *.py[cod]
 .options.yaml.lock
 .options.json.lock
+/demos/*/.cache/
 
 # Reinstall JavaScript dependencies from the saved package manifests.
 node_modules/
+/.pnpm-store/
 
 # Tracing caches and trial renders stay local; retain the reconstruction seeds.
 /demos/deep-sea-method-comparison/pixel-trace/work/*

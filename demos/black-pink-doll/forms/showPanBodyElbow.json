@@ -1,0 +1,51 @@
+{
+  "version": 1,
+  "kind": "form-group",
+  "id": "showPanBodyElbow",
+  "poses": {
+    "v0": {
+      "PanForearm": {
+        "rotation": {
+          "angle": 5.1,
+          "translate": [
+            0,
+            0
+          ],
+          "scale": 1
+        }
+      },
+      "LowForearm": {
+        "rotation": {
+          "angle": 5.1,
+          "translate": [
+            0,
+            0
+          ],
+          "scale": 1
+        }
+      }
+    },
+    "v2": {
+      "PanForearm": {
+        "rotation": {
+          "angle": -5.1,
+          "translate": [
+            0,
+            0
+          ],
+          "scale": 1
+        }
+      },
+      "LowForearm": {
+        "rotation": {
+          "angle": -5.1,
+          "translate": [
+            0,
+            0
+          ],
+          "scale": 1
+        }
+      }
+    }
+  }
+}

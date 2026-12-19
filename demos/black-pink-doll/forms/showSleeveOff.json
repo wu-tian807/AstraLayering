@@ -1,0 +1,36 @@
+{
+  "version": 1,
+  "kind": "form-group",
+  "id": "showSleeveOff",
+  "poses": {
+    "v1": {
+      "6220e6c2-a018-43c7-82be-73c854edb3d7": {
+        "opacity": 0
+      },
+      "b2da61fc-1b3d-438f-9648-d8fecc0bff87": {
+        "visible": false
+      },
+      "b10e3391-1c37-4ce3-9651-2826e0485b23": {
+        "opacity": 0
+      },
+      "16aa224e-de2f-4b54-947d-f208e19ce04f": {
+        "opacity": 0
+      },
+      "70114ae2-bc04-47a2-a038-c5336c75f63a": {
+        "opacity": 0
+      },
+      "6c9e53b1-c423-41b9-b812-1a52db744e8d": {
+        "opacity": 0
+      },
+      "feb32a6f-0be7-41eb-bca4-d3b1c693847c": {
+        "opacity": 0
+      },
+      "ec4505db-87eb-44cf-b66b-9a634c42a538": {
+        "opacity": 0
+      },
+      "b194c405-e2cb-4db1-8c49-1e87831e6306": {
+        "opacity": 0
+      }
+    }
+  }
+}

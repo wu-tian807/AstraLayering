@@ -73,6 +73,60 @@
       "name": "害羞",
       "defaultActive": false,
       "source": "shy"
+    },
+    {
+      "id": "EXP_Question",
+      "name": "问号",
+      "defaultActive": false,
+      "source": "EXP_Question"
+    },
+    {
+      "id": "EXP_DotEyes",
+      "name": "豆豆眼",
+      "defaultActive": false,
+      "source": "EXP_DotEyes"
+    },
+    {
+      "id": "EXP_Dizzy",
+      "name": "蚊香眼与晕星",
+      "defaultActive": false,
+      "source": "EXP_Dizzy"
+    },
+    {
+      "id": "EXP_StandSleep",
+      "name": "站睡",
+      "defaultActive": false,
+      "source": "EXP_StandSleep"
+    },
+    {
+      "id": "POSE_HoldKetchup",
+      "name": "垂手拿番茄酱",
+      "defaultActive": false,
+      "source": "POSE_HoldKetchup"
+    },
+    {
+      "id": "POSE_HoldHammer",
+      "name": "举锅",
+      "defaultActive": false,
+      "source": "POSE_HoldHammer"
+    },
+    {
+      "id": "POSE_HammerDroop",
+      "name": "垂锅",
+      "defaultActive": false,
+      "source": "POSE_HammerDroop"
+    },
+    {
+      "id": "POSE_HandFace",
+      "name": "扶额",
+      "defaultActive": false,
+      "source": "POSE_HandFace"
+    },
+    {
+      "id": "POSE_SipKetchup",
+      "name": "吸番茄酱",
+      "defaultActive": false,
+      "source": "POSE_SipKetchup"
     }
   ]
 }

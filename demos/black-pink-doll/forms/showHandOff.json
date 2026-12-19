@@ -1,0 +1,33 @@
+{
+  "version": 1,
+  "kind": "form-group",
+  "id": "showHandOff",
+  "poses": {
+    "v1": {
+      "ce7d6f74-9a62-4b73-8dbf-bc7feafdb067": {
+        "opacity": 0
+      },
+      "9adffade-7ef9-488f-b93c-c1daa3317239": {
+        "opacity": 0
+      },
+      "7cdfbe49-9b40-4e90-8155-a78b3a41aa7c": {
+        "opacity": 0
+      },
+      "8a5d3ee4-336f-4b99-a02c-4aa3c09ea7bd": {
+        "opacity": 0
+      },
+      "2bc15255-9c52-4a74-bf7e-0cf0e7a505e7": {
+        "opacity": 0
+      },
+      "d8efba0c-cdf4-40c1-8883-8140db95ce61": {
+        "opacity": 0
+      },
+      "bcfe87a1-cc17-4fad-ac9f-1b30fa1dac0d": {
+        "opacity": 0
+      },
+      "901b9a57-dae3-4b29-9f33-0c70fb657d11": {
+        "opacity": 0
+      }
+    }
+  }
+}

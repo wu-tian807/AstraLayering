@@ -1,0 +1,81 @@
+{
+  "version": 1,
+  "kind": "form-group",
+  "id": "showServe",
+  "poses": {
+    "v1": {
+      "ServeUpper": {
+        "rotation": {
+          "angle": 21.189595,
+          "translate": [
+            94.0,
+            -369.0
+          ],
+          "scale": 0.377628
+        }
+      },
+      "SleeveAlign": {
+        "rotation": {
+          "angle": 0,
+          "translate": [
+            10,
+            -7
+          ],
+          "scale": 1
+        }
+      }
+    },
+    "v2": {
+      "ServeUpper": {
+        "rotation": {
+          "angle": 21.189595,
+          "translate": [
+            94.0,
+            -369.0
+          ],
+          "scale": 0.377628
+        }
+      },
+      "SleeveAlign": {
+        "rotation": {
+          "angle": 0,
+          "translate": [
+            10,
+            -7
+          ],
+          "scale": 1
+        }
+      },
+      "aedd33ef-d4f1-4e76-921b-0db256c5ccea": {
+        "opacity": 1
+      },
+      "fa419369-4ff2-4fad-a26d-e3b9b2afd27b": {
+        "opacity": 1
+      },
+      "06cdfec1-9d75-4ad2-8cc3-babebb24f5f6": {
+        "opacity": 1
+      },
+      "2d97a4df-f8f3-4373-8e80-b68166f92bfd": {
+        "opacity": 0
+      },
+      "527c273c-abc3-4b34-8283-eb6358a54f34": {
+        "opacity": 0
+      },
+      "b1d43188-5e51-4771-b702-9c42edef9e3a": {
+        "opacity": 0
+      },
+      "8829ef52-671d-4376-839f-5ab6041e85dc": {
+        "opacity": 0
+      },
+      "d4b06539-338d-4189-b21b-b98a26c9aa92": {
+        "opacity": 0
+      },
+      "d9adc1cf-8989-448b-9558-992dd2e1e21f": {
+        "opacity": 0
+      },
+      "c47dc998-9035-40bf-87d6-a5cb43c6a5fd": {
+        "opacity": 1
+      }
+    }
+  }
+}

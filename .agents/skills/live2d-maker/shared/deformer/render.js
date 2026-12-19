@@ -509,7 +509,7 @@ export class RigRenderer {
       if (!maskPass && !entry.screenBox) return;
       let mode = 0;
       if (clip) {
-        const key = clip.by.length === 1 ? clip.by[0] : clip.by.join('\0');
+        const key = clip.rawMasks ?? (clip.by.length === 1 ? clip.by[0] : clip.by.join('\0'));
         if (lastClip !== key) {
           const buffer = target('clip');
           let clipBox = null;
@@ -521,7 +521,9 @@ export class RigRenderer {
           if (clipBox) {
             for (const id of clip.by) {
               const ref = entryById.get(id);
-              if (ref?.drawable.enabled) paint(ref, buffer, ref.drawable.maskOpacity ?? ref.drawable.opacity, true, null, false, false, clipBox);
+              if (!ref?.drawable.enabled) continue;
+              const coverage = clip.rawMasks?.has(id) ? 1 : ref.drawable.maskOpacity ?? ref.drawable.opacity;
+              paint(ref, buffer, coverage, true, null, false, false, clipBox);
             }
           }
           lastClip = key;
@@ -591,7 +593,7 @@ export class RigRenderer {
       renderer.autoClear = false;
       renderer.setScissorTest(false);
       renderer.setClearColor(0, 0);
-      blit(compose(entries, 0), null, previousTarget, -1);
+      blit(compose(entries, 0), null, previousTarget, -1, frame.modelOpacity ?? 1);
     } finally {
       renderer.setRenderTarget(previousTarget);
       renderer.setScissorTest(savedScissor);

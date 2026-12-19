@@ -301,19 +301,21 @@ function requestStudioDraw() {
 }
 function updateStudio(time) {
   studioFrame = undefined;
-  const posed = rig.tickCustomMouse(time);
+  const playback = motionsPanel.debug;
+  const dt = playback.tick(time);
+  const posed = dt !== null && rig.tickCustomMouse(time, dt);
   if (resolvePresentation().backend !== plan.backend) sync();
   physics.syncEnabled();
   const moved = cameraFocus.tick(time);
-  const animated = rig.tickMotions(time);
-  const simulated = physics.tick(time);
+  const animated = dt !== null && rig.tickMotions(time, dt);
+  const simulated = dt !== null && physics.tick(time, dt);
   // Show the mapped inputs and this frame's solved outputs together.
   const spec = WORKSPACE_SPECS[state.workspace];
   if (posed || ((animated || simulated) && rig.inspecting && spec?.syncsRigControls)) rig.syncControlValues();
-  if ((animated || simulated) && state.workspace === 'motions') motionsPanel?.sync();
+  if ((studioDirty || animated || simulated) && state.workspace === 'motions') motionsPanel.sync();
   if (studioDirty || posed || moved || animated || simulated) stage.render();
   studioDirty = false;
-  if (rig.customMousePending || cameraFocus.moving || physics.ticking || animated) wakeStudio();
+  if (cameraFocus.moving || playback.pending || (playback.live && (rig.customMousePending || physics.ticking || animated))) wakeStudio();
 }
 const cameraFocus = new CameraFocus(stage, $('#framing'), $('#fit'), requestStudioDraw);
 function overlay() {
@@ -410,6 +412,7 @@ function sync() {
   }
   syncHeadVisibility();
   syncPreviewEffects();
+  motionsPanel?.debug.configure(state.workspace === 'motions' || state.workspace === 'expressions');
   if (state.workspace === 'motions') motionsPanel?.sync();
   const backendLabel = { rig: '模型网格', static: '原生合成', surface: '部件试验' };
   $('#engine').textContent = backendLabel[plan.backend] + (plan.lit ? ' · 光照' : '');
@@ -864,6 +867,7 @@ const syncDriveGraph = (force = false) => {
   if (!force && key === lastDriveKey) return;
   lastDriveKey = key;
   const graph = buildDriveGraph({
+    descriptors: rig?.motionDescriptors(),
     motions: rig?.snapshot?.motions,
     animations: rig?.snapshot?.animations,
     physics: physics?.config,
@@ -1073,7 +1077,7 @@ window.addEventListener("drop", async e => {
     if (snapshot !== rig.snapshot) return;
     if (isMotion) {
       const count = rig.previewMotion(file.name, doc);
-      toast('临时预览 ' + file.name + ' · 匹配 ' + count + ' 条参数曲线');
+      toast('临时预览 ' + file.name + ' · 匹配 ' + count + ' 条曲线');
     } else {
       const count = rig.previewExpression(file.name, doc);
       toast('临时预览 ' + file.name + ' · 匹配 ' + count + ' 项参数叠加');
@@ -1395,6 +1399,7 @@ window.addEventListener("pagehide", event => {
   physics.preview.drag = null;
   rig.endPadDrag();
   physics.pauseClock();
+  motionsPanel.debug.last = undefined;
   cancelAnimationFrame(studioFrame);
   studioFrame = undefined;
   if (event.persisted) {
@@ -1404,6 +1409,7 @@ window.addEventListener("pagehide", event => {
   state.generation++;
   projectListGeneration++;
   pageLifetime.abort();
+  motionsPanel.dispose();
   closeDiscovery();
   rig.dispose();
   surfaces.clear();

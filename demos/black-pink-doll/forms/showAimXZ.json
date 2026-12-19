@@ -1,0 +1,103 @@
+{
+  "version": 1,
+  "kind": "form-group",
+  "id": "showAimXZ",
+  "poses": {
+    "v0_0": {
+      "AimXZ": {
+        "rotation": {
+          "angle": 0,
+          "translate": [
+            -92.88,
+            25.5
+          ],
+          "scale": 1
+        }
+      }
+    },
+    "v0_1": {
+      "AimXZ": {
+        "rotation": {
+          "angle": 0,
+          "translate": [
+            -102.75,
+            -0.18
+          ],
+          "scale": 1
+        }
+      }
+    },
+    "v0_2": {
+      "AimXZ": {
+        "rotation": {
+          "angle": 0,
+          "translate": [
+            -105.45,
+            -29.5
+          ],
+          "scale": 1
+        }
+      }
+    },
+    "v1_0": {
+      "AimXZ": {
+        "rotation": {
+          "angle": 0,
+          "translate": [
+            6.34,
+            -1.57
+          ],
+          "scale": 1
+        }
+      }
+    },
+    "v1_2": {
+      "AimXZ": {
+        "rotation": {
+          "angle": 0,
+          "translate": [
+            -6.17,
+            -2.87
+          ],
+          "scale": 1
+        }
+      }
+    },
+    "v2_0": {
+      "AimXZ": {
+        "rotation": {
+          "angle": 0,
+          "translate": [
+            80.37,
+            -21.49
+          ],
+          "scale": 1
+        }
+      }
+    },
+    "v2_1": {
+      "AimXZ": {
+        "rotation": {
+          "angle": 0,
+          "translate": [
+            76.62,
+            -0.23
+          ],
+          "scale": 1
+        }
+      }
+    },
+    "v2_2": {
+      "AimXZ": {
+        "rotation": {
+          "angle": 0,
+          "translate": [
+            67.83,
+            17.39
+          ],
+          "scale": 1
+        }
+      }
+    }
+  }
+}

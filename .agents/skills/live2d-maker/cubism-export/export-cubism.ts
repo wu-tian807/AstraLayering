@@ -12,9 +12,9 @@ import { readCubismSources, type Diagnostic } from './sources.ts';
 import { runCubismWasm, type Format } from './wasm-runner.ts';
 import { packCubismTextures } from './texture-atlas.ts';
 import { runtimeIcon } from './runtime-icon.ts';
-import { hotkeyFile, mergeIdleMotions, triggerFile } from '../shared/deformer/motion.js';
+import { hotkeyFile, mergeIdleMotions, standardParameterGroups, triggerFile } from '../shared/deformer/motion.js';
 import { resolveExpressionFade } from '../shared/deformer/expression.js';
-import type { VTubeDocument } from '../shared/deformer/types.js';
+import type { VTubeDocument, MotionRef, Motion3Document } from '../shared/deformer/types.js';
 import type { Mode } from './poses.ts';
 
 export type CubismOptions = { name: string; dir?: string; format: Format; deformerMode: Mode;
@@ -83,23 +83,8 @@ export const inspectCubism = (options: CubismOptions) => withTask(options, async
 
 type Package = { files: Record<string, Uint8Array>; bytes: Uint8Array; report: Report };
 
-/**
- * 生成 Cubism 标准参数分组：眨眼与口型同步。
- * 只有模型实际包含对应参数时才写入，避免无效引用。
- * @param ids 模型参数 ID
- * @returns model3.json 的 Groups 条目
- */
-export function standardParameterGroups(ids: Iterable<string>) {
-  const runtime = new Set(ids);
-  const groups: { Target: 'Parameter'; Name: string; Ids: string[] }[] = [];
-  if (runtime.has('ParamEyeLOpen') && runtime.has('ParamEyeROpen')) {
-    groups.push({ Target: 'Parameter', Name: 'EyeBlink', Ids: ['ParamEyeLOpen', 'ParamEyeROpen'] });
-  }
-  if (runtime.has('ParamMouthOpenY')) {
-    groups.push({ Target: 'Parameter', Name: 'LipSync', Ids: ['ParamMouthOpenY'] });
-  }
-  return groups;
-}
+export { standardParameterGroups };
+
 const ALPHA_COMPOSITION_ATOP = 0x100;
 
 /** Lower Cubism 5.3 Offscreen / rawBlend features into VTube Studio-compatible MOC3 v5. */
@@ -161,9 +146,17 @@ export function lowerModelForMoc3V5(model: Awaited<ReturnType<typeof buildCubism
 }
 
 type RuntimeIR = Awaited<ReturnType<typeof buildCubismIR>>;
-type RuntimeMotions = { idle?: string; triggers: { file: string; name: string }[] };
+type RuntimeMotions = { idle?: string; triggers: { file: string; name: string; ref?: MotionRef }[] };
 type RuntimeExpressions = { file: string; name: string }[];
 const iconFile = 'icon.png';
+
+// Keep the source clips immutable. A manifest may alias a single document
+// under multiple IDs, each with its own fade and loop settings.
+function motionDocument(ref: MotionRef, doc: Motion3Document): Motion3Document {
+  return { ...doc, Meta: { ...doc.Meta, Loop: ref.loop ?? ref.role === 'idle',
+    ...(ref.fadeIn !== undefined && { FadeInTime: ref.fadeIn }),
+    ...(ref.fadeOut !== undefined && { FadeOutTime: ref.fadeOut }) } };
+}
 
 function packageMotions(ir: RuntimeIR, files: Record<string, Uint8Array>): RuntimeMotions {
   const entries = ir.motions ?? [];
@@ -173,7 +166,8 @@ function packageMotions(ir: RuntimeIR, files: Record<string, Uint8Array>): Runti
   if (idle.length) {
     const defaults = Object.fromEntries(ir.model.parameters.map(p => [p.runtime_id, p.default_value]));
     result.idle = 'animations/idle.motion3.json';
-    files[result.idle] = Buffer.from(JSON.stringify(mergeIdleMotions(idle, defaults), null, 2));
+    const docs = idle.map(({ ref, doc }) => ({ ref, doc: motionDocument(ref, doc) }));
+    files[result.idle] = Buffer.from(JSON.stringify(mergeIdleMotions(docs, defaults), null, 2));
     used.add(result.idle);
   }
   for (const { ref, doc } of entries) {
@@ -181,8 +175,9 @@ function packageMotions(ir: RuntimeIR, files: Record<string, Uint8Array>): Runti
     const file = 'animations/' + triggerFile(ref.id);
     if (used.has(file.toLowerCase())) throw Error('导出动画文件名冲突：' + file);
     used.add(file.toLowerCase());
-    files[file] = Buffer.from(JSON.stringify(doc, null, 2));
-    result.triggers.push({ file, name: ref.name || ref.id });
+    const packaged = motionDocument(ref, doc);
+    files[file] = Buffer.from(JSON.stringify(packaged, null, 2));
+    result.triggers.push({ file, ref, name: ref.name || ref.id });
   }
   return result;
 }
@@ -289,7 +284,9 @@ export function packageRuntime(name: string, ir: RuntimeIR, result: Awaited<Retu
     references.Motions = {
       ...references.Motions,
       ...(motions.idle && { Idle: [{ File: motions.idle }] }),
-      ...(motions.triggers.length && { Tap: motions.triggers.map(({ file }) => ({ File: file })) }),
+      ...(motions.triggers.length && { Tap: motions.triggers.map(({ file, ref }) => ({ File: file,
+        ...(ref?.fadeIn !== undefined && { FadeInTime: ref.fadeIn }),
+        ...(ref?.fadeOut !== undefined && { FadeOutTime: ref.fadeOut }) })) }),
     };
   }
   if (expressions.length) {

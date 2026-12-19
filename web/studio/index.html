@@ -247,6 +247,25 @@
         </footer>
       </section>
       <aside class="controls">
+        <section id="playback-debug" aria-label="预览调试" hidden>
+          <div class="playback-tools">
+            <button type="button" id="playback-pause">暂停</button>
+            <button type="button" id="playback-prev" title="回看上一帧" disabled>上一帧</button>
+            <button type="button" id="playback-next" title="前进一帧，到最新时步进 1/60 秒">下一帧</button>
+            <select id="playback-speed" aria-label="预览速度">
+              <option value="0.25">0.25×</option><option value="0.5">0.5×</option><option value="1" selected>1×</option>
+            </select>
+          </div>
+          <div id="playback-state" class="muted" hidden></div>
+          <details id="playback-details">
+            <summary>参数来源与热键</summary>
+            <select id="playback-param" aria-label="查看参数来源"></select>
+            <output id="playback-trace"></output>
+            <p id="playback-event" class="muted" hidden></p>
+            <div id="playback-keys"></div>
+            <p id="playback-notes" class="muted" hidden></p>
+          </details>
+        </section>
         <div id="physics-workspace" role="tabpanel" aria-labelledby="physics-tab" hidden>
           <div class="panel-heading"><h2>物理</h2><span id="physics-fps" class="muted"></span></div>
           <p id="physics-status" class="muted">当前项目尚未生成物理数据（physics.json v2 / physics3）。</p>
@@ -380,9 +399,10 @@
             </section>
             <section id="rig-motions" class="panel" hidden>
               <div class="section-heading">
-                <h3>触发动画（trigger）</h3>
+                <h3>姿势与动作</h3>
                 <span id="motions-trigger-count" class="muted"></span>
               </div>
+              <p class="muted">再点一次可取消姿势或重播单次动作。</p>
               <div class="motions-list" id="rig-triggers"></div>
             </section>
             <section id="motions-dropped-panel" class="panel" hidden>

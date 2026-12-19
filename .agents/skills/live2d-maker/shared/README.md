@@ -38,7 +38,9 @@
 
 面捕映射步骤可通过通用工具 [edit_vtube](../knowledge/shared/tools/edit_vtube/description.md) 查询与批量维护 `vtube.json`，再通过 `view_rig` 的 `signals` 模式联合验证面捕读数、平滑与物理反馈。
 
-Studio 和连续 `view_rig` 共用 [motion.js](deformer/motion.js)。每帧先处理面捕或直接参数输入，再应用待机和已触发的参数曲线，最后进行物理求解和变形。动画以 `parameters.json` 中的参数 ID 为目标，`add` 叠加曲线值相对参数默认值的差。标准文件里的 `Model` 和 `PartOpacity` 曲线保留供导出，本地播放器只写入 `Parameter`。
+Studio 和连续 `view_rig` 共用 [motion.js](deformer/motion.js)。直接参数作为基线，每帧先运行待机，再写入当前有跟踪信号的参数。仅配置映射不会屏蔽待机。Studio 在跟踪之后混入触发动作。两处均在表情混合后求解物理，再更新变形。表情使用[共享播放器](deformer/expression.js)，同一参数最近激活的覆盖项接管前一项，再应用乘算和加算。
+
+参数曲线以 `parameters.json` 中的 ID 为目标，`add` 叠加曲线值相对参数默认值的差。模型曲线支持 `EyeBlink`、`LipSync` 与 `Opacity`。`PartOpacity` 按 KRA 组 UUID 对应的公开部件 ID 作用于该组及其后代。模型和部件透明度属于绘制状态，不参与物理输入。
 
 ## 模型参数目录
 

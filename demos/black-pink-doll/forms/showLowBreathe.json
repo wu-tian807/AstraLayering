@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "kind": "form-group",
+  "id": "showLowBreathe",
+  "poses": {
+    "v1": {
+      "LowShoulder": {
+        "rotation": {
+          "angle": 0.9,
+          "translate": [
+            -1,
+            -10
+          ],
+          "scale": 1
+        }
+      },
+      "LowForearm": {
+        "rotation": {
+          "angle": -1.25,
+          "translate": [
+            0,
+            0
+          ],
+          "scale": 1
+        }
+      }
+    }
+  }
+}

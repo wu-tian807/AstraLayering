@@ -1,0 +1,67 @@
+{
+  "version": 1,
+  "kind": "form-group",
+  "id": "showAimDepth",
+  "poses": {
+    "v0_0": {
+      "AimDepth": {
+        "rotation": {
+          "angle": 0,
+          "translate": [
+            -0.09,
+            40.02
+          ],
+          "scale": 1
+        }
+      }
+    },
+    "v0_1": {
+      "AimDepth": {
+        "rotation": {
+          "angle": 0,
+          "translate": [
+            -0.09,
+            23.64
+          ],
+          "scale": 1
+        }
+      }
+    },
+    "v1_1": {
+      "AimDepth": {
+        "rotation": {
+          "angle": 0,
+          "translate": [
+            0.0,
+            -16.25
+          ],
+          "scale": 1
+        }
+      }
+    },
+    "v2_0": {
+      "AimDepth": {
+        "rotation": {
+          "angle": 0,
+          "translate": [
+            0.06,
+            -13.67
+          ],
+          "scale": 1
+        }
+      }
+    },
+    "v2_1": {
+      "AimDepth": {
+        "rotation": {
+          "angle": 0,
+          "translate": [
+            0.06,
+            -29.84
+          ],
+          "scale": 1
+        }
+      }
+    }
+  }
+}
