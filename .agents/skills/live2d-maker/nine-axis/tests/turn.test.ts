@@ -133,7 +133,7 @@ test('生视频提交、轮询并下载，错误中不含密钥', async t => {
   const video = await generateVideo(api, 'turn', Buffer.from('png'), { poll: 1 });
   assert.equal(video.bytes.toString(), 'mp4');
   assert.equal(requests[0], 'POST /videos Bearer secret-key');
-  await assert.rejects(generateVideo({ ...api, baseUrl: base + '/x' }, 'turn', Buffer.from('png'), { poll: 1 }),
+  await assert.rejects(generateVideo({ ...api, baseUrl: base + '/x' }, 'turn', Buffer.from('png'), { poll: 1, retryDelay: 1 }),
     (error: Error) => !error.message.includes('secret-key') && error.message.includes('[redacted]'));
 });
 

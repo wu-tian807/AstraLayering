@@ -115,7 +115,7 @@ export async function preflightCodexLogin(settings: WorkflowEnvironment) {
 export function createFunctionToolSession(options: AgentOptions, resumeThreadId?: string): AgentSession {
   const environment = options.environment ?? loadWorkflowEnvironment(options.env);
   options = { ...options, ...workflowCodexOptions(environment, options) };
-  const selectedModel = options.selectedModel ?? environment.models.medium;
+  const selectedModel = options.selectedModel ?? environment.unscopedModel;
   let child: ReturnType<typeof spawn> | undefined;
   let lines: ReturnType<typeof createInterface> | undefined;
   let reader: Promise<void> | undefined;

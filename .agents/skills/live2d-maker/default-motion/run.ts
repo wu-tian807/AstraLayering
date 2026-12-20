@@ -67,8 +67,8 @@ type Dependencies = {
 export const help = `用法：pnpm default-motion --name <任务名> [选项]
 
 默认动画与有源物理独立入口（位于五官绑定之后，自动沿用最新原生模型与画稿）：
-- step01_plan         部件盘点与分工规划（默认 medium 模型，产出 motion-plan.json）
-- step02_active-idle  单上下文两轮制作：先逐部件完成有源物理，再叠着物理逐条制作默认动画（默认 high 模型）
+- step01_plan         部件盘点与分工规划（默认思考力度 medium，产出 motion-plan.json）
+- step02_active-idle  单上下文两轮制作：先逐部件完成有源物理，再叠着物理逐条制作默认动画（默认思考力度 high）
 
 常用选项：
   --dir <绝对路径>         自定义运行根目录

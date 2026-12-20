@@ -31,17 +31,17 @@ test('配置解析保留认证来源，.env 模型后缀是力度，启动环境
   const baseline = loadWorkflowEnvironment({ CODEX_HOME: '/existing/codex' }, root);
   assert.deepEqual(baseline.codex.config, {});
   assert.equal(baseline.env.CODEX_HOME, '/existing/codex');
-  assert.deepEqual(baseline.models.medium, { model: 'gpt-6.3-astra', effort: 'medium' });
-  assert.deepEqual(baseline.models.high, { model: 'gpt-6.3-astra', effort: 'xhigh' });
+  assert.deepEqual(baseline.stepModels.part_outline, { harness: 'codex', model: 'gpt-6.3-astra', effort: 'medium' });
+  assert.deepEqual(baseline.stepModels.raster_step01, { harness: 'codex', model: 'gpt-6.3-astra', effort: 'xhigh' });
   assert.equal(baseline.imageCompactThreshold, undefined);
-  await writeFile(join(root, '.env'), 'medium_model=gpt-6.1-sol-low\nhigh_model=gpt-6-astra-high\ncodex_path=bin/codex\n');
-  const settings = loadWorkflowEnvironment({ medium_model: 'gpt-6.1-sol-medium' }, root);
-  assert.deepEqual(settings.models.medium, { model: 'gpt-6.1-sol', effort: 'medium' });
-  assert.deepEqual(settings.models.high, { model: 'gpt-6-astra', effort: 'high' });
+  await writeFile(join(root, '.env'), 'part_draw_agent_model=gpt-6.1-sol-low\nraster_step01_agent_model=gpt-6-astra-high\ncodex_path=bin/codex\n');
+  const settings = loadWorkflowEnvironment({ part_draw_agent_model: 'gpt-6.1-sol-medium' }, root);
+  assert.deepEqual(settings.stepModels.part_outline, { harness: 'codex', model: 'gpt-6.1-sol', effort: 'medium' });
+  assert.deepEqual(settings.stepModels.raster_step01, { harness: 'codex', model: 'gpt-6-astra', effort: 'high' });
   assert.equal(settings.codex.codexPathOverride, undefined);
   assert.equal(settings.cliPaths.codex, undefined);
   assert.equal(settings.env.codex_path, undefined);
-  assert.equal(process.env.high_model, undefined);
+  assert.equal(process.env.raster_step01_agent_model, undefined);
 });
 
 test('removed layering_ configuration aliases cannot override current runtime settings', async t => {
@@ -101,12 +101,12 @@ test('主模型与生图分别鉴权；只填生图模型不启用，按需准�
   const onlyModel = loadWorkflowEnvironment({ image_model: 'another-image-model' }, root);
   assert.equal(onlyModel.stepImages.part_simplify, 'codex-native');
   assert.deepEqual(onlyModel.imageApis, {});
-  const settings = loadWorkflowEnvironment({ custom_provider: 'true', provider_base_url: 'https://chat.example/v1',
-    provider_api_key: 'chat-secret', image_base_url: 'https://images.example/v1', image_api_key: 'image-secret',
+  const settings = loadWorkflowEnvironment({ codex_base_url: 'https://chat.example/v1',
+    codex_api_key: 'chat-secret', openai_image_base_url: 'https://images.example/v1', openai_image_api_key: 'image-secret', default_image_model: 'gpt-image-2.5-sunburst',
     image_compact_threshold: '49' }, root);
   const provider = (settings.codex.config!.model_providers as any).custom;
   assert.equal(provider.base_url, 'https://chat.example/v1');
-  assert.equal(provider.env_key, 'provider_api_key');
+  assert.equal(provider.env_key, 'codex_api_key');
   assert.equal(settings.env.LAYERING_IMAGE_BASE_URL, undefined);
   assert.equal(settings.env.LAYERING_IMAGE_API_KEY, undefined);
   assert.equal(settings.stepImages.part_simplify, 'gpt-image-2.5-sunburst');
@@ -115,11 +115,11 @@ test('主模型与生图分别鉴权；只填生图模型不启用，按需准�
   assert.equal(settings.imageBudgets?.codex.images, 49);
   assert.ok(!JSON.stringify(settings.codex.config).includes('secret'));
   await assert.rejects(prepareCodexRuntime(settings, settings.codex, undefined, async () => { throw new Error('fixture build failure'); }), Error);
-  const partial = loadWorkflowEnvironment({ custom_provider: 'true', image_api_key: 'secret' }, root);
-  assert.throws(() => validateProviderModel(partial.providers, partial.stepModels.part_outline), /provider_api_key/);
+  const partial = loadWorkflowEnvironment({ codex_base_url: 'https://chat.example/v1', openai_image_api_key: 'secret', default_image_model: 'gpt-image-2.5-flare' }, root);
+  assert.throws(() => validateProviderModel(partial.providers, partial.stepModels.part_outline), /codex_api_key/);
   assert.throws(() => validateImageSelection(partial, 'part_outline'), /image_base_url/);
   for (const invalid of ['0', '-1', '49.2', 'NaN']) assert.throws(() => loadWorkflowEnvironment({ image_compact_threshold: invalid }, root), Error);
-  assert.throws(() => loadWorkflowEnvironment({ medium_model: 'model-invalid-effort' }, root), Error);
+  assert.throws(() => loadWorkflowEnvironment({ part_draw_agent_model: 'model-invalid-effort' }, root), Error);
 });
 
 test('Codex 网关只在自定义 Responses 路由按需启用，三家预算互不影响', async t => {
@@ -150,7 +150,7 @@ test('Codex 网关只在自定义 Responses 路由按需启用，三家预算互
 test('两套 raster 缺产物先返修两次，仍失败则保留该会话；继续时接回同一线程并读取当前环境模型，诊断带最后消息', async t => {
   for (const section of [character, clothing]) await t.test(section.id, async t => {
     const root = await fixture(t); await seedUpstream('case', section.inputSection, root);
-    const environment = loadWorkflowEnvironment({ high_model: 'gpt-6-astra-high' }, root);
+    const environment = loadWorkflowEnvironment({ raster_step01_agent_model: 'gpt-6-astra-high' }, root);
     const managed = await managedTask(join(root, 'case'));
     const key = section.id + '/step01';
     const deps = { runsDirectory: root, steps: [section.steps[0]], environment,
@@ -167,7 +167,7 @@ test('两套 raster 缺产物先返修两次，仍失败则保留该会话；继
     assert.equal(failed.state, 'failed');
     assert.equal(failed.units[0].repairsUsed, 2);
     await managed.recover(key, 'continue');
-    const changed = loadWorkflowEnvironment({ high_model: 'gpt-6.1-sol-low' }, root);
+    const changed = loadWorkflowEnvironment({ raster_step01_agent_model: 'gpt-6.1-sol-low' }, root);
     await managed.run(() => runWorkflow(section, { name: 'case', krita: process.execPath }, { ...deps, environment: changed, agent: async request => {
       if (isRasterReview(request)) return deliverRasterStep(request, section.steps[0]);
       assert.equal(request.threadId, 'persistent-thread');

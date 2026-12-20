@@ -131,7 +131,7 @@ try {
     const settings = loadWorkflowEnvironment({ ...env, CODEX_HOME: home,
       codex_repair_sse: ['gemini', 'disabled', 'sse'].includes(protocol) ? 'true' : 'false',
       codex_image_compact_threshold: protocol === 'budget' ? '49' : '',
-      custom_provider: 'true', provider_base_url: base + '/chat/v1', provider_api_key: 'chat-fixture',
+      codex_base_url: base + '/chat/v1', codex_api_key: 'chat-fixture',
       default_image_model: protocol === 'openai' ? 'gpt-image-2.5-flare' : 'gemini-nano-banana-2.1',
       [`${protocol === 'openai' ? 'openai' : 'google'}_image_base_url`]: base + (protocol === 'openai' ? '/images/v1' : '/images/v1beta'),
       [`${protocol === 'openai' ? 'openai' : 'google'}_image_api_key`]: 'image-fixture' }, directory);

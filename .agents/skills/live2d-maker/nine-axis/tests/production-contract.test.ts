@@ -113,6 +113,20 @@ for(const stage of ['submit','query','download'])test(`video deadline covers a h
   assert.ok(Date.now()-start<1000);
 });
 
+test('a socket closed after accepting the POST body does not create a second job', async t => {
+  let posts = 0;
+  const api = await server(t, (req, res) => {
+    req.on('end', () => {
+      posts++;
+      res.destroy();
+    });
+    req.resume();
+  });
+  await assert.rejects(generateVideo(api, 'turn', Buffer.from('png'), { retryDelay: 1 }),
+    error => error instanceof Error && error.cause instanceof TypeError);
+  assert.equal(posts, 1);
+});
+
 test('polling removes abort listeners and respects already-cancelled invocations',async t=>{
   let polls=0;
   const api=await server(t,(req,res)=>{
@@ -126,7 +140,7 @@ test('polling removes abort listeners and respects already-cancelled invocations
 
 test('an empty HTTP 200 download is refused',async t=>{
   const api=await server(t,(req,res)=>res.end(req.url?.endsWith('/content')?'':JSON.stringify({id:'v',status:'completed'})));
-  await assert.rejects(generateVideo(api,'turn',Buffer.from('png')),Error);
+  await assert.rejects(generateVideo(api,'turn',Buffer.from('png'),{retryDelay:1}),Error);
 });
 
 test('frame tool uses the selected custom executable with spaces and returns actual frames',async t=>{

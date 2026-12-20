@@ -44,7 +44,7 @@ for (const target of ['left', 'up', 'down', 'left-up', 'left-down']) test(`${tar
     : target.startsWith('left-') ? produceCornerVideos(corners, front, generate, { up: 'left-up', down: 'left-down' }, { model: api.model })
       : producePitchVideos(front, front, generate, { up: 'up', down: 'down' }, { model: api.model });
   await assert.rejects(run(), Error);
-  assert.equal(queries.get(target), 3, 'one query plus two network retries');
+  assert.equal(queries.get(target), 6, 'one query plus five network retries');
   const checkpoint = await readFile(join(directory, target + '.job.json'), 'utf8');
   assert.equal(JSON.parse(checkpoint).id, 'job-' + target);
   assert.ok(!checkpoint.includes(api.apiKey));
@@ -103,18 +103,65 @@ test('changed requests submit a new job and authentication failures are not retr
   assert.equal(posts, 5); assert.equal(queries, 1);
 });
 
-test('an uncertain submission is attempted once, and cancellation stops read retries', async t => {
-  let requests = 0;
-  t.mock.method(globalThis, 'fetch', async () => { requests++; throw dnsFailure(); });
+test('a paid submission can recover from five failures before transmission', async t => {
+  const failures = [
+    { code: 'ENOTFOUND' }, { code: 'ECONNREFUSED' }, { code: 'ETIMEDOUT', syscall: 'connect' },
+    { code: 'UND_ERR_CONNECT_TIMEOUT' }, { code: 'UND_ERR_SOCKET', socket: { bytesWritten: 0 } },
+  ];
+  const requests: unknown[] = [], progress: string[] = [];
+  t.mock.method(globalThis, 'fetch', async (_url: string, init?: RequestInit) => {
+    if (init?.method !== 'POST') return new Response('mp4');
+    requests.push(init.body);
+    if (failures.length) throw new TypeError('fetch failed', { cause: failures.shift() });
+    return Response.json({ id: 'job', status: 'completed' });
+  });
+  const result = await generateVideo(api, 'turn', Buffer.from('png'), { ...options, progress: message => progress.push(message) });
+  assert.equal(result.id, 'job');
+  assert.equal(requests.length, 6);
+  assert.equal(new Set(requests).size, 1);
+  assert.equal(progress.length, 6);
+  assert.ok(progress.every(message => !message.includes(api.apiKey)));
+});
+
+test('submission retries stop at five or immediately on cancellation during backoff', async t => {
+  const calls = t.mock.method(globalThis, 'fetch', async () => { throw dnsFailure(); });
   await assert.rejects(generateVideo(api, 'turn', Buffer.from('png'), options));
-  assert.equal(requests, 1);
+  assert.equal(calls.mock.callCount(), 6);
+  const controller = new AbortController();
+  await assert.rejects(generateVideo(api, 'turn', Buffer.from('png'), {
+    ...options, signal: controller.signal, progress: () => controller.abort(),
+  }), { name: 'AbortError' });
+  assert.equal(calls.mock.callCount(), 7);
+});
+
+test('a lost MiniMax receipt or ambiguous disconnect never replays the paid POST', async t => {
+  const mini = { ...api, provider: 'minimax' as const, model: 'MiniMax-H3' };
+  const outcomes = [
+    { code: 'UND_ERR_SOCKET' }, { code: 'UND_ERR_SOCKET', socket: { bytesWritten: 128 } },
+    { code: 'ECONNRESET' }, { code: 'ETIMEDOUT' }, { code: 'UND_ERR_HEADERS_TIMEOUT' },
+    new Response('{'), Response.json({}), new Response('', { status: 401 }), new Response('', { status: 503 }),
+  ];
+  let current: typeof outcomes[number];
+  const calls = t.mock.method(globalThis, 'fetch', async () => {
+    if (current instanceof Response) return current;
+    throw new TypeError('fetch failed', { cause: current });
+  });
+  for (current of outcomes) {
+    calls.mock.resetCalls();
+    await assert.rejects(generateVideo(mini, 'turn', Buffer.from('png'), options));
+    assert.equal(calls.mock.callCount(), 1);
+  }
+});
+
+test('cancellation stops read retries', async t => {
+  let requests = 0;
   const controller = new AbortController();
   t.mock.method(globalThis, 'fetch', async (_url: string, init?: RequestInit) => {
     if (init?.method === 'POST') return Response.json({ id: 'job', status: 'queued' });
     requests++; controller.abort(new Error('stop')); throw dnsFailure();
   });
   await assert.rejects(generateVideo(api, 'turn', Buffer.from('png'), { ...options, signal: controller.signal }));
-  assert.equal(requests, 2, 'abort never starts another query');
+  assert.equal(requests, 1, 'abort never starts another query');
 });
 
 for (const [caseName, record] of [

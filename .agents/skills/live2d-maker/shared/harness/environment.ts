@@ -7,7 +7,7 @@ import { readDefaultConfiguration } from '../default-configuration.ts';
 import { kritaLimit, kritaLimitKey } from '../krita/section-krita.ts';
 import { withNodePath } from '../process-environment.ts';
 import { imageBudget, type ImageBudget } from '../../patches/shared/visual-context.ts';
-import { configurationSources, type ConfigurationSources } from '../configuration-sources.ts';
+import { configurationSources } from '../configuration-sources.ts';
 import { resolveModelDefaults, modelSlotKey, defaultImageModelKey, imageModelKey, resolveImageDefaults, stepModelSlots, imageSteps, imageProvider, imageModelRules, type ImageModelRules, parseAgentModel, type ModelSlot, type AgentModel, type AgentStep, type Harness, type ImageModel, type ImageApi, type ApiKeyImageApi } from '../agents/models.ts';
 import { resolveHarnessProviders, validateApiUrl, type HarnessProviders } from '../agents/providers.ts';
 import { defaultAdcCredentialsFile, googleAdc, type GoogleAdc } from '../agents/google-adc.ts';
@@ -16,40 +16,11 @@ import { ensureOfficialCodex } from '../codex/runtime.ts';
 export type { VideoApi } from '../video.ts';
 export { validateApiUrl } from '../agents/providers.ts';
 
-export type ModelTier = 'medium' | 'high';
 export type ModelSelection = { model: string; effort: NonNullable<ThreadOptions['modelReasoningEffort']> };
-function tierDefaults(roles: ReturnType<typeof resolveModelDefaults>): Record<ModelTier, ModelSelection> {
-  const selection = (value: string): ModelSelection => {
-    const index=value.lastIndexOf('-');
-    return {model:value.slice(0,index),effort:value.slice(index+1) as ModelSelection['effort']};
-  };
-  return { medium: selection(roles.part_draw), high: selection(roles.raster_step01) };
-}
-
-// Legacy tier overrides retain their historical roles when the default model changes.
-const legacyHighModelSlots: readonly ModelSlot[] = ['raster_step01', 'raster_step02', 'raster_step01_review'];
-
-export function configuredModel(sources: ConfigurationSources, slot: ModelSlot) {
-  return sources.select([modelSlotKey(slot)]) ?? sources.select([legacyHighModelSlots.includes(slot) ? 'high_model' : 'medium_model']);
-}
-
-export function openAIImageConnection(sources: ConfigurationSources) {
-  return {
-    baseUrl: sources.select(['openai_image_base_url', 'image_base_url']),
-    apiKey: sources.select(['openai_image_api_key', 'image_api_key']),
-  };
-}
-
-export function configuredDefaultImage(sources: ConfigurationSources, legacy: string) {
-  const global = sources.select([defaultImageModelKey]);
-  const connection = openAIImageConnection(sources);
-  if (global || (connection.baseUrl?.key !== 'image_base_url' && connection.apiKey?.key !== 'image_api_key')) return global;
-  return sources.select(['image_model']) ?? { key: 'image_model', value: legacy };
-}
 
 export type WorkflowEnvironment = {
   env: Record<string, string>;
-  models: Record<ModelTier, ModelSelection>;
+  unscopedModel: AgentModel;
   stepModels: Record<AgentStep, AgentModel>;
   stepImages: Partial<Record<AgentStep, ImageModel>>;
   imageApis: { openai?: ApiKeyImageApi; google?: ImageApi };
@@ -66,14 +37,6 @@ export type WorkflowEnvironment = {
   agvAdc?: GoogleAdc;
 };
 
-
-export function parseModel(value: string | undefined, fallback: ModelSelection, name: string): ModelSelection {
-  if (!value?.trim()) return { ...fallback };
-  const match = value.trim().match(/^(.+)-(none|minimal|low|medium|high|xhigh)$/);
-  if (!match || /\s/.test(match[1])) throw new Error(`${name} 必须为 <模型 ID>-<思考力度>，例如 gpt-6.2-sol-medium。`);
-  return { model: match[1], effort: match[2] as ModelSelection['effort'] };
-}
-
 // Never change process.env or ~/.codex. The captured environment belongs to this invocation.
 // Relative paths are based on live2d-maker. The local .env is optional.
 export function loadWorkflowEnvironment(env: NodeJS.ProcessEnv = process.env, directory = workflowsDirectory): WorkflowEnvironment {
@@ -88,8 +51,7 @@ export function parseWorkflowEnvironment(source: string, shell: NodeJS.ProcessEn
   directory = workflowsDirectory): WorkflowEnvironment {
   const defaults = readDefaultConfiguration(directory);
   const roleDefaults = resolveModelDefaults(defaults), imageDefaults = resolveImageDefaults(defaults);
-  const tiers = tierDefaults(roleDefaults);
-  const runtimeDefaults=Object.fromEntries(Object.entries(defaults).filter(([key])=>!key.endsWith('_agent_model')&&!key.endsWith('_image_model')&&key!=='image_model'));
+  const runtimeDefaults=Object.fromEntries(Object.entries(defaults).filter(([key])=>!key.endsWith('_agent_model')&&!key.endsWith('_image_model')));
   const sources = configurationSources(parseEnv(source), shell, runtimeDefaults);
   const effective = Object.fromEntries(Object.entries(sources.effective).filter((entry): entry is [string, string] => entry[1] !== undefined));
   delete effective.codex_path;
@@ -97,25 +59,22 @@ export function parseWorkflowEnvironment(source: string, shell: NodeJS.ProcessEn
   delete effective.agv_patch;
   delete effective.agv_unlimited_response_header_timeout;
   const get = (name: string) => effective[name]?.trim();
-  const flag = get('custom_provider');
-  if (flag && !['true', 'false', '1', '0'].includes(flag)) throw new Error('custom_provider 只能为 true 或 false。');
   const redirects = get('agv_slow_response_redirect');
   if (redirects && !['true', 'false'].includes(redirects)) throw new Error('agv_slow_response_redirect 只能为 true 或 false。');
   if (redirects) effective.agv_slow_response_redirect = redirects;
   // Normalized here so a bad value fails before any section starts.
   effective[kritaLimitKey] = String(kritaLimit(effective, defaults));
   const config: NonNullable<CodexOptions['config']> = {};
-  const providers = resolveHarnessProviders(sources, effective, flag === 'true' || flag === '1');
+  const providers = resolveHarnessProviders(sources, effective);
   let agvAdc: GoogleAdc | undefined;
   if (providers.agv.connection === 'vertex-adc') {
     try { agvAdc = googleAdc(effective, directory); }
     catch (error) { providers.agv.issue = (error as Error).message; }
   }
-  const unifiedCodex = providers.codex.connection === 'unified';
-  if (!providers.codex.issue && (unifiedCodex || flag === 'true' || flag === '1')) {
+  if (!providers.codex.issue && providers.codex.connection === 'unified') {
     config.model_provider = 'custom';
     config.model_providers = { custom: {
-      name: 'Custom provider', base_url: providers.codex.baseUrl!, env_key: unifiedCodex ? 'codex_api_key' : 'provider_api_key',
+      name: 'Custom provider', base_url: providers.codex.baseUrl!, env_key: 'codex_api_key',
       wire_api: 'responses', requires_openai_auth: false,
     } };
   }
@@ -133,21 +92,16 @@ export function parseWorkflowEnvironment(source: string, shell: NodeJS.ProcessEn
   const slotModels = {} as Record<ModelSlot, AgentModel>;
   for (const [slot, fallback] of Object.entries(roleDefaults) as [ModelSlot, string][]) {
     const key = modelSlotKey(slot);
-    slotModels[slot] = parseAgentModel(configuredModel(sources, slot)?.value ?? fallback, key, providers);
+    slotModels[slot] = parseAgentModel(sources.select([key])?.value ?? fallback, key, providers);
   }
   const stepModels = Object.fromEntries(Object.entries(stepModelSlots)
     .map(([step, slot]) => [step, { ...slotModels[slot] }])) as WorkflowEnvironment['stepModels'];
   const imageRules=imageModelRules(defaults,sources.effective);
   const imageApis: WorkflowEnvironment['imageApis'] = {};
   const imageApiIssues: NonNullable<WorkflowEnvironment['imageApiIssues']> = {};
-  const openai = openAIImageConnection(sources);
-  if ((openai.baseUrl?.key === 'image_base_url' || openai.apiKey?.key === 'image_api_key') &&
-      (!get('image_base_url') || !get('image_api_key'))) {
-    imageApiIssues.openai = '自定义生图需要同时填写 image_base_url 和 image_api_key。';
-  }
   for (const provider of ['openai', 'google'] as const) {
-    const baseUrl = provider === 'openai' ? openai.baseUrl?.value : get('google_image_base_url');
-    const apiKey = provider === 'openai' ? openai.apiKey?.value : get('google_image_api_key');
+    const baseUrl = get(`${provider}_image_base_url`);
+    const apiKey = get(`${provider}_image_api_key`);
     const protocol = provider === 'google' ? get('google_image_protocol') : 'openai';
     if (!protocol) {
       imageApiIssues[provider] = '请填写 google_image_protocol。';
@@ -165,7 +119,7 @@ export function parseWorkflowEnvironment(source: string, shell: NodeJS.ProcessEn
   }
   const videoApi = configuredVideoApi(effective);
   const stepImages: WorkflowEnvironment['stepImages'] = {};
-  const defaultImage = configuredDefaultImage(sources, imageDefaults.legacy)?.value;
+  const defaultImage = sources.select([defaultImageModelKey])?.value;
   for (const step of imageSteps()) {
     const key = imageModelKey(step);
     const configured = sources.select([key])?.value;
@@ -193,10 +147,8 @@ export function parseWorkflowEnvironment(source: string, shell: NodeJS.ProcessEn
     env: effective,
     imageApiIssues,
     stepModels, stepImages, imageApis, vertexImageApi, imageRules, cliPaths, imageBudgets, providers, ...(agvAdc ? { agvAdc } : {}), ...(videoApi ? { videoApi } : {}),
-    models: {
-      medium: parseModel(get('medium_model'), tiers.medium, 'medium_model'),
-      high: parseModel(get('high_model'), tiers.high, 'high_model'),
-    },
+    // Standalone tool calls have no workflow role. Use the template without a step override.
+    unscopedModel: parseAgentModel(roleDefaults.part_draw, modelSlotKey('part_draw'), providers),
     codex: { config },
     ...(threshold === undefined ? {} : { imageCompactThreshold: threshold }),
   };

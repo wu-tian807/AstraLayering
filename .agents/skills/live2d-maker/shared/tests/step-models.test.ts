@@ -209,23 +209,24 @@ test('body geometry shares one model while the five following stages can be set 
   }
 });
 
-test('specific roles take precedence over legacy tiers and startup overrides the same local role', async t => {
+test('retired tiers are ignored and startup overrides the same local role', async t => {
   const root = await fixture(t);
+  const baseline = loadWorkflowEnvironment({}, root);
   const file = 'medium_model=gpt-6.1-sol-low\nhigh_model=gpt-6-astra-high\n';
   await writeFile(join(root, '.env'), file);
   const settings = loadWorkflowEnvironment({}, root);
-  const highRoles = new Set(['raster_step01', 'raster_step01_review', 'raster_step02']);
-  for (const [step, role] of Object.entries(stepModelSlots)) {
-    const expected = highRoles.has(role) ? 'gpt-6-astra-high' : 'gpt-6.1-sol-low';
-    assert.deepEqual(settings.stepModels[step as keyof typeof stepModelSlots], parseAgentModel(expected, 'fixture'), step);
-  }
+  assert.deepEqual(settings.stepModels, baseline.stepModels);
+  const retired = loadWorkflowEnvironment({ high_model: 'invalid', medium_model: 'invalid' }, root);
+  assert.deepEqual(retired.stepModels, baseline.stepModels);
+  assert.equal(retired.env.high_model, undefined);
+  assert.equal(retired.env.medium_model, undefined);
   await writeFile(join(root, '.env'), file + 'raster_step02_agent_model=claude-sonnet-5-5-medium\n');
   const explicit = loadWorkflowEnvironment({}, root);
   assert.equal(explicit.stepModels.clothing_raster_step02.harness, 'claude');
   const shell = loadWorkflowEnvironment({ raster_step02_agent_model: 'gemini-4-argon-high' }, root);
   assert.equal(shell.stepModels.raster_step02.harness, 'agv');
   assert.deepEqual(shell.stepModels.raster_step02, shell.stepModels.clothing_raster_step02);
-  assert.equal(shell.stepModels.raster_step01.model, 'gpt-6-astra');
+  assert.deepEqual(shell.stepModels.raster_step01, baseline.stepModels.raster_step01);
   assert.equal(await readFile(join(root, '.env'), 'utf8'), file + 'raster_step02_agent_model=claude-sonnet-5-5-medium\n');
 });
 

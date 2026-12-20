@@ -64,29 +64,77 @@ export async function cropUpperBody(color: string | Uint8Array, box: Box): Promi
 }
 
 const redact = (text: string, api: VideoApi) => text.replaceAll(api.apiKey, '[redacted]').slice(-2000);
+type OptionalVideoField = 'generate_audio' | 'ratio';
+
+// Only remove a named, optional field. An unsupported value (e.g. a bad
+// aspect ratio) or a generic validation failure is not a field rejection.
+function rejectedVideoField(detail: string): OptionalVideoField | undefined {
+  let message = detail;
+  try {
+    const response = JSON.parse(detail);
+    if (response?.task_id || response?.id) return;
+    const error = response?.error ?? response;
+    if (['unsupported_parameter', 'unknown_parameter', 'unsupported_field', 'unknown_field'].includes(error?.code ?? error?.type)) {
+      const field = error.param ?? error.field;
+      if (field === 'generate_audio' || field === 'ratio') return field;
+    }
+    message = typeof error === 'string' ? error : error?.message;
+  } catch { /* Some gateways return plain text. */ }
+  if (typeof message !== 'string') return;
+  const text = message.replace(/['"`“”‘’]/g, '').trim();
+  const name = text.match(/\b(?:unsupported|unknown|unrecognized|unexpected)\s+(?:field|parameter|argument)\s*:?\s*([\w.\[\]]+)/i)?.[1]
+    ?? text.match(/(?:不支持的?|未知)(?:字段|参数)\s*[:：]?\s*([\w.\[\]]+)/)?.[1]
+    ?? text.match(/^(?:(?:field|parameter|argument|字段|参数)\s*)?(generate_audio|ratio)\s*(?:(?:is\s+)?(?:not supported|unsupported|not allowed)|不支持)/i)?.[1];
+  const field = name?.replace(/\.$/, '');
+  if (field === 'generate_audio' || field === 'ratio') return field;
+}
 class VideoHTTPError extends Error {
   readonly status: number;
-  constructor(message: string, status: number) { super(message); this.status = status; }
+  readonly rejectedField?: OptionalVideoField;
+  constructor(message: string, status: number, rejectedField?: OptionalVideoField) {
+    super(message);
+    this.status = status;
+    this.rejectedField = rejectedField;
+  }
 }
 class IncompleteVideo extends Error {}
-const transientCodes = new Set(['ENOTFOUND','EAI_AGAIN','ECONNRESET','ECONNREFUSED','ETIMEDOUT','EPIPE',
-  'UND_ERR_CONNECT_TIMEOUT','UND_ERR_HEADERS_TIMEOUT','UND_ERR_BODY_TIMEOUT','UND_ERR_SOCKET']);
-function transientVideoError(error: unknown): boolean {
-  if (error instanceof VideoHTTPError) return [408,429,500,502,503,504].includes(error.status);
-  if (error instanceof IncompleteVideo) return true;
-  if (!error || typeof error !== 'object') return false;
-  const value = error as { code?: string; cause?: unknown };
-  return transientCodes.has(value.code ?? '') || value.cause !== undefined && transientVideoError(value.cause);
+const connectionFailures = new Set(['ENOTFOUND','EAI_AGAIN','ECONNREFUSED','ENETUNREACH','EHOSTUNREACH','UND_ERR_CONNECT_TIMEOUT']);
+const readFailures = new Set(['ECONNRESET','ETIMEDOUT','EPIPE','UND_ERR_HEADERS_TIMEOUT','UND_ERR_BODY_TIMEOUT','UND_ERR_SOCKET']);
+const videoRetries = 5;
+function videoRetryReason(error: unknown, submitting: boolean): string | undefined {
+  if (error instanceof VideoHTTPError) {
+    if (!submitting && [408,429,500,502,503,504].includes(error.status)) return `HTTP ${error.status}`;
+    return;
+  }
+  if (error instanceof IncompleteVideo) return error.message;
+  if (!error || typeof error !== 'object') return;
+  const { code, syscall, socket, cause } = error as NodeJS.ErrnoException & { socket?: { bytesWritten?: number } };
+  if (!code) return videoRetryReason(cause, submitting);
+  // Replaying a paid POST is safe only when the connection failed before transmission.
+  if (connectionFailures.has(code) || (code === 'ETIMEDOUT' && syscall === 'connect')
+    || (code === 'UND_ERR_SOCKET' && socket?.bytesWritten === 0) || (!submitting && readFailures.has(code))) return code;
 }
-async function retryVideoRead<T>(read: () => Promise<T>, label: string, signal: AbortSignal,
+async function retryVideoRequest<T>(request: () => Promise<T>, stage: '提交' | '查询' | '下载', signal: AbortSignal,
   progress: ((message: string) => void) | undefined, retryDelay: number): Promise<T> {
   for (let attempt = 0; ; attempt++) {
     signal.throwIfAborted();
-    try { return await read(); }
+    try { return await request(); }
     catch (error) {
-      if (signal.aborted || attempt >= 2 || !transientVideoError(error)) throw error;
-      progress?.(`${label}暂时失败，重试 ${attempt + 1}/2`);
-      await delay(retryDelay * 2 ** attempt, undefined, { signal });
+      if (signal.aborted) throw error;
+      const reason = videoRetryReason(error, stage === '提交');
+      if (!reason) {
+        if (stage === '提交' && !(error instanceof VideoHTTPError)) {
+          throw new Error('生视频提交结果未知，未收到任务 ID。为避免重复计费，未自动重发。请先核对服务商任务记录再继续。', { cause: error });
+        }
+        throw error;
+      }
+      if (attempt >= videoRetries) {
+        progress?.(`生视频${stage}重试 ${videoRetries} 次后仍失败（${reason}）`);
+        throw error;
+      }
+      const wait = retryDelay * 2 ** attempt;
+      progress?.(`生视频${stage}失败（${reason}），${wait / 1000} 秒后重试 ${attempt + 1}/${videoRetries}`);
+      await delay(wait, undefined, { signal });
     }
   }
 }
@@ -95,8 +143,13 @@ async function call(api: VideoApi, method: string, path: string, signal: AbortSi
     // Keep job receipts readable through gateways that truncate gzip bodies.
     // A POST receipt must be read once so its job ID can be checkpointed.
     headers: { authorization: `Bearer ${api.apiKey}`, 'accept-encoding': 'identity', ...(body ? { 'content-type': 'application/json' } : {}) },
-    ...(body ? { body: JSON.stringify(body) } : {}) });
-  if (!response.ok) throw new VideoHTTPError(`生视频 ${method} ${path} HTTP ${response.status}：${redact(await response.text(), api)}`, response.status);
+    // A connection failure on a redirect says nothing about the original POST.
+    ...(body ? { body: JSON.stringify(body), redirect: 'error' } : {}) });
+  if (!response.ok) {
+    const detail = await response.text().catch(() => '');
+    const field = method === 'POST' && [400, 422].includes(response.status) ? rejectedVideoField(detail) : undefined;
+    throw new VideoHTTPError(`生视频 ${method} ${path} HTTP ${response.status}：${redact(detail, api)}`, response.status, field);
+  }
   return response;
 }
 
@@ -121,35 +174,55 @@ export async function generateVideo(api: VideoApi, prompt: string, image: Buffer
   const queryPath=minimax?'/v2/query/video_generation':path;
   const routerResolution = api.model === 'minimax/hailuo-3' ? '2K'
     : api.model === 'minimax/hailuo-3-max' ? '768p' : '720p';
-  const requestBody=(fixedRatio=false, resolution=routerResolution)=>{
+  const requestBody=(ratio?: 'adaptive' | '1:1', resolution=routerResolution)=>{
     if (volc || minimax) return {model:api.model,content:[{type:'text',text:prompt},
       {type:'image_url',image_url:{url:dataUrl},role:'first_frame'}],duration:Number(turnSeconds),
-      resolution:minimax?'768P':'720p',...(fixedRatio?{ratio:'1:1'}:{}),generate_audio:false};
+      resolution:minimax?'768P':'720p',...(ratio?{ratio}:{}),generate_audio:false};
     if (router) return {model:api.model,prompt,duration:Number(turnSeconds),resolution,
-      ...(fixedRatio?{aspect_ratio:'1:1'}:{}),generate_audio:false,
+      ...(ratio==='1:1'?{aspect_ratio:ratio}:{}),generate_audio:false,
       frame_images:[{type:'image_url',image_url:{url:dataUrl},frame_type:'first_frame'}]};
     return {model:api.model,prompt,seconds:turnSeconds,input_reference:dataUrl};
   };
   const hashRequest=(body:ReturnType<typeof requestBody>)=>sha256(JSON.stringify({provider:api.provider??'openai',baseUrl:api.baseUrl.replace(/\/+$/,''),body}));
-  const body=requestBody(), requestHash=hashRequest(body);
+  // Hash the initial request so a job accepted after negotiation resumes without another POST.
+  const body=requestBody(volc || minimax ? 'adaptive' : undefined), requestHash=hashRequest(body);
   const job=checkVideoJob(await checkpoint?.read());
   const reuse = job && (job.requestHash === requestHash
-    || ((volc || router) && job.requestHash === hashRequest(requestBody(true)))
+    || ((volc || minimax) && job.requestHash === hashRequest(requestBody()))
+    || ((volc || router) && job.requestHash === hashRequest(requestBody('1:1')))
     // A submitted OpenRouter job must still be recoverable after its default changes.
-    || (router && routerResolution !== '720p' && [false, true].some(fixedRatio =>
-      job.requestHash === hashRequest(requestBody(fixedRatio, '720p')))));
-  const query=(id:string)=>retryVideoRead(async()=>{
+    || (router && routerResolution !== '720p' && ([undefined, '1:1'] as const).some(ratio =>
+      job.requestHash === hashRequest(requestBody(ratio, '720p')))));
+  const query=(id:string)=>retryVideoRequest(async()=>{
     const response = await (await call(api,'GET',`${queryPath}/${encodeURIComponent(id)}`,signal)).json() as Record<string,unknown>;
     if (!minimax) return response;
     const task = response?.task as Record<string,unknown> | undefined;
     if (typeof task?.status !== 'string') throw new Error(`生视频查询没有返回任务状态：${redact(JSON.stringify(response),api)}`);
     return task;
-  },'生视频查询',signal!,progress,retryDelay);
+  },'查询',signal!,progress,retryDelay);
   let id: string, status: Record<string,unknown>;
   if(reuse){
     id=job.id;progress?.(`续接生视频 ${id}（${api.model}）`);status=await query(id);
   }else{
-    status=await (await call(api,'POST',path,signal,body)).json() as Record<string,unknown>;
+    const payload: Record<string, unknown> = { ...body };
+    let receipt: Response;
+    for (;;) {
+      try {
+        receipt = await retryVideoRequest(() => call(api,'POST',path,signal,payload),'提交',signal,progress,retryDelay);
+        break;
+      } catch (error) {
+        const field = error instanceof VideoHTTPError && error.rejectedField;
+        if (!field || !Object.hasOwn(payload, field) || signal.aborted) throw error;
+        delete payload[field];
+        progress?.(`视频服务不支持参数 ${field}，移除该参数后重新提交`);
+      }
+    }
+    // Once the server responded, a truncated receipt must never trigger a second POST.
+    try { status = await receipt.json() as Record<string,unknown>; }
+    catch (error) {
+      signal.throwIfAborted();
+      throw new Error('生视频提交回执读取失败，任务可能已创建。请先核对服务商任务记录再继续。', { cause: error });
+    }
     id=String((minimax?status?.task_id:status?.id)??'').trim();
     if(!id)throw new Error(`生视频没有返回任务 id：${redact(JSON.stringify(status),api)}`);
     await checkpoint?.write({version:1,id,requestHash});
@@ -171,12 +244,12 @@ export async function generateVideo(api: VideoApi, prompt: string, image: Buffer
     return response;
   };
   try {
-    const bytes=await retryVideoRead(async()=>{
+    const bytes=await retryVideoRequest(async()=>{
       const response=await download(),bytes=Buffer.from(await response.arrayBuffer()),length=Number(response.headers.get('content-length'));
       if(!bytes.length)throw new IncompleteVideo('下载没有产出视频内容');
       if(length&&bytes.length!==length)throw new IncompleteVideo(`下载不完整（${bytes.length}/${length} 字节）`);
       return bytes;
-    },'生视频下载',signal,progress,retryDelay);
+    },'下载',signal,progress,retryDelay);
     return {id,status,bytes};
   }catch(error){throw new Error(`生视频 ${id} 下载失败`,{cause:error});}
 }

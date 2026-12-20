@@ -55,7 +55,6 @@ export const modelSlots = [
 ] as const;
 export type ModelSlot = typeof modelSlots[number];
 export const modelSlotKey = (slot: ModelSlot) => `${slot}_agent_model`;
-export const isModelSlotKey = (key: string) => modelSlots.some(slot => modelSlotKey(slot) === key);
 export const defaultImageModelKey = 'default_image_model';
 export const imageModelKey = (step: string) => `${step === 'part_subject_selection' ? 'part_standardize' : step}_image_model`;
 export function resolveModelDefaults(configuration: DefaultConfiguration): Readonly<Record<ModelSlot, string>> {
@@ -164,7 +163,6 @@ export function resolveImageDefaults(configuration: DefaultConfiguration) {
   };
   const global = configuration[defaultImageModelKey]?.trim();
   const model = global ? parse(global, defaultImageModelKey) : undefined;
-  const legacy = parse(requiredDefault(configuration, 'image_model'), 'image_model');
   for(const step of Object.keys(stepModelSlots) as AgentStep[]) {
     const key=imageModelKey(step);
     if(agentImageGeneration(step,defaultKnowledgeDirectory)&&!Object.hasOwn(configuration,key))throw new Error(`live2d-maker/example.env 缺少配置字段：${key}`);
@@ -174,5 +172,5 @@ export function resolveImageDefaults(configuration: DefaultConfiguration) {
     const value = configuration[key]?.trim();
     return [step, value ? parse(value, key) : model];
   })) as Partial<Record<AgentStep, ImageModel>>;
-  return { model, legacy, steps };
+  return { model, steps };
 }

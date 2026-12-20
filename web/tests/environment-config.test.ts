@@ -119,6 +119,8 @@ test('outline image settings round-trip independently and inherit the global ima
   assert.equal(field.effective,'gpt-image-2.5-flare');
   assert.equal(field.source,'environment');
   assert.equal(field.sourceKey,'default_image_model');
+  assert.equal(field.overridden,false);
+  assert.equal(field.fallback,'codex-native');
  }
  assert.deepEqual(before.issues,[]);
  assert.ok(before.imageModels.includes('gemini-nano-banana-3'));
@@ -351,7 +353,18 @@ test('head configuration names the shared maker role and exposes the actual vide
 
 test('every editable field exists once in the template and an empty save leaves .env absent',async t=>{
  const f=await fixture(t),data=await f.environment.read(),template=parseEnv(f.template),keys=data.fields.map(field=>field.key);
- assert.equal(new Set(keys).size,keys.length);for(const key of keys)assert.ok(Object.hasOwn(template,key),key);
+ assert.equal(new Set(keys).size,keys.length);
+ assert.deepEqual([...keys].sort(),Object.keys(template).sort());
+ assert.equal([...f.template.matchAll(/^\w+=/gm)].length,keys.length);
+ for(const field of data.fields.filter(field=>['model','image','video'].includes(field.type))) {
+  const expected=template[field.key]||(field.type==='image'?template.default_image_model:undefined);
+  assert.ok(expected,field.key);
+  assert.equal(field.fallback,expected,field.key);
+  assert.equal(field.effective,expected,field.key);
+  assert.equal(field.source,'default',field.key);
+  assert.equal(field.overridden,false,field.key);
+  assert.equal(field.value,'',field.key);
+ }
  const unchanged=await f.environment.save({revision:data.revision,changes:{}});
  assert.equal(unchanged.exists,false);
  await assert.rejects(stat(join(f.directory,'.env')), {code:'ENOENT'});
@@ -365,6 +378,7 @@ test('startup settings win across field families while .env edits remain availab
  for(const [key,value] of Object.entries(startup)){
   const field=data.fields.find(field=>field.key===key)!;
   assert.equal(field.source,'environment',key); assert.equal(field.effective,value,key);
+  assert.equal(field.overridden,true,key);
   assert.equal(field.value,local[key as keyof typeof local],key);
  }
  const saved=await f.environment.save({revision:data.revision,changes:{preparation_agent_model:'gpt-6.1-sol-high',agv_request_compact_mib:'',krita_max_instances:'3'}});
@@ -379,8 +393,36 @@ test('startup settings win across field families while .env edits remain availab
  assert.equal(withoutOverrides.imageBudgets?.agv.bytes,undefined);
 });
 
+test('retired tiers never appear as settings and clearing a local role restores its template',async t=>{
+ const old='high_model=broken\nmedium_model=gpt-6.1-sol-low\n';
+ const key='raster_step01_agent_model';
+ const f=await fixture(t,old,{[key]:'  ',high_model:'invalid'});
+ await writeFile(join(f.directory,'example.env'),f.template+'\n'+old);
+ const before=await f.environment.read(),fallback=parseEnv(f.template)[key];
+ for(const retired of ['high_model','medium_model']){
+  assert.ok(!before.fields.some(field=>field.key===retired));
+  await assert.rejects(f.environment.preview({revision:before.revision,changes:{[retired]:'invalid'}}));
+ }
+ const role=(data:typeof before)=>data.fields.find(field=>field.key===key)!;
+ assert.equal(role(before).overridden,false);
+ assert.equal(role(before).effective,fallback);
+ const edit={revision:before.revision,changes:{[key]:'gpt-6-astra-high'}};
+ const preview=await f.environment.preview(edit);
+ assert.equal(role(preview).effective,edit.changes[key]);
+ assert.equal(role(await f.environment.read()).effective,fallback);
+ const saved=await f.environment.save(edit);
+ assert.equal(role(saved).fallback,fallback);
+ assert.equal(role(saved).source,'file');
+ assert.equal(role(saved).effective,edit.changes[key]);
+ const cleared=await f.environment.save({revision:saved.revision,changes:{[key]:''}});
+ assert.equal(role(cleared).source,'default');
+ assert.equal(role(cleared).effective,fallback);
+ assert.equal(loadWorkflowEnvironment({},f.directory).stepModels.raster_step01_repair.effort,'xhigh');
+ assert.ok((await readFile(join(f.directory,'.env'),'utf8')).startsWith(old));
+});
+
 test('CLI probes, model lists and profile sources use the same startup settings as the worker', async t => {
- const shell={claude_path:'startup-cli', CODEX_HOME:join(tmpdir(),'profile'), codex_models:'startup-*',openai_image_models:'image-startup-*', medium_model:'gpt-6.1-sol-low'};
+ const shell={claude_path:'startup-cli', CODEX_HOME:join(tmpdir(),'profile'), codex_models:'startup-*',openai_image_models:'image-startup-*'};
  const f=await fixture(t,'claude_path=local-cli\ncodex_home=local-profile\ncodex_models=file-*\nopenai_image_models=image-file-*\npart_draw_agent_model=gpt-6-astra-high\n',shell);
  const config=createEnvironmentConfig({directory:f.directory,env:shell,
   authentication:async()=>({kind:'unknown',configured:false}),
@@ -400,20 +442,20 @@ test('CLI probes, model lists and profile sources use the same startup settings 
  assert.equal(worker.stepModels.part_outline.model,'gpt-6-astra');
 });
 
-test('startup image API aliases override local keys without exposing credentials or pinning the local model', async t => {
- const shell={image_base_url:'https://startup.test/v1', image_api_key:'startup-secret'};
+test('retired keys cannot override the image connection or select a Codex gateway', async t => {
+ const shell={image_base_url:'https://startup.test/v1',image_api_key:'startup-secret',image_model:'gpt-image-2.5-flare',
+  custom_provider:'true',provider_api_key:'old-secret',provider_base_url:'https://old.test/v1'};
  const f=await fixture(t,'openai_image_base_url=https://file.test/v1\nopenai_image_api_key=file-secret\n',shell);
  const data=await f.environment.read(), worker=loadWorkflowEnvironment(shell,f.directory);
  const key=data.fields.find(field=>field.key==='openai_image_api_key')!;
- assert.equal(key.source,'environment');assert.equal(key.sourceKey,'image_api_key');
- assert.equal(data.fields.find(field=>field.key==='openai_image_base_url')?.effective,shell.image_base_url);
- assert.equal(worker.imageApis.openai?.apiKey,shell.image_api_key);
- assert.equal(worker.imageApis.openai?.baseUrl,shell.image_base_url);
- assert.equal(worker.stepImages.part_outline,parseEnv(f.template).image_model);
- assert.doesNotMatch(JSON.stringify(data),/startup-secret|file-secret/);
- const partial=loadWorkflowEnvironment({image_base_url:shell.image_base_url},f.directory);
- assert.equal(partial.imageApis.openai,undefined);
- assert.match(partial.imageApiIssues!.openai!,/image_api_key/);
+ assert.equal(key.source,'file');assert.equal(key.sourceKey,'openai_image_api_key');
+ assert.equal(data.fields.find(field=>field.key==='openai_image_base_url')?.effective,'https://file.test/v1');
+ assert.equal(worker.imageApis.openai?.apiKey,'file-secret');
+ assert.equal(worker.imageApis.openai?.baseUrl,'https://file.test/v1');
+ assert.equal(worker.stepImages.part_outline,parseEnv(f.template).default_image_model);
+ assert.equal(worker.providers!.codex.connection,'inherited');
+ assert.notEqual(data.connections.codex.mode,'api');
+ assert.doesNotMatch(JSON.stringify(data),/startup-secret|file-secret|old-secret/);
 });
 
 test('all three connections report effective key and URL sources including aliases without returning secrets',async t=>{
