@@ -6,7 +6,7 @@ Bring a still illustration to life.
 
 ![A close-up and a full-body view of Requiem moving in sync in Studio](showcase/requiem/hero.gif)
 
-[**Download the workbench**](https://github.com/wu-tian807/AstraLayering/releases/latest) · [**Try Requiem**](demos/readme.md#试玩安魂曲) · [**Make your own character**](web/README.md#制作与续跑) · [**Export to VTube Studio**](demos/readme.md#导出到-vtube-studio)
+[**Download the workbench**](https://github.com/wu-tian807/AstraLayering/releases/latest) · [**Try Requiem online**](https://wu-tian807.github.io/requiem-live2d/) · [**Download Requiem**](https://github.com/wu-tian807/requiem-live2d) · [**Make your own character**](web/README.md#制作与续跑) · [**Export to VTube Studio**](demos/readme.md#导出到-vtube-studio)
 
 AstraLayering uses AI to separate an illustration into layers, paint in the hidden parts, and rig the character. Every GIF below was recorded in Studio with **Requiem** (安魂曲).
 
@@ -44,7 +44,7 @@ It starts with a breath.
 
 ---
 
-[Workbench guide](web/README.md) · [Models and services](.agents/skills/live2d-maker/references/model-presets.md) · [Sample projects and credits](demos/readme.md) · [LGPL-3.0-only](LICENSE) / [Accompanying GPL text](COPYING)
+[Try Requiem locally](demos/readme.md#试玩安魂曲) · [Workbench guide](web/README.md) · [Models and services](.agents/skills/live2d-maker/references/model-presets.md) · [Sample projects and credits](demos/readme.md) · [LGPL-3.0-only](LICENSE) / [Accompanying GPL text](COPYING)
 
 ## Roadmap
 
