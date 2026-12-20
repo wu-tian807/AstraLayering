@@ -1,5 +1,15 @@
 # 更新记录
 
+## v1.0.3
+
+**原地升级时，请先停止旧版工作台服务。** 更新后重新运行 `start-workbench`，启动器会安装新增的语言组件。直接从源码启动的用户请先在仓库根目录运行 `pnpm install --frozen-lockfile`。
+
+- **中英文切换**　点击制作工作台或角色工作台顶栏的地球图标，可选择自动、简体中文或 English。切换时保留未保存的配置和当前角色状态，同一工作台的其他标签页也会同步。部分步骤详情、表单和角色工作台子面板仍显示中文。[#585](https://github.com/wu-tian807/AstraLayering/pull/585) [#587](https://github.com/wu-tian807/AstraLayering/pull/587)
+- **视频预览**　展开过程视频后才加载封面。同一版本的视频解码失败后不再反复读取。浏览器中断请求时，工作台及时关闭文件，修复了长时间预览后耗尽文件句柄、导致模型文件也无法打开的问题。角色工作台会显示具体的读取错误。[#586](https://github.com/wu-tian807/AstraLayering/pull/586)
+- **制作进度**　头部物理、下颌线等步骤在开工前就能看到各轮名称和顺序。返修和追加复核在实际派发后出现。查看旧任务时，若执行记录与当前计划不符，只显示实际完成项数，避免误报总轮数。[#583](https://github.com/wu-tian807/AstraLayering/pull/583)
+- **小窗口与产物预览**　窄屏下导航和工具栏自动换行，修复了配置页滚不到底、角色工作台右侧控件被裁切的问题。在任务页点击「全部产物」中的文件即可打开预览。[#582](https://github.com/wu-tian807/AstraLayering/pull/582)
+- **安魂曲**　中英文项目首页新增[在线试玩](https://wu-tian807.github.io/requiem-live2d/)和[模型下载](https://github.com/wu-tian807/requiem-live2d)入口。示例说明中也可以查看快捷键和模型使用条款。[#584](https://github.com/wu-tian807/AstraLayering/pull/584)
+
 ## v1.0.2
 
 - **Gemini Helium**　工作台和命令行都可以选择 `gemini-helium`，支持 `low`、`medium`、`high` 和 `xhigh` 四档思考力度。[#579](https://github.com/wu-tian807/AstraLayering/pull/579)
