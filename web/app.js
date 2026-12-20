@@ -929,7 +929,7 @@ function executionFields(run) {
    <option value="false" ${run?.standard===false?'selected':''}>保留原姿态</option>
  </select>
  <p id="task-standard-note" class="pose-detail">标准化姿态时，模型会先判断是否需要调整，必要时重绘正面站姿、眼口开合或手部位置，立绘细节也可能变化。保留原姿态时按需去背景。如果输入是同一主体的多视图，两种选项都会先融合为一张正面参考。</p>
- <label class="standard-option live-option"><div><b>自动制作九轴、五官和默认动画</b><p>需要标准化姿态。手动选择的执行范围优先。</p></div><input type="checkbox" name="live" ${run?.live?'checked':''} role="switch" aria-label="自动制作九轴、五官和默认动画" aria-describedby="task-live-note"></label><p id="task-live-note" class="live-detail" aria-live="polite"></p>
+ <label class="standard-option live-option"><div><b>自动制作九轴、五官和默认动画</b><p>阴影完成后自动依次制作头身九轴、五官和默认动画。手动选择的执行范围优先。</p></div><input type="checkbox" name="live" ${run?.live?'checked':''} role="switch" aria-label="自动制作九轴、五官和默认动画" aria-describedby="task-live-note"></label><p id="task-live-note" class="live-detail" aria-live="polite"></p>
  <label class="field-label" for="task-clothing">衣服拆分</label>
  <select id="task-clothing" name="clothingMode" aria-describedby="task-clothing-note"><option value="auto">自动判断</option><option value="off" ${run?.clothingMode==='off'?'selected':''}>关闭</option></select>
  <p id="task-clothing-note" class="dialog-note">关闭后仍照常制作人物素体，组装直接交付人物线的分层稿。${data.clothingModeLocked&&run?' 任务已启动，设置已锁定。':' 启动前可调整。'}</p>
@@ -965,9 +965,7 @@ function bindExecutionFields(form,run) {
   standard.required=!standard.disabled;
   const created=form.id==='new-task-form'&&startupLocked;
   clothingMode.disabled=created||form.id==='task-options-form'&&data.clothingModeLocked===true;
-  const standardEnabled=standard.value==='true'&&(startupLocked||!standard.disabled);
-  live.disabled=created||!standardEnabled&&!(run?.live&&live.checked);
-  if(live.disabled&&!created)live.checked=false;
+  live.disabled=created;
   let to=form.elements.to.value;
   if(!rangeEdited){
    const changed=live.checked!==(run?.live===true);
