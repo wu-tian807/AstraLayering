@@ -34,7 +34,7 @@ export async function codexGatewayPlan(settings: WorkflowEnvironment, options: C
 export async function connectCodexGateway(plan: NonNullable<Awaited<ReturnType<typeof codexGatewayPlan>>>,
   directory: string, env: NodeJS.ProcessEnv, signal: AbortSignal, observe: (event: VisualContextEvent) => Promise<void>) {
   const visual = new VisualContext({ directory: join(directory, 'visual-context'), protocol: 'responses', budget: plan.budget, observe });
-  const secrets = [env.codex_api_key, env.provider_api_key, env.OPENAI_API_KEY].filter((v): v is string => !!v);
+  const secrets = [env.codex_api_key, env.OPENAI_API_KEY].filter((v): v is string => !!v);
   const route = await modelGateway(plan.upstream, visual, signal,
     text => secrets.reduce((msg, secret) => msg.replaceAll(secret, '[redacted]'), text), plan.repair);
   return { route, config: { [plan.prefix + 'base_url']: route.url, [plan.prefix + 'supports_websockets']: false } };

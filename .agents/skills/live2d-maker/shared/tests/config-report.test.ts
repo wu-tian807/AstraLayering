@@ -8,7 +8,7 @@ import { configurationReport } from '../harness/config-report.ts';
 test('effective configuration reports environment overrides, fallbacks and disabled/enabled compaction without exposing credentials or rewriting files', async t => {
   const directory = await mkdtemp(join(tmpdir(), 'layering-config-report-'));
   t.after(() => rm(directory, { recursive: true, force: true }));
-  const source = 'custom_provider=true\nprovider_base_url=https://example.test/v1\nprovider_api_key=SECRET_PROVIDER\ngoogle_image_base_url=https://example.test/v1beta\ngoogle_image_api_key=SECRET_IMAGE\nimage_compact_threshold=\npart_groups_agent_model=gpt-6.1-sol-low\n';
+  const source = 'codex_base_url=https://example.test/v1\ncodex_api_key=SECRET_PROVIDER\ngoogle_image_base_url=https://example.test/v1beta\ngoogle_image_api_key=SECRET_IMAGE\nimage_compact_threshold=\npart_groups_agent_model=gpt-6.1-sol-low\n';
   await writeFile(join(directory, '.env'), source);
   const disabled = configurationReport({}, directory);
   assert.deepEqual(disabled.codex.imageCompaction, { enabled: false, threshold: null, bytes: null });
@@ -21,6 +21,6 @@ test('effective configuration reports environment overrides, fallbacks and disab
   assert.deepEqual(enabled.imageApis.google, { configured: true, protocol: 'gemini' });
   assert.doesNotMatch(JSON.stringify(enabled), /SECRET_PROVIDER|SECRET_IMAGE/);
   assert.equal(enabled.providers.codex.credentialsConfigured, true);
-  assert.equal(enabled.providers.codex.sources.apiKey, 'provider_api_key');
+  assert.equal(enabled.providers.codex.sources.apiKey, 'codex_api_key');
   assert.equal(await readFile(join(directory, '.env'), 'utf8'), source);
 });

@@ -23,6 +23,10 @@ export function configurationSources(file: NodeJS.ProcessEnv, environment: NodeJ
     }
   }
   const effective = layers.reduceRight<NodeJS.ProcessEnv>((env, [, values]) => ({ ...env, ...values }), environment);
+  // Retired project settings must not reach a child CLI even through an old .env.
+  for (const key of ['custom_provider', 'provider_api_key', 'provider_base_url', 'image_api_key', 'image_base_url', 'image_model', 'high_model', 'medium_model']) {
+    delete effective[key];
+  }
   return { select, file: local, defaults, effective };
 }
 

@@ -2,6 +2,48 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createEnvEditor } from '../env-editor.js';
 
+test('model fields distinguish saved and previewed values, and lock both startup controls', async t => {
+  const original=Object.getOwnPropertyDescriptor(globalThis,'document');
+  const key='part_draw_agent_model', locked='assembly_agent_model';
+  const input={dataset:{envModel:key},value:'',oninput:()=>{}};
+  const effort={value:'medium',innerHTML:''};
+  const preview={onclick:async()=>{}}, save={onclick:async()=>{}};
+  const controls:Record<string,unknown>={
+    '[data-env-preview]':preview,'[data-env-save]':save,[`[data-env-effort="${key}"]`]:effort,
+  };
+  Object.defineProperty(globalThis,'document',{configurable:true,value:{
+    querySelector:(selector:string)=>controls[selector]??null,
+    querySelectorAll:(selector:string)=>selector==='[data-env-model]'?[input]:[],
+  }});
+  t.after(()=>original?Object.defineProperty(globalThis,'document',original):Reflect.deleteProperty(globalThis,'document'));
+  const fallback='gpt-6.3-astra-medium';
+  const report=(value='')=>({
+    cli:{},issues:[],models:[],efforts:['medium','high'],preview:'',revision:'revision',
+    fields:[
+      {key,section:'llm',type:'model',value,fallback,effective:value||fallback,source:value?'file':'default'},
+      {key:locked,section:'llm',type:'model',value:'gpt-6-astra-low',fallback,effective:'gpt-6.3-astra-high',source:'environment',overridden:true},
+    ],
+  });
+  const editor=createEnvEditor({get:async()=>report(),post:async(_path,body)=>report(body.changes[key]),
+    toast:()=>{},render:()=>{}});
+  await editor.load();editor.bind();
+  const initial=editor.view();
+  for(const attr of ['data-env-model','data-env-effort']){
+    assert.match(initial,new RegExp(attr+'="'+locked+'"[^>]*disabled'));
+    assert.doesNotMatch(initial,new RegExp(attr+'="'+key+'"[^>]*disabled'));
+  }
+  assert.ok(initial.includes('data-env-current>gpt-6.3-astra-high<'));
+  input.value='gpt-6-astra';input.oninput();await preview.onclick();
+  assert.ok(editor.view().includes('data-env-current>'+fallback+'<'));
+  assert.match(editor.view(),/data-env-after>.*gpt-6-astra-medium/);
+  input.value='';input.oninput();
+  assert.doesNotMatch(editor.view(),/data-env-after/);
+  input.value='gpt-6-astra';input.oninput();await save.onclick();
+  assert.ok(editor.view().includes('data-env-current>gpt-6-astra-medium<'));
+  assert.ok(editor.view().includes('data-env-default>'+fallback+'<'));
+  assert.doesNotMatch(editor.view(),/data-env-after/);
+});
+
 test('repeated workbench renders keep one preview/save action and enable discard immediately', async t => {
   class Control {
     dataset:Record<string,string>={}; value=''; textContent=''; disabled=false; tagName='INPUT'; scrollTop=0;

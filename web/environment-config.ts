@@ -5,15 +5,15 @@ import { parseEnv, promisify } from 'node:util';
 import { execFile } from 'node:child_process';
 import { cliExecutable } from '../.agents/skills/live2d-maker/shared/agents/cli.ts';
 import { workflowsDirectory } from '../.agents/skills/live2d-maker/shared/paths.ts';
-import { modelHarness, modelHarnesses, modelSlots, modelSlotKey, isModelSlotKey, defaultImageModelKey, imageModelKey, resolveModelDefaults, resolveImageDefaults, imageSteps, isPartOutlineImageStep, imageModelProviders, modelReasoningEfforts, reasoningEfforts, stepModelSlots, type AgentStep, type Harness, type ModelSlot } from '../.agents/skills/live2d-maker/shared/agents/models.ts';
-import { configuredDefaultImage, configuredModel, openAIImageConnection, parseWorkflowEnvironment, type WorkflowEnvironment } from '../.agents/skills/live2d-maker/shared/harness/environment.ts';
+import { modelHarness, modelHarnesses, modelSlots, modelSlotKey, defaultImageModelKey, imageModelKey, resolveModelDefaults, resolveImageDefaults, imageSteps, isPartOutlineImageStep, imageModelProviders, modelReasoningEfforts, reasoningEfforts, stepModelSlots, type AgentStep, type Harness, type ModelSlot } from '../.agents/skills/live2d-maker/shared/agents/models.ts';
+import { parseWorkflowEnvironment, type WorkflowEnvironment } from '../.agents/skills/live2d-maker/shared/harness/environment.ts';
 import { validateImageSelection } from '../.agents/skills/live2d-maker/shared/agents/images.ts';
 import { validateProviderModel } from '../.agents/skills/live2d-maker/shared/agents/providers.ts';
 import { validateAgvBudget } from '../.agents/skills/live2d-maker/shared/agents/agv-gateway.ts';
 import { videoModels, videoProviders } from '../.agents/skills/live2d-maker/shared/video.ts';
 import { nativeAuthentication } from './environment-auth.ts';
 import { parseModelPatterns, modelPatternMatches } from '../.agents/skills/live2d-maker/shared/model-patterns.js';
-import { configurationSources, videoFields } from '../.agents/skills/live2d-maker/shared/configuration-sources.ts';
+import { configurationSources, scalarConfigurationKeys, videoFields } from '../.agents/skills/live2d-maker/shared/configuration-sources.ts';
 import { readDefaultConfiguration } from '../.agents/skills/live2d-maker/shared/default-configuration.ts';
 
 const envValues = (source: string) => parseEnv(source) as Record<string,string>;
@@ -48,7 +48,7 @@ const scalarDescriptions: Record<string,{label?:string;hint:string}> = {
   google_image_models:{label:'Nano 生图模型匹配规则',hint:'逗号分隔，支持 *；追加到默认规则。'},
   video_base_url:{label:'视频服务地址',hint:'火山地址通常以 /api/v3 结尾，OpenRouter 和兼容接口通常以 /v1 结尾，MiniMax 官方填写根地址。'},
   video_api_key:{label:'视频服务 API 密钥',hint:'调用参考视频服务的密钥，需与视频服务地址一起填写。'},
-  nine_axis_view_video_model:{label:'头部九轴参考视频模型',hint:'将角色正面图生成为转头参考视频时使用的模型。'},
+  nine_axis_view_video_model:{label:'头部九轴参考视频模型',hint:'支持 MiniMax H3、Seedance 2.x 等首帧图生视频模型。可选预设或直接填写服务商要求的完整模型 ID。'},
   DISPLAY:{label:'X11 显示地址',hint:'Linux 下 Krita 连接的 X11 显示服务，例如 :0；通常留空，使用启动环境的设置。'},
   WAYLAND_DISPLAY:{label:'Wayland 显示连接',hint:'Linux 下 Krita 使用的 Wayland 显示连接，例如 wayland-0；通常留空，使用启动环境的设置。'},
   QT_QPA_PLATFORM:{label:'Qt 图形后端',hint:'指定 Krita 的 Qt 图形后端，例如 xcb 或 wayland；通常留空，由桌面环境决定。'},
@@ -83,15 +83,13 @@ function scalarFields(defaults: Record<string,string>): Field[] {
   };
   Object.assign(labels,{video_base_url:'视频服务地址',video_api_key:'视频服务 API 密钥',nine_axis_view_video_model:'头部九轴参考视频模型'});
   choices.video_provider=[...videoProviders];
-  for (const key of Object.keys(defaults)) {
-    if(key==='codex_path'||key==='layering_codex_path')continue;
-    if (result.some(f=>f.key===key)||isModelSlotKey(key)||key.endsWith('_image_model')||key==='image_model') continue;
+  for (const key of scalarConfigurationKeys) {
+    if (result.some(f=>f.key===key)) continue;
     const boolean = /deduplicate$|codex_repair_sse$|slow_response_redirect$|update_check$/.test(key);
     const type = key==='nine_axis_view_video_model'?'video':secretKey(key)?'secret':choices[key]?'select':boolean?'boolean':/compact_threshold$|compact_mib$|_max_instances$/.test(key)?'number':'text';
     const video=videoFields.includes(key);
     result.push({ key,label:labels[key]??key.replaceAll('_',' '), section:video?(key==='nine_axis_view_video_model'?'video':'video-api'):connectionKeys.has(key)?'connection':key.includes('compact')||key.includes('deduplicate')?'budget':key.includes('_image_')?'image-api':'advanced',type,options:choices[key],...(optionLabels[key]?{optionLabels:optionLabels[key]}:{}),...(key==='video_api_key'?{hint:'填写视频服务的 API 密钥'}:{}) });
   }
-  for(const [key,label] of Object.entries({DISPLAY:'Linux 显示入口 DISPLAY',WAYLAND_DISPLAY:'Wayland 显示入口',QT_QPA_PLATFORM:'Qt 显示方式'})) if(!result.some(field=>field.key===key))result.push({key,label,section:'advanced',type:'text'});
   for (const field of result) {
     field.fallback = field.type === 'secret' ? undefined : defaults[field.key];
     Object.assign(field,scalarDescriptions[field.key]);
@@ -163,7 +161,7 @@ export function createEnvironmentConfig({directory=workflowsDirectory, env=proce
     for (const step of imageSteps()) {
       const key = imageModelKey(step), standard = key === 'part_standardize_image_model';
       imageFields.set(key, { key, label: standard ? images.part_standardize : images[step] ?? step, section: 'image',
-        type: 'image', fallback: defaults[key] ?? '',
+        type: 'image', fallback: imageDefaults.steps[step] ?? '',
         ...(standard ? { hint: '多视图融合、姿态调整和去背景共用；留空继承默认生图模型。' } : {}),
         ...(isPartOutlineImageStep(step) ? { hint: '留空继承默认生图模型。codex-native 要求 Codex + GPT 走 ChatGPT 订阅，agy-native 要求 Antigravity + Gemini 走订阅；API 版 Nano Banana 3 支持 Vertex ADC。' } : {}) });
     }
@@ -189,10 +187,14 @@ export function createEnvironmentConfig({directory=workflowsDirectory, env=proce
       return [harness,{mode:auth.kind==='api'?'cli-api':auth.kind==='unknown'?'cli':auth.kind,login:auth.kind,configured:auth.configured,source,sourceKey:auth.sourceKey}];
     })));
     const effective:Record<string,string>={},selectedSources:Record<string,string|undefined>={};
-    const openai = openAIImageConnection(sources);
-    selectedSources.openai_image_base_url = openai.baseUrl?.key;
-    selectedSources.openai_image_api_key = openai.apiKey?.key;
     selectedSources.codex_home = sources.select(['codex_home', 'CODEX_HOME'])?.key;
+    const globalImage = sources.select([defaultImageModelKey]);
+    for(const step of imageSteps()) {
+      const key=imageModelKey(step);
+      if(settings) effective[key]=settings.stepImages[step]??'';
+      // Keep inheritance visible even while another field has a parse error.
+      if(!sources.select([key]) && (globalImage || !defaults[key]?.trim())) selectedSources[key]=defaultImageModelKey;
+    }
     if(settings) {
       try { validateAgvBudget(settings.env, !!settings.agvAdc); }
       catch (error) {
@@ -204,15 +206,6 @@ export function createEnvironmentConfig({directory=workflowsDirectory, env=proce
       }
       for(const [step,slot] of Object.entries(stepModelSlots)) {
         const m=settings.stepModels[step as AgentStep],key=modelSlotKey(slot);effective[key]=`${m.model}-${m.effort}`;
-        selectedSources[key]=configuredModel(sources,slot)?.key;
-      }
-      const globalImage = configuredDefaultImage(sources, defaults.image_model);
-      effective[defaultImageModelKey] = globalImage?.value ?? defaults[defaultImageModelKey];
-      selectedSources[defaultImageModelKey] = globalImage?.key;
-      for(const step of imageSteps()) {
-        const key=imageModelKey(step);
-        effective[key]=settings.stepImages[step]??'';
-        selectedSources[key]=sources.select([key])?.key ?? selectedSources[defaultImageModelKey];
       }
       for (const step of imageSteps()) {
         const agent = settings.stepModels[step];
@@ -267,13 +260,16 @@ export function createEnvironmentConfig({directory=workflowsDirectory, env=proce
           if(match[2]==='api_key'){source=connection.source;sourceKey=connection.sourceKey;}
           if(match[2]==='base_url')source='cli';
         }
-        const effectiveConfigured=inheritedCredential?!!connection?.configured:typeof providerValue==='string'?!!providerValue.trim():!!selected || !!defaults[field.key]?.trim();
+        const inheritedImage=sourceKey===defaultImageModelKey && field.key!==sourceKey;
+        const effectiveConfigured=inheritedCredential?!!connection?.configured:typeof providerValue==='string'?!!providerValue.trim():!!selected || !!(field.fallback ?? defaults[field.key])?.trim();
         const secret = field.type === 'secret';
         const resolved = Array.isArray(providerValue) ? providerValue.join(',') : typeof providerValue === 'string' ? providerValue : undefined;
         return {
           ...field, issue: fieldIssues.get(field.key), secret, value: secret ? '' : values[field.key] ?? '', configured: !!values[field.key], effectiveConfigured,
           effective: secret ? undefined : effective[field.key] ?? resolved ?? selected?.value ?? field.fallback ?? '',
-          source, sourceKey, overridden: source === 'environment', connectionMode: connection?.mode,
+          source, sourceKey, connectionMode: connection?.mode,
+          // A step can override an inherited global image model, even when the global is locked.
+          overridden: source === 'environment' && !inheritedCredential && !inheritedImage,
         };
       }),
       providers:settings?.providers&&Object.fromEntries(Object.entries(settings.providers).map(([h,p])=>[h,{...p,apiKey:undefined,configured:!!p.apiKey}])),

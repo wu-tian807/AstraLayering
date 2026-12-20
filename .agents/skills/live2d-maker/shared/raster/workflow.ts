@@ -96,8 +96,8 @@ export async function runWorkflow<Input>(section: KritaSection<Input>, options: 
   const declared = dependencies.steps ?? section.steps;
   const range = resolveStepRange(declared.map(step => step.id), options.selection);
   const definitions = declared.map(step => ({ ...step,
-    ...(step.modelStep ? environment.stepModels[step.modelStep] : step.modelTier ? environment.models[step.modelTier] : {}),
-    ...(step.review ? { review: { ...step.review, ...(step.review.modelStep ? environment.stepModels[step.review.modelStep] : step.review.modelTier ? environment.models[step.review.modelTier] : {}) } } : {}),
+    ...(step.modelStep ? environment.stepModels[step.modelStep] : {}),
+    ...(step.review ? { review: { ...step.review, ...(step.review.modelStep ? environment.stepModels[step.review.modelStep] : {}) } } : {}),
   })).map(step => {
     if (includesStep(range, step.id) && (!step.model || !step.effort || step.review && (!step.review.model || !step.review.effort))) {
       throw new Error(`${step.id} 缺少模型配置`);

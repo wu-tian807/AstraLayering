@@ -80,20 +80,20 @@ test('uniform fields map to each CLI without modifying the caller or embedding k
 });
 
 test('connection precedence is startup unified, startup alias, file unified, file alias', async t => {
-  const aliases: Record<Harness, [string, string]> = {
-    codex: ['provider_api_key', 'provider_base_url'],claude: ['ANTHROPIC_API_KEY', 'ANTHROPIC_BASE_URL'],agv: ['AGY_LLM_GATEWAY_API_KEY', 'AGY_LLM_GATEWAY_URL'],
+  const aliases: Record<Exclude<Harness, 'codex'>, [string, string]> = {
+    claude: ['ANTHROPIC_API_KEY', 'ANTHROPIC_BASE_URL'],agv: ['AGY_LLM_GATEWAY_API_KEY', 'AGY_LLM_GATEWAY_URL'],
   };
-  for (const harness of ['codex', 'claude', 'agv'] as const) {
+  for (const harness of ['claude', 'agv'] as const) {
     const root=await fixture(t),prefix=`${harness}_`,[aliasKey,aliasUrl]=aliases[harness];
-    const source=`custom_provider=${harness==='codex'?'true':'false'}\n${prefix}api_key=FILE_UNIFIED\n${prefix}base_url=https://file-unified.test/v1\n${aliasKey}=FILE_ALIAS\n${aliasUrl}=https://file-alias.test/v1\n`;
-    const startup:NodeJS.ProcessEnv={custom_provider:harness==='codex'?'true':'false',[prefix+'api_key']:'STARTUP_UNIFIED',[prefix+'base_url']:'https://startup.test/v1',[aliasKey]:'STARTUP_ALIAS',[aliasUrl]:'https://startup-alias.test/v1'};
+    const source=`${prefix}api_key=FILE_UNIFIED\n${prefix}base_url=https://file-unified.test/v1\n${aliasKey}=FILE_ALIAS\n${aliasUrl}=https://file-alias.test/v1\n`;
+    const startup:NodeJS.ProcessEnv={[prefix+'api_key']:'STARTUP_UNIFIED',[prefix+'base_url']:'https://startup.test/v1',[aliasKey]:'STARTUP_ALIAS',[aliasUrl]:'https://startup-alias.test/v1'};
     await writeFile(join(root,'.env'),source);
     const check = (key: string, url: string, sourceKey: string) => {
       const settings = loadWorkflowEnvironment(startup, root), provider = settings.providers![harness];
       assert.equal(provider.apiKey, key);
       assert.equal(provider.baseUrl, url);
       assert.equal(provider.sources.apiKey, sourceKey);
-      assert.equal(settings.env[harness === 'codex' ? 'codex_api_key' : aliasKey], key);
+      assert.equal(settings.env[aliasKey], key);
     };
     check('STARTUP_UNIFIED', 'https://startup.test/v1', prefix+'api_key');
     startup[prefix+'api_key']=' '; startup[prefix+'base_url']='';
@@ -103,11 +103,27 @@ test('connection precedence is startup unified, startup alias, file unified, fil
     await writeFile(join(root,'.env'),source.replace('FILE_UNIFIED','').replace('https://file-unified.test/v1',''));
     check('FILE_ALIAS', 'https://file-alias.test/v1', aliasKey);
   }
-  const root=await fixture(t);
-  const disabled=loadWorkflowEnvironment({custom_provider:'false',provider_api_key:'unused',provider_base_url:'https://unused.test/v1'},root);
-  assert.deepEqual(disabled.codex.config,{});assert.equal(disabled.providers!.codex.apiKey,undefined);
-  const legacy=loadWorkflowEnvironment({custom_provider:'true',provider_api_key:'fixture',provider_base_url:'https://legacy.test/v1'},root);
-  assert.equal(legacy.providers!.codex.connection,'legacy');assert.equal((legacy.codex.config!.model_providers as any).custom.env_key,'provider_api_key');
+});
+
+test('retired project keys cannot configure Codex or image generation or enter the CLI environment', async t => {
+  const root = await fixture(t);
+  const retired = { custom_provider:'true', provider_api_key:'old-chat', provider_base_url:'https://old.test/v1',
+    image_api_key:'old-image', image_base_url:'https://old.test/v1', image_model:'gpt-image-2.5-flare' };
+  const file = Object.entries(retired).map(([key,value]) => key+'='+value).join('\n');
+  await writeFile(join(root,'.env'),file);
+  const settings = loadWorkflowEnvironment({},root);
+  assert.equal(settings.providers!.codex.connection,'inherited');
+  assert.deepEqual(settings.codex.config,{});
+  assert.equal(settings.stepImages.part_outline,'codex-native');
+  assert.equal(settings.imageApis.openai,undefined);
+  for(const key of Object.keys(retired)) assert.equal(settings.env[key],undefined);
+  assert.equal(await readFile(join(root,'.env'),'utf8'),file);
+  await writeFile(join(root,'.env'),'codex_api_key=new-chat\ncodex_base_url=https://new.test/v1\n');
+  const current = loadWorkflowEnvironment(retired,root);
+  assert.equal(current.providers!.codex.apiKey,'new-chat');
+  assert.equal(current.providers!.codex.baseUrl,'https://new.test/v1');
+  assert.equal(current.imageApis.openai,undefined);
+  for(const key of Object.keys(retired)) assert.equal(current.env[key],undefined);
 });
 
 test('reject unsupported protocols, malformed lists and unusable explicit connections before requests', async t => {

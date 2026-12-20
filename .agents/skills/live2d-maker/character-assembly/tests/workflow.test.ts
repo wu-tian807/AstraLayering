@@ -114,10 +114,10 @@ test('提交前断开后恢复只补交付，不重新调用画师', async t => 
   assert.equal(await readFile(join(f.task, 'character.kra'), 'utf8'), 'assembled');
 });
 
-test('medium 从环境配置读取，不使用 high 配置或上游绘制 thread', async t => {
+test('组装使用独立的模型配置和会话', async t => {
   const f = await fixture(t);
   const environment = loadWorkflowEnvironment({
-    medium_model: 'gpt-6.1-sol-high', high_model: 'gpt-6-astra-xhigh',
+    assembly_agent_model: 'gpt-6.1-sol-high', raster_step01_agent_model: 'gpt-6-astra-xhigh',
   }, f.root);
   await f.managed.run(() => runWorkflow(f.options, { ...f.deps, environment, agent: async request => {
     assert.equal(request.model, 'gpt-6.1-sol'); assert.equal(request.effort, 'high');

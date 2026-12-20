@@ -6,7 +6,7 @@ import { AgentLog } from '../harness/agent-log.ts';
 import { AgentCallError, AgentRuntime, withAgentToolScope, retryDelays, interruptedTaskPrompt, recoverableAgentError, retryableAgentError, type AgentRetry, type RecoverableAgentError } from './runtime.ts';
 import { createFunctionToolSession } from '../codex/tool-agent.ts';
 import type { FunctionTool } from '../harness/function-tools.ts';
-import { isContourImageStep, parseAgentModel, type AgentStep, type AgentModel } from './models.ts';
+import { isContourImageStep, type AgentStep, type AgentModel } from './models.ts';
 import { validateProviderModel } from './providers.ts';
 import { runCliTask } from './cli.ts';
 import { imageGenerationTool, imageGenerationToolName, validateImageSelection } from './images.ts';
@@ -225,7 +225,7 @@ export class AgentDispatcher {
           // provider. Model selection and old caller flags cannot grant access.
           const settings = this.options.environment!;
           const selected = this.options.selectedModel || (original.step ? settings.stepModels[original.step]
-            : parseAgentModel(`${settings.models.medium.model}-${settings.models.medium.effort}`, '默认模型'));
+            : settings.unscopedModel);
           validateProviderModel(settings.providers, selected, original.step ?? original.name);
           if (original.step) {
             const step = original.step;

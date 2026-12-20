@@ -3,7 +3,7 @@ import type { ConfigurationSources } from '../configuration-sources.ts';
 import { parseModelPatterns, modelPatternMatches } from './model-patterns.ts';
 
 export type HarnessProvider = {
-  connection: 'unified' | 'legacy' | 'inherited' | 'vertex-adc';
+  connection: 'unified' | 'inherited' | 'vertex-adc';
   issue?: string;
   apiKey?: string;
   baseUrl?: string;
@@ -15,7 +15,7 @@ export type HarnessProviders = Record<Harness, HarnessProvider>;
 
 const agvProtocols = ['genai', 'openai'] as const;
 const aliases = {
-  codex: { api_key: ['provider_api_key'], base_url: ['provider_base_url'], models: [], protocol: [] },
+  codex: { api_key: [], base_url: [], models: [], protocol: [] },
   claude: { api_key: ['ANTHROPIC_API_KEY'], base_url: ['ANTHROPIC_BASE_URL'], models: [], protocol: [] },
   agv: { api_key: ['AGY_LLM_GATEWAY_API_KEY'], base_url: ['AGY_LLM_GATEWAY_URL'],
     models: ['AGY_LLM_GATEWAY_MODELS'], protocol: ['AGY_LLM_GATEWAY_WIRE_PROTOCOL'] },
@@ -34,7 +34,7 @@ export function parseProviderModels(value: string, name: string): string[] {
 }
 
 export function resolveHarnessProviders({ select, defaults }: ConfigurationSources,
-  effective: Record<string, string>, legacyCodex: boolean): HarnessProviders {
+  effective: Record<string, string>): HarnessProviders {
   const providers = {} as HarnessProviders;
   for (const harness of ['codex', 'claude', 'agv'] as const) {
     const prefix = `${harness}_`;
@@ -45,9 +45,8 @@ export function resolveHarnessProviders({ select, defaults }: ConfigurationSourc
     const explicitUrl = select([urlName]);
     const unifiedConnection = !useAdc && (!!select([keyName]) ||
       (!!explicitUrl && explicitUrl.value !== defaults[urlName]?.trim()));
-    const old = harness === 'codex' && !legacyCodex && !unifiedConnection ? undefined : aliases[harness];
-    const key = useAdc ? undefined : select([keyName, ...(old?.api_key ?? [])]);
-    const url = key || unifiedConnection ? select([urlName, ...(old?.base_url ?? [])]) : undefined;
+    const key = useAdc ? undefined : select([keyName, ...aliases[harness].api_key]);
+    const url = key || unifiedConnection ? select([urlName, ...aliases[harness].base_url]) : undefined;
     const models = select([`${prefix}models`, ...aliases[harness].models]);
     const modelRules=[...new Set([...parseProviderModels(defaults[`${prefix}models`]||'',`${prefix}models`),...parseProviderModels(models?.value||'',models?.key||`${prefix}models`)])];
     if (url) validateApiUrl(url.value, url.key);
@@ -57,9 +56,7 @@ export function resolveHarnessProviders({ select, defaults }: ConfigurationSourc
     }
     // Keep incomplete connections distinct from inherited login. Reject them
     // when a selected step uses the harness, before any CLI request.
-    const legacy = harness === 'codex' && legacyCodex && !unifiedConnection;
     let issue: string | undefined;
-    if (legacy && (!key || !url)) issue = '启用自定义 provider 需要填写 provider_base_url 和 provider_api_key。';
     if (unifiedConnection) {
       const missing = [!key && keyName, !url && urlName, harness === 'agv' && !protocol && 'agv_protocol'].filter(Boolean);
       if (missing.length) issue = `${harness} 自定义网关缺少 ${missing.join('、')}。请补齐连接配置或清空连接字段以复用已有登录。`;
@@ -68,7 +65,7 @@ export function resolveHarnessProviders({ select, defaults }: ConfigurationSourc
     const selectedProtocol = harness === 'agv' ? protocol?.value
       : harness === 'codex' ? 'responses' : unifiedConnection ? 'anthropic' : undefined;
     const provider: HarnessProvider = {
-      connection: useAdc ? 'vertex-adc' : unifiedConnection ? 'unified' : harness === 'codex' && legacyCodex ? 'legacy' : 'inherited',
+      connection: useAdc ? 'vertex-adc' : unifiedConnection ? 'unified' : 'inherited',
       ...(issue ? { issue } : {}),
       ...(key ? { apiKey: key.value } : {}), ...(baseUrl ? { baseUrl } : {}),
       ...(modelRules.length ? { models:modelRules } : {}),

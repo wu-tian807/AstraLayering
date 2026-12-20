@@ -92,20 +92,19 @@ test('blank video defaults have no code fallback and are required only when usin
   assert.equal(requireVideoApi(loadWorkflowEnvironment(connection, root)).model, 'custom-video');
 });
 
-test('the skill template drives missing .env, missing role keys, legacy tiers and image defaults on each load', async t => {
+test('the skill template drives missing .env, missing role keys, standalone agents and image defaults on each load', async t => {
   const root=await fixture(t);
   let template=await readFile(templateUrl,'utf8');
   for(const slot of modelSlots)template=replace(template,modelSlotKey(slot),'gpt-6-astra-high');
   template=replace(template,'default_image_model','gpt-image-2.5-flare');
   template=replace(template,'part_base_subject_image_model','gemini-nano-banana-2.1');
-  template=replace(template,'image_model','gpt-image-2.5-flare');
   template=replace(template,'google_image_protocol','openai');
   await writeFile(join(root,'example.env'),template);
   const first=loadWorkflowEnvironment({},root);
   for(const step of Object.keys(stepModelSlots) as (keyof typeof stepModelSlots)[]) {
     assert.equal(first.stepModels[step].model,'gpt-6-astra');assert.equal(first.stepModels[step].effort,'high');
   }
-  assert.deepEqual(first.models,{medium:{model:'gpt-6-astra',effort:'high'},high:{model:'gpt-6-astra',effort:'high'}});
+  assert.deepEqual(first.unscopedModel,first.stepModels.part_outline);
   for(const step of imageSteps())assert.equal(first.stepImages[step],
     step==='part_base_subject'?'gemini-nano-banana-2.1':'gpt-image-2.5-flare');
   await assert.rejects(access(join(root,'.env')),{code:'ENOENT'});
@@ -119,7 +118,7 @@ test('the skill template drives missing .env, missing role keys, legacy tiers an
   await writeFile(join(root,'.env'),'# partial config\nshadow_agent_model=gpt-6.1-sol-medium\n');
   template=replace(template,'preparation_agent_model','gpt-6.1-sol-xhigh');
   await writeFile(join(root,'example.env'),template);
-  const updated=loadWorkflowEnvironment({image_base_url:'https://images.example/v1',image_api_key:'fixture',google_image_base_url:'https://images.example/v1',google_image_api_key:'fixture'},root);
+  const updated=loadWorkflowEnvironment({openai_image_base_url:'https://images.example/v1',openai_image_api_key:'fixture',google_image_base_url:'https://images.example/v1',google_image_api_key:'fixture'},root);
   assert.equal(updated.stepModels.part_standardize.effort,'xhigh');
   assert.equal(updated.stepModels.shadow_mask.effort,'medium');
   assert.equal(updated.stepImages.part_simplify,'gpt-image-2.5-flare');
