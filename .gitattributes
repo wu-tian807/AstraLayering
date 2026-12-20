@@ -60,6 +60,7 @@ sam_veirfy/outputs/** -text whitespace=blank-at-eol,blank-at-eof,space-before-ta
 /prompt.txt export-ignore
 /demos export-ignore
 /showcase export-ignore
+/readme.en.md export-ignore
 /web/tests export-ignore
 /.agents/skills/live2d-maker/**/tests export-ignore
 # Preserve the full runtime manifest, including third-party packages such as NumPy.
