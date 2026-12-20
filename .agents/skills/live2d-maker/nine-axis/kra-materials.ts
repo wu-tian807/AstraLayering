@@ -5,12 +5,11 @@ import sharp from 'sharp';
 import { kraContents, kraLayers } from '../shadow/delivery.ts';
 import { assertRegularKraFile } from '../shared/kra-paths.ts';
 import { layerPartName } from '../shared/layer-names.ts';
-import { BridgeError, submitJob, type BridgeResult } from '../shared/krita/bridge/client.mjs';
 import type { SectionKrita } from '../shared/krita/section-krita.ts';
 import { lattice, validateHeadNineAxis, type HeadDeformer } from '../shared/nine-axis-model.js';
 import { headMaterialSelection, savedLayerVisible, type MaterialSelection, type ProjectionBinding } from './materials.ts';
 import { modelDocument, withDocument } from './source.ts';
-import { prepareKritaBridge } from '../shared/krita/prepare-bridge.ts';
+import { submitReadOnlyJob, type ReadOnlyJobServices } from '../shared/krita/prepare-bridge.ts';
 import { normalizeUuid, readOptionalJson, sha256 } from './internal.ts';
 import type { Built } from './legacy-head-geometry.ts';
 
@@ -130,10 +129,8 @@ export function buildPaintStack(layers: ReturnType<typeof kraLayers>, doc: Built
  * document: the saved KRA revision is the reproducible source of this preview. */
 export function nativeMaterialExport(
   krita: () => Promise<SectionKrita>,
-  dependencies: { prepare?: typeof prepareKritaBridge; submit?: typeof submitJob } = {},
+  dependencies: ReadOnlyJobServices = {},
 ): MaterialExport {
-  const prepare = dependencies.prepare ?? prepareKritaBridge;
-  const submit = dependencies.submit ?? submitJob;
   return async (document, directory, rows, shadows, signal) => {
     const instance = await krita();
     const script = join(directory, 'export.py');
@@ -210,21 +207,7 @@ finally:
     doc.close()
 result = exported
 `);
-    let failedBridge = instance.bridge;
-    const run = async (): Promise<BridgeResult> => {
-      await prepare(instance, signal);
-      failedBridge = instance.bridge;
-      return submit(instance.bridge!, script, { signal });
-    };
-    let reply: BridgeResult;
-    try {
-      reply = await run();
-    } catch (error) {
-      // Read-only derived export can safely recover once from a hung or exited Krita.
-      if (!(error instanceof BridgeError) || signal?.aborted) throw error;
-      await instance.restart(signal, { ifBridge: failedBridge ?? instance.bridge ?? null });
-      reply = await run();
-    }
+    const reply = await submitReadOnlyJob(instance, script, signal, { ...dependencies, dedicated: true });
     if (!reply.ok || !Array.isArray(reply.result)) throw Error('九轴 KRA 图层导出失败：' + (reply.error || reply.stderr || JSON.stringify(reply.hints)));
     return reply.result as Exported[];
   };

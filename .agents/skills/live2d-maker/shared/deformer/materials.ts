@@ -7,7 +7,7 @@ import { unzipSync, strFromU8 } from 'fflate';
 import { kraLayers } from '../kra-catalog.ts';
 import { parseXml } from '../xml.ts';
 import { SectionKrita } from '../krita/section-krita.ts';
-import { submitJob } from '../krita/bridge/client.mjs';
+import { submitReadOnlyJob } from '../krita/prepare-bridge.ts';
 import { fromTaskPath, safeTaskPath } from '../task-paths.ts';
 import { shadowBindingsPath } from '../../nine-axis/angle-artwork.ts';
 import type { Bbox, KraLayerSnapshot, Vec2 } from './types.js';
@@ -150,6 +150,7 @@ export function createKritaRigExporter(
   executable: () => string | undefined,
   onInstance: (instance: SectionKrita | undefined) => void,
   sectionKrita?: SectionKrita,
+  signal?: AbortSignal,
 ): RigLayerExporter {
   return async (kraPath, cacheDir, layers) => {
     const exe = executable();
@@ -220,10 +221,7 @@ finally:
     doc.setModified(False)
     doc.close()
 `, 'utf8');
-      await instance.reserve();
-      const status = await instance.start();
-      if (!status.bridge) throw Error('Krita 桥接服务未就绪');
-      const result = await submitJob(status.bridge, script);
+      const result = await submitReadOnlyJob(instance, script, signal, { dedicated: !sectionKrita });
       if (!result.ok) throw Error(result.error || 'Krita 图层导出失败');
       const raw = JSON.parse(await readFile(outputJson, 'utf8')) as { uuid: string; file: string; bbox: Bbox }[];
       await rm(script, { force: true });
@@ -237,6 +235,7 @@ finally:
 }
 
 export interface RigMaterialOptions {
+  signal?: AbortSignal;
   kraPath?: string;
   upstreamStepDirs?: readonly string[];
   exporter?: RigLayerExporter;
@@ -316,7 +315,7 @@ export async function loadRigMaterials(taskRoot: string, directory: string, opti
       try {
         cached = await readManifest();
         if (!cached) {
-          const exporter = options.exporter ?? createKritaRigExporter(root, () => options.krita, () => {});
+          const exporter = options.exporter ?? createKritaRigExporter(root, () => options.krita, () => {}, undefined, options.signal);
           const exported = await exporter(kraAbs, cacheDir, parsedLayers);
           cached = exported.map(item => {
             const file = relative(cacheDir, item.file);

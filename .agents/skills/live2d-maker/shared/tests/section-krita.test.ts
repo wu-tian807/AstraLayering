@@ -6,15 +6,22 @@ import { join } from 'node:path';
 import { SectionKrita, kritaLimit, kritaSlotsInUse, readKritaRecord } from '../krita/section-krita.ts';
 import { BridgeError, submitJob } from '../krita/bridge/client.mjs';
 import { createKritaTool } from '../krita/tool.ts';
+import { submitReadOnlyJob } from '../krita/prepare-bridge.ts';
 import { nodeExecutables } from '../../clothing-part-layering/tests/node-executables.ts';
 import type { TestContext } from 'node:test';
 
 // Speaks the bridge protocol without Krita: a job whose source is "crash"
 // kills the process; any other job returns its source as the result.
 const fakeKrita = `#!/usr/bin/env node
-const { mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync, existsSync } = require('node:fs');
+const { appendFileSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync, existsSync } = require('node:fs');
 const { join } = require('node:path');
 const root = process.env.ASTRA_KRITA_BRIDGE, jobs = join(root, 'jobs');
+const attempts = process.env.FAKE_KRITA_ATTEMPTS;
+if (attempts) {
+  const previous = existsSync(attempts) ? readFileSync(attempts, 'utf8').trim().split('\\n').length : 0;
+  appendFileSync(attempts, root + '\\n');
+  if (previous < Number(process.env.FAKE_KRITA_FAILURES)) process.exit(17);
+}
 mkdirSync(jobs, { recursive: true });
 writeFileSync(root + '/ready.json.tmp', JSON.stringify({ protocol: 1, pid: process.pid, version: '0.fake', jobs }));
 renameSync(root + '/ready.json.tmp', root + '/ready.json');
@@ -23,8 +30,14 @@ setInterval(() => {
   for (const name of readdirSync(jobs).filter(name => name.endsWith('.py'))) {
     const source = readFileSync(join(jobs, name), 'utf8').trim();
     if (source === 'crash') process.exit(3);
+    if (source === 'crash-once' && !existsSync(attempts + '.ran')) {
+      writeFileSync(attempts + '.ran', '1');
+      process.exit(3);
+    }
     renameSync(join(jobs, name), join(jobs, name + '.done'));
-    writeFileSync(join(jobs, name.slice(0, -3) + '.json'), JSON.stringify({ ok: true, result: source, hints: [], dialogs: [] }));
+    const result = name.includes('-startup-') ? { startup: true } : source;
+    writeFileSync(join(jobs, name.slice(0, -3) + '.json'), JSON.stringify({ ok: true, result, hints: [], dialogs: [] }));
+    if (source === 'reply-and-quit') process.exit(3);
   }
 }, 20);
 `;
@@ -41,6 +54,85 @@ async function fixtureKrita(t: TestContext, root: string) {
 
 const exists = (path: string) => stat(path).then(() => true, () => false);
 const parse = (result: { contentItems: { type: string; text?: string }[] }) => JSON.parse(result.contentItems[0]!.text!);
+
+async function recoveryFixture(t: TestContext, failures: number, onWait?: () => void) {
+  const root = await mkdtemp(join(tmpdir(), 'section-krita-recovery-'));
+  const krita = await fixtureKrita(t, root), attempts = join(root, 'attempts'), slots = join(root, 'slots');
+  const waits: number[] = [];
+  const section = new SectionKrita({
+    section: root, krita, slotsDirectory: slots,
+    env: { ...process.env, DISPLAY: ':fixture', FAKE_KRITA_ATTEMPTS: attempts, FAKE_KRITA_FAILURES: String(failures) },
+    sleep: async ms => {
+      if (ms >= 2000) { waits.push(ms); onWait?.(); }
+      else await new Promise(resolve => setTimeout(resolve, 20));
+    },
+  });
+  t.after(async () => { await section.release(); await rm(root, { recursive: true, force: true }); });
+  await section.reserve();
+  return { root, section, slots, waits, launches: async () => (await readFile(attempts, 'utf8')).trim().split('\n') };
+}
+
+test('Krita startup crash: concurrent callers share the replacement profile and keep one slot', async t => {
+  const { section, slots, waits, launches } = await recoveryFixture(t, 1);
+  const [a, b] = await Promise.all([section.start(), section.start()]);
+  assert.equal(a.bridge, b.bridge);
+  assert.equal(a.restarts, 1);
+  assert.deepEqual(waits, [2000]);
+  const profiles = await launches();
+  assert.equal(profiles.length, 2);
+  assert.notEqual(profiles[0], profiles[1]);
+  assert.equal(profiles[1], a.bridge);
+  assert.equal(await kritaSlotsInUse(slots), 1);
+  await section.release();
+  assert.equal(await kritaSlotsInUse(slots), 0);
+});
+
+test('Krita startup crash: cap attempts and report the final exit', async t => {
+  const { section, waits, launches } = await recoveryFixture(t, 8);
+  await assert.rejects(section.start(), /17/);
+  assert.equal(section.status().lastExit?.code, 17);
+  assert.deepEqual(waits, [2000, 5000, 10000]);
+  assert.equal((await launches()).length, 4);
+});
+
+test('Krita startup crash: cancellation during backoff never launches again', async t => {
+  const controller = new AbortController();
+  const { section, launches } = await recoveryFixture(t, 1, () => controller.abort(new Error('cancelled')));
+  await assert.rejects(section.start(controller.signal), /cancelled/);
+  assert.equal((await launches()).length, 1);
+});
+
+test('Krita retries a lost read once, collects a reply on exit and never repeats an agent script', async t => {
+  const { root, section, launches } = await recoveryFixture(t, 0);
+  const script = join(root, 'read.py');
+  await writeFile(script, 'crash-once');
+  assert.equal((await submitReadOnlyJob(section, script)).result, 'crash-once');
+  assert.equal((await launches()).length, 2);
+  await writeFile(script, 'reply-and-quit');
+  const reply = await submitJob(section.bridge!, script, {
+    sleep: async () => {
+      const until = Date.now() + 5000;
+      while (section.bridge && Date.now() < until) await new Promise(resolve => setTimeout(resolve, 10));
+      assert.equal(section.bridge, undefined);
+    },
+  });
+  assert.equal(reply.result, 'reply-and-quit');
+  await writeFile(script, 'crash');
+  const tool = createKritaTool(section, root);
+  await assert.rejects(tool.execute({ action: 'run', script: 'read.py' }, t.signal));
+  assert.equal((await launches()).length, 3);
+});
+
+test('a timed out read on a live shared bridge cannot interrupt a possible edit', async () => {
+  const instance = { bridge: 'shared', restart: assert.fail } as unknown as SectionKrita;
+  for (const kind of ['queued', 'timeout'] as const) {
+    const failure = new BridgeError('timeout', kind, instance.bridge);
+    await assert.rejects(submitReadOnlyJob(instance, 'read.py', undefined, {
+      prepare: async () => ({ id: 'ready', ok: true }),
+      submit: async () => { throw failure; },
+    }), error => error === failure);
+  }
+});
 
 test('section Krita: lazy start through the tool, crash and restart, release on section end', async t => {
   const root = await mkdtemp(join(tmpdir(), 'section-krita-test-'));
@@ -296,7 +388,8 @@ setInterval(() => {
   t.after(() => stuck.release());
   await stuck.reserve();
   await assert.rejects(stuck.start(), /桥接 .*未就绪/);
-  assert.equal(stuckTicks, 3);
+  assert.equal(stuck.status().restarts, 1);
+  assert.equal(stuckTicks, 7); // Two sets of three polls and one backoff.
 
   let nanReadyTicks = 0;
   const nanReady = new SectionKrita({
@@ -319,8 +412,10 @@ test('section Krita: concurrent guarded restarts coalesce while unconditional re
   });
   t.after(() => section.release());
   await section.reserve();
-  const initial = await section.start();
+  const [initial, concurrent] = await Promise.all([section.start(), section.restart(undefined, { ifBridge: null })]);
   assert.ok(initial.bridge);
+  assert.equal(concurrent.pid, initial.pid);
+  assert.equal(concurrent.restarts, 0);
 
   // Two concurrent recovery restarts referencing the same failed bridge coalesce into one restart,
   // and a concurrent start() waits for the restart instead of receiving the dying bridge.

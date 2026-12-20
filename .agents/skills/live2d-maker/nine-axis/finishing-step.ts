@@ -29,7 +29,7 @@ export async function withArtwork(
     record: join(directory, kritaRecordFile) });
   try {
     if (!injected) await instance.reserve(options.signal, progress);
-    await run(instance, exporter ?? createKritaRigExporter(task, () => executable, () => {}, instance));
+    await run(instance, exporter ?? createKritaRigExporter(task, () => executable, () => {}, instance, options.signal));
   } finally { await instance.release(); }
 }
 

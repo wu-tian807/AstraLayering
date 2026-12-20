@@ -4,15 +4,16 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
-import { pollUntil } from './bridge/client.mjs';
+import { drainBridge, pollUntil } from './bridge/client.mjs';
 import { preparePrivateKrita } from './private-environment.ts';
 import { ensureWindowsKritaPlugin, prepareWindowsKritaApplication, windowsKritaConfigDirectory } from './windows-launch.ts';
 import { readDefaultConfiguration, requiredDefault } from '../default-configuration.ts';
 
 // One private Krita per section. A section that needs Krita first reserves a
 // machine-wide slot (queueing while all are taken) and holds it until it ends;
-// only then can its agents start Krita through the krita tool, restarting it
-// themselves after a crash. The section releases both when it ends, however it ends. Krita itself is the user's
+// only then can its agents start Krita through the krita tool. A failed
+// startup can be repeated before any job is submitted. The section releases
+// both when it ends, however it ends. Krita itself is the user's
 // executable; the framework provides the private profile, the bridge plugin
 // and, on Linux without a display, a shared Xvfb.
 
@@ -20,6 +21,15 @@ export const bridgeSubmitScript = fileURLToPath(new URL('./bridge/submit.mjs', i
 const bridgePlugin = fileURLToPath(new URL('./bridge/astra_bridge.py', import.meta.url));
 const tempPrefix = 'astra-krita-';
 const readyPollIntervalMs = 150;
+const startupDelays = [2_000, 5_000, 10_000];
+
+class StartupFailure extends Error {
+  readonly kind: 'exit' | 'timeout';
+  constructor(kind: StartupFailure['kind'], message: string) {
+    super(message);
+    this.kind = kind;
+  }
+}
 
 function awaitAbortable(promise: Promise<void>, signal: AbortSignal): Promise<void> {
   if (signal.aborted) return Promise.reject(signal.reason);
@@ -138,7 +148,10 @@ async function removeStaleProfiles() {
     const root = join(tmpdir(), name);
     const ready = await readFile(join(root, 'bridge', 'ready.json'), 'utf8').then(text => JSON.parse(text) as { pid: number }, () => undefined);
     // Without ready.json the profile may belong to a Krita still starting.
-    if (ready && !alive(ready.pid)) await rm(root, { recursive: true, force: true }).catch(() => {});
+    if (ready && !alive(ready.pid)) {
+      await drainBridge(join(root, 'bridge'));
+      await rm(root, { recursive: true, force: true }).catch(() => {});
+    }
   }));
 }
 
@@ -273,8 +286,10 @@ export class SectionKrita {
     if (this.released) throw new Error('这个 section 已结束，它的 Krita 不能再启动。');
     if (!this.slot) throw new Error('这个 section 没有占用 Krita 名额，不能启动 Krita。');
     if (!this.current || this.current.exited) {
-      if (this.current) await this.discard(this.current);
-      this.pending ??= this.launch(signal ? AbortSignal.any([signal, this.ending.signal]) : this.ending.signal).finally(() => { this.pending = undefined; });
+      // The close handler already discards a crashed process. Publish pending
+      // before yielding so a concurrent guarded restart waits for this launch.
+      this.pending ??= this.launchWithRecovery(signal ? AbortSignal.any([signal, this.ending.signal]) : this.ending.signal)
+        .finally(() => { this.pending = undefined; });
       this.current = await this.pending;
     }
     return this.status();
@@ -290,17 +305,21 @@ export class SectionKrita {
       await awaitAbortable(this.restarting, combined);
       combined.throwIfAborted();
     }
-    if (options && 'ifBridge' in options && this.bridge && this.bridge !== options.ifBridge) {
-      return this.status();
-    }
     let finish!: () => void;
     const lock = new Promise<void>(resolve => { finish = resolve; });
     this.restarting = lock;
     try {
-      await this.pending?.catch(() => {});
+      const guarded = options && 'ifBridge' in options;
+      if (guarded) await this.pending;
+      else await this.pending?.catch(() => {});
+      combined.throwIfAborted();
+      if (guarded && this.bridge && this.bridge !== options.ifBridge) return this.status();
       const stopping = this.current;
+      if (stopping) {
+        await this.stop(stopping);
+        if (!stopping.exited) throw new Error(`Krita 进程 ${stopping.pid} 未退出，无法安全重启`);
+      }
       this.current = undefined;
-      if (stopping) await this.stop(stopping);
       this.restarts++;
       return await this.startUnlocked(signal);
     } finally {
@@ -345,6 +364,31 @@ export class SectionKrita {
       await rename(temporary, path);
     }).catch(() => {});
     return this.recording;
+  }
+
+  // All callers waiting on this.pending share one retry budget and one slot.
+  // A full bridge timeout is expensive, so allow only one more launch after it.
+  private async launchWithRecovery(signal: AbortSignal): Promise<Running> {
+    let limit = startupDelays.length;
+    for (let attempt = 0; ; attempt++) {
+      signal.throwIfAborted();
+      try {
+        const state = await this.launch(signal);
+        if (attempt) console.warn(`Krita 已恢复，桥接就绪（PID ${state.pid}）`);
+        return state;
+      } catch (error) {
+        signal.throwIfAborted();
+        if (!(error instanceof StartupFailure)) throw error;
+        if (error.kind === 'timeout') limit = Math.min(limit, attempt + 1);
+        if (attempt >= limit) throw error;
+        const wait = startupDelays[attempt];
+        console.warn(`${error.message.split('\n')[0]}，${wait / 1000} 秒后重启 Krita（${attempt + 1}/${limit}）`);
+        if (this.options.sleep) await this.options.sleep(wait, signal);
+        else await delay(wait, undefined, { signal });
+        signal.throwIfAborted();
+        this.restarts++;
+      }
+    }
   }
 
   private async launch(signal?: AbortSignal): Promise<Running> {
@@ -394,19 +438,28 @@ export class SectionKrita {
       const timeout = Number.isFinite(rawTimeout) ? Math.max(0, rawTimeout) : 0;
       const ready = await pollUntil(async () => {
         if (launchError) throw new Error(`无法启动 Krita：${krita}：${launchError.message}`);
-        if (state.exited) throw new Error(`Krita 在桥接就绪前退出：${krita}\n${state.log.slice(-4000)}`);
+        if (state.exited) {
+          const reason = child.signalCode ?? child.exitCode ?? '未知';
+          throw new StartupFailure('exit', `Krita 在桥接就绪前退出（PID ${state.pid}，退出码或信号 ${reason}）：${krita}\n${state.log.slice(-4000)}`);
+        }
         // ready.json is written atomically; a partial read cannot happen.
         try { return JSON.parse(await readFile(join(bridge, 'ready.json'), 'utf8')) as { pid: number; version: string }; }
         catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error; }
         return undefined;
       }, { timeoutMs: timeout, intervalMs: readyPollIntervalMs, signal, now: this.options.now, sleep: this.options.sleep });
-      if (!ready) throw new Error(`Krita 桥接 ${Math.round(timeout / 1000)} 秒内未就绪：${krita}\n${state.log.slice(-4000)}`);
+      if (!ready) {
+        const message = `Krita 桥接 ${Math.round(timeout / 1000)} 秒内未就绪：${krita}\n${state.log.slice(-4000)}`;
+        throw timeout > 0 ? new StartupFailure('timeout', message) : new Error(message);
+      }
       Object.assign(state, { pid: ready.pid, version: ready.version, startedAt: new Date().toISOString() });
       this.lastExit = undefined;
       await this.record('running', state);
       return state;
     } catch (error) {
-      if (running) await this.stop(running);
+      if (running) {
+        await this.stop(running);
+        if (!running.exited) throw new Error(`Krita 进程 ${running.pid} 未退出，无法安全重启`, { cause: error });
+      }
       else { releaseDisplay(displayName); await rm(root, { recursive: true, force: true }).catch(() => {}); }
       throw error;
     }
@@ -433,6 +486,7 @@ export class SectionKrita {
     releaseDisplay(state.display);
     // The section still holds its slot until it ends.
     if (!this.released) await this.record(this.slot ? 'reserved' : undefined);
+    if (state.exited) await drainBridge(state.bridge);
     await rm(root, { recursive: true, force: true }).catch(() => {});
   }
 }
