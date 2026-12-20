@@ -17,15 +17,15 @@ function makeSkillFixture(t, scripts) {
 test('runtimeStepsForPlatform includes upscayl on macOS and win32-x64 and omits it on Linux', () => {
   assert.deepEqual(
     runtimeStepsForPlatform('darwin-arm64').map(step => step.script),
-    ['build:python', 'build:ffmpeg', 'build:git', 'build:upscayl'],
+    ['build:python', 'build:ffmpeg', 'build:git', 'build:chromium', 'build:upscayl'],
   );
   assert.deepEqual(
     runtimeStepsForPlatform('win32-x64').map(step => step.script),
-    ['build:python', 'build:ffmpeg', 'build:git', 'build:upscayl'],
+    ['build:python', 'build:ffmpeg', 'build:git', 'build:chromium', 'build:upscayl'],
   );
   assert.deepEqual(
     runtimeStepsForPlatform('linux-x64').map(step => step.script),
-    ['build:python', 'build:ffmpeg', 'build:git'],
+    ['build:python', 'build:ffmpeg', 'build:git', 'build:chromium'],
   );
 });
 
@@ -34,6 +34,7 @@ test('prepareFullRuntime runs scripts sequentially', t => {
     'build:python': 'node scripts/prepare-python.ts',
     'build:ffmpeg': 'node scripts/prepare-ffmpeg.ts',
     'build:git': 'node scripts/prepare-git.ts',
+    'build:chromium': 'node scripts/prepare-chromium.ts',
     'build:upscayl': 'node scripts/prepare-upscayl.ts',
   });
   const calls = [];
@@ -45,11 +46,12 @@ test('prepareFullRuntime runs scripts sequentially', t => {
       calls.push({ command, args, cwd: options.cwd });
     },
   });
-  assert.deepEqual(result.completed, ['build:python', 'build:ffmpeg', 'build:git', 'build:upscayl']);
+  assert.deepEqual(result.completed, ['build:python', 'build:ffmpeg', 'build:git', 'build:chromium', 'build:upscayl']);
   assert.deepEqual(calls, [
     { command: process.execPath, args: ['scripts/prepare-python.ts'], cwd: skillDir },
     { command: process.execPath, args: ['scripts/prepare-ffmpeg.ts'], cwd: skillDir },
     { command: process.execPath, args: ['scripts/prepare-git.ts'], cwd: skillDir },
+    { command: process.execPath, args: ['scripts/prepare-chromium.ts'], cwd: skillDir },
     { command: process.execPath, args: ['scripts/prepare-upscayl.ts'], cwd: skillDir },
   ]);
 });
@@ -59,6 +61,7 @@ test('prepareFullRuntime skips build:upscayl on linux-x64 and errors clearly whe
     'build:python': 'node scripts/prepare-python.ts',
     'build:ffmpeg': 'node scripts/prepare-ffmpeg.ts',
     'build:git': 'node scripts/prepare-git.ts',
+    'build:chromium': 'node scripts/prepare-chromium.ts',
   });
   const logs = [];
   const calls = [];
@@ -68,8 +71,8 @@ test('prepareFullRuntime skips build:upscayl on linux-x64 and errors clearly whe
     log: message => logs.push(message),
     runner(_command, args) { calls.push(args[0]); },
   });
-  assert.deepEqual(result.completed, ['build:python', 'build:ffmpeg', 'build:git']);
-  assert.deepEqual(calls, ['scripts/prepare-python.ts', 'scripts/prepare-ffmpeg.ts', 'scripts/prepare-git.ts']);
+  assert.deepEqual(result.completed, ['build:python', 'build:ffmpeg', 'build:git', 'build:chromium']);
+  assert.deepEqual(calls, ['scripts/prepare-python.ts', 'scripts/prepare-ffmpeg.ts', 'scripts/prepare-git.ts', 'scripts/prepare-chromium.ts']);
   assert.ok(logs.some(line => line.includes('跳过 build:upscayl')));
 
   const missing = makeSkillFixture(t, {});

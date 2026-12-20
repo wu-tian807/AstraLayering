@@ -1,3 +1,4 @@
+import { chromiumBinary, playwrightVersion } from '../../.agents/skills/live2d-maker/shared/chromium.ts';
 import { tag as gitTag, gitReleases } from '../../.agents/skills/live2d-maker/shared/git-release.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -126,8 +127,20 @@ function populateGit(dataRoot, platform) {
   writeFileWithMode(join(root, '..', 'obsolete', 'distribution.json'), 'excluded', 0o644);
 }
 
+function populatePreview(dataRoot, platform) {
+  const root = join(dataRoot, 'chromium', platform, playwrightVersion);
+  writeFileWithMode(join(root, chromiumBinary(platform)), 'shell', 0o755);
+  writeFileWithMode(join(root, 'icudtl.dat'), 'resources', 0o644);
+  writeFileWithMode(join(root, '..', 'obsolete', 'chrome-headless-shell'), 'excluded', 0o755);
+  const models = join(dataRoot, 'upscayl', 'models');
+  for (const name of ['digital-art-4x.param', 'digital-art-4x.bin', 'unrelated.bin']) {
+    writeFileWithMode(join(models, name), name, 0o644);
+  }
+}
+
 function populatePosixRuntime(dataRoot, platform, { includeUpscayl = true, nestedCodex = true } = {}) {
   populateGit(dataRoot, platform);
+  populatePreview(dataRoot, platform);
   const codexRel = nestedCodex ? join('codex', platform, '0123456789abcdef0123', 'bin', 'codex') : join('codex', platform, 'codex');
   writeFileWithMode(join(dataRoot, codexRel), '#!/bin/sh\necho codex\n', 0o755);
   if (nestedCodex) {
@@ -147,6 +160,7 @@ function populatePosixRuntime(dataRoot, platform, { includeUpscayl = true, neste
 
 function populateWindowsRuntime(dataRoot) {
   populateGit(dataRoot, 'win32-x64');
+  populatePreview(dataRoot, 'win32-x64');
   // Use 0o644 on disk to simulate Windows lstatSync lacking POSIX execute bits on .exe files.
   writeFileWithMode(join(dataRoot, 'codex', 'win32-x64', '0123456789abcdef0123', 'bin', 'codex.exe'), 'MZ-codex', 0o644);
   writeFileWithMode(join(dataRoot, 'codex', 'win32-x64', '0123456789abcdef0123', 'bin', 'codex-code-mode-host.exe'), 'MZ-host', 0o644);
@@ -237,6 +251,10 @@ test('full release for darwin-arm64 bundles runtimes, preserves 0o755 & POSIX sy
   assert.ok(files[dataPrefix + 'ffmpeg/darwin-arm64/ffmpeg']);
   assert.ok(files[dataPrefix + 'ffmpeg/darwin-arm64/LICENSES.txt']);
   assert.ok(files[dataPrefix + 'upscayl/darwin-arm64/upscayl-bin']);
+  assert.ok(files[dataPrefix + 'upscayl/models/digital-art-4x.param']);
+  assert.ok(files[dataPrefix + 'upscayl/models/digital-art-4x.bin']);
+  assert.equal(files[dataPrefix + 'upscayl/models/unrelated.bin'], undefined);
+  assert.ok(files[dataPrefix + `chromium/darwin-arm64/${playwrightVersion}/icudtl.dat`]);
 
   // Verify excluded entries are absent.
   const allNames = Object.keys(files);
@@ -249,6 +267,7 @@ test('full release for darwin-arm64 bundles runtimes, preserves 0o755 & POSIX sy
     'python/darwin-arm64/bin/python3',
     'ffmpeg/darwin-arm64/ffmpeg',
     'upscayl/darwin-arm64/upscayl-bin',
+    `chromium/darwin-arm64/${playwrightVersion}/chrome-headless-shell`,
   ]) {
     assert.equal(modes.get(dataPrefix + execRel) & 0o777, 0o755, `expected 0o755 for ${execRel}`);
   }
@@ -282,6 +301,7 @@ test('full release for win32-x64 bundles Windows executables with 0o755 mode, vc
   assert.ok(files[dataPrefix + 'ffmpeg/win32-x64/ffmpeg.exe']);
   assert.ok(files[dataPrefix + 'upscayl/win32-x64/upscayl-bin.exe']);
   assert.ok(files[dataPrefix + 'upscayl/win32-x64/vcomp140.dll']);
+  assert.ok(files[dataPrefix + 'upscayl/models/digital-art-4x.bin']);
 
   const modes = readCentralDirectoryModes(result.output);
   for (const exeRel of [
@@ -289,6 +309,7 @@ test('full release for win32-x64 bundles Windows executables with 0o755 mode, vc
     'python/win32-x64/python3.exe',
     'ffmpeg/win32-x64/ffmpeg.exe',
     'upscayl/win32-x64/upscayl-bin.exe',
+    `chromium/win32-x64/${playwrightVersion}/chrome-headless-shell.exe`,
   ]) {
     assert.equal(modes.get(dataPrefix + exeRel) & 0o777, 0o755, `expected 0o755 for ${exeRel}`);
   }
@@ -309,6 +330,7 @@ test('full release for linux-x64 skips upscayl when absent and includes it when 
   assert.equal(files1[dataPrefix + 'codex/linux-x64/codex'], undefined);
   assert.ok(files1[dataPrefix + 'python/linux-x64/bin/python3']);
   assert.ok(files1[dataPrefix + 'ffmpeg/linux-x64/ffmpeg']);
+  assert.ok(files1[dataPrefix + `chromium/linux-x64/${playwrightVersion}/chrome-headless-shell`]);
   assert.equal(Object.keys(files1).some(name => name.startsWith(dataPrefix + 'upscayl/')), false);
 
   // Adding upscayl/linux-x64 includes it automatically.
@@ -330,6 +352,19 @@ test('full release refuses when any required runtime binary is missing', t => {
   assert.throws(pack, /Git 运行包与目标平台不匹配/);
   rmSync(join(missingGit, 'git', 'win32-x64', gitTag, 'cmd/git.exe'));
   assert.throws(pack, /git\.exe/);
+
+  const preview = mkdtempSync(join(tmpdir(), 'astra-miss-preview-'));
+  t.after(() => rmSync(preview, { recursive: true, force: true }));
+  const packPreview = () => packRelease({ root, tag: 'v0.1.0', variant: 'full', platform: 'win32-x64', dataRoot: preview });
+  for (const name of [
+    `chromium/win32-x64/${playwrightVersion}/chrome-headless-shell.exe`,
+    `chromium/win32-x64/${playwrightVersion}/icudtl.dat`,
+    'upscayl/models/digital-art-4x.param', 'upscayl/models/digital-art-4x.bin',
+  ]) {
+    populateWindowsRuntime(preview);
+    rmSync(join(preview, name));
+    assert.throws(packPreview, error => error.message.includes(name.split('/').at(-1)));
+  }
 
   // Missing ready.json in upscayl/<platform>/
   const missingUpscaylReady = mkdtempSync(join(tmpdir(), 'astra-miss-upscayl-ready-'));

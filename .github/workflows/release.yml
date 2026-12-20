@@ -139,6 +139,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          if [[ "$RUNNER_OS" == Linux ]]; then pnpm exec playwright install-deps chromium; fi
           node scripts/prepare-full-runtime.mjs
       - name: Pack full release ZIP
         if: steps.tag.outputs.skip != 'true'
@@ -149,6 +150,7 @@ jobs:
         run: |
           set -euo pipefail
           node scripts/release-pack.mjs --variant full --platform "$TARGET_PLATFORM" "$RELEASE_TAG"
+          node scripts/verify-full-runtime.mjs ".release/AstraLayering-${RELEASE_TAG}-full-${TARGET_PLATFORM}.zip"
       - name: Upload full release artifact
         if: steps.tag.outputs.skip != 'true'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2

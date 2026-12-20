@@ -28,6 +28,7 @@
 
 ```sh
 pnpm release:pack vX.Y.Z
+pnpm release:prepare-full
 pnpm release:pack vX.Y.Z --variant full
 ```
 
@@ -36,6 +37,10 @@ pnpm release:pack vX.Y.Z --variant full
 - 只带安魂曲。将标签中的 `demos/black-pink-doll/` 原样映射到 `.run/black-pink-doll/`，不读取本地任务。按 `manifest.json` 核对归档内文件的 SHA-256。
 - 安装包首页使用 `showcase/requiem/package-readme.md`。其余展示素材、面捕记录、历史案例和教程留在仓库。
 - 解压后核对版本和启动入口，打开安魂曲检查头身、表情、物理与待机。升级时保留原目录的用户任务、`.web/settings.json` 与 skill 的 `.env`。
+
+### 完整版运行环境检查
+
+发布工作流在各平台上传前解压 ZIP。用 `node scripts/verify-full-runtime.mjs <本机完整版 ZIP 路径>` 可复现。检查只使用解压目录里的运行环境，验证 Python 能加载 Pillow 和 NumPy、Git 和 FFmpeg 能启动、无头 Chromium 能创建 WebGL 2 画布。macOS 和 Windows 还校验 Upscayl 程序与 Digital Art 模型的 SHA-256。缺少文件时检查失败，不从本机缓存补齐。Linux 构建机需先安装 Chromium 依赖库。
 
 ## 同版本重建
 

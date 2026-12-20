@@ -6,6 +6,8 @@
 //   pnpm release:pack                                      -> portable zip for v<package.json version>
 //   pnpm release:pack v0.1.0                               -> portable zip for v0.1.0
 //   pnpm release:pack --variant full --platform darwin-arm64 v0.1.0
+import { chromiumFiles, playwrightVersion } from '../.agents/skills/live2d-maker/shared/chromium.ts';
+import { modelFiles } from '../.agents/skills/live2d-maker/shared/upscale-model.ts';
 import { tag as gitTag, gitReleases } from '../.agents/skills/live2d-maker/shared/git-release.ts';
 import { execFileSync } from 'node:child_process';
 import {
@@ -36,7 +38,6 @@ export const SUPPORTED_PLATFORMS = Object.freeze([
   'linux-arm64',
 ]);
 
-const RUNTIME_TOOLS = ['python', 'ffmpeg', 'upscayl', 'git'];
 const DATA_PATH_SEGMENTS = ['.agents', 'skills', 'live2d-maker', 'data'];
 
 function isExcludedDataName(name) {
@@ -72,6 +73,18 @@ function requiredRuntimeSpecs(platform) {
       version: gitTag,
       requiredPaths: [isWin ? 'cmd/git.exe' : 'bin/git', 'distribution.json', 'LICENSE.txt'],
     },
+    {
+      tool: 'chromium',
+      required: true,
+      version: playwrightVersion,
+      requiredPaths: chromiumFiles(platform),
+    },
+    ...(isLinux ? [] : [{
+      tool: 'upscayl',
+      directory: 'models',
+      required: true,
+      requiredPaths: modelFiles.map(file => file.name),
+    }]),
   ];
 }
 
@@ -279,33 +292,27 @@ export function packRelease({
   if (!gitRead('show', `${tag}:CHANGELOG.md`).includes(`## ${tag}`)) throw new Error(`${tag} 的 CHANGELOG.md 缺少“## ${tag}”一节`);
 
   const resolvedDataRoot = dataRoot ?? join(root, ...DATA_PATH_SEGMENTS);
-  let runtimeCollections = [];
+  const runtimeFiles = [];
   if (variant === 'full') {
     const specs = requiredRuntimeSpecs(targetPlatform);
     for (const spec of specs) {
-      const toolPlatformDir = join(resolvedDataRoot, spec.tool, targetPlatform, spec.version ?? '');
-      const exists = existsSync(toolPlatformDir) && lstatSync(toolPlatformDir).isDirectory();
-      if (!exists) {
+      const prefix = [spec.tool, spec.directory ?? targetPlatform, spec.version].filter(Boolean).join('/');
+      const directory = join(resolvedDataRoot, prefix);
+      if (!existsSync(directory) || !lstatSync(directory).isDirectory()) {
         if (!spec.required) continue;
-        throw new Error(`缺少完整版运行环境目录：${spec.tool}/${targetPlatform}（查找路径：${toolPlatformDir}）`);
+        throw new Error(`缺少完整版运行环境目录：${prefix}（查找路径：${directory}）`);
       }
-      const collected = collectRuntimeDir(toolPlatformDir);
-      const allRelPaths = [
-        ...collected.files.map(item => item.relPath),
-        ...collected.symlinks.map(item => item.relPath),
-      ];
-      const missing = spec.requiredPaths.filter(req => !allRelPaths.includes(req));
-      if (missing.length > 0) {
-        throw new Error(`完整版运行环境 ${spec.tool}/${targetPlatform} 缺少必需文件：${missing.join(', ')}`);
-      }
+      const { files, symlinks } = collectRuntimeDir(directory);
+      // The shared model cache can also hold unrelated models. Ship only the pinned pair.
+      const entries = spec.directory === 'models' ? files.filter(f => spec.requiredPaths.includes(f.relPath)) : [...files, ...symlinks];
+      const paths = new Set(entries.map(item => item.relPath));
+      const missing = spec.requiredPaths.filter(req => !paths.has(req));
+      if (missing.length > 0) throw new Error(`完整版运行环境 ${prefix} 缺少必需文件：${missing.join(', ')}`);
       if (spec.tool === 'git') {
-        const metadata = JSON.parse(readFileSync(join(toolPlatformDir, 'distribution.json'), 'utf8'));
+        const metadata = JSON.parse(readFileSync(join(directory, 'distribution.json'), 'utf8'));
         if (metadata.digest !== gitReleases[targetPlatform][1]) throw new Error('Git 运行包与目标平台不匹配');
       }
-      if (spec.version) {
-        for (const item of [...collected.files, ...collected.symlinks]) item.relPath = spec.version + '/' + item.relPath;
-      }
-      runtimeCollections.push({ tool: spec.tool, collected });
+      for (const item of entries) runtimeFiles.push({ ...item, relPath: prefix + '/' + item.relPath });
     }
   }
 
@@ -346,28 +353,12 @@ export function packRelease({
     let tree = writeTree([...entries, `100644 blob ${guide}\treadme.md`, `040000 tree ${runs}\t.run`]);
 
     if (variant === 'full') {
-      const allRegularFiles = runtimeCollections.flatMap(item => item.collected.files);
-      const fileHashes = hashRegularFiles(gitExec, allRegularFiles);
-      const toolTreeEntries = [];
-      for (const { tool, collected } of runtimeCollections) {
-        const relEntries = [
-          ...collected.files.map(item => ({
-            relPath: item.relPath,
-            mode: item.mode,
-            sha: fileHashes.get(item.absPath),
-          })),
-          ...collected.symlinks.map(item => ({
-            relPath: item.relPath,
-            mode: '120000',
-            sha: gitExec(['hash-object', '-w', '--stdin'], { input: item.target }),
-          })),
-        ];
-        const platformTree = buildTreeFromRelEntries(writeTree, relEntries);
-        if (!platformTree) throw new Error(`运行环境目录为空：${tool}/${targetPlatform}`);
-        const toolTree = writeTree([`040000 tree ${platformTree}\t${targetPlatform}`]);
-        toolTreeEntries.push(`040000 tree ${toolTree}\t${tool}`);
-      }
-      const dataTree = writeTree(toolTreeEntries);
+      const fileHashes = hashRegularFiles(gitExec, runtimeFiles.filter(item => item.absPath));
+      const dataTree = buildTreeFromRelEntries(writeTree, runtimeFiles.map(item => ({
+        relPath: item.relPath,
+        mode: item.mode ?? '120000',
+        sha: item.absPath ? fileHashes.get(item.absPath) : gitExec(['hash-object', '-w', '--stdin'], { input: item.target }),
+      })));
       tree = replaceTreeEntry(gitExec, writeTree, tree, DATA_PATH_SEGMENTS, dataTree);
     }
 
@@ -397,17 +388,12 @@ export function packRelease({
       throw new Error(`便携版发布包不应包含运行环境文件：${dataEntries[0].name}`);
     }
   } else {
+    const expected = new Set(runtimeFiles.map(item => dataPrefix + item.relPath));
     for (const entry of dataEntries) {
       if (entry.name.endsWith('/')) continue;
-      const rel = entry.name.slice(dataPrefix.length);
-      const parts = rel.split('/');
-      if (parts.length < 3 || !RUNTIME_TOOLS.includes(parts[0]) || parts[1] !== targetPlatform) {
-        throw new Error(`完整版发布包含有非目标平台或非法运行环境文件：${entry.name}`);
-      }
-      if (parts.some(isExcludedDataName)) {
-        throw new Error(`完整版发布包含有应排除的临时或缓存文件：${entry.name}`);
-      }
+      if (!expected.delete(entry.name)) throw new Error(`完整版发布包含有意外的运行环境文件：${entry.name}`);
     }
+    if (expected.size) throw new Error(`完整版发布包缺少运行环境文件：${expected.values().next().value}`);
   }
 
   return {

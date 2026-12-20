@@ -1,0 +1,87 @@
+import { execFile } from 'node:child_process';
+import { existsSync, globSync } from 'node:fs';
+import { mkdir, mkdtemp, rename, rm } from 'node:fs/promises';
+import { createRequire } from 'node:module';
+import { dirname, join } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
+import { promisify } from 'node:util';
+import { workflowsDirectory } from './paths.ts';
+
+const require = createRequire(import.meta.url);
+const platform = `${process.platform}-${process.arch}`;
+export const playwrightVersion: string = require('../package.json').dependencies.playwright;
+export const chromiumBinary = (target = platform) =>
+  target === 'win32-x64' ? 'chrome-headless-shell.exe' : target === 'linux-arm64' ? 'headless_shell' : 'chrome-headless-shell';
+export const chromiumFiles = (target = platform) => [chromiumBinary(target), 'icudtl.dat'];
+const chromiumRoot = join(workflowsDirectory, 'data', 'chromium');
+export const previewArgs = ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'];
+
+async function installChromium(staging: string, signal?: AbortSignal) {
+  const cli = join(dirname(require.resolve('playwright/package.json')), 'cli.js');
+  await promisify(execFile)(process.execPath, [cli, 'install', '--only-shell', 'chromium'], {
+    signal, windowsHide: true, env: { ...process.env, PLAYWRIGHT_BROWSERS_PATH: staging },
+  });
+}
+
+type Services = { root?: string; install?: typeof installChromium };
+const directory = (root: string) => join(root, platform, playwrightVersion);
+const complete = (path: string) => chromiumFiles().every(name => existsSync(join(path, name)));
+
+// Full builds and cache misses in Portable use the same relocatable shell.
+// Playwright's .links contains absolute build paths, so keep only the payload.
+export async function ensureChromium({ root = chromiumRoot, install = installChromium }: Services = {}, signal?: AbortSignal) {
+  const target = directory(root);
+  const executable = join(target, chromiumBinary());
+  if (complete(target)) return executable;
+  const { default: lockfile } = await import('proper-lockfile');
+  await mkdir(dirname(target), { recursive: true });
+  let release;
+  while (!release) {
+    signal?.throwIfAborted();
+    try {
+      release = await lockfile.lock(target, { realpath: false, stale: 30_000 });
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'ELOCKED') throw error;
+      await delay(250, undefined, { signal });
+    }
+  }
+  try {
+    if (complete(target)) return executable;
+    const staging = await mkdtemp(join(dirname(target), '.install-'));
+    try {
+      await install(staging, signal);
+      signal?.throwIfAborted();
+      const matches = globSync(`chromium_headless_shell-*/*/${chromiumBinary()}`, { cwd: staging });
+      if (matches.length !== 1) throw new Error('Playwright 未提供唯一的 Chromium 无头浏览器');
+      const payload = dirname(join(staging, matches[0]));
+      if (!complete(payload)) throw new Error('Chromium 资源不完整');
+      await rm(target, { recursive: true, force: true });
+      await rename(payload, target);
+      return executable;
+    } finally {
+      await rm(staging, { recursive: true, force: true });
+    }
+  } finally {
+    await release();
+  }
+}
+
+export async function launchPreviewBrowser({ signal, args, bundledOnly = false }: {
+  signal?: AbortSignal; args?: string[]; bundledOnly?: boolean;
+} = {}, services: Services = {}) {
+  signal?.throwIfAborted();
+  const { chromium } = await import('playwright');
+  const target = directory(services.root ?? chromiumRoot);
+  if (complete(target)) return chromium.launch({ args, executablePath: join(target, chromiumBinary()) });
+  if (bundledOnly) throw new Error(`缺少随包 Chromium：${target}`);
+  try {
+    // Let this Playwright version locate its own matching cached shell.
+    return await chromium.launch({ args });
+  } catch (error) {
+    // Do not retry crashes, missing system libraries or sandbox failures.
+    if (!(error instanceof Error && error.message.includes("Executable doesn't exist at"))) throw error;
+    const executablePath = await ensureChromium(services, signal);
+    signal?.throwIfAborted();
+    return chromium.launch({ args, executablePath });
+  }
+}
