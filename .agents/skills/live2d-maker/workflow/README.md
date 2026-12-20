@@ -90,7 +90,7 @@ pnpm section raster-layering --name my-character --dir /绝对路径/运行根�
 pnpm env:check
 ```
 
-查看实际模型、CLI 路径和生图配置，CLI 登录另外确认。网页“管线配置 → 环境与模型”修改 `.env`，保存后用于下一次启动或续跑。[模型配置](../references/model-presets.md)。
+查看实际模型、CLI 路径和生图配置，CLI 登录另外确认。头部九轴需要生成或接续下载视频时，核对 `videoApi` 的服务、模型和缺项 `missing`。检查不会调用视频服务或输出视频密钥。网页“管线配置 → 环境与模型”修改 `.env`，保存后用于下一次启动或续跑。[模型配置](../references/model-presets.md)。
 
 ## 输入、产物与续跑
 

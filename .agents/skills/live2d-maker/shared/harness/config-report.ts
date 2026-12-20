@@ -6,6 +6,7 @@ import { stepModelSlots, type AgentStep } from '../agents/models.ts';
 import { loadWorkflowEnvironment } from './environment.ts';
 import { configurationSources } from '../configuration-sources.ts';
 import { readDefaultConfiguration } from '../default-configuration.ts';
+import { missingVideoFields } from '../video.ts';
 
 // Read the same configuration as a worker, but never start a model or expose credentials.
 export function configurationReport(env: NodeJS.ProcessEnv = process.env, directory = workflowsDirectory) {
@@ -36,6 +37,12 @@ export function configurationReport(env: NodeJS.ProcessEnv = process.env, direct
     },
     models: Object.fromEntries(Object.entries(stepModelSlots).map(([step, slot]) => [slot, settings.stepModels[step as AgentStep]])),
     imageModels: settings.stepImages,
+    videoApi: {
+      configured: !!settings.videoApi,
+      provider: settings.env.video_provider?.trim() || null,
+      model: settings.env.nine_axis_view_video_model?.trim() || null,
+      missing: missingVideoFields(settings.env),
+    },
     imageApis: Object.fromEntries(['openai', 'google'].map(provider => {
       const api = settings.imageApis[provider as 'openai' | 'google'];
       return [provider, { configured: !!api, protocol: api?.protocol ?? null }];

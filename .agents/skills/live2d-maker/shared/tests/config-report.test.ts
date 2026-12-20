@@ -5,6 +5,19 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { configurationReport } from '../harness/config-report.ts';
 
+test('video report lists only missing settings and reflects local and startup values without exposing credentials', async t => {
+  const directory = await mkdtemp(join(tmpdir(), 'layering-video-report-'));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  assert.deepEqual(configurationReport({}, directory).videoApi, {
+    configured: false, provider: 'minimax', model: 'MiniMax-H3', missing: ['video_base_url', 'video_api_key'],
+  });
+  await writeFile(join(directory, '.env'), 'video_base_url=https://private.example/v1\nvideo_provider=openai\nvideo_api_key=\n');
+  assert.deepEqual(configurationReport({}, directory).videoApi.missing, ['video_api_key']);
+  const report = configurationReport({ video_api_key: 'SECRET_VIDEO', nine_axis_view_video_model: 'custom-video' }, directory);
+  assert.deepEqual(report.videoApi, { configured: true, provider: 'openai', model: 'custom-video', missing: [] });
+  assert.doesNotMatch(JSON.stringify(report), /SECRET_VIDEO|private\.example/);
+});
+
 test('effective configuration reports environment overrides, fallbacks and disabled/enabled compaction without exposing credentials or rewriting files', async t => {
   const directory = await mkdtemp(join(tmpdir(), 'layering-config-report-'));
   t.after(() => rm(directory, { recursive: true, force: true }));

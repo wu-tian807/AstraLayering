@@ -1,5 +1,7 @@
 # AstraLayering
 
+**简体中文** · [EN](readme.en.md)
+
 让立绘变成**灵活**的人物。
 
 ![安魂曲在角色工作台里的近景与全身同步演示](showcase/requiem/hero.gif)
@@ -57,3 +59,19 @@ AstraLayering 用 AI 拆分立绘、补全遮挡、绑定角色。以下动图�
 ![安魂曲的姿势与表情设计参考，含持锅、番茄酱软袋、扶额、揉眼、疑惑、豆豆眼和蚊香眼](showcase/requiem/pose-references.jpg)
 
 *安魂曲 · 特殊姿势与表情设计参考*
+
+---
+
+## #DeClaude · 维护者声明
+
+[![declauded](https://raw.githubusercontent.com/delip/declauded/main/declauded.svg)](https://github.com/delip/declauded)
+
+**我们反对 Anthropic 对外部研究者和内部团队采用双重标准。**
+
+Anthropic 在 [2026 年 12 月 18 日的公告](https://www.anthropic.com/news/expanding-safeguards-ai-research)中表示，从下一代 Opus 开始，模型将默认拒绝协助用户开展大语言模型预训练研究。Anthropic 的内部研究模型不受这项限制。
+
+大实验室可以用最好的工具验证和改进独立研究者公开的方法。反过来，独立研究者也应该能用同样的工具检验大实验室的成果。我们呼吁 Anthropic 撤回这项限制。
+
+AstraLayering 的官方演示、教程和新功能适配将优先支持 Codex 和 Gemini。想换工具的创作者可以直接使用[这两套预设](.agents/skills/live2d-maker/references/model-presets.md#两套订阅预设)。
+
+我们反对厂商替研究者做选择，也不会替创作者做选择。项目保留 Claude Code 的 CLI 适配，继续采用 [LGPL-3.0-only](LICENSE)。

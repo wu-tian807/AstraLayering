@@ -25,9 +25,13 @@ export function configuredVideoApi(env: NodeJS.ProcessEnv): VideoApi | undefined
   if (selected && baseUrl && apiKey && model) return { provider: selected, baseUrl, apiKey, model };
 }
 
+export function missingVideoFields(env?: NodeJS.ProcessEnv) {
+  return videoFields.filter(key => !env?.[key]?.trim());
+}
+
 export function requireVideoApi(environment: Pick<WorkflowEnvironment, 'videoApi'> & Partial<Pick<WorkflowEnvironment, 'env'>>): VideoApi {
   if (!environment.videoApi) {
-    const missing = videoFields.filter(key => !environment.env?.[key]?.trim());
+    const missing = missingVideoFields(environment.env);
     throw new Error(`头部九轴 step01_video 需要生视频接口，请填写 ${missing.join('、')}。`);
   }
   videoProvider(environment.videoApi.provider);videoModel(environment.videoApi.model);
