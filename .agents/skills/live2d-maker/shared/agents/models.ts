@@ -18,6 +18,7 @@ export const modelHarnesses = {
   'gemini-4-carbon': 'agv',
   'gemini-4-argon': 'agv',
   'gemini-4-hydrogen': 'agv',
+  'gemini-helium': 'agv',
 } as const;
 export type Harness = typeof modelHarnesses[keyof typeof modelHarnesses];
 export type ModelId = keyof typeof modelHarnesses;
