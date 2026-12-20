@@ -1,8 +1,20 @@
 # 更新记录
 
-## 未发布
+## v1.0.1
 
-- **制作预览与超分**　完整版随包提供无头 Chromium，macOS 和 Windows 同时附带 Upscayl 的 Digital Art 模型。总调度和独立阶段每次启动时按待执行步骤准备依赖。Chromium 优先使用项目内的版本，再查找 Playwright 缓存。缺少的依赖在派发前下载，制作工具运行中只查找已有文件。
+**升级前请检查旧版模型配置。** 如果 `.env` 还在用 `high_model`、`medium_model`、`layering_` 前缀或旧版 Codex、生图连接键，请先按[配置迁移表](https://github.com/wu-tian807/AstraLayering/blob/v1.0.1/.agents/skills/live2d-maker/references/model-presets.md#配置覆盖与旧键迁移)更新。工作台保留原文件，但已停止读取这些旧键。
+
+### 制作与续跑
+
+- **保留原姿态也能一键制作动画**　`--no-standard` 可与 `--live` 同用。已有任务也能切换 `--live` 或 `--no-live`，决定完成阴影后是否接着做头部九轴、身体九轴、五官绑定和默认动画。续跑时省略开关会沿用已保存的选择。
+- **模型配置**　工作台同时显示默认值、当前生效值和来源，保存前可以预览修改结果。启动环境直接指定的字段只读，清空步骤覆盖后恢复继承。
+- **九轴参考视频**　支持填写服务商的完整模型 ID。服务明确拒绝可选参数时，移除对应参数后重试。对确认未发出的请求及临时查询、下载故障，最多退避重试 5 次。若无法确认付费请求是否已受理，暂停并提示核对，避免重复扣费。
+
+### 安装与预览
+
+- **完整版**　三个平台均随包提供无头 Chromium，macOS 和 Windows 还包含 Upscayl 的 Digital Art 超分模型。首次启动仍需联网安装项目依赖。
+- **按需准备环境**　总调度和独立命令在启动或续跑时，按待执行步骤一次准备所需依赖。各版本优先使用项目内的 Chromium，再查找匹配的 Playwright 缓存。预览、抽帧和超分工具运行中只查找已安装的文件，缺失时直接报错。
+- **教程资料**　仓库通过 Git LFS 补齐[基础表情教程](https://github.com/wu-tian807/AstraLayering/tree/v1.0.1/tutorial/live2d-guidance/formal/基础表情/sources)中的 VB 嘴综合教程和歪嘴制作原视频。安装包不含教程视频。
 
 ## v1.0.0
 
