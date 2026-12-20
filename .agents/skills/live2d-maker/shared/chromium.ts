@@ -5,6 +5,7 @@ import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { promisify } from 'node:util';
+import type { ReportPreparation } from './preparation-progress.ts';
 import { workflowsDirectory } from './paths.ts';
 
 const require = createRequire(import.meta.url);
@@ -74,14 +75,22 @@ export async function launchPreviewBrowser({ signal, args, bundledOnly = false }
   const target = directory(services.root ?? chromiumRoot);
   if (complete(target)) return chromium.launch({ args, executablePath: join(target, chromiumBinary()) });
   if (bundledOnly) throw new Error(`缺少随包 Chromium：${target}`);
-  try {
-    // Let this Playwright version locate its own matching cached shell.
-    return await chromium.launch({ args });
-  } catch (error) {
-    // Do not retry crashes, missing system libraries or sandbox failures.
+  // The installed Playwright version resolves its matching shell, including
+  // PLAYWRIGHT_BROWSERS_PATH. Tool calls must never install or repair anything.
+  return chromium.launch({ args });
+}
+
+export async function preparePreviewBrowser({ signal, preparing, report }: {
+  signal?: AbortSignal; preparing?: () => void; report?: ReportPreparation;
+} = {}, services: Services = {}) {
+  const options = { signal, args: previewArgs };
+  const browser = await launchPreviewBrowser(options, services).catch(async error => {
+    // Only a cache miss can be repaired by downloading a browser.
     if (!(error instanceof Error && error.message.includes("Executable doesn't exist at"))) throw error;
-    const executablePath = await ensureChromium(services, signal);
-    signal?.throwIfAborted();
-    return chromium.launch({ args, executablePath });
-  }
+    preparing?.();
+    report?.({ tool: 'chromium', state: 'running', message: '下载 Chromium 到项目目录' });
+    await ensureChromium(services, signal);
+    return launchPreviewBrowser({ ...options, bundledOnly: true }, services);
+  });
+  await browser.close();
 }

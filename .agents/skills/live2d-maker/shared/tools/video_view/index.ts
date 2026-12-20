@@ -2,7 +2,7 @@ import { execFile } from 'node:child_process';
 import { stat } from 'node:fs/promises';
 import { promisify } from 'node:util';
 import sharp from 'sharp';
-import { ensureFFmpeg } from '../../ffmpeg.ts';
+import { installedFFmpeg } from '../../ffmpeg.ts';
 import { toolDefinition } from '../../harness/tool-config.ts';
 import { textResult, type FunctionTool } from '../../harness/function-tools.ts';
 import { labeledSheet } from '../../preview-layout.ts';
@@ -25,7 +25,7 @@ async function sample(file: string, start: number, end: number | undefined, fps:
   ].join(',');
   const count = pageSize + 1;
   // Keep exactly one RGB frame per showinfo entry, including across gaps in variable-rate video.
-  const { stdout, stderr } = await promisify(execFile)(await ensureFFmpeg({ signal }), [
+  const { stdout, stderr } = await promisify(execFile)(await installedFFmpeg(), [
     '-hide_banner', '-nostdin', '-nostats', '-protocol_whitelist', 'file', '-copyts', '-start_at_zero',
     '-ss', String(Math.floor(start)), '-i', file, '-map', '0:v:0', '-an', '-sn', '-dn',
     '-vf', filter, '-fps_mode', 'passthrough', '-frames:v', String(count), '-f', 'rawvideo', 'pipe:1',

@@ -532,7 +532,7 @@ function preparationPanel() {
  const preparations=data.preparations??[];
  if(!preparations.length)return '';
  if(preparations.every(item=>item.state==='completed')&&(data.status!=='running'||data.run?.activeSections?.length))return '';
- const labels={python:'Python 3.12',upscayl:'Upscayl',ffmpeg:'FFmpeg',git:'Git',rust:'Rust 工具链',codex:'Codex 补丁'};
+ const labels={python:'Python 3.12',upscayl:'Upscayl',ffmpeg:'FFmpeg',chromium:'Chromium',git:'Git',rust:'Rust 工具链',codex:'Codex 补丁'};
  const formatBytes=bytes=>(bytes/1048576).toFixed(1)+' MiB';
  const doneItems=preparations.filter(item=>item.state==='completed');
  const activeItems=preparations.filter(item=>item.state!=='completed');

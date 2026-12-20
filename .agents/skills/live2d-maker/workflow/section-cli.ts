@@ -6,10 +6,7 @@ import { coordinator, steps, type Coordinator } from './executions.ts';
 import { acquireTaskLock, configureRun, readRun, saveRun, registeredSectionId } from './state.ts';
 import { applyStepAction, applyTaskAction, validStepId } from './step-actions.ts';
 import { prepareSectionInvocation, sectionOptionsFrom, sections, type SectionDefinition } from './sections.ts';
-import { ensurePython } from '../shared/python.ts';
-import { ensureUpscayl } from '../shared/upscayl.ts';
-import { ensureFFmpeg } from '../shared/ffmpeg.ts';
-import { prepareHistory } from './task-history.ts';
+import { prepareRuntime, type RuntimeServices } from './runtime-preparation.ts';
 import { sectionVideo } from '../shared/model-sections.ts';
 import { probeUpscaleEnvironment, resolveUpscaleSize, type UpscaleEnvironmentCheck } from '../shared/upscale-environment.ts';
 import { createTaskLog } from './log.ts';
@@ -17,7 +14,7 @@ import { createTaskLog } from './log.ts';
 export async function runSectionCommand(
   argv: string[], registry: Readonly<Record<string, SectionDefinition>> = sections, log = console.log,
   upscaleEnvironment: UpscaleEnvironmentCheck = probeUpscaleEnvironment,
-  prepareFFmpeg: typeof ensureFFmpeg = ensureFFmpeg,
+  runtime?: RuntimeServices,
 ): Promise<void> {
   const [id, ...rest] = argv;
   if (id === undefined || id === '--help' || id === '-h') {
@@ -85,15 +82,12 @@ export async function runSectionCommand(
             name: options.name, dir: options.dir, from: registeredSectionId(id), to: registeredSectionId(id), size: options.size,
             image: options.image, standard: options.standard,
           }, directory);
-          const history = await prepareHistory(directory, { signal: controller.signal, report: event => taskLog.preparation('standalone', event) });
-          dispatch = await coordinator(directory, history, run, () => saveRun(directory, run));
-          await ensurePython({ signal: controller.signal, report: event => taskLog.preparation('standalone', event) });
-          if (options.size !== '1K') {
-            await ensureUpscayl({ signal: controller.signal, report: event => taskLog.preparation('standalone', event) });
-          }
-          if (await video?.needsFFmpeg(options)) {
-            await prepareFFmpeg({ signal: controller.signal, report: event => taskLog.preparation('standalone', event) });
-          }
+          const history = await prepareRuntime(directory, [{
+            id: registeredSectionId(id), step: options.step, selection: options.selection,
+          }], options.size, {
+            signal: controller.signal, report: event => taskLog.preparation('standalone', event),
+          }, runtime);
+          if (history) dispatch = await coordinator(directory, history, run, () => saveRun(directory, run));
         }
       } finally { await taskLog.flush(); }
     }

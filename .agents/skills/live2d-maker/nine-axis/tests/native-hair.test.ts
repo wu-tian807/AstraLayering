@@ -157,7 +157,7 @@ test('native hair continues the same seven-round snapshot after interruption wit
   const dependencies = { environment: loadWorkflowEnvironment({}), hairAgent: { run: runner }, angleRig: { exporter } };
   // Enter through the default route, then resume only the interrupted step.
   await assert.rejects(runWorkflow({ name: options.name, dir: root }, {
-    ...dependencies, prepareFFmpeg: async () => process.execPath,
+    ...dependencies,
     async generate() { assert.fail('completed videos should be reused'); },
     angleAgent: { async run() { assert.fail('completed model should be reused'); } },
   }), /fixture interruption/);

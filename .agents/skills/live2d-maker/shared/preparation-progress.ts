@@ -1,5 +1,6 @@
+export const preparationTools = ['python', 'upscayl', 'ffmpeg', 'chromium', 'git', 'rust', 'codex'] as const;
 export type PreparationProgress = {
-  tool: 'python' | 'upscayl' | 'ffmpeg' | 'git' | 'rust' | 'codex';
+  tool: typeof preparationTools[number];
   state: 'running' | 'completed' | 'failed';
   message: string;
   bytes?: { received: number; total?: number };

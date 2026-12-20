@@ -186,7 +186,7 @@ export async function runWorkflow(options: BodyNineAxisOptions, dependencies: Bo
   };
 
   let summary = '';
-  return modelSection(task, { ...options, key: options.step && 'body-nine-axis/' + bodyModels.ids.find(id => stepNumber(id) === range?.from) }, async () => {
+  return modelSection(task, { ...options, id: 'body-nine-axis', key: options.step && 'body-nine-axis/' + bodyModels.ids.find(id => stepNumber(id) === range?.from) }, async () => {
     const plan = await runSection({
       directory,
       steps,

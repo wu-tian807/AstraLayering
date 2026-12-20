@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { chromium, type LaunchOptions } from 'playwright';
-import { chromiumBinary, ensureChromium, launchPreviewBrowser, playwrightVersion } from '../chromium.ts';
+import { chromiumBinary, ensureChromium, launchPreviewBrowser, preparePreviewBrowser, playwrightVersion } from '../chromium.ts';
 
 async function fixture(t: TestContext) {
   const root = await mkdtemp(join(tmpdir(), 'astra chromium '));
@@ -37,12 +37,16 @@ test('Full keeps only shell resources and refuses to substitute a cache hit for 
 test('reuse a matching Playwright cache and propagate unrelated startup errors', async t => {
   const root = await fixture(t);
   const services = { root, install: async () => assert.fail('unexpected download') };
+  const close = t.mock.fn(async () => {});
   const launch = t.mock.method(chromium, 'launch', async ({ executablePath }: LaunchOptions) => {
     assert.equal(executablePath, undefined);
+    return { close };
   });
+  await preparePreviewBrowser({}, services);
+  assert.equal(close.mock.callCount(), 1);
   await launchPreviewBrowser({}, services);
   launch.mock.mockImplementation(() => { throw new Error('missing host library'); });
-  await assert.rejects(launchPreviewBrowser({}, services), /host library/);
+  await assert.rejects(preparePreviewBrowser({}, services), /host library/);
   assert.deepEqual(await readdir(root), []);
 });
 
@@ -51,15 +55,18 @@ test('concurrent cache misses install once in project data and reuse the result 
   const services = { root, install: t.mock.fn(install) };
   let misses = 0;
   t.mock.method(chromium, 'launch', async ({ args, executablePath }: LaunchOptions) => {
-    assert.deepEqual(args, ['--preview']);
+    assert.ok(args?.length);
     if (!executablePath) {
       misses++;
       throw new Error("Executable doesn't exist at missing");
     }
     assert.ok(executablePath.startsWith(root));
+    return { close: async () => {} };
   });
   const launch = () => launchPreviewBrowser({ args: ['--preview'] }, services);
-  await Promise.all([launch(), launch()]);
+  await assert.rejects(launch(), /missing/);
+  assert.equal(services.install.mock.callCount(), 0);
+  await Promise.all([preparePreviewBrowser({}, services), preparePreviewBrowser({}, services)]);
   const before = misses;
   await launch();
   assert.equal(misses, before);

@@ -10,6 +10,7 @@ import sharp from 'sharp';
 import { sectionIds, type SectionId } from '../../shared/workflow-graph.ts';
 import { completeRun } from '../export.ts';
 import { sectionAgentSteps } from '../../shared/agents/preflight.ts';
+import { runtimeRequirements } from '../runtime-preparation.ts';
 import { runTask, type SectionExecution } from '../runner.ts';
 import { AgentBlocked } from '../../shared/agents/system-tools.ts';
 import { preflightKrita } from '../krita.ts';
@@ -183,7 +184,7 @@ test('高分辨率先准备 Upscayl，准备进度按本次启动记录，1K 直
     },
     async execute() { calls.push('execute'); return { summary: 'fixture' }; },
   };
-  const options = { ...f.options, from: 'character-assembly' as const, to: 'character-assembly' as const };
+  const options = { ...f.options, from: 'raster-layering' as const, to: 'raster-layering' as const };
   const large = await runTask({ ...options, size: '4K' }, dependencies);
   assert.deepEqual(calls, ['preparing', 'execute']);
   const log = await readTaskLog(f.directory, undefined, large.runner!.id);
@@ -212,7 +213,7 @@ test('高分辨率先准备 Upscayl，准备进度按本次启动记录，1K 直
 
 test('超分不可用时总调度保存 1K 并继续执行，不下载安装包', async t => {
   const f = await fixture(t);
-  const options = { ...f.options, from: 'character-assembly' as const, to: 'character-assembly' as const, size: '4K' as const };
+  const options = { ...f.options, from: 'raster-layering' as const, to: 'raster-layering' as const, size: '4K' as const };
   const result = await runTask(options, {
     preflight, upscaleEnvironment: async () => ({ supported: false, reason: 'GPU fixture' }),
     async prepareUpscale() { assert.fail('降级后不得下载'); },
@@ -671,14 +672,21 @@ test('身体失败不会启动五官和动画，续跑复用已有头部并从�
   for (const file of files) await writeFile(join(f.directory, file), file === 'parameters.json'
     ? JSON.stringify({ version: 1, kind: 'parameters', parameters: [], bindings: [] }) : '{}');
   await manager.seed('nine-axis', files, 'step08_jaw-line');
+  const preparations: string[] = [];
+  const runtime = {
+    async prepareFFmpeg() { preparations.push('ffmpeg'); return process.execPath; },
+    async prepareChromium() { preparations.push('chromium'); },
+    ready() { preparations.push('ready'); },
+  };
   const execute: SectionExecution = async id => { called.push(id); return { summary: id }; };
-  await assert.rejects(runTask(f.options, { preflight, execute: async id => {
+  await assert.rejects(runTask(f.options, { preflight, ...runtime, execute: async id => {
     called.push(id);
     throw Error('body failed');
   } }), /body failed/);
   assert.deepEqual(called, ['body-nine-axis']);
   called.length = 0;
-  const retried = await runTask(f.options, { preflight, execute });
+  const retried = await runTask(f.options, { preflight, ...runtime, execute });
+  assert.deepEqual(preparations, ['ffmpeg', 'chromium', 'ready', 'ffmpeg', 'chromium', 'ready']);
   assert.deepEqual(called, ['body-nine-axis', 'facial-rig', 'default-motion']);
   assert.equal(retried.sections['nine-axis']?.status, 'completed');
   assert.equal(retried.status, 'completed');
@@ -800,7 +808,7 @@ test('a planned turn with no video API fails before dependency preparation and a
   assert.match(await readFile(join(f.directory, 'workflow.log'), 'utf8'), /video_api_key/);
 });
 
-test('总调度仅在路线包含九轴时自动准备 FFmpeg，拒绝 --ffmpeg 参数', async t => {
+test('总调度为九轴准备 FFmpeg，静态阴影不准备，拒绝 --ffmpeg 参数', async t => {
   const f = await fixture(t), calls: string[] = [];
   const execute = async () => { calls.push('execute'); return { summary: 'fixture' }; };
   await runTask({ ...f.options, from: 'shadow', to: 'shadow' }, {
@@ -864,4 +872,22 @@ test('总调度从多个未交付末端续跑，直接使用已有组装交付',
   calls.length = 0;
   await runTask({ name: f.options.name, dir: f.options.dir }, { preflight, prepareHistory, execute });
   assert.deepEqual(calls, ['normal-depth']);
+});
+
+test('环境准备区分生成视频、静态步骤、动态预览和高分辨率参考，续跑复用实际交付的分支', async t => {
+  const f = await fixture(t), task = await managedTask(f.directory);
+  const needs = (id: SectionId, fromStep: string, toStep?: string) =>
+    runtimeRequirements(f.directory, [{ id, selection: { fromStep, toStep } }], '4K');
+  const none = { chromium: false, ffmpeg: false, upscale: false };
+  assert.deepEqual(await needs('nine-axis', 'step01_video'), none);
+  assert.deepEqual(await needs('nine-axis', 'step01', 'step02'), { ...none, ffmpeg: true });
+  assert.deepEqual(await needs('facial-rig', 'step02'), none);
+  assert.deepEqual(await needs('facial-rig', 'step05'), { chromium: true, ffmpeg: true, upscale: true });
+  assert.deepEqual(await needs('default-motion', 'step01'), { ...none, chromium: true, ffmpeg: true });
+  assert.deepEqual(await needs('raster-layering', 'step02'), none);
+  assert.deepEqual(await needs('clothing-part-layering', 'step01'), { ...none, upscale: true });
+  assert.deepEqual(await needs('part-layering', 'step04'), { ...none, upscale: true });
+  await task.seed('part-layering', [], partSteps.passthrough);
+  assert.deepEqual(await needs('part-layering', 'step04'), none);
+  assert.deepEqual(await needs('part-layering', 'step04', 'step05'), { ...none, upscale: true });
 });

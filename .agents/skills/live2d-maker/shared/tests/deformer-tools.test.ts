@@ -16,6 +16,7 @@ import { fixtureTracking } from './tracking-fixture.ts';
 import { editRig, readRig } from '../tools/rig-context.ts';
 import { createPhysicsRuntime } from '../deformer/physics.js';
 import { createEditPhysicsTool } from '../tools/edit_physics/index.ts';
+import { ensureFFmpeg } from '../ffmpeg.ts';
 import { createVideoViewTool } from '../tools/video_view/index.ts';
 import { planPreview, fps } from '../tools/view_rig/motion.ts';
 import { outputMeter, summarizePhysics } from '../tools/view_rig/observations.ts';
@@ -1471,6 +1472,7 @@ test('view_rig separates raw signed travel from the final mixed movement', () =>
 });
 
 test('view_rig returns one complete recording with per-output timing and video_view can inspect its tail', async t => {
+  await ensureFFmpeg({ signal: t.signal });
   const { context, step } = await fixture(t);
   const base = await readSnapshot(context);
   base.parameters.parameters = [param('X')];
@@ -1509,6 +1511,7 @@ test('view_rig returns one complete recording with per-output timing and video_v
 });
 
 test('view_rig records motion3-driven visibility in the same WebGL frames as its MP4', async t => {
+  await ensureFFmpeg({ signal: t.signal });
   const { context, step } = await fixture(t);
   const snapshot = await readSnapshot(context);
   snapshot.parameters.parameters = [{ id: 'hide', min: 0, max: 1, default: 0 }];

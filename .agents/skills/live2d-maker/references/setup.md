@@ -20,9 +20,11 @@
 | Playwright 无头 Chromium | **自动安装** | 制作时渲染模型预览、检查轮廓。Linux 缺少系统库时，在项目根目录执行 `npx playwright install-deps chromium` |
 | Git | **自动安装** | 首次建立任务历史时准备独立运行包，无需手动安装系统 Git |
 | Python 3.12、Pillow、numpy | **自动安装** | 制作任务中的图像处理和几何计算 |
-| FFmpeg | **自动安装** | 头部九轴从视频中抽帧 |
-| <a id="超分环境与自动安装"></a>Upscayl CLI 和 Digital Art 模型 | **自动安装** | 选择 `2K` 至 `4K` 且通过超分检测时。支持 macOS 12+（Metal）和 Windows 10+ x64（Vulkan） |
+| FFmpeg | **自动安装** | 视频选帧、查看视频和录制模型动态预览 |
+| <a id="超分环境与自动安装"></a>Upscayl CLI 和 Digital Art 模型 | **自动安装** | 选择 `2K` 至 `4K`、通过超分检测且本次步骤需要处理参考图或可调用超分工具时。支持 macOS 12+（Metal）和 Windows 10+ x64（Vulkan） |
 
 完整版预带 Git、Python、FFmpeg 和无头 Chromium，macOS 和 Windows 还带 Upscayl 及其模型。便携版按需下载。两版首次启动都需要联网安装项目依赖。
 
-制作预览时，优先使用项目 `.agents/skills/live2d-maker/data/chromium/` 里的浏览器，再尝试 Playwright 已缓存的匹配版本。两处都没有时自动下载到项目目录。
+总调度和独立阶段每次启动或续跑时，都会按待执行步骤集中准备依赖。例如，只生成转头视频时无需准备 Chromium 和 FFmpeg，选帧需要 FFmpeg，动态预览两者都需要。
+
+各版本优先使用 `.agents/skills/live2d-maker/data/chromium/` 里的浏览器，再查找 Playwright 缓存中的匹配版本。两处都缺失时，环境准备会下载到项目目录。制作工具运行中只查找已安装的依赖，缺失时直接报错。

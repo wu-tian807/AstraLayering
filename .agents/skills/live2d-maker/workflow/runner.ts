@@ -20,8 +20,7 @@ import { section as personPart } from '../part-layering/run.ts';
 import { section as clothingPart } from '../clothing-part-layering/run.ts';
 import { clearTaskStop, watchTaskStop } from './control.ts';
 import { requireKrita } from './krita.ts';
-import { ensureFFmpeg } from '../shared/ffmpeg.ts';
-import { prepareHistory } from './task-history.ts';
+import { prepareRuntime, type RuntimeServices } from './runtime-preparation.ts';
 import { coordinator, attachSteps, type Coordinator } from './executions.ts';
 import { defaultKnowledgeDirectory, selectKnowledge } from '../shared/knowledge.ts';
 import { MissingDependencyError } from '../shared/missing-dependency.ts';
@@ -29,8 +28,6 @@ import { readClothingDecision, readDressupDecision } from '../shared/part/dressu
 import { AgentSlotPool, agentSlotsVariable } from './agent-slots.ts';
 import { prepareRunCatalog, sharedCatalogVariable, type SharedCatalog } from '../shared/codex/catalog.ts';
 import { appServerCommand } from '../shared/codex/tool-agent.ts';
-import { ensurePython } from '../shared/python.ts';
-import { ensureUpscayl } from '../shared/upscayl.ts';
 import { sectionSize } from '../shared/section-size.ts';
 import { resolveUpscaleSize, type UpscaleEnvironmentCheck } from '../shared/upscale-environment.ts';
 import type { ReportPreparation } from '../shared/preparation-progress.ts';
@@ -114,7 +111,7 @@ function routeText(selected: SectionId[]) {
   return [...before, middle, ...tail].filter(Boolean).join(' → ');
 }
 
-export async function runTask(options: TaskOptions, dependencies: {
+export async function runTask(options: TaskOptions, dependencies: RuntimeServices & {
   execute?: SectionExecution; signal?: AbortSignal; progress?: (message: string) => void;
   ready?: (run: TaskRun) => void;
   // Confirm launch while an installation or build is still in progress.
@@ -122,10 +119,6 @@ export async function runTask(options: TaskOptions, dependencies: {
   environment?: WorkflowEnvironment;
   preflight?: (path: string) => Promise<KritaInstallation>;
   preflightAgents?: typeof preflightAgentSteps;
-  preparePython?: typeof ensurePython;
-  prepareUpscale?: typeof ensureUpscayl;
-  prepareFFmpeg?: typeof ensureFFmpeg;
-  prepareHistory?: typeof prepareHistory;
   upscaleEnvironment?: UpscaleEnvironmentCheck;
   prepareCatalog?: typeof prepareRunCatalog;
   save?: typeof saveRun;
@@ -221,19 +214,10 @@ export async function runTask(options: TaskOptions, dependencies: {
     if (environment && steps.length) {
       await (dependencies.preflightAgents ?? preflightAgentSteps)(environment, steps, { runsRoot: dirname(directory), progress });
     }
-    const history = planned.length && (!dependencies.execute || dependencies.prepareHistory)
-      ? await (dependencies.prepareHistory ?? prepareHistory)(directory, { signal, report, preparing: () => dependencies.preparing?.(run!) })
-      : undefined;
+    const history = await prepareRuntime(directory, planned.map(id => ({ id })), sectionSize(run.size), {
+      signal, report, preparing: () => dependencies.preparing?.(run!),
+    }, dependencies.execute ? dependencies : undefined);
     const dispatchStep = history && await coordinator(directory, history, run, persist);
-    if (planned.length && (!dependencies.execute || dependencies.preparePython)) {
-      await (dependencies.preparePython ?? ensurePython)({ signal, report, preparing: () => dependencies.preparing?.(run!) });
-    }
-    if (planned.length && run.size !== '1K' && (!dependencies.execute || dependencies.prepareUpscale)) {
-      await (dependencies.prepareUpscale ?? ensureUpscayl)({ signal, report, preparing: () => dependencies.preparing?.(run!) });
-    }
-    if (videos.length && (!dependencies.execute || dependencies.prepareFFmpeg)) {
-      await (dependencies.prepareFFmpeg ?? ensureFFmpeg)({ signal, report, preparing: () => dependencies.preparing?.(run!) });
-    }
     let catalog: SharedCatalog | undefined;
     if (environment && (!dependencies.execute || dependencies.prepareCatalog) && steps.some(step => environment.stepModels[step].harness === 'codex') && environment.codex.codexPathOverride) {
       catalog = await (dependencies.prepareCatalog ?? prepareRunCatalog)(

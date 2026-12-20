@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { strToU8, zipSync } from 'fflate';
+import { upscaleImageDirectory } from '../upscale-image.ts';
 import { ensureUpscayl } from '../upscayl.ts';
 import { ensureModel, modelDirectory } from '../upscale-model.ts';
 import type { PreparationProgress } from '../preparation-progress.ts';
@@ -46,10 +47,14 @@ test('Upscayl 校验后只缓存需要的成品，并发和续跑复用缓存', 
 test('离线核验在超分程序的平台目录旁读取模型，拒绝缺失或损坏的缓存', async t => {
   const root = await mkdtemp(join(tmpdir(), 'astra-model-'));
   t.after(() => rm(root, { recursive: true, force: true }));
-  const models = modelDirectory(join(root, 'win32-x64', 'upscayl-bin.exe'));
+  const executable = join(root, 'win32-x64', 'upscayl-bin.exe');
+  const models = modelDirectory(executable);
   assert.equal(models, join(root, 'models'));
   const verify = () => ensureModel(models, { installedOnly: true });
   await assert.rejects(verify(), /digital-art-4x\.param/);
+  await assert.rejects(upscaleImageDirectory(executable, 'input', 'output', 2, {
+    progress: () => assert.fail('超分工具不能发起模型下载'),
+  }), /digital-art-4x\.param/);
   assert.deepEqual(await readdir(root), []);
   await mkdir(models);
   const path = join(models, 'digital-art-4x.param');
