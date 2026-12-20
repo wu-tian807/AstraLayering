@@ -232,7 +232,7 @@ export async function runWorkflow(options: NineAxisOptions, dependencies: NineAx
     const prompts = anglePrompts(), completed = completedRounds(angleRounds);
     const angleModel = await modelWorkspace(join(directory, angleModelStep));
     const context: RigToolContext = { taskRoot: task, stepDir: task, previewDir: angleModel, kraPath: await angleArtwork(task),
-      krita: options.krita, assertEdit: checkHeadParameters, ...dependencies.angleRig };
+      krita: options.krita, signal: options.signal, assertEdit: checkHeadParameters, ...dependencies.angleRig };
     if (completed.length < prompts.length) {
       if (!dependencies.angleAgent) await preflightAgentSteps(environment, ['nine_axis_head'], { runsRoot: root, progress, env: environment.env });
       const snapshot = completed.length ? (await readRig(context)).snapshot : await seedAngleModel(context, join(videos, 'crop.json'));

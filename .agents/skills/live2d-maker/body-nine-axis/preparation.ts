@@ -1,7 +1,7 @@
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { submitJob, type BridgeResult } from '../shared/krita/bridge/client.mjs';
+import type { BridgeResult } from '../shared/krita/bridge/client.mjs';
 import type { SectionKrita } from '../shared/krita/section-krita.ts';
 import { fromTaskPath, toTaskPath } from '../shared/task-paths.ts';
 import { writeAtomic } from '../shared/part/groups.ts';
@@ -16,7 +16,7 @@ import {
   type BodyNineAxis,
 } from '../shared/body-nine-axis-model.js';
 import { kraReferences, type Point } from '../shared/nine-axis-model.js';
-import { prepareKritaBridge } from '../shared/krita/prepare-bridge.ts';
+import { submitReadOnlyJob } from '../shared/krita/prepare-bridge.ts';
 import { bodyMaterialSelection, type BodyInput } from './materials.ts';
 
 type Bounds = [number, number, number, number];
@@ -269,7 +269,6 @@ export async function prepareBodyNeutral(
   const materialSelection = await bodyMaterialSelection(document, root, {
     upstreamHeadModel: input.upstreamHeadModel ? fromTaskPath(root, input.upstreamHeadModel) : undefined,
   });
-  await prepareKritaBridge(krita, signal);
   signal?.throwIfAborted();
 
   const temporary = await mkdtemp(join(tmpdir(), 'body-nine-axis-neutral-'));
@@ -277,7 +276,7 @@ export async function prepareBodyNeutral(
   try {
     const script = join(temporary, 'query_body_layers.py');
     await writeFile(script, queryScript(document, materialSelection));
-    const reply = await submitJob(krita.bridge!, script, { signal });
+    const reply = await submitReadOnlyJob(krita, script, signal);
     if (!reply.ok) throw bridgeFailure('原 KRA 元数据读取', reply);
     exported = reply.result as typeof exported;
   } finally {

@@ -5,7 +5,21 @@ import { basename, join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
 
-export class BridgeError extends Error {}
+export class BridgeError extends Error {
+  constructor(message, kind, bridge) {
+    super(message);
+    this.kind = kind;
+    this.bridge = bridge;
+  }
+}
+
+// A process may exit between publishing its reply and the client's next poll.
+// Let local readers collect that reply before removing the dead bridge.
+const pending = new Map();
+export async function drainBridge(bridge) {
+  const jobs = pending.get(bridge);
+  if (jobs) await Promise.allSettled(jobs);
+}
 
 const alive = pid => { try { process.kill(pid, 0); return true; } catch (error) { return error.code !== 'ESRCH'; } };
 const pollIntervalMs = 100;
@@ -39,29 +53,58 @@ export async function pollUntil(check, {
 
 // Resolves to the bridge's result object ({ok, result, stdout, stderr, error,
 // hints, dialogs, seconds}); throws BridgeError when there is no result.
-export async function submitJob(bridge, script, {
+export async function submitJob(bridge, script, options) {
+  const jobs = pending.get(bridge) ?? new Set();
+  pending.set(bridge, jobs);
+  const result = runJob(bridge, script, options);
+  jobs.add(result);
+  try { return await result; }
+  finally {
+    jobs.delete(result);
+    if (!jobs.size) pending.delete(bridge);
+  }
+}
+
+async function runJob(bridge, script, {
   timeoutSeconds = 600,
   signal,
   now = Date.now,
   sleep = defaultSleep,
 } = {}) {
+  signal?.throwIfAborted();
   let ready;
   try { ready = JSON.parse(await readFile(join(bridge, 'ready.json'), 'utf8')); }
-  catch { throw new BridgeError(`桥接目录没有 ready.json：${bridge}。这个 section 的 Krita 尚未启动或已经关闭，用 krita 工具 start。`); }
-  if (!alive(ready.pid)) throw new BridgeError(`Krita 进程 ${ready.pid} 已退出，用 krita 工具 restart 重启。`);
+  catch (error) {
+    if (error.code !== 'ENOENT') throw error;
+    throw new BridgeError(`桥接目录没有 ready.json：${bridge}。这个 section 的 Krita 尚未启动或已经关闭，用 krita 工具 start。`, 'missing', bridge);
+  }
+  const exited = () => new BridgeError(`Krita 进程 ${ready.pid} 已退出，用 krita 工具 restart 重启。`, 'exit', bridge);
+  if (!alive(ready.pid)) throw exited();
   const id = `${Date.now()}-${basename(script).replace(/[^\w.-]/g, '_').replace(/\.py$/, '')}-${randomUUID().slice(0, 8)}`;
   const jobs = ready.jobs ?? join(bridge, 'jobs'), staged = join(jobs, `${id}.py.tmp`);
-  await copyFile(script, staged);
-  await rename(staged, join(jobs, `${id}.py`));
-  const reply = await pollUntil(async () => {
+  try {
+    await copyFile(script, staged);
+    signal?.throwIfAborted();
+    await rename(staged, join(jobs, `${id}.py`));
+  } catch (error) {
+    if (error.code === 'ENOENT' && !alive(ready.pid)) throw exited();
+    throw error;
+  }
+  const readReply = async () => {
     try { return { id, ...JSON.parse(await readFile(join(jobs, `${id}.json`), 'utf8')) }; }
     catch (error) { if (error.code !== 'ENOENT') throw error; }
-    if (!alive(ready.pid)) throw new BridgeError(`Krita 进程 ${ready.pid} 在执行 ${id} 时退出（脚本可能使它崩溃）。用 krita 工具 restart 重启；未保存的文档和 session 变量已丢失，从已保存的文件重新打开。`);
-    return undefined;
+  };
+  const reply = await pollUntil(async () => {
+    const result = await readReply();
+    if (result || alive(ready.pid)) return result;
+    const final = await readReply();
+    if (final) return final;
+    throw new BridgeError(`Krita 进程 ${ready.pid} 在执行 ${id} 时退出（脚本可能使它崩溃）。用 krita 工具 restart 重启；未保存的文档和 session 变量已丢失，从已保存的文件重新打开。`, 'exit', bridge);
   }, { timeoutMs: timeoutSeconds * 1000, intervalMs: pollIntervalMs, signal, now, sleep });
   if (reply !== undefined) return reply;
   const running = await stat(join(jobs, `${id}.running`)).then(() => true, () => false);
-  throw new BridgeError(running
-    ? `任务 ${id} 超过 ${timeoutSeconds} 秒仍在执行，Krita 的界面线程被它占用，之后的任务会排队；结果仍会写到 ${join(jobs, id + '.json')}。确认卡死时用 krita 工具 restart。`
-    : `任务 ${id} 在 ${timeoutSeconds} 秒内没有开始：前一个任务仍在占用这个 Krita。`);
+  const final = await readReply();
+  if (final) return final;
+  if (running) throw new BridgeError(`任务 ${id} 超过 ${timeoutSeconds} 秒仍在执行，Krita 的界面线程被它占用，之后的任务会排队；结果仍会写到 ${join(jobs, id + '.json')}。确认卡死时用 krita 工具 restart。`, 'timeout', bridge);
+  throw new BridgeError(`任务 ${id} 在 ${timeoutSeconds} 秒内没有收到执行结果，可能仍在排队。`, 'queued', bridge);
 }
