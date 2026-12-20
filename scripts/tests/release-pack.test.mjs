@@ -286,6 +286,8 @@ test('full release for win32-x64 bundles Windows executables with 0o755 mode, vc
   const dataRoot = mkdtempSync(join(tmpdir(), 'astra-win-data-'));
   t.after(() => rmSync(dataRoot, { recursive: true, force: true }));
   populateWindowsRuntime(dataRoot);
+  const numpyFile = 'python/win32-x64/Lib/site-packages/numpy/_core/tests/_locales.py';
+  writeFileWithMode(join(dataRoot, numpyFile), '# numpy fixture', 0o644);
 
   const result = packRelease({ root, tag: 'v0.1.0', variant: 'full', platform: 'win32-x64', dataRoot });
   const prefix = 'AstraLayering-v0.1.0-full-win32-x64/';
@@ -296,6 +298,8 @@ test('full release for win32-x64 bundles Windows executables with 0o755 mode, vc
   assert.equal(files[dataPrefix + 'codex/win32-x64/0123456789abcdef0123/bin/codex.exe'], undefined);
   assert.equal(files[dataPrefix + 'codex/win32-x64/0123456789abcdef0123/bin/codex-code-mode-host.exe'], undefined);
   assert.equal(files[dataPrefix + 'codex/win32-x64/0123456789abcdef0123/build.log'], undefined);
+  assert.equal(new TextDecoder().decode(files[dataPrefix + numpyFile]), '# numpy fixture');
+  assert.equal(files[prefix + '.agents/skills/live2d-maker/shared/tests/sample.test.ts'], undefined);
   assert.ok(files[dataPrefix + 'python/win32-x64/python.exe']);
   assert.ok(files[dataPrefix + 'python/win32-x64/python3.exe']);
   assert.ok(files[dataPrefix + 'ffmpeg/win32-x64/ffmpeg.exe']);
