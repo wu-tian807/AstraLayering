@@ -12,7 +12,7 @@ import { buildParameterCatalog, clampParameter } from './parameter-catalog.js';
 import { RigRenderer, createRigBitmap } from './studio/rig-renderer.js';
 import { followElapsedMs } from './head-motion.js';
 
-import { NineAxisFollow, previewInputs } from './studio/nine-axis-follow.js';
+import { activeParameterRange, NineAxisFollow, previewInputs } from './studio/nine-axis-follow.js';
 import { applyBaseLayersToSnapshot } from './studio/layer-model.js';
 import { HeadVisibility } from './studio/head-visibility.js';
 import { artworkHalfBodyRect } from './studio/camera-focus.js';
@@ -22,9 +22,16 @@ import { artifactResponse } from './studio/project-discovery.js';
 // Fit the visible head across its authored poses once per preset. A stable
 // frame leaves the actual head movement visible during mouse follow.
 function previewBounds(evaluator, parameters, projections, selected) {
+  const specs = parameters?.parameters ?? [];
+  const bindings = parameters?.bindings ?? [];
   const keys = id => {
-    const axis = parameters.find(parameter => parameter.id === id);
-    return axis ? [axis.min, axis.default, axis.max] : [0];
+    const spec = specs.find(parameter => parameter.id === id);
+    if (!spec) return [0];
+    const range = activeParameterRange({
+      spec,
+      bindings: bindings.filter(b => b.axes?.some(a => a.parameterId === id)),
+    });
+    return [...new Set([range.min, range.default, range.max])];
   };
   let left = Infinity, top = Infinity, right = -Infinity, bottom = -Infinity;
   for (const x of keys('ParamAngleX')) {
@@ -309,10 +316,10 @@ export class RigPreview {
     this.evaluator = createPaintEvaluator({ ...this.snapshot, layers: this.renderLayers });
     this.projections = createShadowVisibility(this.renderLayers, this.shadows);
     this.selectedLayers = map ? new Set(this.renderLayers.filter(layer => layer.effectiveVisible).map(layer => layer.uuid)) : undefined;
-    this.previewBounds = map ? previewBounds(this.evaluator, this.snapshot.parameters.parameters, this.projections, this.selectedLayers) : null;
+    this.previewBounds = map ? previewBounds(this.evaluator, this.snapshot.parameters, this.projections, this.selectedLayers) : null;
     if (this.sectionPrefix === 'facial-rig') {
       // Use the neutral model's full silhouette so eye motion never changes the framing.
-      const [left, top, right, bottom] = previewBounds(this.evaluator, [], this.projections) ?? [0, 0, ...this.snapshot.canvas];
+      const [left, top, right, bottom] = previewBounds(this.evaluator, null, this.projections) ?? [0, 0, ...this.snapshot.canvas];
       const contentBounds = { x: left, y: top, width: right - left, height: bottom - top };
       const rect = artworkHalfBodyRect({ contentBounds }, { headroom: 0.09 });
       this.previewBounds = [rect.x, rect.y, rect.x + rect.width, rect.y + rect.height];

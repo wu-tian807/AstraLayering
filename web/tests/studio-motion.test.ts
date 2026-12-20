@@ -4,7 +4,7 @@ import { createVTubeMapper } from '../../.agents/skills/live2d-maker/shared/defo
 
 const { CameraFocus, artworkHalfBodyRect } = await import(new URL('../studio/camera-focus.js', import.meta.url).href);
 const { buildParameterCatalog } = await import(new URL('../parameter-catalog.js', import.meta.url).href);
-const { NineAxisFollow, pointerSignal, previewInputs } = await import(new URL('../studio/nine-axis-follow.js', import.meta.url).href);
+const { activeParameterRange, NineAxisFollow, nineAxisPresetEntries, pointerSignal, previewInputs } = await import(new URL('../studio/nine-axis-follow.js', import.meta.url).href);
 
 test('workflow half-body framing includes hair through the waist without changing Studio framing', () => {
   const source = { contentBounds: { x: 50, y: 100, width: 400, height: 1000 } };
@@ -251,4 +251,97 @@ test('direct follow freezes across interruption and resumes smoothing from the d
   f.move(32, 400);
   f.input.tick(216);
   assert.ok(f.params().ParamAngleX > -10 && f.params().ParamAngleX < before);
+});
+
+test('mouse follow constrains parameters to primary outOfRange:disable spans without hiding partially authored rigs', t => {
+  const f = followFixture(t);
+  const parameters = [
+    { id: 'ParamAngleX', min: -30, max: 30, default: 0 },
+    { id: 'ParamAngleY', min: -25, max: 25, default: 0 },
+  ];
+  const singleAxisCatalog = buildParameterCatalog({
+    parameters: {
+      parameters,
+      bindings: [{
+        id: 'HeadXY',
+        source: 'HeadXY',
+        mode: 'primary',
+        axes: [
+          { parameterId: 'ParamAngleX', keys: [-30, 0, 30], interpolation: 'linear', outOfRange: 'disable' },
+          { parameterId: 'ParamAngleY', keys: [0], interpolation: 'linear', outOfRange: 'disable' },
+        ],
+        keyforms: { '0,0': 'left', '1,0': 'rest', '2,0': 'right' },
+      }],
+    },
+  });
+  assert.deepEqual(activeParameterRange(singleAxisCatalog.byId.get('ParamAngleY')), {
+    id: 'ParamAngleY', min: 0, max: 0, default: 0,
+  });
+  assert.deepEqual([...nineAxisPresetEntries(singleAxisCatalog).keys()], ['ParamAngleX']);
+  f.input.configure(singleAxisCatalog);
+  f.move(968, 32);
+  assert.deepEqual(f.settle(), { ParamAngleX: 30 });
+  // Even if explicitly included in entries, a zero-span disable axis stays pinned to 0.
+  f.input.configure(singleAxisCatalog, new Map([['ParamAngleX', { axis: 'x' }], ['ParamAngleY', { axis: 'y' }]]));
+  f.move(968, 32);
+  assert.deepEqual(f.settle(), { ParamAngleX: 30, ParamAngleY: 0 });
+
+  // Half-authored pitch (down only) follows negative Y and clamps positive Y at rest (0).
+  const halfPitchCatalog = buildParameterCatalog({
+    parameters: {
+      parameters,
+      bindings: [
+        {
+          id: 'HeadXY',
+          source: 'HeadXY',
+          mode: 'primary',
+          axes: [
+            { parameterId: 'ParamAngleX', keys: [-30, 0, 30], interpolation: 'linear', outOfRange: 'disable' },
+            { parameterId: 'ParamAngleY', keys: [-25, 0], interpolation: 'linear', outOfRange: 'disable' },
+          ],
+          keyforms: { '0,0': 'left-down', '1,0': 'down', '2,0': 'right-down', '0,1': 'left', '1,1': 'rest', '2,1': 'right' },
+        },
+        // Blend bindings with outOfRange: 'disable' never hide targets and must not restrict follow.
+        {
+          id: 'HighlightBlend',
+          source: 'HighlightBlend',
+          mode: 'blend',
+          axes: [{ parameterId: 'ParamAngleX', keys: [0, 10], interpolation: 'linear', outOfRange: 'disable' }],
+          keyforms: { '0': 'rest', '1': 'on' },
+        },
+      ],
+    },
+  });
+  assert.deepEqual([...nineAxisPresetEntries(halfPitchCatalog).keys()], ['ParamAngleX', 'ParamAngleY']);
+  f.input.configure(halfPitchCatalog);
+  f.move(968, 32);
+  assert.deepEqual(f.settle(), { ParamAngleX: 30, ParamAngleY: 0 });
+  f.move(32, 768);
+  assert.deepEqual(f.settle(), { ParamAngleX: -30, ParamAngleY: -25 });
+
+  // A narrower primary detail binding must not shrink a wider primary binding's active range.
+  const multiPrimaryCatalog = buildParameterCatalog({
+    parameters: {
+      parameters,
+      bindings: [
+        {
+          id: 'HeadXY',
+          source: 'HeadXY',
+          mode: 'primary',
+          axes: [{ parameterId: 'ParamAngleX', keys: [-30, 0, 30], interpolation: 'linear', outOfRange: 'clamp' }],
+          keyforms: { '0': 'left', '1': 'rest', '2': 'right' },
+        },
+        {
+          id: 'FrontNose',
+          source: 'FrontNose',
+          mode: 'primary',
+          axes: [{ parameterId: 'ParamAngleX', keys: [-10, 0, 10], interpolation: 'linear', outOfRange: 'disable' }],
+          keyforms: { '0': 'left', '1': 'rest', '2': 'right' },
+        },
+      ],
+    },
+  });
+  assert.deepEqual(activeParameterRange(multiPrimaryCatalog.byId.get('ParamAngleX')), {
+    id: 'ParamAngleX', min: -30, max: 30, default: 0,
+  });
 });

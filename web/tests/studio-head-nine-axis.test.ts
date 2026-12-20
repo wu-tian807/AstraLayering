@@ -130,7 +130,10 @@ test('head visibility supports nested groups and enables presets without a neck 
   assert.equal(visibility.visibilityMap(), null);
 });
 
-async function makeStudioHeadFixture(t: test.TestContext, { includeAccessories }: { includeAccessories: boolean }) {
+async function makeStudioHeadFixture(
+  t: test.TestContext,
+  { includeAccessories, beforeSeed }: { includeAccessories: boolean; beforeSeed?: (rigStep: string) => Promise<void> },
+) {
   const root = await realpath(await mkdtemp(join(tmpdir(), 'astra-studio-head-tab-')));
   t.after(() => rm(root, { recursive: true, force: true }));
   const dir = join(root, 'runs');
@@ -209,6 +212,7 @@ async function makeStudioHeadFixture(t: test.TestContext, { includeAccessories }
       },
     }],
   }, null, 2));
+  if (beforeSeed) await beforeSeed(rigStep);
   const manager = await seedModel(t, project);
 
   return { root, dir, project, rigStep, manager };
@@ -520,4 +524,67 @@ test('body and eye previews enable only saved inputs and retain independent swit
   assert.equal(await turn.getAttribute('aria-pressed'), 'false');
   assert.equal(await gaze.getAttribute('aria-pressed'), 'false');
   assert.equal(await blink.getAttribute('aria-pressed'), 'true');
+});
+
+test('inline head preview stays visible during vertical mouse movement when ParamAngleY only has key [0] with outOfRange disable', async t => {
+  const page = await openPage(t);
+  if (!page) return;
+  page.setDefaultTimeout(20_000);
+  const f = await makeStudioHeadFixture(t, {
+    includeAccessories: false,
+    beforeSeed: async rigStep => {
+      await writeFile(join(rigStep, 'forms/head-xy.json'), JSON.stringify({
+        version: 1,
+        kind: 'form-group',
+        id: 'head-xy',
+        poses: {
+          left: { 'face-1': { cols: 1, rows: 1, points: [[-10, 0], [22, 0], [-10, 32], [22, 32]] } },
+          right: { 'face-1': { cols: 1, rows: 1, points: [[10, 0], [42, 0], [10, 32], [42, 32]] } },
+        },
+      }, null, 2));
+      await writeFile(join(rigStep, 'parameters.json'), JSON.stringify({
+        version: 1,
+        kind: 'parameters',
+        parameters: [
+          { id: 'ParamAngleX', name: '角度 X', min: -30, max: 30, default: 0 },
+          { id: 'ParamAngleY', name: '角度 Y', min: -25, max: 25, default: 0 },
+        ],
+        bindings: [{
+          id: 'HeadXY',
+          source: 'head-xy',
+          mode: 'primary',
+          axes: [
+            { parameterId: 'ParamAngleX', keys: [-30, 0, 30], interpolation: 'linear', outOfRange: 'disable' },
+            { parameterId: 'ParamAngleY', keys: [0], interpolation: 'linear', outOfRange: 'disable' },
+          ],
+          keyforms: { '0,0': 'left', '1,0': 'rest', '2,0': 'right' },
+        }],
+      }, null, 2));
+    },
+  });
+
+  const { url } = await startRigFlow(t, f);
+  await page.goto(url + '/?name=head-demo&page=preview&stage=6');
+  const flow = page.locator('[data-head-preview][data-model="available"]');
+  await flow.waitFor();
+  const canvas = flow.locator('canvas');
+  const expectFace = async (x: number, y: number) => {
+    const deadline = Date.now() + 5000;
+    do {
+      const image = sharp(await canvas.screenshot());
+      const { width, height } = await image.metadata();
+      const color = await image.extract({
+        left: Math.floor(width * x), top: Math.floor(height * y), width: 1, height: 1,
+      }).removeAlpha().raw().toBuffer();
+      if (color.equals(Buffer.from([255, 224, 204]))) return;
+    } while (Date.now() < deadline);
+    assert.fail(`face pixel did not stay visible at (${x}, ${y})`);
+  };
+
+  // Move vertically near top-right and bottom-left edges; ParamAngleY must stay at 0 while ParamAngleX still follows.
+  const { width, height } = page.viewportSize()!;
+  await page.mouse.move(width - 28, 28);
+  await expectFace(0.72, 0.5);
+  await page.mouse.move(28, height - 28);
+  await expectFace(0.28, 0.5);
 });
