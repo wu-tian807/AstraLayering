@@ -2,7 +2,6 @@ import { readDeliveredFile } from '../.agents/skills/live2d-maker/workflow/model
 import { createServer, type IncomingMessage } from 'node:http';
 import { open, readFile, readdir, mkdir, mkdtemp, lstat, rm, writeFile, realpath } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { createReadStream } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { basename, extname, resolve, join, isAbsolute, dirname } from 'node:path';
 import { parseArgs } from 'node:util';
@@ -19,7 +18,7 @@ import { acquireTaskLock, configureRun, directoryFor, readRun, saveRun, selected
 import { applyStepAction, applyTaskAction, validStepId } from '../.agents/skills/live2d-maker/workflow/step-actions.ts';
 import { configAPI, configRaw, streamMediaFile } from './config.ts';
 import { createEnvironmentConfig, EnvironmentConflict } from './environment-config.ts';
-import { atomicJSON, artifactExtensions, browse, inside, safePath } from './files.ts';
+import { atomicJSON, artifactExtensions, browse, inside, safePath, streamFile } from './files.ts';
 import { createSoftwareScan } from './software-scan.ts';
 import { snapshot, summary } from './snapshot.ts';
 import { SVGThumbnails } from './svg-thumbnail.ts';
@@ -488,12 +487,15 @@ export async function createWorkbench({ settingsPath = join(root, '.web/settings
         if (path === '/api/export') {
           const temporary = await mkdtemp(join(tmpdir(), 'live2d-download-'));
           const archive = join(temporary, name + '.zip');
-          try { await exportCompletedRun({ name, dir: requestDir, output: archive }); }
-          catch (error) { await rm(temporary, { recursive: true, force: true }); throw error; }
-          response.writeHead(200, { 'Content-Type': 'application/zip', 'Content-Length': (await lstat(archive)).size,
-            'Content-Disposition': "attachment; filename*=UTF-8''" + encodeURIComponent(name + '.zip') });
-          response.once('close', () => { void rm(temporary, { recursive: true, force: true }); });
-          createReadStream(archive).on('error', () => response.destroy()).pipe(response); return;
+          try {
+            await exportCompletedRun({ name, dir: requestDir, output: archive });
+            response.writeHead(200, { 'Content-Type': 'application/zip', 'Content-Length': (await lstat(archive)).size,
+              'Content-Disposition': "attachment; filename*=UTF-8''" + encodeURIComponent(name + '.zip') });
+            await streamFile(archive, response);
+          } finally {
+            await rm(temporary, { recursive: true, force: true });
+          }
+          return;
         }
         const selected = url.searchParams.get('path') ?? '';
         if (!artifactExtensions.test(selected) || !visibleTaskFile(selected)) throw new Error('不支持该产物类型');
@@ -528,7 +530,7 @@ export async function createWorkbench({ settingsPath = join(root, '.web/settings
         response.writeHead(200, { 'Content-Type': types[selected.endsWith('.md.tmp') ? '.md' : ext]
           || (/\.(py|[cm]?js|ts|txt)$/i.test(selected) ? 'text/plain; charset=utf-8' : 'application/octet-stream') });
         if (Buffer.isBuffer(file)) response.end(file);
-        else createReadStream(file).on('error', () => response.destroy()).pipe(response);
+        else await streamFile(file, response);
         return;
       }
       if (path === '/api/studio/layers') { json({ available: compositor.available, engine: 'Krita' }); return; }
@@ -536,7 +538,7 @@ export async function createWorkbench({ settingsPath = join(root, '.web/settings
         const file = await compositor.surfaceAsset(url.searchParams.get('session') ?? '', Number(url.searchParams.get('revision')), url.searchParams.get('file') ?? '', url.searchParams.get('variant') ?? '');
         await lstat(file);
         response.writeHead(200, { 'Content-Type': 'image/png' });
-        createReadStream(file).on('error', () => response.destroy()).pipe(response); return;
+        await streamFile(file, response); return;
       }
       if (path === '/studio-layer-asset') {
         const kind = url.searchParams.get('kind') ?? 'png';
@@ -545,7 +547,7 @@ export async function createWorkbench({ settingsPath = join(root, '.web/settings
         await lstat(file);
         if (kind === 'kra') response.setHeader('Content-Disposition', 'attachment; filename="character-edited.kra"');
         response.writeHead(200, { 'Content-Type': kind === 'png' ? 'image/png' : 'application/octet-stream' });
-        createReadStream(file).on('error', () => response.destroy()).pipe(response); return;
+        await streamFile(file, response); return;
       }
       if (path === '/api/studio/rig/snapshot' || path === '/api/studio/rig/texture') {
         const { directory } = await studioFolder(url.searchParams.get('folder') ?? '');
@@ -584,7 +586,7 @@ export async function createWorkbench({ settingsPath = join(root, '.web/settings
         }
         const file = rigMaterials.texture(directory, url.searchParams.get('key') ?? '', url.searchParams.get('uuid') ?? '');
         response.writeHead(200, { 'Content-Type': 'image/png' });
-        createReadStream(file).on('error', () => response.destroy()).pipe(response);
+        await streamFile(file, response);
         return;
       }
       if (path === '/api/studio/project' || path === '/studio-artifact') {
@@ -620,7 +622,7 @@ export async function createWorkbench({ settingsPath = join(root, '.web/settings
         }
         response.writeHead(200, { 'Content-Type': extname(file).toLowerCase() === '.png' ? 'image/png' : extname(file).toLowerCase() === '.json' ? 'application/json' : 'application/octet-stream' });
         if (bytes) response.end(bytes);
-        else createReadStream(file).on('error', () => response.destroy()).pipe(response);
+        else await streamFile(file, response);
         return;
       }
       if (path === '/api/studio/projects') {
@@ -633,13 +635,13 @@ export async function createWorkbench({ settingsPath = join(root, '.web/settings
         if (url.searchParams.get('id') !== 'jianma') throw new Error('未登记的角色文件');
         const file = await safePath(root, 'demos/jianma/shadow/step01_mask/character-shadowed.kra');
         response.writeHead(200, { 'Content-Type': 'application/octet-stream' });
-        createReadStream(file).on('error', () => response.destroy()).pipe(response); return;
+        await streamFile(file, response); return;
       }
       if (path === '/api/studio/reviews') { json(await studioReviews(root, dirname(settingsPath), url.searchParams.get('sample') ?? '')); return; }
       if (path === '/studio-asset') {
         const file = await studioAsset(root, url.searchParams.get('sample') ?? '', url.searchParams.get('kind') ?? '');
         response.writeHead(200, { 'Content-Type': 'image/png' });
-        createReadStream(file).on('error', () => response.destroy()).pipe(response); return;
+        await streamFile(file, response); return;
       }
       if (path === '/shadow-reference/skirt.png' || path === '/shadow-reference/hair.png') {
         response.writeHead(200, { 'Content-Type': 'image/png' });

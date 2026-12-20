@@ -1,11 +1,10 @@
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { createReadStream } from 'node:fs';
 import { lstat, readdir, readFile, realpath } from 'node:fs/promises';
 import type { ServerResponse } from 'node:http';
 import { basename, dirname, extname, join, relative } from 'node:path';
 import { sectionToolDirectories, toolsDirectory } from '../.agents/skills/live2d-maker/shared/harness/tool-config.ts';
-import { safePath, webFilePath } from './files.ts';
+import { safePath, streamFile, webFilePath } from './files.ts';
 
 // The prior-knowledge browser: every file under the configured knowledge directory.
 // Git versions are offered only when that directory sits inside a git repository.
@@ -127,9 +126,9 @@ export async function streamMediaFile(target: string | Buffer, type: string, req
     if (start > end || start >= size) { response.writeHead(416, { 'Content-Range': `bytes */${size}` }); response.end(); return; }
     response.writeHead(206, { 'Content-Type': type, 'Accept-Ranges': 'bytes', 'Content-Range': `bytes ${start}-${end}/${size}`, 'Content-Length': end - start + 1 });
     if (Buffer.isBuffer(target)) { response.end(target.subarray(start, end + 1)); return; }
-    createReadStream(target, { start, end }).on('error', () => response.destroy()).pipe(response); return;
+    return streamFile(target, response, { start, end });
   }
   response.writeHead(200, { 'Content-Type': type, 'Accept-Ranges': 'bytes', 'Content-Length': size });
   if (Buffer.isBuffer(target)) { response.end(target); return; }
-  createReadStream(target).on('error', () => response.destroy()).pipe(response);
+  await streamFile(target, response);
 }

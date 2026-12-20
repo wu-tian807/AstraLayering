@@ -883,10 +883,10 @@ function render() {
  const archive=data.run?.archive;
  morph(document.querySelector('#app'),header()+`<main class="main ${state.page==='config'?'config-page':!archive&&state.page==='preview'?'preview-main':'project-main'}">${state.page==='config'?configPage():state.loading||state.loadError?taskLoading():archive?archivePage():state.page==='preview'?graph():projectPage()}</main>`);
  bind();setConfigBusy(configBusy);
- loadVideoCovers(document.querySelector('#app'));
  updateRigPanels();
  if(state.page==='config'&&state.configMode==='env')envEditor.bind();
  document.querySelectorAll('[data-details]').forEach(node=>{if(state.details.has(node.dataset.details))node.open=state.details.get(node.dataset.details);});
+ loadVideoCovers(document.querySelector('#app'));
  // A run that newly stops opens its notice once; closing it afterwards sticks.
  const stopped=['failed','blocked','interrupted'].includes(data.status);
  if(stopped&&state.noticeStatus!==data.status){const notice=document.querySelector('[data-details="run-notice"]');if(notice){notice.open=true;state.details.set('run-notice',true);}}
@@ -1222,6 +1222,9 @@ function bind() {
  const base=document.querySelector('#config-base');if(base)base.onchange=async()=>{state.base=base.value;if(state.diff){await refreshConfigFile();}};
  const filter=document.querySelector('#config-search');if(filter)filter.oninput=()=>{state.configFilter=filter.value;document.querySelector('.config-tree-scroll').innerHTML=configTree();bindConfigTree();};
 }
+document.addEventListener('toggle',event=>{
+ if(event.target instanceof HTMLDetailsElement&&event.target.open)loadVideoCovers(event.target);
+},true);
 // The file may be published between the snapshot and the image request.
 // Replace a failed SVG image until the next snapshot supplies a usable path.
 document.addEventListener('error',event=>{
