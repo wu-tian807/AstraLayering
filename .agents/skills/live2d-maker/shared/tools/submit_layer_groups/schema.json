@@ -28,6 +28,7 @@
             "type": "string"
           },
           "kind": {
+            "description": "子节点类型：group 为可继续拆分的分组容器；part 为终止部件。",
             "enum": [
               "group",
               "part"
@@ -37,9 +38,11 @@
             "type": "string"
           },
           "hiddenInReference": {
+            "description": "该部件在画布内真实存在但因遮挡或闭合在参考图中完全不可见时为 true（默认 false），跳过描边直接补全。",
             "type": "boolean"
           },
           "outOfParent": {
+            "description": "连续实体确实跨出父组边界时为 true（默认 false），须在 note 中记录位置和依据。",
             "type": "boolean"
           }
         }

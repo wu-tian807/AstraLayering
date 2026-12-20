@@ -3,7 +3,10 @@
   "additionalProperties": false,
   "required": ["action"],
   "properties": {
-    "action": { "enum": ["list_motions", "set_motion", "remove_motion"] },
+    "action": {
+      "enum": ["list_motions", "set_motion", "remove_motion"],
+      "description": "list_motions 查询动画清单与 revision；set_motion 新增或更新动画；remove_motion 按 id 移除清单条目。"
+    },
     "revision": { "type": "string", "minLength": 1 },
     "id": { "type": "string" },
     "ref": {
@@ -13,15 +16,15 @@
       "properties": {
         "id": { "type": "string", "minLength": 1 },
         "name": { "type": "string" },
-        "source": { "type": "string" },
-        "role": { "enum": ["idle", "trigger"] },
-        "loop": { "type": "boolean" },
-        "fadeIn": { "type": "number", "minimum": 0 },
-        "fadeOut": { "type": "number", "minimum": 0 },
-        "blend": { "enum": ["override", "add"] }
+        "source": { "type": "string", "description": "动画文件标识（默认取 id，对应本步 animations/<source>.motion3.json）。" },
+        "role": { "enum": ["idle", "trigger"], "description": "idle 为待机轨道（多条同时播放并在导出时按最小公倍数合并）；trigger 为单次触发动作。" },
+        "loop": { "type": "boolean", "description": "是否循环播放（省略时 idle 默认 true，trigger 默认 false）。" },
+        "fadeIn": { "type": "number", "minimum": 0, "description": "整段淡入秒数（≥ 0；曲线级 FadeInTime 优先于此值）。" },
+        "fadeOut": { "type": "number", "minimum": 0, "description": "整段淡出秒数（≥ 0；曲线级 FadeOutTime 优先于此值）。" },
+        "blend": { "enum": ["override", "add"], "description": "参数混合方式（默认 override）：override 覆写当前基线；add 按偏离参数默认值的增量叠加。" }
       }
     },
-    "fps": { "type": "number", "exclusiveMinimum": 0 },
+    "fps": { "type": "number", "exclusiveMinimum": 0, "description": "仅在使用 keyframes 简写模式时生效：生成 motion3 的帧率（Hz，默认 60）。" },
     "doc": {
       "type": "object", "required": ["Version", "Meta", "Curves"],
       "properties": {

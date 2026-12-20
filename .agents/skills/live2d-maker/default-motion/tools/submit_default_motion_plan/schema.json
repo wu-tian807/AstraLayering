@@ -34,7 +34,7 @@
           "passiveLinkage": {
             "type": "string",
             "minLength": 1,
-            "description": "可选：顺带附带的不冲突无源物理随动（例如低头时耳朵轻微压耳、歪头时微垂）。"
+            "description": "可选（无附带随动时省略，勿传空串）：顺带附带的不冲突无源物理随动（例如低头时耳朵轻微压耳、歪头时微垂）。"
           }
         },
         "required": ["id", "name", "goal"]

@@ -4,8 +4,8 @@
   "required": ["revision"],
   "properties": {
     "revision": { "type": "string", "minLength": 1 },
-    "fps": { "type": "number", "exclusiveMinimum": 0 },
-    "order": { "type": "array", "items": { "type": "string" } },
+    "fps": { "type": "number", "exclusiveMinimum": 0, "description": "全局物理求解帧率（Hz，新建物理默认 60），影响全部组。" },
+    "order": { "type": "array", "items": { "type": "string" }, "description": "更新后全部剩余物理组 ID 的完整求解顺序。" },
     "remove": { "type": "array", "items": { "type": "string" } },
     "groups": {
       "type": "array",
@@ -18,6 +18,7 @@
           "name": { "type": "string" },
           "normalization": {
             "type": "object", "additionalProperties": false, "required": ["position", "angle"],
+            "description": "输入标准化区间，省略时新组 position 和 angle 均默认 [-10, 0, 10]（模拟长度单位，独立于画布像素）。",
             "properties": {
               "position": {
                 "type": "object", "additionalProperties": false, "required": ["minimum", "default", "maximum"],
@@ -36,9 +37,9 @@
               "required": ["param", "type", "weight"],
               "properties": {
                 "param": { "type": "string" },
-                "type": { "enum": ["x", "y", "angle"] },
-                "weight": { "type": "number", "minimum": 0, "maximum": 100 },
-                "reflect": { "type": "boolean" }
+                "type": { "enum": ["x", "y", "angle"], "description": "受力驱动类型：x、y 移动支点位置；angle（度）改变重力方向。" },
+                "weight": { "type": "number", "minimum": 0, "maximum": 100, "description": "同类型输入权重百分比（0–100，同类型合计不超过 100）。" },
+                "reflect": { "type": "boolean", "description": "沿用 Physics3 输入方向约定：true 保留标准化正负号，false 或省略时取反。" }
               }
             }
           },
@@ -48,10 +49,10 @@
               "type": "object", "additionalProperties": false,
               "required": ["length", "mobility", "delay", "acceleration"],
               "properties": {
-                "length": { "type": "number", "exclusiveMinimum": 0 },
-                "mobility": { "type": "number", "minimum": 0, "maximum": 1 },
-                "delay": { "type": "number", "minimum": 0 },
-                "acceleration": { "type": "number", "minimum": 0 }
+                "length": { "type": "number", "exclusiveMinimum": 0, "description": "单节摆长（与 normalization.position 同量纲的模拟长度单位）。" },
+                "mobility": { "type": "number", "minimum": 0, "maximum": 1, "description": "每求解步的速度保留系数（0–1）。" },
+                "delay": { "type": "number", "minimum": 0, "description": "时间步长缩放系数（≥ 0，越大跟得越快，越小传递越慢）。" },
+                "acceleration": { "type": "number", "minimum": 0, "description": "向平衡方向回复的加速度系数（≥ 0）。" }
               }
             }
           },
@@ -62,10 +63,10 @@
               "required": ["param", "vertexIndex", "scale", "weight"],
               "properties": {
                 "param": { "type": "string" },
-                "vertexIndex": { "type": "integer", "minimum": 1 },
-                "scale": { "type": "number" },
-                "weight": { "type": "number", "minimum": 0, "maximum": 100 },
-                "reflect": { "type": "boolean" }
+                "vertexIndex": { "type": "integer", "minimum": 1, "description": "读取摆角的顶点序号（从 1 起；1 相对竖直方向，其余相对父段）。" },
+                "scale": { "type": "number", "description": "每弧度摆角对应的目标参数增量倍率。" },
+                "weight": { "type": "number", "minimum": 0, "maximum": 100, "description": "输出混合权重百分比（0–100，按组顺序依次混合，100 覆盖前值）。" },
+                "reflect": { "type": "boolean", "description": "是否反转输出方向（默认 false）：true 取反，false 或省略保持原符号。" }
               }
             }
           }

@@ -29,6 +29,7 @@
             "maxItems": 2
           },
           "fillRule": {
+            "description": "SVG 路径填充规则（默认 nonzero）：nonzero 非零环绕；evenodd 奇偶规则。",
             "type": "string",
             "enum": [
               "nonzero",
@@ -60,6 +61,7 @@
             "maxItems": 2
           },
           "fillRule": {
+            "description": "SVG 路径填充规则（默认 nonzero）：nonzero 非零环绕；evenodd 奇偶规则。",
             "type": "string",
             "enum": [
               "nonzero",
@@ -71,10 +73,12 @@
       "maxItems": 256
     },
     "simplifyPx": {
+      "description": "轮廓多边形简化像素容差（默认 0.75，设为 0 保留像素边缘）。",
       "type": "number",
       "minimum": 0
     },
     "preview": {
+      "description": "可选预览模式（省略不返回预览图）：svg 查看轮廓；blend 与参考图叠合；edge 边缘对比（blend/edge 需同画布参考 PNG）。",
       "type": "string",
       "enum": [
         "svg",

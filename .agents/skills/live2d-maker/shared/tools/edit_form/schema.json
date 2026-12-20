@@ -15,6 +15,7 @@
       "minLength": 1
     },
     "params": {
+      "description": "Parameter values used to evaluate parent geometry when space is \"world\" (and for mirror destination).",
       "type": "object",
       "additionalProperties": {
         "type": "number"
@@ -22,6 +23,7 @@
     },
     "operations": { "$ref": "#/$defs/operations" },
     "poses": {
+      "description": "Batch edit up to 16 distinct poses in the same form source as one atomic revision.",
       "type": "array",
       "minItems": 1,
       "maxItems": 16,
@@ -101,6 +103,7 @@
               "minLength": 1
             },
             "space": {
+              "description": "Coordinate space (default \"local\"): \"local\" is parent space; \"world\" uses canvas pixels at params.",
               "type": "string",
               "enum": [
                 "local",
@@ -162,6 +165,7 @@
               "minLength": 1
             },
             "space": {
+              "description": "Coordinate space (default \"local\"): \"local\" is parent space; \"world\" uses canvas pixels at params.",
               "type": "string",
               "enum": [
                 "local",
@@ -233,6 +237,7 @@
           "minLength": 1
         },
         "space": {
+          "description": "Coordinate space (default \"local\"): \"local\" is parent space; \"world\" uses canvas pixels at params.",
           "type": "string",
           "enum": [
             "local",
@@ -266,6 +271,7 @@
           "maxItems": 2
         },
         "radius": {
+          "description": "Circular Gaussian falloff sigma in active space pixels (default 0: move only the addressed control point).",
           "type": "number",
           "minimum": 0
         }
@@ -293,6 +299,7 @@
           "minLength": 1
         },
         "space": {
+          "description": "Coordinate space (default \"local\"): \"local\" is parent space; \"world\" uses canvas pixels at params.",
           "type": "string",
           "enum": [
             "local",
@@ -318,6 +325,7 @@
           "maxItems": 2
         },
         "scale": {
+          "description": "Positive scale factor: uniform number or [sx, sy] (default 1).",
           "anyOf": [
             {
               "type": "array",
@@ -333,9 +341,11 @@
           ]
         },
         "rotateDeg": {
+          "description": "Clockwise rotation in degrees in canvas Y-down space (default 0).",
           "type": "number"
         },
         "origin": {
+          "description": "Pivot [x, y] in active space (defaults to current lattice bounding-box center).",
           "type": "array",
           "items": {
             "type": "number"
@@ -364,6 +374,7 @@
           "minLength": 1
         },
         "space": {
+          "description": "Coordinate space (default \"local\"): \"local\" is parent space; \"world\" uses canvas pixels at params.",
           "type": "string",
           "enum": [
             "local",
@@ -429,6 +440,7 @@
           "maximum": 65535
         },
         "exact": {
+          "description": "Require lossless reproduction of the existing lattice (default false; true fails unless exact match or integer quad subdivision).",
           "type": "boolean"
         }
       },
@@ -466,17 +478,20 @@
           "minLength": 1
         },
         "sourceParams": {
+          "description": "Parameter values for evaluating sourcePose's parent geometry (defaults to top-level params; pass when mirroring a child across differing parent poses).",
           "type": "object",
           "additionalProperties": {
             "type": "number"
           }
         },
         "axis": {
+          "description": "Mirror line coordinate along the flipped axis, or \"self\" for the target's own center (omit to use rig axis for flip \"x\" or target center; omit for cross-group mirroring).",
           "anyOf": [
             {
               "type": "number"
             },
             {
+              "description": "Mirror around the target's own bounding-box or pivot center.",
               "type": "string",
               "enum": [
                 "self"
@@ -485,6 +500,7 @@
           ]
         },
         "origin": {
+          "description": "Point [x, y] the mirror line passes through (takes precedence over axis; omit for cross-group mirroring).",
           "type": "array",
           "items": {
             "type": "number"
@@ -493,6 +509,7 @@
           "maxItems": 2
         },
         "flip": {
+          "description": "Reflection axis (default \"x\"): \"x\" mirrors horizontally across a vertical line; \"y\" mirrors vertically across a horizontal line.",
           "type": "string",
           "enum": [
             "x",
@@ -529,6 +546,7 @@
           "minItems": 1
         },
         "space": {
+          "description": "Coordinate space (default \"local\"): \"local\" is parent space; \"world\" uses canvas pixels at params.",
           "type": "string",
           "enum": [
             "local",
@@ -562,6 +580,7 @@
           "maxItems": 2
         },
         "radius": {
+          "description": "Gaussian brush sigma in active space pixels: scalar r (circular) or [rx, ry] (elliptical).",
           "anyOf": [
             {
               "type": "number",
@@ -579,10 +598,12 @@
           ]
         },
         "pinEdge": {
+          "description": "Boundary fade width in rest local pixels to keep outer edges anchored (default 0: disabled).",
           "type": "number",
           "minimum": 0
         },
         "pinInset": {
+          "description": "Inner offset in rest local pixels from the boundary before pinEdge fade starts (default 0).",
           "type": "number",
           "minimum": 0
         },
@@ -630,6 +651,7 @@
           "minLength": 1
         },
         "factor": {
+          "description": "Multiplier for displacement, pivot offset, angle, and scale exponent (scale ** factor); default 1 (0 is a no-op, negative subtracts).",
           "type": "number"
         },
         "targetId": {
@@ -667,6 +689,7 @@
       "additionalProperties": false,
       "properties": {
         "origin": {
+          "description": "Absolute pivot [x, y] in active space (mutually exclusive with translate).",
           "type": "array",
           "items": {
             "type": "number"
@@ -675,6 +698,7 @@
           "maxItems": 2
         },
         "translate": {
+          "description": "Pivot offset [dx, dy] from rest pivot in active space (mutually exclusive with origin).",
           "type": "array",
           "items": {
             "type": "number"
@@ -683,19 +707,23 @@
           "maxItems": 2
         },
         "angle": {
+          "description": "Rotation angle in degrees (default 0).",
           "type": "number",
           "minimum": -3600,
           "maximum": 3600
         },
         "scale": {
+          "description": "Uniform scale multiplier (default 1).",
           "type": "number",
           "minimum": 0.0001,
           "maximum": 100
         },
         "reflectX": {
+          "description": "Mirror horizontally around the pivot (default false).",
           "type": "boolean"
         },
         "reflectY": {
+          "description": "Mirror vertically around the pivot (default false).",
           "type": "boolean"
         }
       }
@@ -705,9 +733,11 @@
       "additionalProperties": false,
       "properties": {
         "visible": {
+          "description": "Toggle drawable visibility on this pose.",
           "type": "boolean"
         },
         "opacity": {
+          "description": "Opacity multiplier in [0, 1].",
           "type": "number",
           "minimum": 0,
           "maximum": 1

@@ -10,6 +10,7 @@
       "type": "string"
     },
     "space": {
+      "description": "输出轮廓坐标系（默认 canvas）：canvas 使用原画画布坐标；view 使用裁剪边界 bounds（或步骤默认裁剪）并以裁剪左上角为原点。",
       "type": "string",
       "enum": [
         "canvas",
@@ -20,6 +21,7 @@
       "type": "string"
     },
     "bounds": {
+      "description": "仅 space=view 使用：原画画布像素裁剪边界 [left, top, right, bottom]。",
       "type": "array",
       "items": {
         "type": "integer"
@@ -48,6 +50,7 @@
       }
     },
     "simplifyPx": {
+      "description": "轮廓多边形简化像素容差（默认 0.75，设为 0 保留像素边缘；仅作用于 image，layerUuid 按原生像素提取）。",
       "type": "number",
       "minimum": 0
     },

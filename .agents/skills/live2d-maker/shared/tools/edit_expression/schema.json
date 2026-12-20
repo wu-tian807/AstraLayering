@@ -3,7 +3,10 @@
   "additionalProperties": false,
   "required": ["action"],
   "properties": {
-    "action": { "enum": ["list_expressions", "set_expression", "remove_expression"] },
+    "action": {
+      "enum": ["list_expressions", "set_expression", "remove_expression"],
+      "description": "list_expressions 查询当前表情清单、.exp3.json 内容与可写参数；set_expression 新增或更新表情；remove_expression 按 id 移除清单条目。"
+    },
     "revision": { "type": "string", "minLength": 1 },
     "id": { "type": "string", "minLength": 1 },
     "ref": {
@@ -13,23 +16,23 @@
       "properties": {
         "id": { "type": "string", "minLength": 1 },
         "name": { "type": "string" },
-        "source": { "type": "string", "minLength": 1 },
-        "defaultActive": { "type": "boolean" },
-        "fadeIn": { "type": "number", "minimum": 0 },
-        "fadeOut": { "type": "number", "minimum": 0 }
+        "source": { "type": "string", "minLength": 1, "description": "表情文件标识（默认取 id，对应本步 expressions/<source>.exp3.json）。" },
+        "defaultActive": { "type": "boolean", "description": "模型加载时是否默认激活（默认 false；日常情绪保持关闭，仅用于常驻外观开关）。" },
+        "fadeIn": { "type": "number", "minimum": 0, "description": "清单级淡入秒数（≥ 0）；优先于 doc.FadeInTime，省略时回落到 doc.FadeInTime 或默认 0.3 秒。" },
+        "fadeOut": { "type": "number", "minimum": 0, "description": "清单级淡出秒数（≥ 0）；优先于 doc.FadeOutTime，省略时回落到 doc.FadeOutTime 或默认 0.3 秒。" }
       }
     },
-    "merge": { "type": "boolean" },
-    "fadeInTime": { "type": "number", "minimum": 0 },
-    "fadeOutTime": { "type": "number", "minimum": 0 },
+    "merge": { "type": "boolean", "description": "为 true 时在已有表情（含继承项）基础上按参数 Id 增量合并/补充参数（默认 false，整份替换）。" },
+    "fadeInTime": { "type": "number", "minimum": 0, "description": "仅在使用 parameters 简写模式时生效：写入生成 .exp3.json 的 FadeInTime（秒，省略时沿用已有文档值）；传 doc 时忽略。" },
+    "fadeOutTime": { "type": "number", "minimum": 0, "description": "仅在使用 parameters 简写模式时生效：写入生成 .exp3.json 的 FadeOutTime（秒，省略时沿用已有文档值）；传 doc 时忽略。" },
     "doc": {
       "type": "object",
       "required": ["Type", "Parameters"],
       "properties": {
         "Type": { "const": "Live2D Expression" },
-        "FadeInTime": { "type": "number" },
-        "FadeOutTime": { "type": "number" },
-        "IsModelCustomizationExpression": { "type": "boolean" },
+        "FadeInTime": { "type": "number", "description": ".exp3.json 文档级淡入秒数（负值回落到默认 0.3 秒，0 为瞬切；被 ref.fadeIn 覆盖）。" },
+        "FadeOutTime": { "type": "number", "description": ".exp3.json 文档级淡出秒数（负值回落到默认 0.3 秒，0 为瞬切；被 ref.fadeOut 覆盖）。" },
+        "IsModelCustomizationExpression": { "type": "boolean", "description": "可选 Cubism/VTS 元数据标记：是否为模型外观定制表情（默认省略/false）。" },
         "Parameters": {
           "type": "array",
           "items": {
@@ -38,7 +41,7 @@
             "properties": {
               "Id": { "type": "string", "minLength": 1 },
               "Value": { "type": "number" },
-              "Blend": { "enum": ["Add", "Overwrite", "Multiply"] }
+              "Blend": { "enum": ["Add", "Overwrite", "Multiply"], "description": "参数混合方式（默认 Add）：Add 在基线上累加；Multiply 按倍率缩放当前输入；Overwrite 按淡入权重覆盖为目标值。" }
             }
           }
         }
@@ -53,7 +56,7 @@
         "properties": {
           "Id": { "type": "string", "minLength": 1 },
           "Value": { "type": "number" },
-          "Blend": { "enum": ["Add", "Overwrite", "Multiply"] }
+          "Blend": { "enum": ["Add", "Overwrite", "Multiply"], "description": "参数混合方式（默认 Add）：Add 在基线上累加；Multiply 按倍率缩放当前输入；Overwrite 按淡入权重覆盖为目标值。" }
         }
       }
     }

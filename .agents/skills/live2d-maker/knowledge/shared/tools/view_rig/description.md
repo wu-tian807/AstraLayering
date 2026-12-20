@@ -40,4 +40,4 @@ physics.sources 按物理组 groupId 和组内输出序号 outputIndex（从零�
 
 关键形决定参数变化在画面里的位移。可循最大变化的时间看换向前后，再结合各路输出判断停顿、折返和叠加关系。
 
-only 或 hidden 接受图层 UUID、组 UUID 和原画路径前缀。投影随投射与接收部件显隐。crop 可选 full、half、head 或画布边界 [左,上,右,下]。size 为最长边或 [宽,高]。mode 可选 color、edge（青色模型轮廓、橙色参考边）或 wireframe（overlayNodes 选择网格或旋转轴）。reference 可直接给 PNG 路径，局部图用 path 和 bounds 标明画布位置。output 可指定任务内路径，独立姿势用 .png，连续运动用 .mp4。
+`only` 或 `hidden` 接受图层 UUID、组 UUID 和原画路径前缀（投影随投射与接收部件显隐）。`reference` 可直接给 PNG 路径，局部图用 `path` 和 `bounds` 标明画布位置。

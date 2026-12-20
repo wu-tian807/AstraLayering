@@ -3,7 +3,10 @@
   "additionalProperties": false,
   "required": ["action"],
   "properties": {
-    "action": { "enum": ["list_mappings", "set_mappings", "remove_mappings"] },
+    "action": {
+      "enum": ["list_mappings", "set_mappings", "remove_mappings"],
+      "description": "list_mappings 查询映射表、revision 与可绑定参数；set_mappings 按 OutputLive2D 新增或整条替换；remove_mappings 按 targets 移除。"
+    },
     "revision": { "type": "string", "minLength": 1 },
     "mappings": {
       "type": "array",
@@ -22,18 +25,18 @@
         "properties": {
           "Name": { "type": "string" },
           "Folder": { "type": "string" },
-          "Input": { "type": "string", "minLength": 1 },
+          "Input": { "type": "string", "minLength": 1, "description": "VTube Studio 信号名（FaceAngleX/Y/Z 单位为度；FacePositionX/Y/Z 为位置读数）。" },
           "OutputLive2D": { "type": "string", "minLength": 1 },
           "InputRangeLower": { "type": "number" },
           "InputRangeUpper": { "type": "number" },
           "OutputRangeLower": { "type": "number" },
           "OutputRangeUpper": { "type": "number" },
-          "ClampInput": { "type": "boolean" },
-          "ClampOutput": { "type": "boolean" },
-          "UseBlinking": { "type": "boolean" },
-          "UseBreathing": { "type": "boolean" },
-          "Smoothing": { "type": "number", "minimum": 0 },
-          "Minimized": { "type": "boolean" }
+          "ClampInput": { "type": "boolean", "description": "插值前是否将输入钳位在 [InputRangeLower, InputRangeUpper]（默认 false）。" },
+          "ClampOutput": { "type": "boolean", "description": "映射后是否将输出钳位在 [OutputRangeLower, OutputRangeUpper]（默认 true）。" },
+          "UseBlinking": { "type": "boolean", "description": "是否将自动眨眼系数乘入输出（默认省略/false）。" },
+          "UseBreathing": { "type": "boolean", "description": "是否将自动呼吸值叠加到输出（默认省略/false）。" },
+          "Smoothing": { "type": "number", "minimum": 0, "description": "时间平滑强度（≥ 0，默认 0 不平滑，越大越平缓）。" },
+          "Minimized": { "type": "boolean", "description": "VTube Studio 界面中是否折叠该映射条目（默认省略/false）。" }
         }
       }
     },
