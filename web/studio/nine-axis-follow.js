@@ -29,6 +29,12 @@ function hasActiveSpan(entry) {
   return !range || range.max > range.min;
 }
 
+export function blinkParameterValue(entry, fraction) {
+  const range = activeParameterRange(entry);
+  if (!range) return 0;
+  return clampParameter(range, range.default + (range.min - range.default) * fraction);
+}
+
 export function controllable(catalog, id) {
   const entry = catalog?.byId.get(id);
   return !!entry && !entry.reason;

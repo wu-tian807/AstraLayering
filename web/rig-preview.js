@@ -12,7 +12,7 @@ import { buildParameterCatalog, clampParameter } from './parameter-catalog.js';
 import { RigRenderer, createRigBitmap } from './studio/rig-renderer.js';
 import { followElapsedMs } from './head-motion.js';
 
-import { activeParameterRange, NineAxisFollow, previewInputs } from './studio/nine-axis-follow.js';
+import { activeParameterRange, blinkParameterValue, NineAxisFollow, previewInputs } from './studio/nine-axis-follow.js';
 import { applyBaseLayersToSnapshot } from './studio/layer-model.js';
 import { HeadVisibility } from './studio/head-visibility.js';
 import { artworkHalfBodyRect } from './studio/camera-focus.js';
@@ -433,8 +433,8 @@ export class RigPreview {
       // Close quickly, then ease back to the authored neutral opening.
       const fraction = elapsed < 85 ? elapsed / 85 : Math.max(0, (230 - elapsed) / 145);
       for (const id of this.blinkIds) {
-        const spec = this.paramSpecs.get(id);
-        input[id] = spec.default + (spec.min - spec.default) * fraction;
+        const entry = this.catalog?.byId.get(id) ?? { spec: this.paramSpecs.get(id) };
+        input[id] = blinkParameterValue(entry, fraction);
       }
       if (elapsed >= 230) {
         this.blinkStart = null;
