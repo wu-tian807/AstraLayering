@@ -4,17 +4,24 @@
 
 **升级前请检查旧版模型配置。** 如果 `.env` 还在用 `high_model`、`medium_model`、`layering_` 前缀或旧版 Codex、生图连接键，请先按[配置迁移表](https://github.com/wu-tian807/AstraLayering/blob/v1.0.1/.agents/skills/live2d-maker/references/model-presets.md#配置覆盖与旧键迁移)更新。工作台保留原文件，但已停止读取这些旧键。
 
+**头部九轴由 8 步调整为 7 步。** 独立的 `step02_frames` 已并入脸部制作，原 Step03–08 依次改为 Step02–07。使用分步命令或自定义先验时，请按[新版步骤表](https://github.com/wu-tian807/AstraLayering/blob/v1.0.1/.agents/skills/live2d-maker/nine-axis/README.md#制作流程)更新步骤名和目录。选帧与脸部制作共用 `nine_axis_head_agent_model`，不再读取 `nine_axis_view_frames_agent_model`。
+
 ### 制作与续跑
 
-- **保留原姿态也能一键制作动画**　`--no-standard` 可与 `--live` 同用。已有任务也能切换 `--live` 或 `--no-live`，决定完成阴影后是否接着做头部九轴、身体九轴、五官绑定和默认动画。续跑时省略开关会沿用已保存的选择。
-- **模型配置**　工作台同时显示默认值、当前生效值和来源，保存前可以预览修改结果。启动环境直接指定的字段只读，清空步骤覆盖后恢复继承。
-- **九轴参考视频**　支持填写服务商的完整模型 ID。服务明确拒绝可选参数时，移除对应参数后重试。对确认未发出的请求及临时查询、下载故障，最多退避重试 5 次。若无法确认付费请求是否已受理，暂停并提示核对，避免重复扣费。
+- **保留原姿态也能一键制作动画**　`--no-standard` 可与 `--live` 同用。已有任务也能切换 `--live` 或 `--no-live`，决定完成阴影后是否接着做头部九轴、身体九轴、五官绑定和默认动画。续跑时省略开关会沿用已保存的选择。[#567](https://github.com/wu-tian807/AstraLayering/pull/567)
+- **头部九轴**　在 `step02_angles` 中，同一个 Agent 观看左转、抬头和低头视频，按需抽帧，再制作单轴和斜角。工作台在该步骤展示参考帧，头发和头饰制作可直接复用 `frames/` 中的图片。[#574](https://github.com/wu-tian807/AstraLayering/pull/574)
+- **转头与分层**　制作斜角时可回看三向视频，镜像时按左右配对关系和父级姿态处理。分层与补画指引区分实体轮廓和肤色过渡边缘，减少转头时唇周露出色块的问题。[#575](https://github.com/wu-tian807/AstraLayering/pull/575)
+- **Krita 自动恢复**　启动时意外退出最多重启 3 次，启动超时最多再试 1 次。运行中断时先读取已有回执，未收到回执的内部图层查询和纹理导出最多重试 1 次。绘图脚本不会自动重放。[#573](https://github.com/wu-tian807/AstraLayering/pull/573)
+- **模型配置**　工作台同时显示默认值、当前生效值和来源，保存前可以预览修改结果。启动环境直接指定的字段只读，清空步骤覆盖后恢复继承。[#568](https://github.com/wu-tian807/AstraLayering/pull/568)
+- **九轴参考视频**　支持填写服务商的完整模型 ID。服务明确拒绝可选参数时，移除对应参数后重试。对确认未发出的请求及临时查询、下载故障，最多退避重试 5 次。若无法确认付费请求是否已受理，暂停并提示核对，避免重复扣费。[#568](https://github.com/wu-tian807/AstraLayering/pull/568)
+- **工具配置**　步骤工具按 `agent.json` 的声明提供，移除按轮次隐藏工具和参数的逻辑。工具参数定义补充了可选值、开关含义和默认行为。自定义调用如需暂停物理，请将 `view_rig` 的 `isolate: true` 改为 `physics: false`。[#574](https://github.com/wu-tian807/AstraLayering/pull/574) [#576](https://github.com/wu-tian807/AstraLayering/pull/576)
 
 ### 安装与预览
 
-- **完整版**　三个平台均随包提供无头 Chromium，macOS 和 Windows 还包含 Upscayl 的 Digital Art 超分模型。首次启动仍需联网安装项目依赖。
-- **按需准备环境**　总调度和独立命令在启动或续跑时，按待执行步骤一次准备所需依赖。各版本优先使用项目内的 Chromium，再查找匹配的 Playwright 缓存。预览、抽帧和超分工具运行中只查找已安装的文件，缺失时直接报错。
-- **教程资料**　仓库通过 Git LFS 补齐[基础表情教程](https://github.com/wu-tian807/AstraLayering/tree/v1.0.1/tutorial/live2d-guidance/formal/基础表情/sources)中的 VB 嘴综合教程和歪嘴制作原视频。安装包不含教程视频。
+- **工作台预览**　鼠标随动和自动眨眼按主绑定已有的关键形范围取值，避免在模型尚未完成时因参数越界出现空白画面或部件消失。[#575](https://github.com/wu-tian807/AstraLayering/pull/575) [#576](https://github.com/wu-tian807/AstraLayering/pull/576)
+- **完整版**　三个平台均随包提供无头 Chromium，macOS 和 Windows 还包含 Upscayl 的 Digital Art 超分模型。修复了打包时误删 NumPy 自带文件导致完整性检查失败的问题。首次启动仍需联网安装项目依赖。[#569](https://github.com/wu-tian807/AstraLayering/pull/569) [#572](https://github.com/wu-tian807/AstraLayering/pull/572)
+- **按需准备环境**　总调度和独立命令在启动或续跑时，按待执行步骤一次准备所需依赖。各版本优先使用项目内的 Chromium，再查找匹配的 Playwright 缓存。预览、抽帧和超分工具运行中只查找已安装的文件，缺失时直接报错。[#570](https://github.com/wu-tian807/AstraLayering/pull/570)
+- **教程资料**　仓库通过 Git LFS 补齐[基础表情教程](https://github.com/wu-tian807/AstraLayering/tree/v1.0.1/tutorial/live2d-guidance/formal/基础表情/sources)中的 VB 嘴综合教程和歪嘴制作原视频。安装包不含教程视频。[#565](https://github.com/wu-tian807/AstraLayering/pull/565)
 
 ## v1.0.0
 
