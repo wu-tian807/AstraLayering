@@ -4,7 +4,7 @@
 [下载发布包](https://github.com/wu-tian807/AstraLayering/releases)解压后，运行对应系统的 `start-workbench`。[源码安装](../../../../web/README.md#启动)使用 `main` 分支。
 
 <a id="按执行范围检查"></a>
-**试玩安魂曲**，有桌面的电脑只需手动安装 Node.js 和 Krita。**制作角色**，再从 Codex、Claude Code、agy 中至少选一种。默认使用 Codex，混用多种模型时请分别准备对应工具。
+**试玩安魂曲**，有桌面的电脑只需手动安装 Node.js 和 Krita。**制作角色**，再按[模型预设](model-presets.md#两套订阅预设)准备相应的 CLI。混用多种模型时请分别准备对应工具。
 
 | 项目依赖 | 安装方式 | 什么时候需要 |
 | --- | --- | --- |
@@ -14,7 +14,7 @@
 | Codex App 或 Codex CLI | **手动安装**（三选一） | 默认方案。登录后管线复用账号，执行程序随项目依赖安装，无需 Rust 或 C++ 编译环境 |
 | Claude Code CLI | **手动安装**（三选一） | 使用 Claude 时登录 `claude` 或配置 API。找不到命令时填写 `claude_path` |
 | Antigravity CLI | **手动安装**（三选一） | 使用 Gemini 语言模型时，安装原版 `agy` 并完成认证。找不到命令时填写 `agv_path` |
-| [生图服务](model-presets.md) | **按需配置** | 默认 `codex-native` 需要支持生图的 ChatGPT 订阅。更换模型工具时同步选择生图方式 |
+| [生图服务](model-presets.md#语言模型连接与生图组合) | **按需配置** | `codex-native` 需要支持生图的 ChatGPT 订阅，`agy-native` 需要原版 agy、Gemini 职责和支持生图的订阅。也可单独配置生图 API |
 | [图生视频服务](../nine-axis/README.md#依赖与视频配置) | **按需配置** | 头部九轴需要生成或接续下载转头视频时 |
 | pnpm 10.33.0 和项目依赖 | **启动器自动安装** | 启动工作台时，包含官方 Codex CLI |
 | Playwright 无头 Chromium | **自动安装** | 制作时渲染模型预览、检查轮廓。Linux 缺少系统库时，在项目根目录执行 `npx playwright install-deps chromium` |

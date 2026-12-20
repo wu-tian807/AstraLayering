@@ -1,19 +1,39 @@
 # 模型配置
 
-[工作流步骤](#工作流步骤) · [模型与服务支持](#模型与服务支持) · [配置覆盖与旧键迁移](#配置覆盖与旧键迁移)
+[两套订阅预设](#两套订阅预设) · [关键步骤生图](#关键步骤生图) · [工作流步骤](#工作流步骤) · [模型与服务支持](#模型与服务支持) · [配置覆盖与旧键迁移](#配置覆盖与旧键迁移)
+
+<a id="默认配置"></a>
+
+## 两套订阅预设
+
+| 发起制作的宿主 | 语言模型分工 | 原生生图 | 新安装如何启用 |
+| --- | --- | --- | --- |
+| Codex | GPT-6.2 Sol 准备参考，GPT-6.3 Astra 负责其余制作 | `codex-native` | 登录支持生图的 ChatGPT 账号，直接使用 [example.env](../example.env) 的内置默认值 |
+| Antigravity（agy） | Gemini 4 Hydrogen 负责参考准备、分件轮廓等高频操作，Neon 负责分组、绘制审核、头部九轴和复杂绑定 | `agy-native` | 用原版 `agy` 登录有相应模型和生图权限的订阅账号，将 [gemini.example.env](gemini.example.env) 复制为技能根目录的 `.env` |
+
+宿主决定首次引导时推荐的方案。管线始终读取[生效配置](#配置覆盖与旧键迁移)，不会按启动进程自动切换。用 `agy login --status` 核对登录，`agy models` 查看可用模型。Gemini 原生生图在本项目中填 `agy-native`，由 agy 选择实际图像模型。语言模型走 API Key、网关或 ADC 时不能使用这条订阅通道。
+
+**已有 `.env` 时不要整份覆盖。** 在工作台「管线配置 → 环境与模型」或技能目录的 `.env` 合并选定的 `*_agent_model` 和 `default_image_model`，保留密钥、视频服务、路径等其他设置。逐步生图覆盖优先于全局值，切换整套方案时一并核对，只清除确定不再需要的覆盖。切回 Codex 时移除 Gemini 预设写入的模型选择即可继承内置值。配置由同一安装下的任务共用。
+
+更改后在技能目录运行 `pnpm env:check`，[核对生效配置](../workflow/README.md#生效配置核对)中的 `models`、`imageModels` 和启动环境覆盖项。两套预设都不提供视频凭据。
+
+## 关键步骤生图
+
+全 Codex 方案可以只在分件补形和头部形变参考图上试用 Nano Banana。按本次范围选择下表中的行，保留全局 `default_image_model=codex-native`。Raster 绘制与返修、其他绑定仍沿用原方案。
+
+| 用途 | 生图键 | 选择 agy 原生生图时同步设置的语言模型 |
+| --- | --- | --- |
+| 人物和衣服 Step09 轮廓提取与遮挡补形 | `part_outline_image_model`、`clothing_outline_image_model` | `part_draw_agent_model=gemini-4-hydrogen-medium` |
+| 头部 Step02 脸部转角 | `nine_axis_head_image_model` | `nine_axis_head_agent_model=gemini-4-neon-high` |
+| 头部 Step03 头发 | `nine_axis_head_hair_image_model` | `nine_axis_head_hair_agent_model=gemini-4-neon-high` |
+| 头部 Step04 其他物件 | `nine_axis_head_accessories_image_model` | `nine_axis_head_accessories_agent_model=gemini-4-neon-high` |
+
+- **用 agy 订阅**。将所选行的生图键填为 `agy-native`，同步设置右列的 Gemini 职责并核对[原生登录](#语言模型连接与生图组合)。人物与衣服共用绘制职责，两个轮廓生图键要一起切换，避免另一条线仍继承 `codex-native`。
+- **保留 Codex 语言模型**。只改所选生图键，填服务支持的 `gemini-nano-banana-3` 或 `gemini-nano-banana-2.1`，配置[独立 Google 生图连接](#语言模型连接与生图组合)。走 Vertex 时显式设置 `google_image_protocol=vertex` 并核对 ADC。该路线无需安装 agy。
+
+若用户希望覆盖整个分件阶段的生图，再加入下表中人物 03–06 和衣服 01 的[参考准备](#参考准备拆层与组装)。它们共用 `preparation_agent_model`，走 agy 订阅时将其设为 `gemini-4-hydrogen-low`，四个准备生图键一起设为 `agy-native`。
 
 ## 工作流步骤
-
-### 默认配置
-
-在工作台 **管线配置 → 环境与模型** 修改，或在技能目录的 `.env` 只写需要覆盖的项。完整默认值见 [example.env](../example.env)。保存后在技能目录运行 `pnpm env:check` [核对生效配置](../workflow/README.md#生效配置核对)，另行确认所用 CLI 已登录。
-
-| 做到哪一步 | 需要显式配置什么 |
-| --- | --- |
-| 人物准备到阴影 | 默认用 Codex 和 `codex-native`。已用 ChatGPT 账号登录且可原生生图时，无需创建 `.env`。 |
-| 更换语言模型或生图方式 | 只改相应职责或步骤。若该步骤要生图，同时核对[登录与生图组合](#语言模型连接与生图组合)。 |
-| 头部九轴 Step01 生成或接续下载视频 | 配好[视频服务](#九轴视频模型与服务)。默认模型和协议已有值，需补服务地址和密钥。左转、抬头、低头三段 MP4 均可复用时可省略。 |
-| 选帧、后续绑定和默认动画 | 继续使用下表默认分工，无需另配视频服务。 |
 
 ### 按步骤修改模型
 
@@ -45,15 +65,15 @@
 
 #### 九轴、五官与默认动画
 
-头部 01 只用视频服务，06 歪头由程序生成。其余步骤按下表选择。
+头部 01 按需使用[视频服务](#九轴视频模型与服务)，05 歪头由程序生成。其余步骤按下表选择。
 
 | 步骤 | 语言模型键 | 生图覆盖键 |
 | --- | --- | --- |
-| 头部 03 脸部九轴 | `nine_axis_head_agent_model` | `nine_axis_head_image_model` |
-| 头部 04 头发 | `nine_axis_head_hair_agent_model` | `nine_axis_head_hair_image_model` |
-| 头部 05 其他物件 | `nine_axis_head_accessories_agent_model` | `nine_axis_head_accessories_image_model` |
-| 头部 07 物理 | `nine_axis_head_physics_agent_model` | — |
-| 头部 08 投影与下颌线 | `nine_axis_head_jaw_agent_model` | — |
+| 头部 02 脸部九轴与选帧 | `nine_axis_head_agent_model` | `nine_axis_head_image_model` |
+| 头部 03 头发 | `nine_axis_head_hair_agent_model` | `nine_axis_head_hair_image_model` |
+| 头部 04 其他物件 | `nine_axis_head_accessories_agent_model` | `nine_axis_head_accessories_image_model` |
+| 头部 06 物理 | `nine_axis_head_physics_agent_model` | — |
+| 头部 07 投影与下颌线 | `nine_axis_head_jaw_agent_model` | — |
 | 身体 01–03 转身、俯仰与侧倾 | `body_nine_axis_xyz_agent_model` | — |
 | 身体 04 远近 | `body_nine_axis_zpos_agent_model` | — |
 | 身体 05 横移 | `body_nine_axis_xpos_agent_model` | — |
@@ -118,6 +138,8 @@
 [生图工具](../knowledge/shared/tools/imagegen/description.md) 保留已有透明通道。Nano 透明请求若得到不透明图，会再请求一次换背景，用两张图的差分恢复透明度。法线与深度走不透明数据贴图流程。
 
 ### 九轴视频模型与服务
+
+需要生成、重做或接续下载 Step01 视频时，在启动制作前检查 `pnpm env:check` 的 `videoApi`。默认已有 `video_provider` 和 `nine_axis_view_video_model`，通常还需补 `video_base_url`、`video_api_key`。按 `missing` 补齐后复查服务和模型是否匹配。`configured: true` 只表示配置齐全，未验证远端权限。左转、抬头、低头的 `videos/left.mp4`、`up.mp4`、`down.mp4` 均非空且可复用时，或仅执行后续步骤时，无需视频服务。
 
 支持 MiniMax H3、Seedance 2.x 等首帧图生视频模型。同系列的版本和别名只要兼容所选接口及请求规格即可使用。将服务商要求的完整 ID 填入 `nine_axis_view_video_model`，工作台原样发送，预设之外也可填写。
 

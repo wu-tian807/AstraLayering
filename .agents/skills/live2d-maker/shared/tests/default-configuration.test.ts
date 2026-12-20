@@ -39,6 +39,26 @@ test('absent and blank settings use the subscription defaults without writing a 
   assert.equal(await readFile(local, 'utf8'), blank);
 });
 
+test('copying the Gemini preset selects agy for every role and every native image step', async t => {
+  const root = await fixture(t);
+  await copyFile(new URL('../../references/gemini.example.env', import.meta.url), join(root, '.env'));
+  const settings = loadWorkflowEnvironment({}, root);
+  assert.equal(settings.providers!.agv.connection, 'inherited');
+  assert.deepEqual(settings.imageApis, {});
+  assert.equal(settings.videoApi, undefined);
+  for (const model of Object.values(settings.stepModels)) {
+    assert.equal(model.harness, 'agv');
+    assert.ok(['gemini-4-neon', 'gemini-4-hydrogen'].includes(model.model));
+    validateProviderModel(settings.providers, model);
+  }
+  assert.equal(settings.stepModels.part_outline.model, 'gemini-4-hydrogen');
+  assert.equal(settings.stepModels.nine_axis_head.model, 'gemini-4-neon');
+  for (const step of imageSteps()) {
+    assert.equal(settings.stepImages[step], 'agy-native');
+    validateImageSelection(settings, step);
+  }
+});
+
 test('Claude and Gemini roles inherit CLI login without enabling a gateway or changing image services', async t => {
   const root = await fixture(t);
   await writeFile(join(root, '.env'), 'claude_api_key=\nclaude_base_url=\nagv_api_key=\nagv_base_url=\n');
