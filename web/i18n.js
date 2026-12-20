@@ -38,29 +38,74 @@ export const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g,
 export const tHtml = (key, options) => escapeHtml(t(key, options));
 
 export function languagePicker() {
-  const options = [['auto', tHtml('language.auto')], ['zh-CN', '简体中文'], ['en', 'English']];
   const label = tHtml('language.label');
-  return `<select class="language-picker" aria-label="${label}" title="${label}">
-    ${options.map(([value, label]) => `<option value="${value}" ${preference === value ? 'selected' : ''}>${label}</option>`).join('')}
-  </select>`;
+  return `<button type="button" class="language-picker" popovertarget="language-menu" aria-haspopup="menu" aria-label="${label}" title="${label}">
+    <svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7">
+      <circle cx="12" cy="12" r="9.5"/><ellipse cx="12" cy="12" rx="4.25" ry="9.5"/><path d="M2.5 12h19"/>
+    </svg>
+  </button>`;
 }
 
-// Only touch explicitly marked UI labels. Project names, logs and user input are data.
 export function bindLanguage(refresh) {
+  // Keep the popover outside the header that workbench polling patches.
+  const menu = document.createElement('div');
+  menu.id = 'language-menu';
+  menu.popover = 'auto';
+  menu.setAttribute('role', 'menu');
+  document.body.append(menu);
+  const trigger = () => document.querySelector('.language-picker');
   const apply = () => {
+    if (menu.matches(':popover-open')) menu.hidePopover();
     document.documentElement.lang = i18n.resolvedLanguage;
     refresh();
+    menu.setAttribute('aria-label', t('language.label'));
+    const options = [['auto', tHtml('language.auto')], ['zh-CN', '简体中文'], ['en', 'English']];
+    menu.innerHTML = options.map(([value, label]) =>
+      `<button type="button" role="menuitemradio" tabindex="-1" data-language="${value}"
+        aria-checked="${preference === value}" ${preference === value ? 'autofocus' : ''}>${label}
+        <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m3 8 3 3 7-7"/></svg>
+      </button>`).join('');
   };
   const change = async value => {
     preference = value;
     await i18n.changeLanguage(resolveLanguage(value, browserLanguages()));
     apply();
   };
-  document.addEventListener('change', event => {
-    if (!event.target.matches?.('.language-picker')) return;
-    const value = event.target.value;
+  const positionMenu = () => {
+    const rect = trigger().getBoundingClientRect();
+    menu.style.top = rect.bottom + 6 + 'px';
+    menu.style.right = Math.max(8, document.documentElement.clientWidth - rect.right) + 'px';
+  };
+  menu.addEventListener('beforetoggle', event => {
+    if (CSS.supports('top: anchor(bottom)')) return;
+    if (event.newState === 'open') {
+      positionMenu();
+      window.addEventListener('resize', positionMenu);
+      window.addEventListener('scroll', positionMenu);
+    } else {
+      window.removeEventListener('resize', positionMenu);
+      window.removeEventListener('scroll', positionMenu);
+    }
+  });
+  menu.addEventListener('keydown', event => {
+    if (event.key === 'Tab') {
+      menu.hidePopover();
+      trigger().focus();
+      return;
+    }
+    const items = [...menu.children], index = items.indexOf(event.target);
+    const next = { ArrowDown: index + 1, ArrowUp: index - 1, Home: 0, End: items.length - 1 }[event.key];
+    if (next === undefined) return;
+    event.preventDefault();
+    items[(next + items.length) % items.length].focus();
+  });
+  menu.addEventListener('click', async event => {
+    const value = event.target.closest('[data-language]')?.dataset.language;
+    if (!value) return;
+    menu.hidePopover();
     try { localStorage.setItem(storageKey, value); } catch { /* Keep the session choice. */ }
-    void change(value);
+    if (value !== preference) await change(value);
+    trigger().focus({ preventScroll: true });
   });
   window.addEventListener('storage', event => {
     if (event.key === storageKey || event.key === null) void change(readPreference());

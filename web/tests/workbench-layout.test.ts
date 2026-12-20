@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { t as translate } from '../i18n.js';
-import { openPage } from './browser-page.ts';
+import { openPage, selectLanguage } from './browser-page.ts';
 import { startWorkbench } from './workbench-server.ts';
 
 async function fixture(t: TestContext, locale = 'zh-CN') {
@@ -56,7 +56,7 @@ test('workbench navigation stays on one line per label and task controls remain 
     assert.deepEqual(clipped, [], `clipped controls at ${width}px`);
   };
   for (const lang of ['zh-CN', 'en']) {
-    await page.selectOption('.language-picker', lang);
+    await selectLanguage(page, lang);
     await page.waitForFunction(lang => document.documentElement.lang === lang, lang);
     assert.equal(await page.locator('.global-tabs [data-page="preview"]').innerText(), translate('nav.preview', { lng: lang }));
     for (const width of [1440, 1024, 941, 901, 768, 640, 470, 390, 320]) await checkLayout(width);
@@ -110,17 +110,78 @@ test('translated text and attributes render literally without changing controls 
   assert.equal(await page.locator('[data-i18n] > *').count(), 0);
 });
 
+test('loading version information keeps the same globe button and its open menu', async t => {
+  const { url, page } = await fixture(t);
+  if (!page) return;
+  const release = Promise.withResolvers<void>();
+  await page.route('**/api/version', async route => {
+    await release.promise;
+    await route.fulfill({ json: { label: 'test' } });
+  });
+  await page.goto(url);
+  const trigger = page.locator('.language-picker');
+  await trigger.click();
+  const original = await trigger.elementHandle();
+  release.resolve();
+  await page.locator('.app-version').waitFor();
+  assert.ok(await trigger.evaluate((el, previous) => el === previous, original));
+  const menu = page.locator('#language-menu');
+  assert.ok(await menu.isVisible());
+  assert.ok(await menu.evaluate(el =>
+    Math.abs(el.getBoundingClientRect().right - document.querySelector('.language-picker')!.getBoundingClientRect().right) < 1));
+  await menu.locator('[data-language="en"]').click();
+  assert.equal(await page.locator('html').getAttribute('lang'), 'en');
+});
+
+test('the globe menu is keyboard accessible and stays on screen in both workbenches', async t => {
+  const { url, page } = await fixture(t);
+  if (!page) return;
+  await page.route('**/api/version', route => route.fulfill({ json: { label: 'test' } }));
+  await page.setViewportSize({ width: 320, height: 568 });
+  for (const path of ['/', '/studio']) {
+    await page.goto(url + path);
+    if (path === '/studio') {
+      await page.locator('#task-dialog[open]').waitFor();
+      await page.keyboard.press('Escape');
+    }
+    const trigger = page.locator('.language-picker');
+    const menu = page.locator('#language-menu');
+    assert.ok(await trigger.evaluate(el => el.textContent?.trim() === '' && getComputedStyle(el).borderWidth === '0px'));
+    await trigger.press('Enter');
+    await menu.waitFor();
+    assert.ok(await menu.evaluate(el => {
+      const rect = el.getBoundingClientRect();
+      return rect.left >= 0 && rect.right <= innerWidth && rect.bottom <= innerHeight;
+    }));
+    assert.ok(await menu.locator('[aria-checked="true"]').evaluate(el => el === document.activeElement));
+    await page.keyboard.press('Escape');
+    await menu.waitFor({ state: 'hidden' });
+    assert.ok(await trigger.evaluate(el => el === document.activeElement));
+    await trigger.click();
+    await page.mouse.click(4, 4);
+    await menu.waitFor({ state: 'hidden' });
+    await trigger.press('Space');
+    await page.keyboard.press('Home');
+    await page.keyboard.press('ArrowUp');
+    await page.keyboard.press('Enter');
+    await menu.waitFor({ state: 'hidden' });
+    assert.equal(await page.locator('html').getAttribute('lang'), 'en');
+    assert.ok(await trigger.evaluate(el => el === document.activeElement));
+    await selectLanguage(page, 'auto');
+  }
+});
+
 test('workbench and Studio share the language without discarding unsaved settings', async t => {
   const { url, page } = await fixture(t, 'en-US');
   if (!page) return;
   await page.route('**/api/version', route => route.fulfill({ json: { label: 'test' } }));
   await page.goto(`${url}/?page=config`);
-  const picker = page.locator('.language-picker');
-  assert.equal(await picker.inputValue(), 'auto');
+  const selected = '#language-menu [aria-checked="true"]';
+  assert.equal(await page.locator(selected).getAttribute('data-language'), 'auto');
   assert.equal(await page.locator('html').getAttribute('lang'), 'en');
   const field = page.locator('[data-env-model]:enabled').first();
   await field.fill('example-model');
-  await picker.selectOption('zh-CN');
+  await selectLanguage(page, 'zh-CN');
   assert.equal(await field.inputValue(), 'example-model');
 
   const [studio] = await Promise.all([
@@ -131,15 +192,14 @@ test('workbench and Studio share the language without discarding unsaved setting
   await studio.setViewportSize({ width: 320, height: 800 });
   await studio.locator('#task-dialog[open]').waitFor();
   await studio.keyboard.press('Escape');
-  const studioPicker = studio.locator('.language-picker');
-  assert.equal(await studioPicker.inputValue(), 'zh-CN');
+  assert.equal(await studio.locator(selected).getAttribute('data-language'), 'zh-CN');
   for (const lang of ['zh-CN', 'en']) {
-    if (lang === 'en') await studioPicker.selectOption('auto');
+    if (lang === 'en') await selectLanguage(studio, 'auto');
     await page.waitForFunction(lang => document.documentElement.lang === lang, lang);
     assert.equal(await studio.locator('#rig-tab').textContent(), translate('studio.rig', { lng: lang }));
     assert.ok(await studio.locator('body > header').evaluate(el => el.scrollWidth <= el.clientWidth));
   }
-  assert.equal(await picker.inputValue(), 'auto');
+  assert.equal(await page.locator(selected).getAttribute('data-language'), 'auto');
   assert.equal(await field.inputValue(), 'example-model');
   assert.ok(await page.locator('[data-env-save]').isEnabled());
 });
@@ -151,7 +211,7 @@ test('configuration fields, save controls and long knowledge paths remain access
   await page.goto(`${url}/?page=config`);
   for (const viewport of [{ width: 390, height: 800 }, { width: 667, height: 375 }, { width: 320, height: 800 }]) {
     await page.setViewportSize(viewport);
-    await page.selectOption('.language-picker', viewport.width === 390 ? 'zh-CN' : 'en');
+    await selectLanguage(page, viewport.width === 390 ? 'zh-CN' : 'en');
     await page.locator('[data-env-section="llm"]').click();
     const last = page.locator('.env-field').last();
     await last.locator('input').first().click({ trial: true });

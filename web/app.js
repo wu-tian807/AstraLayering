@@ -120,7 +120,7 @@ function versionBadge() {
 
 function header() {
  const archive=data.run?.archive;
- return `<header class="app-header"><a class="brand" aria-label="AstraLayering" href="./"><span class="brand-mark">${icon('layers')}</span><span>Astra<span class="brand-light">Layering</span></span></a>${versionBadge()}
+ return `<header class="app-header"><a class="brand" aria-label="AstraLayering" href="./"><span class="brand-mark">${icon('layers')}</span><span>Astra<span class="brand-light">Layering</span></span></a><span class="version-slot">${versionBadge()}</span>
  <nav class="global-tabs" aria-label="${tHtml('nav.pages')}"><button data-page="project" class="${state.page==='project'||archive&&state.page==='preview'?'active':''}">${icon('branch')}${archive?tHtml('nav.archive'):tHtml('nav.tasks')}</button>${archive?'':`<button data-page="preview" class="${state.page==='preview'?'active':''}">${icon('layers')}${tHtml('nav.preview')}</button>`}<button data-page="config" class="${state.page==='config'?'active':''}">${icon('code')}${tHtml('nav.config')}</button></nav>
  <a class="button" href="./studio?${new URLSearchParams({project:state.name})}">${icon('eye')}${tHtml('nav.studio')}</a><button class="button" data-action="settings" title="${tHtml('nav.settingsHint')}">${icon('settings')}${tHtml('nav.settings')}</button>${languagePicker()}<span class="demo-badge">${archive?tHtml('nav.readonly'):tHtml('nav.sync')}</span></header>`;
 }
