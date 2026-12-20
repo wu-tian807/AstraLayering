@@ -2,6 +2,8 @@
 
 ## 试玩安魂曲
 
+[浏览器在线试玩](https://wu-tian807.github.io/requiem-live2d/) · [下载 VTube Studio 模型和快捷键图](https://github.com/wu-tian807/requiem-live2d) · [模型使用条款](https://github.com/wu-tian807/requiem-live2d/blob/main/MODEL-TERMS.md)
+
 [安魂曲](black-pink-doll/)（`black-pink-doll`）是可在 Studio 直接预览的只读成果。打开即可试表情、看物理、调面捕，无需从头制作或配置生成服务。
 
 1. 参照[工作台指南](../web/README.md#启动)启动工作台。在「全局设置」中选好带 Python 插件的 Krita，首次载入模型时等待工作台准备贴图。

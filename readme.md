@@ -6,7 +6,7 @@
 
 ![安魂曲在角色工作台里的近景与全身同步演示](showcase/requiem/hero.gif)
 
-[**下载工作台**](https://github.com/wu-tian807/AstraLayering/releases/latest)　·　[**试玩安魂曲**](demos/readme.md#试玩安魂曲)　·　[**制作自己的角色**](web/README.md#制作与续跑)　·　[**导出到 VTube Studio**](demos/readme.md#导出到-vtube-studio)
+[**下载工作台**](https://github.com/wu-tian807/AstraLayering/releases/latest)　·　[**在线试玩安魂曲**](https://wu-tian807.github.io/requiem-live2d/)　·　[**下载安魂曲模型**](https://github.com/wu-tian807/requiem-live2d)　·　[**制作自己的角色**](web/README.md#制作与续跑)　·　[**导出到 VTube Studio**](demos/readme.md#导出到-vtube-studio)
 
 AstraLayering 用 AI 拆分立绘、补全遮挡、绑定角色。以下动图均为**安魂曲**在角色工作台 Studio 中的实录。
 
@@ -44,7 +44,7 @@ AstraLayering 用 AI 拆分立绘、补全遮挡、绑定角色。以下动图�
 
 ---
 
-[工作台指南](web/README.md)　·　[模型与服务](.agents/skills/live2d-maker/references/model-presets.md)　·　[示例工程与署名](demos/readme.md)　·　[LGPL-3.0-only](LICENSE) / [配套条款](COPYING)
+[本地试玩安魂曲](demos/readme.md#试玩安魂曲)　·　[工作台指南](web/README.md)　·　[模型与服务](.agents/skills/live2d-maker/references/model-presets.md)　·　[示例工程与署名](demos/readme.md)　·　[LGPL-3.0-only](LICENSE) / [配套条款](COPYING)
 
 ## 未来展望
 
