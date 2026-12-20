@@ -1,3 +1,4 @@
+import { installedFFmpeg } from '../../ffmpeg.ts';
 import { dirname, isAbsolute, join, relative, sep } from 'node:path';
 import { toolDefinition } from '../../harness/tool-config.ts';
 import { textResult, type FunctionTool } from '../../harness/function-tools.ts';
@@ -6,7 +7,7 @@ import { reserveOutputs } from '../../../workflow/executions.ts';
 import { extractVideoFrame, normalizeView, translateFrame } from './frame.ts';
 import { mkdir, writeFile } from 'node:fs/promises';
 
-export function createFrameTool(options: { ffmpeg: string; taskRoot: string; directory: string; videos: string; names: readonly string[];
+export function createFrameTool(options: { ffmpeg?: string; taskRoot: string; directory: string; videos: string; names: readonly string[];
   size: number; overlay?: (frame: Buffer, size: number) => Promise<Buffer> }): FunctionTool {
   const pngPath = (value: unknown, name: string) => {
     if (typeof value !== 'string' || !/\.png$/i.test(value)) throw Error(name + ' 须为 PNG 路径');
@@ -41,7 +42,7 @@ export function createFrameTool(options: { ffmpeg: string; taskRoot: string; dir
       const video = join(options.videos, `${args.video}.mp4`), rawFrame = join(options.directory, 'frames', relative(options.directory, output));
       const position = index !== undefined ? { frameIndex: index as number } : { timeSeconds: time as number };
       await reserveOutputs([toTaskPath(options.taskRoot, rawFrame)]);
-      await extractVideoFrame(options.ffmpeg, video, rawFrame, position, signal);
+      await extractVideoFrame(options.ffmpeg ?? await installedFFmpeg(), video, rawFrame, position, signal);
       const bytes = await translateFrame(await normalizeView(rawFrame, options.size), offsetX, offsetY);
       const comparison = overlay ? await options.overlay?.(bytes, options.size) : undefined;
       signal.throwIfAborted();

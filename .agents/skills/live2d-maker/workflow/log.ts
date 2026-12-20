@@ -1,7 +1,7 @@
 import { appendFile, lstat, open } from 'node:fs/promises';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
-import { preparationLogPrefix, preparationMessage, type PreparationProgress } from '../shared/preparation-progress.ts';
+import { preparationTools, preparationLogPrefix, preparationMessage, type PreparationProgress } from '../shared/preparation-progress.ts';
 
 export const taskLogName = 'workflow.log';
 
@@ -83,7 +83,7 @@ export async function readTaskLog(directory: string, bytes = 24 * 1024, runId?: 
       if (!line.startsWith(preparationLogPrefix, headerEnd) || !line.startsWith('[')) return line;
       try {
         const { runId: recordRun, ...event } = JSON.parse(line.slice(headerEnd + preparationLogPrefix.length)) as PreparationProgress & { runId: string };
-        if (!['python', 'upscayl', 'ffmpeg', 'git', 'rust', 'codex'].includes(event.tool) || !['running', 'completed', 'failed'].includes(event.state)
+        if (!preparationTools.includes(event.tool) || !['running', 'completed', 'failed'].includes(event.state)
           || typeof event.message !== 'string') return line;
         if (runId && recordRun === runId) preparations.set(event.tool, event);
         return line.slice(0, headerEnd) + preparationMessage(event);

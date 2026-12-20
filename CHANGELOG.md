@@ -2,7 +2,7 @@
 
 ## 未发布
 
-- **制作预览与超分**　完整版随包提供无头 Chromium，macOS 和 Windows 同时附带 Upscayl 的 Digital Art 模型。各版本优先使用项目内的浏览器，也可复用 Playwright 缓存。缺少匹配版本时，首次渲染预览会自动下载。
+- **制作预览与超分**　完整版随包提供无头 Chromium，macOS 和 Windows 同时附带 Upscayl 的 Digital Art 模型。总调度和独立阶段每次启动时按待执行步骤准备依赖。Chromium 优先使用项目内的版本，再查找 Playwright 缓存。缺少的依赖在派发前下载，制作工具运行中只查找已有文件。
 
 ## v1.0.0
 

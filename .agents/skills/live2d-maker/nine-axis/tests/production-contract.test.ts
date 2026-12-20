@@ -21,7 +21,6 @@ async function fixture(t:any){const root=await mkdtemp(join(tmpdir(),'nine-produ
 
 const videoEnvironment = () => loadWorkflowEnvironment({ video_base_url: 'https://video.example/v1', video_api_key: 'fixture' });
 const mockInput = async () => ({ color: '/unused/character.png', parts: [], source: { id: 'fixture', directory: '/unused' } });
-const mockFFmpeg = async () => process.execPath;
 
 for (const step of ['step01_video', 'step08_jaw-line', 'step04_hair']) {
   test(`completed ${step} rejects a missing delivery without rerunning production`, async t => {
@@ -29,7 +28,7 @@ for (const step of ['step01_video', 'step08_jaw-line', 'step04_hair']) {
     const task = await managedTask(join(root, 'case'));
     await task.seed('nine-axis', [], step);
     await assert.rejects(runWorkflow({ name: 'case', dir: root, step }, {
-      environment: videoEnvironment(), prepareFFmpeg: mockFFmpeg, resolveInput: async () => assert.fail('completed work must not read inputs'),
+      environment: videoEnvironment(), resolveInput: async () => assert.fail('completed work must not read inputs'),
     }));
     assert.equal((await task.execution('nine-axis/' + step)).state, 'completed');
   });
@@ -40,7 +39,7 @@ test('an incomplete selection is reported without overwriting its completion mar
   const task = await managedTask(join(root, 'case'));
   await task.seed('nine-axis', [], 'step02_frames');
   await assert.rejects(runWorkflow({ name: 'case', dir: root, step: 'step02_frames' }, {
-    environment: videoEnvironment(), prepareFFmpeg: mockFFmpeg,
+    environment: videoEnvironment(),
   }), /selected-frames\.json/);
   assert.equal((await task.execution('nine-axis/step02_frames')).state, 'completed');
 });
@@ -53,7 +52,7 @@ test('saved MP4s are reused without a video service; empty files do not', async 
   await task.seed('nine-axis', videoFiles, 'step01_video');
   assert.deepEqual(await missingDeliveries(nine, 'nine-axis', 'step01_video'), []);
   await runWorkflow({ name: 'case', dir: root, step: 'step01_video' }, {
-    environment: loadWorkflowEnvironment({}), prepareFFmpeg: mockFFmpeg, resolveInput: mockInput,
+    environment: loadWorkflowEnvironment({}), resolveInput: mockInput,
   });
   await writeFile(join(folder, 'up.mp4'), '');
   assert.deepEqual(await missingDeliveries(nine, 'nine-axis', 'step01_video'), [join(folder, 'up.mp4')]);

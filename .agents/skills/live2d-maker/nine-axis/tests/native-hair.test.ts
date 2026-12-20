@@ -24,6 +24,7 @@ import type { PhysicsDocument } from '../../shared/deformer/types.js';
 import { loadWorkflowEnvironment } from '../../shared/harness/environment.ts';
 import { stepKnowledge } from '../../shared/knowledge.ts';
 import { kraTaskPaths } from '../../shared/kra-paths.ts';
+import { ensureFFmpeg } from '../../shared/ffmpeg.ts';
 import { planPreview, fps } from '../../shared/tools/view_rig/motion.ts';
 import { discoverRigSteps } from '../../shared/deformer/kra-catalog.ts';
 import { discoverFacialUpstream } from '../../facial-rig/preparation.ts';
@@ -157,7 +158,7 @@ test('native hair continues the same seven-round snapshot after interruption wit
   const dependencies = { environment: loadWorkflowEnvironment({}), hairAgent: { run: runner }, angleRig: { exporter } };
   // Enter through the default route, then resume only the interrupted step.
   await assert.rejects(runWorkflow({ name: options.name, dir: root }, {
-    ...dependencies, prepareFFmpeg: async () => process.execPath,
+    ...dependencies,
     async generate() { assert.fail('completed videos should be reused'); },
     angleAgent: { async run() { assert.fail('completed model should be reused'); } },
   }), /fixture interruption/);
@@ -192,6 +193,7 @@ test('native hair continues the same seven-round snapshot after interruption wit
   const original = JSON.parse(await readFile(join(hair, 'forms/hair-xy.json'), 'utf8'));
   const hairCommit = await manager.history.head();
   await t.test('accessories and jaw update the root model and keep committed artwork across interruptions', async headTest => {
+    await ensureFFmpeg({ signal: headTest.signal });
     const accessories = 'step05_head-accessories', jaw = 'step08_jaw-line';
     const masks = taskRoot;
     await mkdir(masks, { recursive: true });

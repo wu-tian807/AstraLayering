@@ -22,12 +22,6 @@ import type { AgentTask } from '../../shared/agents/dispatcher.ts';
 import { stepKnowledge } from '../../shared/knowledge.ts';
 import { MissingDependencyError } from '../../shared/missing-dependency.ts';
 
-// Most tests inject production handlers; startup still receives a managed
-// FFmpeg hook so unit tests never hit the network.
-const runWithFFmpeg: typeof runWorkflow = (options, dependencies = {}) => runWorkflow(options, {
-  ...dependencies, prepareFFmpeg: async () => process.execPath,
-});
-
 const rect = (w: number, h: number, x: number, y: number, rw: number, rh: number) =>
   `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}"><rect x="${x}" y="${y}" width="${rw}" height="${rh}" fill="#000"/></svg>`;
 const originalLayers = ['face/face_base', 'face/eye_left', 'face/ear_right', 'face/ear_left', 'hair/bangs', 'hair/side_hair/left', 'hair/back_hair'];
@@ -189,7 +183,7 @@ test('the single-axis videos and frame-selection stages run in sequence', async 
   const manager = await managedTask(task);
   await manager.seed('character-assembly', ['character.kra', 'character.png'], 'step01');
   const deps = {
-    environment: loadWorkflowEnvironment({}), prepareFFmpeg: async () => ffmpeg, frameAgent,
+    environment: loadWorkflowEnvironment({}), ffmpeg, frameAgent,
     async generate() { return { id: String(++generated), status: { status: 'completed' }, bytes: clips }; },
   };
   const options = { name: 'case', dir: root };
@@ -318,7 +312,6 @@ for (const useShadow of [false, true]) test(`step01_video crops the ${useShadow 
   const supplied: Buffer[] = [];
   await manager.run(() => runWorkflow({ name: 'case', dir: root, step: 'step01_video', krita: '/unavailable/krita' }, {
     environment: loadWorkflowEnvironment({}),
-    prepareFFmpeg: async () => assert.fail('video generation must not provision FFmpeg'),
     viewFramesHead: async () => assert.fail('video generation must not select frames'),
     generate: async (_prompt, image) => {
       supplied.push(image);
@@ -349,7 +342,6 @@ for (const action of ['continue', 'resume', 'retry'] as const) test(`step01_vide
   const job = { version: 1 as const, id: 'pending-down', requestHash: 'a'.repeat(64) };
   const firstRun = {
     environment: loadWorkflowEnvironment({}),
-    prepareFFmpeg: async () => assert.fail('video recovery must not provision FFmpeg'),
     async generate(prompt: string, _image: Buffer, options?: Parameters<typeof generateVideo>[3]) {
       if (prompt === videoPrompt('down')) {
         await options!.checkpoint!.write(job);
@@ -432,7 +424,7 @@ test('斜向以实际 MP4 为准，模型与提示词改变不触发自动重生
 test('视频失败时 step01 不完成', async t => {
   const { root, task } = await fixture(t);
   const generate = async () => { throw new Error('模型拒绝'); };
-  await assert.rejects(runWithFFmpeg({ name: 'case', dir: root, step: 'step01_video' }, { environment: loadWorkflowEnvironment({}), generate }), Error);
+  await assert.rejects(runWorkflow({ name: 'case', dir: root, step: 'step01_video' }, { environment: loadWorkflowEnvironment({}), generate }), Error);
   await assert.rejects(access(join(task, 'nine-axis/videos/.completed')));
 });
 
@@ -444,27 +436,18 @@ test('missing video credentials stop Step01 before preparing FFmpeg, reading art
   for (const step of [undefined, 'step01_video']) {
     await assert.rejects(runWorkflow({ name: 'case', dir: root, step }, {
       environment: loadWorkflowEnvironment({ video_base_url: 'https://video.example/v1' }),
-      prepareFFmpeg: async () => assert.fail('no downloads'),
       resolveInput: async () => assert.fail('no crop'),
     }), /video_api_key/);
     await assert.rejects(access(join(task, 'nine-axis/step01_video')), { code: 'ENOENT' });
   }
 });
 
-test('only Step02 provisions FFmpeg', async t => {
-  const { root, task } = await fixture(t);
+test('only the frame step adds FFmpeg to the nine-axis agent PATH', () => {
   for (const step of ['step01_video', 'step03_angles', 'step04_hair']) {
     assert.equal(needsNineAxisFFmpeg({ step }), false, step);
   }
-  for (const step of ['step02_frames']) {
-    assert.equal(needsNineAxisFFmpeg({ step }), true, step);
-    assert.equal(needsNineAxisFFmpeg({ step, dryRun: true }), false, step);
-    await assert.rejects(runWorkflow({ name: 'case', dir: root, step }, {
-      environment: loadWorkflowEnvironment({}),
-      prepareFFmpeg: async () => { throw new Error('download failed'); },
-    }), /download failed/);
-    await assert.rejects(access(join(task, 'nine-axis', step)), { code: 'ENOENT' });
-  }
+  assert.equal(needsNineAxisFFmpeg({ step: 'step02_frames' }), true);
+  assert.equal(needsNineAxisFFmpeg({ step: 'step02_frames', dryRun: true }), false);
   assert.equal(needsNineAxisFFmpeg({ selection: { toStep: 'step01_video' } }), false);
   assert.equal(needsNineAxisFFmpeg({ selection: { toStep: 'step02_frames' } }), true);
 });
@@ -499,7 +482,7 @@ if (process.argv.includes('--version')) {
   const manager = await managedTask(task);
   await assert.rejects(manager.run(() => runWorkflow({ name: 'case', dir: root, step: 'step02_frames' }, {
     environment: baseEnvironment,
-    prepareFFmpeg: async () => join(ffmpegDir, 'ffmpeg'),
+    ffmpeg: join(ffmpegDir, 'ffmpeg'),
   })), /codex/i);
 
   assert.equal(baseEnvironment.codex.codexPathOverride, undefined);

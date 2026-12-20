@@ -15,7 +15,6 @@ type ModelSection = {
   video?: {
     step: string;
     selected(options: SectionInvocation): Promise<boolean>;
-    needsFFmpeg(options: SectionInvocation): Promise<boolean>;
     check(directory: string, environment: WorkflowEnvironment, retry?: 'step' | 'task'): Promise<void>;
   };
   noKritaSteps?: readonly string[];
@@ -40,7 +39,6 @@ export const modelSections = defineModelSections({
     video: {
       step: 'step01_video',
       selected: async options => (await import('../nine-axis/run.ts')).selectsNineAxisVideo(options),
-      needsFFmpeg: async options => (await import('../nine-axis/run.ts')).needsNineAxisFFmpeg(options),
       check: async (...args) => (await import('../nine-axis/video-inputs.ts')).preflightTurnVideo(...args),
     },
   },

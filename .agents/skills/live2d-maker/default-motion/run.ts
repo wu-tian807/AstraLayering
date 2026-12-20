@@ -106,7 +106,7 @@ export async function runWorkflow(options: DefaultMotionOptions, dependencies: D
     return { run: dispatcher.run.bind(dispatcher), createSession: dispatcher.createSession.bind(dispatcher) };
   };
 
-  return modelSection(task, { ...options, key, recovery: modelAction(options) }, async () => {
+  return modelSection(task, { ...options, id: defaultMotionSection, key, recovery: modelAction(options) }, async () => {
     const saved = !options.dryRun && await readDefaultMotionSource(task);
     if (saved && options.upstreamStep && saved.upstream !== options.upstreamStep) {
       throw Error('已基于 ' + saved.upstream + ' 完成规划，切换上游请对 step01_plan 使用 --retry。');

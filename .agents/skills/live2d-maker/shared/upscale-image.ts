@@ -9,10 +9,10 @@ import { ensureModel, model, modelDirectory, type UpscaleOptions } from './upsca
 export type UpscaleFactor = 2 | 3 | 4;
 
 async function runUpscayl(executable: string, input: string, output: string, jobs: string, scale: UpscaleFactor,
-  { signal, progress }: UpscaleOptions) {
+  { signal }: UpscaleOptions) {
   signal?.throwIfAborted();
   const models = modelDirectory(executable);
-  await ensureModel(models, { signal, progress });
+  await ensureModel(models, { signal, installedOnly: true });
   // Upscayl builds the model path in a fixed-length native buffer.
   await new Promise<void>((resolve, reject) => {
     const child = spawn(executable, ['-i', input, '-o', output, '-m', 'models', '-n', model,
@@ -53,7 +53,7 @@ export async function upscaleReferenceImage(bytes: Buffer, options: UpscaleOptio
     const source = await sharp(bytes).metadata();
     await writeFile(input, bytes);
     options.progress?.(`Upscayl 超分参考图（${source.width} × ${source.height}）`);
-    const executable = await ensureUpscayl({ signal: options.signal });
+    const executable = await ensureUpscayl({ signal: options.signal, installedOnly: true });
     await runUpscayl(executable, input, output, '1:1:1', 4, options);
     const result = await readFile(output);
     await checkUpscaledPng(result, source);

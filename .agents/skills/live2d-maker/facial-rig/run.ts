@@ -88,7 +88,7 @@ export async function runWorkflow(options: FacialRigOptions, dependencies: Facia
   const root = resolveRunsDirectory(options.dir);
   const task = taskDirectory(options.name, root), sectionDir = join(task, 'facial-rig');
   const range = options.step && resolveStepRange(facialRigSteps, { fromStep: options.step, toStep: options.step });
-  return modelSection(task, { ...options, key: range ? key(facialRigSteps[range.from - 1]) : undefined, recovery: modelAction(options) },
+  return modelSection(task, { ...options, id: facialRigSection, key: range ? key(facialRigSteps[range.from - 1]) : undefined, recovery: modelAction(options) },
     () => runFacialSection(task, root, sectionDir, options, dependencies));
 }
 

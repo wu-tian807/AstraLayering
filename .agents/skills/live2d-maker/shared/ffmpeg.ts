@@ -233,13 +233,23 @@ export function ffmpegCandidates(env: NodeJS.ProcessEnv, platform: NodeJS.Platfo
   return path.split(platform === 'win32' ? ';' : delimiter).filter(Boolean).map(directory => paths.join(directory, command));
 }
 
-// Locate a system or pre-configured installation for standalone utilities/tests.
+const hostPlatform = `${process.platform}-${process.arch}`;
+const managedDirectory = join(workflowsDirectory, 'data', 'ffmpeg', hostPlatform);
+const managedAsset = ffmpegReleases[hostPlatform];
+export const managedFFmpegExecutable = join(managedDirectory, managedAsset?.binary ?? (process.platform === 'win32' ? 'ffmpeg.exe' : 'ffmpeg'));
+
+// Tool calls only resolve installed binaries. The project copy takes precedence.
+export async function installedFFmpeg(env: NodeJS.ProcessEnv = process.env) {
+  const local = managedAsset && await probeInstalledFFmpeg(managedDirectory, managedAsset.binary, checkFFmpeg, managedAsset);
+  return local ?? ffmpegPath(env);
+}
+
 export async function ffmpegPath(env: NodeJS.ProcessEnv = process.env): Promise<string> {
   for (const candidate of ffmpegCandidates(env)) {
     if (await stat(candidate).then(info => info.isFile(), () => false)) return (await checkFFmpeg(candidate, env)).executable;
   }
-  throw new MissingDependencyError('找不到 FFmpeg，无法从视频提取参考帧。',
-    '九轴运行会自动准备内置 LGPL FFmpeg 到 skill 的 data/ffmpeg/ 目录。');
+  throw new MissingDependencyError('找不到可用的 FFmpeg。',
+    '请重新启动任务准备 FFmpeg，或检查 ASTRA_STUDIO_FFMPEG 和 PATH。');
 }
 
 // Only the nine-axis invocation receives this environment. Never modify the

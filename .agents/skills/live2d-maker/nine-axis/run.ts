@@ -23,7 +23,7 @@ import { createEditPhysicsTool } from '../shared/tools/edit_physics/index.ts';
 import { completedRounds, modelWorkspace, runModelTurn } from '../shared/agents/model-turn.ts';
 import { modelDeliveryOutputs, modelOutputs, snapshotFiles } from '../shared/deformer/snapshot-chain.ts';
 import { headPhysicsStep, headRollStep, finishingSteps, headAccessoriesStep, headJawStep, type FinishingStep, headHairStep, headModels, nineAxisSteps, nineAxisProgressSteps } from '../shared/nine-axis.ts';
-import { ensureFFmpeg, ffmpegEnvironment } from '../shared/ffmpeg.ts';
+import { managedFFmpegExecutable, ffmpegEnvironment } from '../shared/ffmpeg.ts';
 import { createFrameTool } from '../shared/tools/extract_video_frame/index.ts';
 import { missingDeliveries, videoFiles, frameFiles } from '../shared/step-deliveries.ts';
 import { requireVideoApi } from '../shared/video.ts';
@@ -103,7 +103,7 @@ type NineAxisOptions = { name: string; dir?: string; krita?: string; step?: stri
   dryRun?: boolean; signal?: AbortSignal; progress?: (message: string) => void };
 type NineAxisDependencies = {
   environment?: WorkflowEnvironment;
-  prepareFFmpeg?: typeof ensureFFmpeg;
+  ffmpeg?: string;
   generate?: GenerateVideo;
   frameAgent?: Agents;
   angleAgent?: Agents;
@@ -163,7 +163,7 @@ export async function runWorkflow(options: NineAxisOptions, dependencies: NineAx
   });
   const baseEnvironment = dependencies.environment ?? loadWorkflowEnvironment();
   if (!dependencies.generate && !options.dryRun && selectedIds.includes('step01_video')) await preflightTurnVideo(task, baseEnvironment);
-  const ffmpeg = needsNineAxisFFmpeg(options) ? await (dependencies.prepareFFmpeg ?? ensureFFmpeg)({ signal: options.signal }) : undefined;
+  const ffmpeg = needsNineAxisFFmpeg(options) ? dependencies.ffmpeg ?? managedFFmpegExecutable : undefined;
   const environment = ffmpeg ? {
     ...baseEnvironment,
     env: ffmpegEnvironment(ffmpeg, baseEnvironment.env),
@@ -192,7 +192,7 @@ export async function runWorkflow(options: NineAxisOptions, dependencies: NineAx
     return JSON.parse(await readFile(join(videos, 'crop.json'), 'utf8')).box as Box;
   };
   const framesTools = async (output: string): Promise<FunctionTool[]> => [
-    createFrameTool({ ffmpeg: ffmpeg!, taskRoot: task, directory: output,
+    createFrameTool({ ffmpeg: dependencies.ffmpeg, taskRoot: task, directory: output,
       videos, names: turnViews, size: (await crop()).size,
       overlay: (frame, size) => frameOverlay(frame, task, size) }),
   ];
