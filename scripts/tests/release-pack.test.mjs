@@ -11,6 +11,7 @@ import {
   readdirSync,
   readFileSync,
   rmSync,
+  statSync,
   symlinkSync,
   writeFileSync,
 } from 'node:fs';
@@ -18,10 +19,11 @@ import { tmpdir } from 'node:os';
 import { delimiter, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { unzipSync } from 'fflate';
-import { packRelease, readZipEntries } from '../release-pack.mjs';
+import { extractRelease, packRelease, readZipEntries } from '../release-pack.mjs';
 
 const project = fileURLToPath(new URL('../../', import.meta.url));
 const attributes = readFileSync(join(project, '.gitattributes'), 'utf8');
+const promptPath = '.agents/skills/live2d-maker/knowledge/body-nine-axis/step01_body-x/prompts/左右转体.md';
 const portablePrefix = 'AstraLayering-v0.1.0-portable/';
 
 function looseObjectSet(root) {
@@ -63,6 +65,7 @@ function fixture(t, { excludePreviewer = true } = {}) {
     'package.json': '{"name":"astra-layering-web","version":"0.1.0"}\n',
     'CHANGELOG.md': '## v0.1.0\n',
     '.gitattributes': excludePreviewer ? attributes : attributes.replace('/svg-previewer export-ignore', ''),
+    [promptPath]: '左右转体',
     'start-workbench.sh': '#!/bin/sh\n',
     'web/server.ts': '// tagged entry point\n',
     '.agents/skills/live2d-maker/SKILL.md': '# Skill\n',
@@ -174,6 +177,16 @@ function populateWindowsRuntime(dataRoot) {
   writeFileWithMode(join(dataRoot, 'upscayl', 'win32-x64', 'vcomp140.dll'), 'MZ-vcomp140', 0o644);
   writeFileWithMode(join(dataRoot, 'upscayl', 'win32-x64', 'ready.json'), '{"version":"20251207-174704"}\n', 0o644);
 }
+
+test('platform extraction preserves Chinese prompt paths and launcher permissions', t => {
+  const root = fixture(t);
+  const zip = join(root, 'release fixture.zip'), directory = join(root, 'extracted');
+  execFileSync('git', ['archive', '--format=zip', '-o', zip, 'v0.1.0', promptPath, 'start-workbench.sh'], { cwd: root });
+  mkdirSync(directory);
+  extractRelease(zip, directory);
+  assert.equal(readFileSync(join(directory, promptPath), 'utf8'), '左右转体');
+  if (process.platform !== 'win32') assert.ok(statSync(join(directory, 'start-workbench.sh')).mode & 0o100);
+});
 
 test('portable release uses -portable naming, places Requiem in .run, excludes data binaries, and leaves .git/objects clean', t => {
   const root = fixture(t);

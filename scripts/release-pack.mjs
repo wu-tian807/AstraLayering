@@ -266,6 +266,20 @@ export function readZipEntries(zipPath) {
   }
 }
 
+// Use the platform extractor on the same Git ZIPs in CI and in the offline runtime check.
+export function extractRelease(zip, directory) {
+  if (process.platform === 'win32') {
+    // Git Bash's GNU tar interprets the drive letter as a remote host.
+    const tar = join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'tar.exe');
+    execFileSync(tar, ['-xf', zip, '-C', directory]);
+  } else if (process.platform === 'darwin') {
+    // macOS unzip misreads Chinese prompt names even in a UTF-8 locale.
+    execFileSync('/usr/bin/ditto', ['-x', '-k', zip, directory]);
+  } else {
+    execFileSync('unzip', ['-q', zip, '-d', directory]);
+  }
+}
+
 export function packRelease({
   root = dirname(dirname(fileURLToPath(import.meta.url))),
   tag,

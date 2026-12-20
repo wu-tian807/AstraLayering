@@ -1,11 +1,12 @@
 // Check the extracted ZIP on its own platform, without browser caches or downloads.
-import { execFileSync } from 'node:child_process';
+import { extractRelease } from './release-pack.mjs';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, join, resolve } from 'node:path';
 import { launchPreviewBrowser, previewArgs } from '../.agents/skills/live2d-maker/shared/chromium.ts';
 import { ensureFFmpeg } from '../.agents/skills/live2d-maker/shared/ffmpeg.ts';
 import { ensureGit } from '../.agents/skills/live2d-maker/shared/git.ts';
+import { checkKnowledge } from '../.agents/skills/live2d-maker/shared/knowledge.ts';
 import { ensurePython } from '../.agents/skills/live2d-maker/shared/python.ts';
 import { ensureUpscayl, supportsUpscayl } from '../.agents/skills/live2d-maker/shared/upscayl.ts';
 import { ensureModel, modelDirectory } from '../.agents/skills/live2d-maker/shared/upscale-model.ts';
@@ -13,9 +14,10 @@ import { ensureModel, modelDirectory } from '../.agents/skills/live2d-maker/shar
 const zip = resolve(process.argv[2]);
 const directory = await mkdtemp(join(tmpdir(), 'astra-full-'));
 try {
-  if (process.platform === 'win32') execFileSync('tar.exe', ['-xf', zip, '-C', directory]);
-  else execFileSync('unzip', ['-q', zip, '-d', directory]);
-  const data = join(directory, basename(zip, '.zip'), '.agents', 'skills', 'live2d-maker', 'data');
+  extractRelease(zip, directory);
+  const skill = join(directory, basename(zip, '.zip'), '.agents', 'skills', 'live2d-maker');
+  checkKnowledge(join(skill, 'knowledge'));
+  const data = join(skill, 'data');
   const local = { installedOnly: true };
   await ensurePython(local, { root: join(data, 'python') });
   await ensureGit(local, { root: join(data, 'git') });
