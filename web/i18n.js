@@ -29,12 +29,18 @@ const i18n = createInstance();
 await i18n.init({
   resources, lng: resolveLanguage(preference, browserLanguages()), fallbackLng: 'zh-CN',
   supportedLngs: Object.keys(resources), load: 'currentOnly', returnEmptyString: false,
+  // Keep textContent, setAttribute and native dialogs plain. Escape complete messages at HTML boundaries.
+  interpolation: { escapeValue: false },
 });
 export const t = i18n.t.bind(i18n);
+export const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g,
+  c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+export const tHtml = (key, options) => escapeHtml(t(key, options));
 
 export function languagePicker() {
-  const options = [['auto', t('language.auto')], ['zh-CN', '简体中文'], ['en', 'English']];
-  return `<select class="language-picker" aria-label="${t('language.label')}" title="${t('language.label')}">
+  const options = [['auto', tHtml('language.auto')], ['zh-CN', '简体中文'], ['en', 'English']];
+  const label = tHtml('language.label');
+  return `<select class="language-picker" aria-label="${label}" title="${label}">
     ${options.map(([value, label]) => `<option value="${value}" ${preference === value ? 'selected' : ''}>${label}</option>`).join('')}
   </select>`;
 }

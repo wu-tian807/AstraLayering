@@ -77,6 +77,39 @@ test('workbench navigation stays on one line per label and task controls remain 
   await inspector.waitFor({ state: 'detached' });
 });
 
+test('translated text and attributes render literally without changing controls or identifiers', async t => {
+  const { url, page, root } = await fixture(t, 'en-US');
+  if (!page) return;
+  await mkdir(join(root, 'case'));
+  await writeFile(join(root, 'case/groups.json'), '{"groups":[]}');
+  const sample = 'Model "A" & <B>';
+  await page.route('**/api/version', route => route.fulfill({ json: { label: 'test' } }));
+  await page.route('**/locales/en.js', route => route.fulfill({
+    contentType: 'text/javascript',
+    body: 'export default ' + JSON.stringify({
+      language: { label: sample },
+      nav: { tasks: sample, settingsHint: sample },
+      task: { stepProgress: '→ {{name}}' },
+      stage: { 'part-layering': sample },
+      studio: { rig: sample },
+    }),
+  }));
+  await page.goto(`${url}/?name=case&page=project`);
+  const stage = page.locator('[data-overview="0"] [data-stage="0"]').first();
+  assert.equal(await stage.locator('h3').textContent(), sample);
+  assert.equal(await stage.getAttribute('aria-label'), '→ ' + sample);
+  assert.equal(await page.locator('[data-page="project"]').first().textContent(), sample);
+  assert.equal(await page.locator('[data-action="settings"]').getAttribute('title'), sample);
+  assert.equal(await page.locator('.language-picker').getAttribute('aria-label'), sample);
+  await stage.click();
+  assert.equal(await page.locator('[data-section="0"] .section-heading h2').first().textContent(), sample);
+  await page.goto(`${url}/studio`);
+  await page.locator('.language-picker').waitFor();
+  assert.equal(await page.locator('#rig-tab').textContent(), sample);
+  assert.equal(await page.locator('#rig-tab').getAttribute('data-workspace'), 'rig');
+  assert.equal(await page.locator('[data-i18n] > *').count(), 0);
+});
+
 test('workbench and Studio share the language without discarding unsaved settings', async t => {
   const { url, page } = await fixture(t, 'en-US');
   if (!page) return;

@@ -1,6 +1,5 @@
-import { t } from './i18n.js';
+import { escapeHtml as escape, t, tHtml } from './i18n.js';
 import { parseModelPatterns } from './model-patterns.js';
-const escape = value => String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const groups = ['llm', 'image', 'video', 'connection', 'image-api', 'video-api', 'budget', 'advanced'];
 export function createEnvEditor({get,post,toast,render}) {
  let data, saved, pending={}, busy=false, error='', section='llm';
@@ -41,9 +40,9 @@ export function createEnvEditor({get,post,toast,render}) {
  function modelSummary(current,next){
   const changed=current.effective!==next.effective||modelSource(current)!==modelSource(next);
   return `<dl class="env-model-summary">
-   <div><dt>${t('env.default')}</dt><dd data-env-default>${escape(current.fallback||t('env.notSet'))}</dd></div>
-   <div><dt>${t('env.current')}</dt><dd data-env-current>${escape(current.effective||t('env.notSet'))}</dd></div>
-   ${changed?`<div data-env-after><dt>${t('env.after')}</dt><dd>${escape(next.effective||t('env.notSet'))} · ${modelSource(next)}</dd></div>`:''}
+   <div><dt>${tHtml('env.default')}</dt><dd data-env-default>${escape(current.fallback||t('env.notSet'))}</dd></div>
+   <div><dt>${tHtml('env.current')}</dt><dd data-env-current>${escape(current.effective||t('env.notSet'))}</dd></div>
+   ${changed?`<div data-env-after><dt>${tHtml('env.after')}</dt><dd>${escape(next.effective||t('env.notSet'))} · ${modelSource(next)}</dd></div>`:''}
   </dl>`;
  }
  function fieldsView(){
@@ -84,17 +83,17 @@ export function createEnvEditor({get,post,toast,render}) {
   async load(){if(data&&hasChanges())return;busy=true;error='';try{saved=data=await get('./api/config/environment');pending={};}catch(e){error=e.message;}finally{busy=false;}},
   view(){
    if(!data)return `<section class="env-empty">${escape(error||'正在读取本地模型配置…')}<button class="button" data-env-reload>重新读取</button></section>`;
-   return `<section class="env-editor" aria-label="${t('env.label')}"><div class="env-intro"><div><h2>${t('env.title')}</h2><p>${t('env.intro')}</p></div><div class="env-cli-status">${Object.entries(data.cli).map(([h,c])=>`<span class="${c.available?'ready':'missing'}" title="${escape(c.detail)}">${c.available?'✓':'○'} ${h}</span>`).join('')}</div></div>
-   <div class="env-layout"><aside class="env-nav">${groups.map(id=>`<button data-env-section="${id}" class="${section===id?'active':''}">${t('env.'+id)}<small>${data.fields.filter(f=>f.section===id).length}</small></button>`).join('')}<button data-env-file-toggle class="${section==='preview'?'active':''}">${t('env.preview')}</button></aside>
-   <div class="env-main"><div class="env-section-heading"><div><h3>${t('env.'+section)}</h3><p>${t('envHint.'+section,{defaultValue:t('envHint.other')})}</p></div><button class="button" data-env-reload>${t('env.reload')}</button></div>
+   return `<section class="env-editor" aria-label="${tHtml('env.label')}"><div class="env-intro"><div><h2>${tHtml('env.title')}</h2><p>${tHtml('env.intro')}</p></div><div class="env-cli-status">${Object.entries(data.cli).map(([h,c])=>`<span class="${c.available?'ready':'missing'}" title="${escape(c.detail)}">${c.available?'✓':'○'} ${h}</span>`).join('')}</div></div>
+   <div class="env-layout"><aside class="env-nav">${groups.map(id=>`<button data-env-section="${id}" class="${section===id?'active':''}">${tHtml('env.'+id)}<small>${data.fields.filter(f=>f.section===id).length}</small></button>`).join('')}<button data-env-file-toggle class="${section==='preview'?'active':''}">${tHtml('env.preview')}</button></aside>
+   <div class="env-main"><div class="env-section-heading"><div><h3>${tHtml('env.'+section)}</h3><p>${tHtml('envHint.'+section,{defaultValue:t('envHint.other')})}</p></div><button class="button" data-env-reload>${tHtml('env.reload')}</button></div>
    <p class="env-error" role="alert" data-env-rule-errors ${ruleErrors().length?'':'hidden'}>${escape(ruleErrors().join(' '))}</p>
    ${error?`<p class="env-error" role="alert">${escape(error)}</p>`:''}
-   ${Object.values(data.cli).some(c=>!c.available)&&section==='llm'?`<p class="env-hint">${Object.entries(data.cli).filter(([,c])=>!c.available).map(([h])=>escape(h)).join(', ')} ${t('env.cliWarning')}</p>`:''}
+   ${Object.values(data.cli).some(c=>!c.available)&&section==='llm'?`<p class="env-hint">${Object.entries(data.cli).filter(([,c])=>!c.available).map(([h])=>escape(h)).join(', ')} ${tHtml('env.cliWarning')}</p>`:''}
    ${section==='connection'?connectionView():''}
    ${fieldsView()}
-   ${section==='preview'?`<details class="env-preview" open><summary>${t('env.legend')}</summary><pre data-env-file>${escape(localPreview())}</pre><small>${escape(data.path)}</small></details>`:''}
+   ${section==='preview'?`<details class="env-preview" open><summary>${tHtml('env.legend')}</summary><pre data-env-file>${escape(localPreview())}</pre><small>${escape(data.path)}</small></details>`:''}
    ${data.issues.length?`<details class="env-issues"><summary>${data.issues.length} 项配置存在冲突，仅影响使用这些配置的步骤</summary><ul>${data.issues.map(issue=>`<li>${escape(issue)}</li>`).join('')}</ul></details>`:''}</div></div>
-   <footer class="env-savebar"><div><strong data-env-count>${saveStatus()}</strong><span>${t('env.order')}</span></div><button class="button" data-env-discard ${!hasChanges()||busy?'disabled':''}>${t('env.discard')}</button><button class="button" data-env-preview ${!hasChanges()||busy||ruleErrors().length?'disabled':''}>${t('env.apply')}</button><button class="primary" data-env-save ${!hasChanges()||busy||ruleErrors().length?'disabled':''}>${busy?t('env.busy'):t('env.save')}</button></footer></section>`;
+   <footer class="env-savebar"><div><strong data-env-count>${escape(saveStatus())}</strong><span>${tHtml('env.order')}</span></div><button class="button" data-env-discard ${!hasChanges()||busy?'disabled':''}>${tHtml('env.discard')}</button><button class="button" data-env-preview ${!hasChanges()||busy||ruleErrors().length?'disabled':''}>${tHtml('env.apply')}</button><button class="primary" data-env-save ${!hasChanges()||busy||ruleErrors().length?'disabled':''}>${busy?tHtml('env.busy'):tHtml('env.save')}</button></footer></section>`;
   },
   bind(){
    if(busy){document.querySelectorAll('.env-editor input,.env-editor select,.env-editor button').forEach(node=>node.disabled=true);return;}

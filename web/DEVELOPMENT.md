@@ -20,7 +20,7 @@ Krita 使用独立选择与扫描组件。扫描先检查 PATH 和常见安装�
 
 工作台和角色工作台共用 `web/i18n.js`。顶栏选择保存在同源的 `astra-layering:language`，支持 `auto`、`zh-CN` 和 `en`。自动模式按浏览器语言偏好依次匹配，未匹配时使用简体中文。两页通过 import map 加载本地 i18next，切换语言无需刷新。
 
-新增文案时，在 `web/locales/zh-CN.js` 和 `web/locales/en.js` 添加相同的键和插值参数。动态界面在渲染时调用 `t(key, options)`。角色工作台的静态纯文本节点可用 `data-i18n`，属性可用 `data-i18n-title`、`data-i18n-aria` 和 `data-i18n-placeholder`。任务名、图层名、文件路径和日志保留原文。修改导航和工具栏时，用 `node --test web/tests/workbench-layout.test.ts` 检查中英文窄屏布局。
+新增文案时，在 `web/locales/zh-CN.js` 和 `web/locales/en.js` 添加相同的键和插值参数。写入 `textContent`、`setAttribute` 或原生对话框时使用 `t(key, options)`。拼接 HTML 文本和带引号的属性时使用 `tHtml(key, options)`，传入原始参数，由它一次性转义整条译文。界面行为按稳定的 ID、状态或文件路径判断，避免解析显示文案。角色工作台的静态纯文本节点可用 `data-i18n`，属性可用 `data-i18n-title`、`data-i18n-aria` 和 `data-i18n-placeholder`。任务名、图层名、文件路径和日志保留原文。修改导航和工具栏时，用 `node --test web/tests/workbench-layout.test.ts` 检查中英文窄屏布局。
 
 ## API
 
