@@ -167,17 +167,10 @@ export function taskPreparationRoute(options: TaskOptions, saved?: TaskRun) {
   }
   const standard = options.standard ?? saved?.standard;
   if (preparesCharacter && standard === undefined) throw new Error(standardChoiceRequired);
-  // Previously accepted live runs can resume on their recorded route.
-  if (route.live && standard !== true && (options.live === true || options.standard !== undefined)) {
-    throw new Error('--live 自动制作模型需要开启 --standard。保留原姿态时可单独指定九轴制作范围。');
-  }
   return { ...route, standard };
 }
 
-export const liveOptionsMessage = '已有任务请在工作台「执行参数」中保存自动制作设置，续跑沿用保存值。';
-
 export function taskExecutionRoute(options: TaskOptions, saved?: TaskRun) {
-  if (saved && options.live !== undefined) throw new Error(liveOptionsMessage);
   const route = taskPreparationRoute(options, saved);
   sectionId(route.from);
   sectionId(route.to);

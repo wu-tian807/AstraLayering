@@ -15,7 +15,7 @@ import { runsDirectory, workflowsDirectory } from '../.agents/skills/live2d-make
 import { modelSectionViews, sectionVideo } from '../.agents/skills/live2d-maker/shared/model-sections.ts';
 import { sectionIds } from '../.agents/skills/live2d-maker/shared/workflow-graph.ts';
 import { visibleTaskFile } from '../.agents/skills/live2d-maker/shared/run-layout.ts';
-import { acquireTaskLock, configureRun, directoryFor, liveOptionsMessage, readRun, saveRun, selectedSections, sectionId, registeredSectionId, observeRun, taskExecutionRoute, taskKrita, taskPreparationRoute, type TaskOptions } from '../.agents/skills/live2d-maker/workflow/state.ts';
+import { acquireTaskLock, configureRun, directoryFor, readRun, saveRun, selectedSections, sectionId, registeredSectionId, observeRun, taskExecutionRoute, taskKrita, taskPreparationRoute, type TaskOptions } from '../.agents/skills/live2d-maker/workflow/state.ts';
 import { applyStepAction, applyTaskAction, validStepId } from '../.agents/skills/live2d-maker/workflow/step-actions.ts';
 import { configAPI, configRaw, streamMediaFile } from './config.ts';
 import { createEnvironmentConfig, EnvironmentConflict } from './environment-config.ts';
@@ -402,7 +402,6 @@ export async function createWorkbench({ settingsPath = join(root, '.web/settings
           return;
         }
         if (path === '/api/start' || path === '/api/task-action') {
-          if (opts.live !== undefined) { json({ error: liveOptionsMessage }, 409); return; }
           if (opts.clothingMode !== undefined) { json({ error: '已有任务请先在「执行参数」中保存衣服拆分选项。' }, 409); return; }
           const recorded = await readRun(directory);
           const actionSection = path === '/api/task-action' && value.section !== undefined ? sectionId(value.section) : undefined;

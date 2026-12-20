@@ -159,9 +159,7 @@ test('real background workers inherit the saved live setting without expanding a
   await saveRun(f.task, base);
   process.env.QT_QPA_PLATFORM = 'offscreen'; t.after(() => { if (previous === undefined) delete process.env.QT_QPA_PLATFORM; else process.env.QT_QPA_PLATFORM = previous; });
   for (const live of [true, false]) {
-    await saveRun(f.task, await configureRun({ ...f.options, live }, f.task));
-    await assert.rejects(startBackground({ ...f.options, live: !live }), /执行参数/);
-    await startBackground(f.options);
+    await startBackground({ ...f.options, live });
     await until(async () => !(await taskStatus(f.options)).lockHeld);
     const status = await taskStatus(f.options);
     assert.equal(status.live, live); assert.equal(status.to, 'character-assembly'); assert.equal(status.status, 'completed');

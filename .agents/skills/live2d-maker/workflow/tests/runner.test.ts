@@ -473,14 +473,17 @@ test('首次显式选择姿态，总控续跑沿用自己的记录', async t => 
   const originalPose = await configureRun({ ...f.options, standard: false }, f.directory);
   await saveRun(f.directory, originalPose);
   assert.equal((await configureRun(f.options, f.directory)).standard, false);
-  await assert.rejects(configureRun({ ...f.options, live: true }, f.directory), /--live.*--standard/);
+  const originalPoseLive = await configureRun({ ...f.options, live: true }, f.directory);
+  assert.equal(originalPoseLive.standard, false);
+  assert.equal(originalPoseLive.live, true);
+  assert.equal(originalPoseLive.to, 'default-motion');
   await assert.rejects(configureRun({ ...f.options, live: true, standard: true }, f.directory), /新建任务/);
   assert.equal((await configureRun({ ...f.options, from: 'nine-axis', to: 'nine-axis' }, f.directory)).to, 'nine-axis');
   await saveRun(f.directory, { ...originalPose, to: 'nine-axis', live: true });
   const inherited = await configureRun(f.options, f.directory, { execution: true });
   assert.equal(inherited.live, true);
   assert.equal(inherited.to, 'nine-axis');
-  assert.equal((await configureRun({ ...f.options, live: false }, f.directory)).to, 'shadow');
+  assert.equal((await configureRun({ ...f.options, live: false }, f.directory, { execution: true })).to, 'shadow');
   await assert.rejects(configureRun({ ...f.options, from: 'character-assembly', standard: true }, f.directory), Error);
   await assert.rejects(configureRun({ ...f.options, from: 'character-assembly', standard: false }, f.directory), Error);
 });
@@ -599,32 +602,27 @@ test('总入口状态使用 Step 03 模型会话，轮次不生成子步骤', as
   ]);
 });
 
-test('自动九轴默认关闭，保存后按依赖接续阴影，显式范围优先', async t => {
+test('自动九轴默认关闭，支持直接开启与关闭，显式范围优先', async t => {
   const f = await fixture(t), called: SectionId[] = [];
   const execute = async (id: SectionId) => { called.push(id); return { summary: id }; };
-  const baseline = await runTask({ ...f.options, standard: true }, { preflight, execute });
+  const baseline = await runTask({ ...f.options, standard: false }, { preflight, execute });
   assert.equal(baseline.to, 'shadow'); assert.equal(baseline.live, false);
   assert.ok(!called.includes('nine-axis'));
   called.length = 0;
-  await assert.rejects(runTask({ ...f.options, live: true }, { preflight, execute }), /执行参数/);
-  assert.equal(called.length, 0);
-  await saveRun(f.directory, await configureRun({ ...f.options, live: true }, f.directory));
-  const active = await runTask(f.options, { preflight, execute: async (id, run) => {
+  const active = await runTask({ ...f.options, live: true }, { preflight, execute: async (id, run) => {
     if (id === 'nine-axis') assert.equal(run.sections.shadow?.status, 'completed');
     return execute(id);
   } });
   assert.equal(active.to, 'default-motion'); assert.equal(active.live, true);
-  assert.deepEqual(called.slice(-5), ['shadow', 'nine-axis', 'body-nine-axis', 'facial-rig', 'default-motion']);
+  assert.deepEqual(called.slice(-4), ['nine-axis', 'body-nine-axis', 'facial-rig', 'default-motion']);
   assert.ok(completeRun(active));
   const partial = structuredClone(active);
   delete partial.sections['facial-rig'];
   assert.equal(completeRun(partial), false);
-  await assert.rejects(runTask({ ...f.options, live: false }, { preflight, execute }), /执行参数/);
   const narrow = await configureRun({ ...f.options, to: 'part-layering' }, f.directory);
   assert.equal(narrow.to, 'part-layering'); assert.equal(narrow.live, true);
   called.length = 0;
-  await saveRun(f.directory, await configureRun({ ...f.options, live: false }, f.directory));
-  const closed = await runTask(f.options, { preflight, execute });
+  const closed = await runTask({ ...f.options, live: false }, { preflight, execute });
   assert.equal(closed.to, 'shadow'); assert.equal(closed.live, false);
   assert.ok(!called.includes('nine-axis'));
   assert.equal(closed.sections['nine-axis']?.status, 'completed');
@@ -728,15 +726,25 @@ test('显式范围保留模型中间终点，模型预检只选择对应 section
   }
 });
 
-test('CLI accepts --live at first launch and inherits the saved choice for recovery', () => {
+test('CLI accepts --live and --no-live for launch and recovery, rejecting conflicts and status/stop mutations', () => {
   const args = ['--name', 'case'];
-  const on = parseArguments([...args, '--standard', '--live', '--background']);
+  const on = parseArguments([...args, '--no-standard', '--live', '--background']);
   assert.equal(on.mode === 'background' && on.options.live, true);
+  assert.equal(on.mode === 'background' && on.options.standard, false);
+  const off = parseArguments([...args, '--no-live']);
+  assert.equal(off.mode !== 'help' && off.options.live, false);
   const inherited = parseArguments([...args, '--continue']);
   assert.equal(inherited.mode !== 'help' && inherited.options.live, undefined);
-  assert.throws(() => parseArguments([...args, '--no-live']), { code: 'ERR_PARSE_ARGS_UNKNOWN_OPTION' });
-  for (const flag of ['--continue', '--resume', '--retry', '--status', '--stop']) {
+  assert.throws(() => parseArguments([...args, '--live', '--no-live']), /不能同时使用/);
+  for (const flag of ['--continue', '--resume', '--retry']) {
+    const toggled = parseArguments([...args, flag, '--live']);
+    assert.equal(toggled.mode !== 'help' && toggled.options.live, true);
+    const turnedOff = parseArguments([...args, flag, '--no-live']);
+    assert.equal(turnedOff.mode !== 'help' && turnedOff.options.live, false);
+  }
+  for (const flag of ['--status', '--stop']) {
     assert.throws(() => parseArguments([...args, flag, '--live']), Error);
+    assert.throws(() => parseArguments([...args, flag, '--no-live']), Error);
   }
 });
 

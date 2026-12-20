@@ -2,7 +2,7 @@
 
 制作转头、俯仰和歪头，让五官、头发、头饰与下颌随姿态变化。在 Studio 用「快速显隐」逐组查看，再打开「物理效果」观察发梢回摆。
 
-总调度首次启动时加 `--standard --live`。Step08 交付后自动进入[身体九轴](../body-nine-axis/README.md)，再制作[五官绑定](../facial-rig/README.md)和默认动画。只做头部时指定 `--to nine-axis`，也可在[阴影](../shadow/README.md)完成后独立运行。
+总调度开启 `--live`（配合 `--standard` 或 `--no-standard` 均可）后会在阴影完成后自动进入头部九轴，Step08 交付后自动进入[身体九轴](../body-nine-axis/README.md)，再制作[五官绑定](../facial-rig/README.md)和默认动画。只做头部时指定 `--to nine-axis`，也可在[阴影](../shadow/README.md)完成后独立运行。
 
 ## 依赖与视频配置
 
@@ -20,6 +20,10 @@ nine_axis_view_video_model=MiniMax-H3
 ```
 
 支持 MiniMax 官方（默认）、火山官方、OpenRouter 和 OpenAI 视频兼容服务（含 LiteLLM），模型可选预设或手动输入。切换服务时同步选择其支持的模型；旧兼容接口配置设置 `video_provider=openai`。配置示例与预设见[模型配置](../references/model-presets.md#九轴视频模型与服务)。生成 Step01 单轴视频时使用这些配置。
+
+提交时遇到 DNS 解析失败、连接被拒绝等能确认请求尚未发出的错误，或查询和下载遇到临时网络故障时，最多重试 5 次，依次等待 1、2、4、8、16 秒。重试沿用该视频的总超时，取消会中止等待。工作流日志显示失败原因和下次重试的等待时间。
+
+提交后断连且无法确认服务端是否已接收请求时，不自动重新付费提交。已保存任务 ID 的视频可通过「继续」接续查询。没有任务 ID 和成片时，「继续」会重新提交，请先核对服务商的任务记录。
 
 只制作到阴影时，按原流程配置 Krita 和绘图模型即可。
 

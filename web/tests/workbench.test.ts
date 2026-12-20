@@ -654,25 +654,30 @@ test('existing task-action accepts the nine-axis section ID and keeps another la
   assert.equal(started.length, 1);
 });
 
-test('新建人物任务必须选择姿态，保留原姿态时不能开启自动九轴', async t => {
-  const f = await fixture(t, async () => assert.fail('无效路线不能启动'));
+test('新建人物任务必须选择姿态，保留原姿态也支持开启自动模型制作', async t => {
+  const f = await fixture(t, async options => {
+    await saveRun(join(f.dir, options.name), await configureRun(options, join(f.dir, options.name), { execution: true }));
+    return 456;
+  });
   const name = 'pose-choice', upload = await imageUpload();
   const missing = await f.post('tasks', { name, upload });
   assert.equal(missing.status, 400);
   assert.match(missing.value.error, /--standard.*--no-standard/);
-  const invalid = await f.post('tasks', { name, upload, standard: false, live: true });
-  assert.equal(invalid.status, 400);
-  assert.match(invalid.value.error, /--live.*--standard/);
   await assert.rejects(readFile(join(f.dir, name, 'run.json')), { code: 'ENOENT' });
-  assert.equal((await f.post('tasks', { name, upload, standard: false })).status, 201);
-  assert.equal((await f.post('task-options', { name, live: true })).status, 400);
-  assert.equal((await f.post('start', { name, live: true })).status, 409);
-  const recorded = await readRun(join(f.dir, name));
+  assert.equal((await f.post('tasks', { name, upload, standard: false, live: true })).status, 201);
+  let recorded = await readRun(join(f.dir, name));
   assert.equal(recorded?.standard, false);
-  assert.equal(recorded?.live, false);
+  assert.equal(recorded?.live, true);
+  assert.equal(recorded?.to, 'default-motion');
+  assert.equal((await f.post('task-options', { name, live: false })).status, 200);
+  assert.equal((await f.post('start', { name, live: true })).status, 202);
+  recorded = await readRun(join(f.dir, name));
+  assert.equal(recorded?.standard, false);
+  assert.equal(recorded?.live, true);
+  assert.equal(recorded?.to, 'default-motion');
 });
 
-test('工作台新建任务按姿态启用自动九轴，用户指定的终点优先', async t => {
+test('工作台新建任务两种姿态均可启用自动模型制作，用户指定的终点优先', async t => {
   const page = await openPage(t);
   if (!page) return;
   const f = await fixture(t, async () => assert.fail('编辑选项不启动制作'));
@@ -680,43 +685,48 @@ test('工作台新建任务按姿态启用自动九轴，用户指定的终点�
   await page.locator('[data-action="new"]').first().click();
   const pose = page.locator('#task-standard'), live = page.locator('#new-task-form [name=live]');
   const end = page.locator('#task-to');
-  assert.equal(await live.isDisabled(), true);
-  await pose.selectOption('true');
+  assert.equal(await live.isDisabled(), false);
+  await pose.selectOption('false');
   await live.check();
   assert.equal(await end.inputValue(), 'default-motion');
-  await pose.selectOption('false');
-  assert.equal(await live.isChecked(), false);
-  assert.equal(await live.isDisabled(), true);
-  assert.equal(await end.inputValue(), 'shadow');
   await pose.selectOption('true');
+  assert.equal(await live.isChecked(), true);
+  assert.equal(await end.inputValue(), 'default-motion');
+  await live.uncheck();
+  assert.equal(await end.inputValue(), 'shadow');
   await end.selectOption('part-layering');
   await live.check();
   assert.equal(await end.inputValue(), 'part-layering');
 });
 
-test('工作台新建和续跑沿用自动九轴设置，执行参数可单独修改', async t => {
+test('工作台新建和续跑支持沿用或直接切换自动模型制作设置', async t => {
   const starts: { live?: boolean; to: string }[] = [];
   const f = await fixture(t, async options => {
     const configured = await configureRun(options, join(f.dir, options.name), { execution: true });
+    await saveRun(join(f.dir, options.name), configured);
     starts.push({ live: configured.live, to: configured.to });
     return 456;
   });
   for (const live of [false, true]) {
     const name = live ? 'live-on' : 'live-off', to = live ? 'default-motion' : 'shadow';
-    assert.equal((await f.post('tasks', { standard: true, name, upload: await imageUpload(), live })).status, 201);
+    assert.equal((await f.post('tasks', { standard: false, name, upload: await imageUpload(), live })).status, 201);
     const directory = join(f.dir, name);
     const run = await readRun(directory);
     assert.equal(run?.live, live); assert.equal(run?.to, to);
-    assert.equal((await f.post('start', { name, live: !live })).status, 409);
+    assert.equal((await f.post('start', { name })).status, 202);
+    assert.deepEqual(starts.at(-1), { live, to });
     for (const action of ['continue', 'resume', 'retry']) {
       await recordStep(directory, 'raster-layering/step02', 'running');
-      assert.equal((await f.post('task-action', { name, action, live: !live })).status, 409);
       const recovery = await f.post('task-action', { name, action });
       assert.equal(recovery.status, 202, recovery.value.error);
       assert.deepEqual(starts.at(-1), { live, to });
     }
-    assert.equal((await readRun(directory))?.live, live);
-    assert.equal((await f.post('start', { name })).status, 202);
+    const flippedTo = !live ? 'default-motion' : 'shadow';
+    assert.equal((await f.post('start', { name, live: !live })).status, 202);
+    assert.deepEqual(starts.at(-1), { live: !live, to: flippedTo });
+    assert.equal((await readRun(directory))?.live, !live);
+    await recordStep(directory, 'raster-layering/step02', 'running');
+    assert.equal((await f.post('task-action', { name, action: 'continue', live })).status, 202);
     assert.deepEqual(starts.at(-1), { live, to });
   }
   const name = 'live-on';
