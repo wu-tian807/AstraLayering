@@ -1,4 +1,5 @@
 import { parseArgs } from 'node:util';
+import { ensureModel, modelDirectory } from '../shared/upscale-model.ts';
 import { ensureUpscayl, supportsUpscayl } from '../shared/upscayl.ts';
 
 if (import.meta.main) {
@@ -8,7 +9,7 @@ if (import.meta.main) {
     },
   });
   if (values.help) {
-    console.log('pnpm build:upscayl\n准备当前平台的 Upscayl 超分二进制（缓存于 data/upscayl/<platform>/）。仅支持 macOS 与 Windows x64。');
+    console.log('pnpm build:upscayl\n准备当前平台的 Upscayl 超分程序和 Digital Art 模型（缓存于 data/upscayl/）。仅支持 macOS 与 Windows x64。');
   } else {
     const platform = `${process.platform}-${process.arch}`;
     if (!supportsUpscayl(platform)) {
@@ -24,6 +25,7 @@ if (import.meta.main) {
           }
         },
       });
+      await ensureModel(modelDirectory(executable), { progress: message => console.error(message) });
       console.log(executable);
     }
   }

@@ -1,48 +1,17 @@
 import { spawn } from 'node:child_process';
-import { createHash, randomUUID } from 'node:crypto';
-import { mkdir, mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import sharp from 'sharp';
-import { downloadBytes } from './download.ts';
 import { ensureUpscayl } from './upscayl.ts';
+import { ensureModel, model, modelDirectory, type UpscaleOptions } from './upscale-model.ts';
 
-const model = 'digital-art-4x';
-const modelUrl = 'https://raw.githubusercontent.com/upscayl/upscayl/4f39acfc6f88260d105920a64deff8431d5e1544/resources/models';
-const modelFiles = [
-  { extension: 'param', size: 30290, digest: '2b8fb6e0ae4d2d85704ca08c119a2f5ea40add4f2ecd512eb7f4cd44b6127ed4' },
-  { extension: 'bin', size: 8943500, digest: 'fe01c269cfd10cdef8e018ab66ebe750cf79c7af4d1f9c16c737e1295229bacc' },
-];
-const sha256 = (bytes: Buffer) => createHash('sha256').update(bytes).digest('hex');
-
-type UpscaleOptions = { signal?: AbortSignal; progress?: (message: string) => void };
 export type UpscaleFactor = 2 | 3 | 4;
-
-async function ensureModel(directory: string, { signal, progress }: UpscaleOptions) {
-  await mkdir(directory, { recursive: true });
-  for (const { extension, size, digest } of modelFiles) {
-    const name = `${model}.${extension}`, path = join(directory, name);
-    const cached = await readFile(path).catch(error => {
-      if (error.code !== 'ENOENT') throw error;
-    });
-    if (cached && sha256(cached) === digest) continue;
-    progress?.(`下载 Upscayl Digital Art 模型（${name}）`);
-    const timeout = AbortSignal.timeout(300_000);
-    const bytes = await downloadBytes(`${modelUrl}/${name}`, { maxBytes: size,
-      signal: signal ? AbortSignal.any([signal, timeout]) : timeout });
-    if (sha256(bytes) !== digest) throw new Error(`Upscayl 模型 ${name} 的 SHA-256 校验失败。`);
-    const temporary = `${path}.${randomUUID()}.tmp`;
-    try {
-      await writeFile(temporary, bytes, { flag: 'wx' });
-      await rename(temporary, path);
-    } finally { await rm(temporary, { force: true }); }
-  }
-}
 
 async function runUpscayl(executable: string, input: string, output: string, jobs: string, scale: UpscaleFactor,
   { signal, progress }: UpscaleOptions) {
   signal?.throwIfAborted();
-  const models = join(dirname(dirname(executable)), 'models');
+  const models = modelDirectory(executable);
   await ensureModel(models, { signal, progress });
   // Upscayl builds the model path in a fixed-length native buffer.
   await new Promise<void>((resolve, reject) => {

@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { dirname, isAbsolute, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { chromium } from 'playwright';
+import { launchPreviewBrowser, previewArgs } from '../chromium.ts';
 import sharp from 'sharp';
 import { fromTaskPath, toTaskPathReal } from '../task-paths.ts';
 import { shadowLayerIds, shadowUuid } from '../deformer/shadow-visibility.js';
@@ -140,7 +140,7 @@ export async function* renderSequence(rig: RenderRig, frames: RenderFrame[], sel
     ...(baseline && { baseline: { snapshot: baseline, forms: [...baseline.forms] } }),
   });
   signal.throwIfAborted();
-  const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
+  const browser = await launchPreviewBrowser({ signal, args: previewArgs });
   const abort = () => { void browser.close().catch(() => {}); };
   signal.addEventListener('abort', abort, { once: true });
   try {

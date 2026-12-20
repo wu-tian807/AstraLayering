@@ -1,6 +1,6 @@
 import { open, readFile } from 'node:fs/promises';
 import { isAbsolute } from 'node:path';
-import { chromium } from 'playwright';
+import { launchPreviewBrowser } from '../../chromium.ts';
 import type { FitFeature } from '../../deformer/fit.js';
 import type { StepSnapshot, Vec2 } from '../../deformer/types.js';
 import { fromTaskPath } from '../../task-paths.ts';
@@ -148,7 +148,7 @@ function sliceAnchors(
 
 async function samplePaths(curves: Curve[], completion: ResolvedCompletion | undefined, canvasScale: number, signal: AbortSignal) {
   signal.throwIfAborted();
-  const browser = await chromium.launch();
+  const browser = await launchPreviewBrowser({ signal });
   const abort = () => { void browser.close().catch(() => {}); };
   signal.addEventListener('abort', abort, { once: true });
   try {
