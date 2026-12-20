@@ -1,7 +1,7 @@
 import { recordStep } from './execution-fixture.ts';
 import assert from 'node:assert/strict';
 import type { ReadStream } from 'node:fs';
-import { copyFile, mkdir, mkdtemp, rm, truncate, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, mkdtemp, realpath, rm, truncate, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -76,7 +76,7 @@ test('video covers decode real frames, and unscaled output playback survives zoo
 });
 
 test('aborting full, range and image responses closes the backing files', { timeout: 15_000 }, async t => {
-  const root = await mkdtemp(join(tmpdir(), 'stream-abort-'));
+  const root = await realpath(await mkdtemp(join(tmpdir(), 'stream-abort-')));
   t.after(() => rm(root, { recursive: true, force: true }));
   const task = join(root, 'case');
   await mkdir(join(task, 'videos'), { recursive: true });
