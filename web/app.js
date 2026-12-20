@@ -77,7 +77,6 @@ const visibleStage=index=>{
 const flowLanes = [{name:'人物线',stages:[0,1]}, {name:'衣服线',stages:[2,3]}];
 const [assemblyStage, shadowStage, lightingStage, ...modelStages] = mergeStages;
 const laneOf = index => flowLanes.findIndex(lane=>lane.stages.includes(index));
-const isRasterSection = index => ['raster-layering','clothing-raster-layering'].includes(stages[index]?.id);
 const currentArtwork = {
  'raster-layering':'base-character.kra',
  'clothing-raster-layering':'clothing.kra',
@@ -181,8 +180,6 @@ function applySnapshot(next) {
  }
  sectionSteps=structuredClone(stepTemplates);
  if(state.stage===7&&!sectionSteps[7].some(step=>step.id===state.selectedStep))state.selectedStep=defaultStep(7);
- const nativeHeadSteps=data.sections[6]?.nativeSteps;
- if(nativeHeadSteps)sectionSteps[6]=sectionSteps[6].filter(step=>nativeHeadSteps.includes(step.id));
  if(state.stage===6&&state.selectedStep==='step02_angles/model')state.selectedStep='step02_angles';
  if(state.stage===6&&!sectionSteps[6].some(step=>step.id===state.selectedStep||step.children.some(child=>child.id===state.selectedStep||child.children.some(group=>group.id===state.selectedStep))))state.selectedStep=defaultStep(6);
  if(data.clothingSkipReason) {
@@ -195,16 +192,6 @@ function applySnapshot(next) {
   if(data.run?.archive&&stage.status==='pending')stage.status=fallback;
   const mark=steps=>steps.forEach(step=>{
    step.status=data.sections[index]?.states[step.id]||fallback;
-   if(index===6&&['step03_hair','step02_angles'].includes(step.id)) {
-    const progress=step.id==='step03_hair'?data.sections[index]?.hair:data.sections[index]?.angles;
-    if(progress) {
-     step.rounds=Object.keys(progress.rounds).flatMap(id=>{
-      const round=step.rounds.find(item=>item.id===id);
-      return round?[{...round,status:progress.rounds[id]}]:[];
-     });
-     if(progress.awaitingContinue)step.roundNotice=`继续后制作${step.rounds.find(round=>round.id===progress.next)?.title||'下一轮'}`;
-    } else if(step.status==='done'||data.run?.archive)step.rounds=[];
-   }
    if(index===0&&step.id==='standard')step.note=data.run?.standard===true?'标准化：已开启':data.run?.standard===false?'标准化：未开启':'标准化：未记录';
    mark(step.children);
   });
@@ -426,8 +413,7 @@ function stepNode(index,step,nested=false) {
  const selected=state.inspect&&state.stage===index&&state.selectedStep===step.id;
  const key=`${index}:${step.id}`, closed=state.collapsedSteps.has(key);
  const parallel=step.childrenMode==='parallel';
- const review=isRasterSection(index)&&step.id==='step01';
- const context=step.id==='layers'?groupCycle(index):!review&&step.children.length?`<div class="step-children ${parallel?'step-parallel':''}" ${parallel?'role="group" aria-label="并发制作任务"':''}>${step.children.map(child=>stepNode(index,child,true)).join('')}</div>`:'';
+ const context=step.id==='layers'?groupCycle(index):step.children.length?`<div class="step-children ${parallel?'step-parallel':''}" ${parallel?'role="group" aria-label="并发制作任务"':''}>${step.children.map(child=>stepNode(index,child,true)).join('')}</div>`:'';
  return `<section class="step-node ${nested?'nested':''} ${context?'step-container':''} ${closed?'node-collapsed':''} ${step.status} ${selected?'selected':''}" data-node="${index}:${step.id}">
  ${flowStepHeading(step,{index,status,closed,esc,icon,statusMark,statusLabel})}
  ${closed?'':`<div class="step-content">

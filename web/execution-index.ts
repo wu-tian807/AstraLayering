@@ -12,7 +12,7 @@ type Reply = { title: string; text: string; evidence: string[] };
 // A reply index belongs to this card, not to the session. One session can
 // execute several units and one step can occur at several group depths.
 type UnitView = Pick<Member, 'id' | 'state' | 'role' | 'repairsUsed' | 'targets'> & {
-  executionId: string; occurrence?: string; agentNo?: number; reply?: number;
+  executionId: string; name?: string; occurrence?: string; agentNo?: number; reply?: number;
   verdict?: 'pass' | 'revise' | 'blocked'; error?: string;
 };
 export type PartWork = Record<string, Partial<Record<'outline' | 'children', { workspace: string; running: boolean; request?: string }>>>;
@@ -106,6 +106,7 @@ export async function executionIndex(root: string, ids: Record<string, string>, 
           if (record && (record.requestId && record.requestId !== unit.requestId ||
             record.executionId && record.executionId !== id || record.scope && !isDeepStrictEqual(record.scope, scope)))
             throw new Error('请求与本轮执行记录不符');
+          if (typeof record?.name === 'string' && record.name.trim()) row.name = record.name.trim();
           if (unit.state !== 'completed') entry.requests.push(path + 'request.json');
           const response = await jsonFile(root, path + 'result.json');
           if (typeof response?.threadId === 'string') entry.threads[step] = entry.threadId = response.threadId;

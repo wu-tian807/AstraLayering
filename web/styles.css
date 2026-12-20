@@ -466,12 +466,8 @@ button:disabled{opacity:.5;cursor:wait}.phase-mark:is(.failed,.blocked),.phase-m
 .execution-state.interrupted{color:#b34b45}.execution-state:is(.unconfirmed,.saving){color:#9a7331}.overview-card.interrupted,.overview-card:is(.unconfirmed,.saving){border-color:#dfc9a5}
 
 /* One surface per nine-axis stage; branches use rows with optional outputs. */
-.step-node.nine-axis-branches{width:360px}
 .nine-step-content{padding:0 11px 12px}
 .nine-task-group+.nine-task-group{margin-top:12px;padding-top:12px;border-top:1px solid var(--line)}
-.nine-group-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:2px 0 8px}
-.nine-group-heading h4{font-size:12px;line-height:20px;margin:0;font-weight:600}
-.nine-group-heading>span{font-size:10px;line-height:18px;color:var(--muted)}
 .nine-task{margin:0;border:0}
 .nine-task+.nine-task{border-top:1px solid #edf1f3}
 .nine-task-heading{display:flex;align-items:center;gap:8px;min-height:42px;padding:10px 0;list-style:none}

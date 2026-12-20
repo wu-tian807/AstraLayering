@@ -40,11 +40,11 @@ import {
 angleModelStep, angleCatalog, checkHeadParameters, headParameters, readAngleSnapshot, seedAngleModel,
 verifyAngleRound
 } from './angles-step.ts';
-import { angleRoundLabel, angleRounds } from './angle-progress.ts';
+import { anglePlan, hairPlan, headPlan } from './rounds.ts';
 import { angleArtwork } from './angle-artwork.ts';
 import { readOptionalJson } from './internal.ts';
 
-import { hairCallName, isYawRound, hairRounds } from './hair-progress.ts';
+import { hairCallName, isYawRound } from './hair-progress.ts';
 import { prepareHairRound, prepareHairSnapshot } from './hair-step.ts';
 import { createEditShadowsTool } from '../shared/tools/edit_shadows/index.ts';
 import { createKritaTool } from '../shared/krita/tool.ts';
@@ -191,12 +191,7 @@ export async function runWorkflow(options: NineAxisOptions, dependencies: NineAx
     if (missing.length) throw new Error(`九轴步骤 ${id} 缺少非空交付文件：${missing.join('、')}。请恢复文件，或对该步骤重试。`);
   };
   const angleKnowledge = () => stepKnowledge('nine-axis', angleModelStep);
-  const anglePrompts = () => {
-    const planned = angleKnowledge().rounds('main');
-    const expected = ['initial', ...angleRounds.slice(1)];
-    if (planned.map(round => round.id).join(',') !== expected.join(',')) throw Error('Step 02 requires rounds ' + expected.join(', '));
-    return angleRounds.map((id, index) => ({ ...planned[index], id }));
-  };
+  const anglePrompts = () => anglePlan(angleKnowledge().rounds('main'));
   // Face, hair and accessories share the same video crop coordinates, on-demand frame extraction and native-image scope.
   // A new turn only accepts images registered by that turn's generator.
   const contourTools = async (scope: RigToolContext, role: 'nine_axis_head' | 'nine_axis_head_hair' | 'nine_axis_head_accessories',
@@ -223,7 +218,7 @@ export async function runWorkflow(options: NineAxisOptions, dependencies: NineAx
     return { tools, onImageSaved };
   };
   const runAngleModel = async () => {
-    const prompts = anglePrompts(), completed = completedRounds(angleRounds);
+    const prompts = anglePrompts(), completed = completedRounds(prompts.map(round => round.id));
     const angleModel = await modelWorkspace(join(directory, angleModelStep));
     const context: RigToolContext = { taskRoot: task, stepDir: task, previewDir: angleModel, kraPath: await angleArtwork(task),
       krita: options.krita, signal: options.signal, assertEdit: checkHeadParameters, ...dependencies.angleRig };
@@ -239,7 +234,7 @@ export async function runWorkflow(options: NineAxisOptions, dependencies: NineAx
         rounds: prompts, completed, signal: options.signal,
         async run(round) {
           const id = round.id;
-          const turn = { step: 'nine_axis_head' as const, knowledge: angleModelStep, name: angleRoundLabel(id),
+          const turn = { step: 'nine_axis_head' as const, knowledge: angleModelStep, name: round.title,
             unit: id, prompt: angleKnowledge().render('main', {}, { taskRoot: task, round }) };
           const scope = context;
           await requireStepInputs(angleModelStep, videos, ['crop.json', 'upper-body.png', ...(id === 'xy' ? turnViews : [id]).map(view => view + '.mp4')]);
@@ -260,17 +255,11 @@ export async function runWorkflow(options: NineAxisOptions, dependencies: NineAx
     const { canvas, layers, artwork } = await angleCatalog(task);
     return prepareHairSnapshot(task, { canvas, layers }, artwork, mode);
   };
-  const hairPrompts = () => {
-    const rounds = hairKnowledge().rounds('main');
-    if (rounds.length !== hairRounds.length || rounds.some((r, i) => i && r.id !== hairRounds[i])) {
-      throw Error('头发先验须依次包含左右四轮、抬头、低头和二维斜角。');
-    }
-    return hairRounds.map((id, index) => ({ ...rounds[index], id }));
-  };
+  const hairPrompts = () => hairPlan(hairKnowledge().rounds('main'));
   const artwork = { root, task, directory, environment, progress, krita: options.krita, signal: options.signal,
     exporter: dependencies.angleRig?.exporter };
   const runHair = async () => {
-    const rounds = hairPrompts(), completed = completedRounds(hairRounds);
+    const rounds = hairPrompts(), completed = completedRounds(rounds.map(round => round.id));
     const hairDirectory = await modelWorkspace(join(directory, headHairStep));
     const hair = await prepareHair(completed.length ? 'resume' : 'start');
     const role = 'nine_axis_head_hair';
@@ -309,7 +298,7 @@ export async function runWorkflow(options: NineAxisOptions, dependencies: NineAx
     const role = accessories ? 'nine_axis_head_accessories' : 'nine_axis_head_jaw';
     const name = accessories ? '头部其他物件' : '下颌线与头部阴影';
     const knowledge = stepKnowledge('nine-axis', id);
-    const rounds = knowledge.rounds('main');
+    const rounds = headPlan(id, knowledge.rounds('main'));
     const prompt = (round: typeof rounds[number]) => knowledge.render('main', {}, { taskRoot: task, round });
     if (options.dryRun) return preview(rounds.map(prompt).join('\n'));
     if (accessories) await checkDelivery('step01_video');
@@ -330,11 +319,8 @@ export async function runWorkflow(options: NineAxisOptions, dependencies: NineAx
       await runContinuation({
         rounds, completed, signal: options.signal,
         async run(round, { first }) {
-          const roundName = accessories
-            ? (first ? '头部贴合与随动件' : '头部强纵深立体件')
-            : (first ? '头部投影挂载与修形' : '下颌线与转面明暗');
           await runAgentTurn(runner, directory, stepDir, {
-            step: role, knowledge: id, name: roundName,
+            step: role, knowledge: id, name: round.title ?? round.id,
             unit: round.id, tools, prompt: prompt(round), resumeContext: first ? undefined : prompt(rounds[0]), verify,
             onImageSaved: contour?.onImageSaved,
           }, options.signal);
@@ -350,7 +336,7 @@ export async function runWorkflow(options: NineAxisOptions, dependencies: NineAx
     async [headPhysicsStep]() {
       const id = headPhysicsStep, role = 'nine_axis_head_physics';
       const know = stepKnowledge('nine-axis', id);
-      const rounds = know.rounds('main');
+      const rounds = headPlan(id, know.rounds('main'));
       const prompt = (round: typeof rounds[number]) => know.render('main', {}, { taskRoot: task, round });
       if (options.dryRun) return preview(rounds.map(prompt).join('\n\n'));
       const { context, verify } = await prepareHeadPhysics(task, { krita: options.krita, ...dependencies.angleRig });
@@ -365,17 +351,12 @@ export async function runWorkflow(options: NineAxisOptions, dependencies: NineAx
         createViewRigTool(context)];
       const runner = injected ?? agents();
       if (completed.length === rounds.length) await verify();
-      const roundLabels: Record<string, string> = {
-        initial: '头发物理',
-        ears: '兽耳物理',
-        accessories: '头部挂件物理与整头验收',
-      };
       await runContinuation({
         rounds, completed, signal: options.signal,
         async run(round, { first }) {
           const index = rounds.findIndex(item => item.id === round.id);
           await runAgentTurn(runner, directory, context.previewDir!, {
-            step: role, knowledge: id, name: roundLabels[round.id] ?? round.id,
+            step: role, knowledge: id, name: round.title ?? round.id,
             unit: round.id, tools, prompt: prompt(round),
             resumeContext: first ? undefined : rounds.slice(0, index).map(prompt).join('\n\n'), verify,
           }, options.signal);

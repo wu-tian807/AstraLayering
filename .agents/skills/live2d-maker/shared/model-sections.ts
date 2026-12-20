@@ -1,3 +1,5 @@
+import type { PromptRound } from './prompt-rounds.ts';
+import { headPlan } from '../nine-axis/rounds.ts';
 import type { SectionInvocation } from '../workflow/sections.ts';
 import type { WorkflowEnvironment } from './harness/environment.ts';
 import { headModelSteps, headPhysicsStep, nineAxisSteps } from './nine-axis.ts';
@@ -6,9 +8,12 @@ import { facialRigSteps } from './facial-rig.ts';
 import { defaultMotionSteps } from './default-motion.ts';
 import { bodyDeliveries, facialDeliveries, motionDeliveries, nativeHeadStep, nineAxisDeliveries } from './model-deliveries.ts';
 
+export type ModelRound = PromptRound & { title?: string };
+
 type ModelSection = {
   name: string;
   steps: readonly string[];
+  resolveRounds?(step: string, rounds: PromptRound[]): ModelRound[];
   output: string;
   deliveries(root: string, step: string): Promise<string[]>;
   load(): Promise<{ help: string; runWorkflow(options: SectionInvocation): Promise<string> }>;
@@ -32,7 +37,7 @@ function defineModelSections<Id extends string>(sections: Record<Id, ModelSectio
 // Keep runners lazy so reading the graph never starts the workflow runtime.
 export const modelSections = defineModelSections({
   'nine-axis': {
-    name: '头部九轴', steps: nineAxisSteps, output: 'deformers.json', historyOutput: 'physics.json',
+    name: '头部九轴', steps: nineAxisSteps, resolveRounds: headPlan, output: 'deformers.json', historyOutput: 'physics.json',
     deliveries: nineAxisDeliveries, load: () => import('../nine-axis/run.ts'),
     hasSnapshot: nativeHeadStep, intermediateSteps: headModelSteps.slice(1, -1).reverse(),
     noKritaSteps: ['step01_video', headPhysicsStep],

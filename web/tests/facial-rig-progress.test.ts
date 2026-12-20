@@ -15,7 +15,7 @@ test('五官进度按执行索引与验证警告生成只读卡片状态', async
   await putFile(root, validation, { diagnostics: [{severity:'warning',message:'组合偏差 1.2 px'}] });
   const files = new Set([validation, 'parameters.json', 'deformers.json']);
   const errors: string[] = [];
-  const progress = (await modelProgress(root, files, errors, 'facial-rig', { active: true })).section;
+  const progress = await modelProgress(root, files, errors, 'facial-rig', { active: true });
 
   assert.equal(progress.id, 'facial-rig');
   assert.equal(progress.states.step03_mouth, 'done');

@@ -51,13 +51,7 @@ const partSteps = clothing => [
 ];
 
 const rasterSteps = clothing => [
-  step('step01', clothing ? '衣服分件、补全与拼装' : '分层、补全与 Krita 交付', 'pending', [
-    step('draw', '分件绘制与对齐', 'pending'),
-    step('review-01', '第 1 轮轮廓复核', 'pending'),
-    step('repair-01', '第 1 轮修复', 'pending'),
-    step('review-02', '第 2 轮轮廓复核', 'pending'),
-    step('repair-02', '第 2 轮修复', 'pending'),
-  ], '检查轮廓、明显画风差异与补绘衔接；最多两轮反馈，修复结束后 step01 完成。'),
+  step('step01', clothing ? '衣服分件、补全与拼装' : '分层、补全与 Krita 交付', 'pending', [], '检查轮廓、明显画风差异与补绘衔接；最多两轮反馈，修复结束后 step01 完成。'),
   step('step02', clothing ? '衣服边缘与衔接精修' : '边缘柔化与去锯齿', 'pending', [],
     '沿用已确认结构，精修柔边、线条与细微接缝；完成自检后交付。'),
   ...(clothing ? [] : [step('step03', '优化素体内衬与防穿帮', 'pending')]),
@@ -80,12 +74,8 @@ export const sectionSteps = [
     '同一 agent 调整穿戴关系、必要遮罩与局部笔触，重开验收并导出 KRA 和合成 PNG。')],
   [{ ...step('step01', 'Live2D 蒙版', 'pending') }],
   [step('step01_video', '单轴视频生成', 'pending'),
-    { ...step('step02_angles', '头部二维模型', 'pending', [], '同一会话观看三向视频并按需抽帧存入 frames/，制作单轴和斜角并检查整个二维参数表。'),
-      rounds: Object.entries({ left: '左右转头', up: '抬头', down: '低头', xy: '二维关键形' })
-        .map(([id, title]) => ({ id, title, status: 'pending' })) },
-    { ...step('step03_hair', '头发制作', 'pending', [], '同一会话复用已有参考帧，完成四轮左右转头、整头发抬头、低头与二维斜角。'),
-      rounds: Object.entries({ front: '前发', side: '侧发', back: '后发', remaining: '其余头发',
-        up: '头发抬头', down: '头发低头', xy: '头发二维斜角' }).map(([id, title]) => ({ id, title, status: 'pending' })) },
+    step('step02_angles', '头部二维模型', 'pending', [], '同一会话观看三向视频并按需抽帧存入 frames/，制作单轴和斜角并检查整个二维参数表。'),
+    step('step03_hair', '头发制作', 'pending', [], '同一会话复用已有参考帧，完成四轮左右转头、整头发抬头、低头与二维斜角。'),
     step('step04_head-accessories', '头部其他物件', 'pending', [], '同会话分两轮：先制作贴合与整体随动件，再制作兽角、帽子、立体眼镜与面具等强纵深立体件。'),
     step('step05_head-roll', '头部 Z 轴', 'pending', [], '根据已完成的头部模型生成有限幅度的歪头。'),
     step('step06_head-physics', '头部物理', 'pending', [], '同会话分三轮：先做头发物理，再按需做兽耳弹性物理，最后做头部柔软挂件物理与整头联合验收。'),

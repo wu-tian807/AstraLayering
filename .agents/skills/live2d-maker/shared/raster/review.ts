@@ -9,6 +9,10 @@ import type { PromptRound } from '../prompt-rounds.ts';
 import { runLayout } from '../run-layout.ts';
 import type { StepDefinition } from './steps.ts';
 
+export const reviewRounds = [1, 2].map(round => ({
+  round, review: 'review-0' + round, repair: 'repair-0' + round,
+}));
+
 type ReviewTask = { kind: 'review' | 'repair'; round: number };
 export function buildReviewPrompt(step: StepDefinition, task: ReviewTask, round?: PromptRound, taskRoot?: string) {
   return stepKnowledge(step.knowledge.section, step.knowledge.step)
@@ -44,9 +48,8 @@ export async function runReviews(options: {
   progress?: (message: string) => void; signal?: AbortSignal;
 }) {
   const { step, root, document, invoke, validate } = options;
-  for (const round of [1, 2]) {
+  for (const { round, review, repair } of reviewRounds) {
     options.signal?.throwIfAborted();
-    const review = 'review-0' + round, repair = 'repair-0' + round;
     let source: ReviewSource | undefined;
     const done = member(review)?.state === 'completed';
     if (done) source = await savedSource(review);

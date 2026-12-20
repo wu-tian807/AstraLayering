@@ -8,7 +8,9 @@ import type { Locator } from 'playwright';
 import { snapshot } from '../snapshot.ts';
 import { openPage } from './browser-page.ts';
 import { putFile, recordStep } from './execution-fixture.ts';
-import { seedUnits } from './unit-fixture.ts';
+import { saveRun } from '../../.agents/skills/live2d-maker/workflow/state.ts';
+import { modelSectionIds, modelSections } from '../../.agents/skills/live2d-maker/shared/model-sections.ts';
+import { expectedRounds, seedUnits } from './unit-fixture.ts';
 import { startWorkbench } from './workbench-server.ts';
 
 async function fixture(t: TestContext) {
@@ -82,6 +84,7 @@ test('不串读错误请求或已替换的会话，保留同一步其他结果',
   const section = result.sections.find(s => s.id === 'facial-rig')!;
   assert.equal(result.errors.length, 1);
   assert.ok(section.units?.step06_eyes[0].error);
+  assert.deepEqual(section.units?.step06_eyes.map(row => row.name), [undefined, 'later', undefined]);
   assert.deepEqual(section.replies?.step06_eyes.map(reply => reply.text), ['smile']);
   assert.deepEqual(section.units?.step06_eyes.map(row => row.reply), [undefined, 0, undefined]);
 });
@@ -113,6 +116,8 @@ test('中断、阻断、失败和历史交付分别展示，恢复后不再展�
   await eye.locator('[data-unit="smile"].interrupted').waitFor();
   assert.equal(await eye.locator('[data-unit="gaze"].pending').count(), 1);
   assert.equal(await eye.locator('.agent-reply').innerText(), '保留第一轮');
+  assert.match(await eye.locator('[data-unit="initial"]').innerText(), /Agent #001/);
+  assert.match(await eye.locator('[data-unit="smile"]').innerText(), /Agent #002/);
   assert.equal(await page.locator('[data-node="7:step02_body-y"] .blocked .agent-reply').innerText(), '缺少上游画稿');
   assert.equal(await page.locator('[data-node="7:step03_body-z"] .unit-notice').innerText(), '校验失败 <i>原文</i>');
   assert.equal(await page.locator('[data-node="7:step04_zpos"] .unit-archive').count(), 1);
@@ -122,4 +127,77 @@ test('中断、阻断、失败和历史交付分别展示，恢复后不再展�
   await page.reload();
   await eye.locator('[data-unit="initial"].pending').waitFor();
   assert.equal(await eye.locator('.agent-reply').count(), 0);
+});
+
+test('所有固定多轮制作在开工前及首轮完成后都按执行顺序展示，条件复核只展示确定的轮次', async t => {
+  const { base, root } = await fixture(t);
+  const plans = modelSectionIds.flatMap(section => modelSections[section].steps.flatMap(step => {
+    const ids = expectedRounds(section, step);
+    return ids ? [{ section, step, ids }] : [];
+  }));
+  assert.ok(plans.length);
+  const draw = await recordStep(root, 'raster-layering/step01', 'running', { units: [{ id: 'draw', state: 'completed' }] });
+  await saveRun(root, { ...draw.run, live: true, to: 'default-motion' });
+  const { url } = await startWorkbench(t, { defaultDir: base, settingsPath: join(base, 'settings.json') });
+  const page = await openPage(t);
+  if (!page) return;
+  await page.route('**/api/version', route => route.fulfill({ json: { label: 'test' } }));
+  await page.goto(url + '/?name=case&page=preview&stage=6');
+  const units = (card: Locator) => card.locator('[data-unit]').evaluateAll(rows => rows.map(row => row.getAttribute('data-unit')));
+  const review = page.locator('[data-node="1:step01"]');
+  const check = async (done: number) => {
+    await page.locator('[data-node="6:step03_hair"] [data-unit]').first().waitFor({ timeout: 8000 });
+    for (const { section, step, ids } of plans) {
+      const card = page.locator(`[data-node$=":${step}"]`);
+      assert.deepEqual(await units(card), ids, section + '/' + step);
+      assert.equal(await card.locator('[data-unit].pending').count(), ids.length - done);
+      const labels = await card.locator('.nine-task-title').evaluateAll(rows => rows.map(row => row.getAttribute('title')));
+      assert.ok(labels.every((label, i) => label && label !== ids[i]), step);
+      assert.equal(await card.locator('.unit-heading span').innerText(), done + ' / ' + ids.length);
+      assert.equal(await card.locator('.unit-progress > .step-activity').filter({ hasText: '继续后制作' }).count(), done);
+    }
+  };
+  await check(0);
+  assert.deepEqual(await units(review), ['draw', 'review-01']);
+  for (const { section, step, ids } of plans) {
+    await recordStep(root, section + '/' + step, 'interrupted', { units: [{ id: ids[0], state: 'completed' }] });
+  }
+  draw.execution.units.push({ id: 'review-01', state: 'completed' }, { id: 'repair-01', state: 'running' });
+  await draw.save();
+  await page.reload();
+  await check(1);
+  assert.deepEqual(await units(review), ['draw', 'review-01', 'repair-01']);
+});
+
+test('计划失配、旧版完成和缺失知识库均保留真实请求名及顺序，不推测剩余轮次', async t => {
+  const { base, root } = await fixture(t);
+  const work = await recordStep(root, 'nine-axis/step06_head-physics', 'interrupted');
+  for (const [id, title] of [['initial', '旧发束'], ['legacy', '旧版 <附件>']]) {
+    const { member } = await work.agent(title, id);
+    member.state = 'completed';
+  }
+  await work.save();
+  const published = await recordStep(root, 'nine-axis/step03_hair', 'completed');
+  await published.agent('原先前发', 'front');
+  await published.agent('原先侧发', 'side');
+  const { url } = await startWorkbench(t, { defaultDir: base, settingsPath: join(base, 'settings.json') });
+  const page = await openPage(t);
+  if (!page) return;
+  await page.route('**/api/version', route => route.fulfill({ json: { label: 'test' } }));
+  await page.goto(url + '/?name=case&page=preview&stage=6');
+  const physics = page.locator('[data-node="6:step06_head-physics"]');
+  const hair = page.locator('[data-node="6:step03_hair"]');
+  await physics.locator('[data-unit="legacy"]').waitFor();
+  for (const card of [physics, hair]) {
+    assert.equal(await card.locator('[data-unit]').count(), 2);
+    assert.doesNotMatch(await card.locator('.unit-heading').innerText(), /\//);
+    assert.equal(await card.locator('.unit-progress > .step-activity').count(), 0);
+  }
+  const names = (card: Locator) => card.locator('.nine-task-title').evaluateAll(rows => rows.map(row => row.getAttribute('title')));
+  assert.deepEqual(await names(physics), ['旧发束', '旧版 <附件>']);
+  assert.deepEqual(await names(hair), ['原先前发', '原先侧发']);
+  const missing = await snapshot(root, 'case', base, join(base, 'missing'));
+  const section = missing.sections.find(s => s.id === 'nine-axis')!;
+  assert.deepEqual(section.unitPlans, {});
+  assert.deepEqual(section.units?.step03_hair.map(row => row.name), ['原先前发', '原先侧发']);
 });
