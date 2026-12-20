@@ -14,7 +14,7 @@ import sharp from 'sharp';
 import { zipSync, strToU8 } from 'fflate';
 import { cropUpperBody, ffmpegPath, generateVideo, produceCornerVideos, producePitchVideos, resolveTurnInput, frameOverlay, upperBodyBox } from '../turn.ts';
 import { createFrameTool } from '../../shared/tools/extract_video_frame/index.ts';
-import { viewFramesPrompt, needsNineAxisFFmpeg, selectsNineAxisVideo, runWorkflow, videoPrompt } from '../run.ts';
+import { needsNineAxisFFmpeg, selectsNineAxisVideo, runWorkflow, videoPrompt } from '../run.ts';
 import { applyStepAction } from '../../workflow/step-actions.ts';
 import { readStep } from '../../shared/step-chain.ts';
 import { loadWorkflowEnvironment } from '../../shared/harness/environment.ts';
@@ -138,86 +138,30 @@ async function testVideo(t: TestContext, path: string) {
   return ffmpeg;
 }
 
-test('the single-axis videos and frame-selection stages run in sequence', async t => {
+test('step01_video produces the three single-axis clips kept in task history outside export', async t => {
   const { root, task } = await fixture(t), sample = join(root, 'sample.mp4');
   const ffmpeg = await testVideo(t, sample);
   if (!ffmpeg) return;
-  const clips = await readFile(sample), signal = new AbortController().signal;
-  const names = ['left', 'up', 'down'];
-  const dispatched: string[] = [];
+  const clips = await readFile(sample);
   let generated = 0;
-  const frameAgent = {
-    async run(request: AgentTask) {
-      const { step, tools, outputDirectory } = request;
-      const finish = await mockRequest(request, 'frame-selection');
-      assert.equal(step, 'nine_axis_view_frames');
-      const extract = tools?.find(tool => tool.name === 'extract_video_frame');
-      assert.ok(extract);
-      dispatched.push(step);
-      const selected: Record<string, unknown> = {};
-      for (const [index, view] of names.entries()) {
-        const output = join(outputDirectory!, view + '.png'), overlay = join(outputDirectory!, 'overlays', view + '.png');
-        const frameIndex = 10 + index;
-        const result: ToolResult = await extract.execute({ video: view, frameIndex, output, overlay }, signal);
-        const item = result.contentItems[0];
-        assert.equal(item.type, 'inputText');
-        if (item.type !== 'inputText') assert.fail('missing extraction result');
-        const saved = JSON.parse(item.text);
-        assert.equal(saved.overlay, overlay);
-        assert.equal(result.contentItems.length, 1);
-        assert.notDeepEqual(await readFile(overlay), await readFile(output));
-        const path = 'references/' + view + '/transition.png';
-        const extra = await extract.execute({ video: view, frameIndex: 5, output: join(outputDirectory!, path) }, signal);
-        assert.notEqual(extra.success, false);
-        selected[view] = { video: saved.video, path: view + '.png', frameIndex, reason: 'Fixture frame',
-          references: [{ video: saved.video, path: join(outputDirectory!, path), frameIndex: 5, reason: 'transition' }] };
-      }
-      const provisional = (await manager.execution('nine-axis/step02_frames')).outputs;
-      for (const file of ['frames/references/left/transition.png', 'frames/frames/references/left/transition.png', 'frames/overlays/left.png']) {
-        assert.ok(provisional?.includes(file), file);
-      }
-      await writeFile(join(outputDirectory!, 'selected-frames.json'), JSON.stringify({ version: 1, frames: selected }));
-      return finish('已选主帧与过渡帧');
-    },
-  };
   const manager = await managedTask(task);
   await manager.seed('character-assembly', ['character.kra', 'character.png'], 'step01');
   const deps = {
-    environment: loadWorkflowEnvironment({}), ffmpeg, frameAgent,
+    environment: loadWorkflowEnvironment({}), ffmpeg,
     async generate() { return { id: String(++generated), status: { status: 'completed' }, bytes: clips }; },
   };
   const options = { name: 'case', dir: root };
-  for (const step of ['step01_video', 'step02_frames']) {
-    await manager.run(() => runWorkflow({ ...options, step }, deps));
-  }
+  await manager.run(() => runWorkflow({ ...options, step: 'step01_video' }, deps));
   const nine = join(task, 'nine-axis');
-  for (const step of ['step01_video', 'step02_frames']) {
-    assert.equal((await readStep(join(nine, step))).status, 'completed');
-    await manager.run(() => runWorkflow({ ...options, step }, deps));
-  }
+  assert.equal((await readStep(join(nine, 'step01_video'))).status, 'completed');
+  await manager.run(() => runWorkflow({ ...options, step: 'step01_video' }, deps));
   assert.equal(generated, 3);
-  assert.deepEqual(dispatched, ['nine_axis_view_frames']);
-  const folder = join(task, 'frames');
-  const manifest = JSON.parse(await readFile(join(folder, 'views.json'), 'utf8'));
-  for (const name of names) {
-    const [{ path }] = manifest[name].references;
-    assert.equal(path, 'references/' + name + '/transition.png');
-    assert.ok((await readFile(join(folder, 'frames', path))).length);
-  }
-  const list = JSON.parse(await readFile(join(folder, 'selected-frames.json'), 'utf8'));
-  assert.equal(list.frames.left.references[0].video, '../videos/left.mp4');
-  // Production references remain in task history, outside the portable project.
   const { entries } = await manager.run(() => exportFiles(task, manager.state));
   const head = await manager.history.head();
-  for (const path of ['videos/left.mp4', 'videos/crop.json', 'videos/videos.json', 'frames/selected-frames.json',
-    'frames/views.json', 'frames/left.png', 'frames/references/left/transition.png', 'frames/frames/left.png']) {
+  for (const path of ['videos/left.mp4', 'videos/crop.json', 'videos/videos.json']) {
     assert.ok(!entries.has(path), path);
     assert.deepEqual(await manager.history.read(head, path), await readFile(join(task, path)));
   }
-  assert.ok(!entries.has('frames/overlays/left.png'));
-  await assert.rejects(manager.history.read(head, 'frames/overlays/left.png'));
-  await rm(join(folder, 'references/left/transition.png'));
-  await assert.rejects(manager.run(() => runWorkflow({ ...options, step: 'step02_frames' }, deps)), /transition\.png/);
 });
 
 test('frame tool applies only explicit offsets, preserves raw video pixels and generates the registered overlay', async t => {
@@ -272,7 +216,7 @@ test('frame tool validates offsets and keeps normalized frames and overlays in s
   const signal = new AbortController().signal;
   for (const [args, error] of [
     [{ offsetX: 1.2 }, /offsetX/], [{ offsetY: '5' }, /offsetY/], [{ offsetY: Infinity }, /offsetY/],
-    [{ output: 'elsewhere/frame.png' }, /output/], [{ overlay: 'elsewhere/frame.png' }, /overlay/],
+    [{ output: join(root, 'elsewhere/frame.png') }, /output/], [{ overlay: join(root, 'elsewhere/frame.png') }, /overlay/],
     [{ overlay: valid.output }, /overlay/], [{ overlay: 'step04_frames/frames/frame.png' }, /frames/],
     [{ overlay: 'step04_frames/overlay.jpg' }, /overlay/], [{ timeSeconds: 0 }, /两者只选一个/],
   ] as const) await assert.rejects(tool.execute({ ...valid, ...args }, signal), error);
@@ -285,16 +229,17 @@ test('九轴提示词按方向装配，并从任务根解析参考与交付路�
     assert.doesNotMatch(prompt, /\{(?:uri:|reference:|[a-z][a-z0-9_]*\})/);
   };
 
-  const axis = stepKnowledge('nine-axis', 'step03_angles');
+  const axis = stepKnowledge('nine-axis', 'step02_angles');
   const rounds = axis.rounds('main');
   assert.deepEqual(rounds.map(round => round.id), ['initial', 'up', 'down', 'xy']);
   for (const [i, direction] of ['left', 'up', 'down'].entries()) {
     hasPaths(axis.render('main', {}, { taskRoot: root, round: rounds[i] }), [
-      `frames/${direction}.png`, `videos/${direction}.mp4`, 'videos/crop.json', 'videos/upper-body.png',
+      `videos/${direction}.mp4`, 'videos/crop.json', 'videos/upper-body.png',
     ]);
   }
-  hasPaths(axis.render('main', {}, { taskRoot: root, round: rounds[3] }), []);
-  hasPaths(viewFramesPrompt(root), ['videos/left.mp4', 'videos/up.mp4', 'videos/down.mp4']);
+  hasPaths(axis.render('main', {}, { taskRoot: root, round: rounds[3] }), [
+    'videos/left.mp4', 'videos/up.mp4', 'videos/down.mp4',
+  ]);
 });
 
 for (const useShadow of [false, true]) test(`step01_video crops the ${useShadow ? 'shadow' : 'assembly'} KRA without Krita or FFmpeg`, async t => {
@@ -312,7 +257,6 @@ for (const useShadow of [false, true]) test(`step01_video crops the ${useShadow 
   const supplied: Buffer[] = [];
   await manager.run(() => runWorkflow({ name: 'case', dir: root, step: 'step01_video', krita: '/unavailable/krita' }, {
     environment: loadWorkflowEnvironment({}),
-    viewFramesHead: async () => assert.fail('video generation must not select frames'),
     generate: async (_prompt, image) => {
       supplied.push(image);
       return { id: `v${supplied.length}`, status: { status: 'completed' }, bytes: Buffer.from('video') };
@@ -431,8 +375,8 @@ test('视频失败时 step01 不完成', async t => {
 test('missing video credentials stop Step01 before preparing FFmpeg, reading artwork or marking the step', async t => {
   const { root, task } = await fixture(t);
   assert.equal(selectsNineAxisVideo({ dryRun: true }), false);
-  assert.equal(selectsNineAxisVideo({ selection: { fromStep: 'step02_frames' } }), false);
-  assert.equal(selectsNineAxisVideo({ selection: { toStep: 'step02_frames' } }), true);
+  assert.equal(selectsNineAxisVideo({ selection: { fromStep: 'step02_angles' } }), false);
+  assert.equal(selectsNineAxisVideo({ selection: { toStep: 'step02_angles' } }), true);
   for (const step of [undefined, 'step01_video']) {
     await assert.rejects(runWorkflow({ name: 'case', dir: root, step }, {
       environment: loadWorkflowEnvironment({ video_base_url: 'https://video.example/v1' }),
@@ -442,14 +386,16 @@ test('missing video credentials stop Step01 before preparing FFmpeg, reading art
   }
 });
 
-test('only the frame step adds FFmpeg to the nine-axis agent PATH', () => {
-  for (const step of ['step01_video', 'step03_angles', 'step04_hair']) {
+test('video-referencing head modeling steps add FFmpeg to the nine-axis agent PATH', () => {
+  for (const step of ['step01_video', 'step05_head-roll', 'step06_head-physics', 'step07_jaw-line']) {
     assert.equal(needsNineAxisFFmpeg({ step }), false, step);
   }
-  assert.equal(needsNineAxisFFmpeg({ step: 'step02_frames' }), true);
-  assert.equal(needsNineAxisFFmpeg({ step: 'step02_frames', dryRun: true }), false);
+  for (const step of ['step02_angles', 'step03_hair', 'step04_head-accessories']) {
+    assert.equal(needsNineAxisFFmpeg({ step }), true, step);
+    assert.equal(needsNineAxisFFmpeg({ step, dryRun: true }), false, step);
+  }
   assert.equal(needsNineAxisFFmpeg({ selection: { toStep: 'step01_video' } }), false);
-  assert.equal(needsNineAxisFFmpeg({ selection: { toStep: 'step02_frames' } }), true);
+  assert.equal(needsNineAxisFFmpeg({ selection: { toStep: 'step02_angles' } }), true);
 });
 
 test('nine-axis preflight keeps Node and managed FFmpeg ahead of the inherited Codex PATH without mutating the base options', async t => {
@@ -477,10 +423,10 @@ if (process.argv.includes('--version')) {
     else process.env.ASTRA_TEST_CODEX_EXECUTABLE = previous;
   });
 
-  const baseEnvironment = loadWorkflowEnvironment({ PATH: '/base/bin', nine_axis_view_frames_agent_model: 'gpt-6.2-sol-medium' }, root);
+  const baseEnvironment = loadWorkflowEnvironment({ PATH: '/base/bin', nine_axis_head_agent_model: 'gpt-6.2-sol-medium' }, root);
   baseEnvironment.codex.env = { PATH: '/codex/bin' };
   const manager = await managedTask(task);
-  await assert.rejects(manager.run(() => runWorkflow({ name: 'case', dir: root, step: 'step02_frames' }, {
+  await assert.rejects(manager.run(() => runWorkflow({ name: 'case', dir: root, step: 'step02_angles' }, {
     environment: baseEnvironment,
     ffmpeg: join(ffmpegDir, 'ffmpeg'),
   })), /codex/i);

@@ -18,7 +18,7 @@ import { readDefaultConfiguration } from '../.agents/skills/live2d-maker/shared/
 
 const envValues = (source: string) => parseEnv(source) as Record<string,string>;
 const roles: Record<string,string> = { preparation:'主体判断与参考准备',part_draw:'分层 SVG 提取与修刻',part_groups:'部件分组与拆分',part_depth:'深度分析',raster_step01:'分层绘制与返修',raster_step01_review:'分层绘制审核',raster_step02:'边缘精修',raster_step03:'人物换装素体',assembly:'穿戴组装',shadow:'阴影制作',
-  nine_axis_view_frames:'头部参考选帧',nine_axis_head:'头部脸部九轴',nine_axis_head_hair:'头部头发九轴',nine_axis_head_accessories:'头部其他物件九轴',nine_axis_head_physics:'头部物理制作',nine_axis_head_jaw:'头部投影与下颌线',
+  nine_axis_head:'头部脸部九轴',nine_axis_head_hair:'头部头发九轴',nine_axis_head_accessories:'头部其他物件九轴',nine_axis_head_physics:'头部物理制作',nine_axis_head_jaw:'头部投影与下颌线',
   body_nine_axis_xyz:'身体几何 X/Y/Z',body_nine_axis_zpos:'日常远近',body_nine_axis_xpos:'角色横移',
   body_nine_axis_shading:'身体阴影',body_nine_axis_physics:'身体物理',body_nine_axis_vtube:'头身面捕',
   facial_rig_artwork:'五官画稿补全',facial_rig_clean_overlays:'五官隐藏非基础图案',facial_rig_mouth:'五官嘴部绑定',facial_rig_brows:'五官眉毛绑定',facial_rig_eye_detail:'五官眼部晶体精修',facial_rig_eyes:'五官眼部几何绑定',facial_rig_eye_physics:'五官眼部物理制作',facial_rig_vtube:'五官面捕映射',facial_rig_expressions:'五官基础表情预设',

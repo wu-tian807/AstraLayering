@@ -9,7 +9,7 @@ import { steps as clothingSteps } from '../clothing-raster-layering/steps.ts';
 import { steps as assemblySteps } from '../character-assembly/steps.ts';
 import { maskSteps, mapSteps } from '../shadow/steps.ts';
 import { isModelSection, modelSections } from './model-sections.ts';
-export { frameFiles, headSnapshotFiles, videoFiles } from './model-deliveries.ts';
+export { headSnapshotFiles, videoFiles } from './model-deliveries.ts';
 
 // The files a completed step must still hold. A run refuses to keep a completed
 // step that lost one; retry is how such a step is redone. Paths are absolute;

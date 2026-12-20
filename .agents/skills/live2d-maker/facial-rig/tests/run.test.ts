@@ -82,7 +82,7 @@ const kraStageAgents = (task: string, onClean?: (kraPath: string) => Promise<voi
 
 test('五官专用工具不进入共享目录，眼部三轮独立装配', () => {
   const shared = new ToolCatalog();
-  const head = stepKnowledge('nine-axis', 'step03_angles');
+  const head = stepKnowledge('nine-axis', 'step02_angles');
   for (const name of ['fit_facial_aperture', 'review_facial_pose']) {
     assert.ok(!shared.names().includes(name));
     assert.ok(!head.toolNames('main').includes(name));

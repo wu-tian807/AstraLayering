@@ -1,9 +1,0 @@
-{
-  "main": {
-    "initial": ["prompts/头部饰品制作.md"],
-    "then": [
-      { "id": "depth", "prompts": ["prompts/头部强纵深物件制作.md"] }
-    ],
-    "tools": ["krita", "view_bitmap", "inspect_rig", "edit_deformer", "edit_parameter", "edit_form", "fit_form", "inspect_paramaters", "view_rig", "trace_alpha_contour", "edit_contour_svg", "preview_svg", "imagegen"]
-  }
-}

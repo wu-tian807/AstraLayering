@@ -14,7 +14,7 @@ export function withHeadRoll(base: StepSnapshot): StepSnapshot {
   const paint = base.layers.filter(layer => layer.nodeType === 'paintlayer' && layer.bbox);
   const upper = paint.find(layer => /(?:^|\/)neck\/upper$/.test(paths.get(layer.uuid)!));
   const neck = upper ?? paint.find(layer => /(?:^|\/)neck$/.test(paths.get(layer.uuid)!));
-  if (!neck) throw Error('头部 Z 轴缺少颈部接点，请检查 Step05 的 neck 或 neck/upper 图层');
+  if (!neck) throw Error('头部 Z 轴缺少颈部接点，请检查 Step04 的 neck 或 neck/upper 图层');
   const [left, top, right, bottom] = neck.bbox!;
   const id = 'HeadRoll', source = 'head-z', parameterId = POSE_AXES.head.Z.id;
   const { deformers: tree, parameters } = base;

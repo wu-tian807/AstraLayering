@@ -5,7 +5,7 @@ import { completedRounds } from '../../shared/agents/model-turn.ts';
 import { hairRounds } from '../hair-progress.ts';
 
 test('仅按本次执行已完成的连续头发轮次续跑，拒绝跳轮', () => {
-  const execution: Execution = { executionId: 'hair', dir: 'nine-axis/step04_hair', step: 'nine-axis/step04_hair',
+  const execution: Execution = { executionId: 'hair', dir: 'nine-axis/step03_hair', step: 'nine-axis/step03_hair',
     state: 'interrupted', units: [], baseCommit: 'b'.repeat(40) };
   activeExecution.run({ root: 'task', execution }, () => {
     for (const id of hairRounds) {

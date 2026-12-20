@@ -24,7 +24,7 @@ test('body steps report their own progress without synthesizing artwork previews
   const errors: string[] = [];
   assert.deepEqual(nativeBodySteps.map(step => step.id), bodyModels.ids);
   assert.deepEqual(nativeBodySteps.filter(s => stepArtifacts[7][s.id].some(a => a.path === 'vtube.json')).map(s => s.id), ['step08_body-vtube']);
-  assert.equal(firstBodyStage.previous?.path, 'nine-axis/step08_jaw-line');
+  assert.equal(firstBodyStage.previous?.path, 'nine-axis/step07_jaw-line');
   for (const [i,id] of bodyModels.ids.entries()) {
     assert.ok(stepArtifacts[7][id].some(item => item.path === 'deformers.json'));
     await recordStep(root, 'body-nine-axis/' + id, 'completed', {outputs});

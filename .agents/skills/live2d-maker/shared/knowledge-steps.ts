@@ -1,5 +1,5 @@
 import { bodyVtubeStep, bodyTurnStep, bodyVerticalStep, bodyTiltStep, bodyZposStep, bodyXposStep, bodyPhysicsStep, bodyShadingStep } from './body-nine-axis.ts';
-import { headPhysicsStep, headJawStep, nineAxisModelRounds, nineAxisHairRounds } from './nine-axis.ts';
+import { headAngleModelStep, headHairStep, headAccessoriesStep, headPhysicsStep, headJawStep, nineAxisModelRounds, nineAxisHairRounds } from './nine-axis.ts';
 
 // Steps whose prompts and tools come from knowledge/<section>/<step>/agent.json.
 // The code decides whether a step has a review; `required` names the tools a
@@ -32,14 +32,13 @@ export const knowledgeSteps: readonly KnowledgeStep[] = [
   { section: 'shadow', step: 'step01_mask', references: ['skirt.png', 'hair.png'], required: ['inspect_rig', 'krita', 'edit_shadows'] },
   { section: 'shadow', step: 'step01_normal-depth' },
   { section: 'nine-axis', step: 'step01_video', references: ['angles.json'] },
-  { section: 'nine-axis', step: 'step02_frames', required: ['extract_video_frame'] },
-  { section: 'nine-axis', step: 'step03_angles', mainContinuation: nineAxisModelRounds.slice(1),
+  { section: 'nine-axis', step: headAngleModelStep, mainContinuation: nineAxisModelRounds.slice(1),
     required: ['inspect_rig', 'edit_deformer', 'inspect_paramaters', 'edit_parameter', 'edit_form', 'fit_form', 'view_rig',
-      'trace_alpha_contour', 'edit_contour_svg'] },
-  { section: 'nine-axis', step: 'step04_hair', mainContinuation: nineAxisHairRounds.slice(1),
+      'extract_video_frame', 'trace_alpha_contour', 'edit_contour_svg'] },
+  { section: 'nine-axis', step: headHairStep, mainContinuation: nineAxisHairRounds.slice(1),
     required: ['krita', 'view_bitmap', 'inspect_rig', 'edit_deformer', 'inspect_paramaters', 'edit_parameter', 'edit_form', 'fit_form', 'view_rig',
-      'trace_alpha_contour', 'edit_contour_svg', 'preview_svg'] },
-  { section: 'nine-axis', step: 'step05_head-accessories', mainContinuation: ['depth'], required: ['krita', 'inspect_paramaters', 'edit_parameter'] },
+      'extract_video_frame', 'trace_alpha_contour', 'edit_contour_svg', 'preview_svg'] },
+  { section: 'nine-axis', step: headAccessoriesStep, mainContinuation: ['depth'], required: ['krita', 'inspect_paramaters', 'edit_parameter', 'extract_video_frame'] },
   { section: 'nine-axis', step: headPhysicsStep, mainContinuation: ['ears', 'accessories'], required: ['inspect_physics', 'edit_physics', 'edit_deformer', 'view_rig'] },
   { section: 'nine-axis', step: headJawStep, mainContinuation: ['jaw'], required: ['krita', 'edit_shadows', 'edit_deformer', 'inspect_physics', 'edit_form', 'view_rig', 'inspect_paramaters', 'edit_parameter'] },
   { section: 'body-nine-axis', step: bodyTurnStep, mainContinuation: ['self_check'], required: ['inspect_paramaters', 'edit_parameter', 'edit_form', 'view_rig'] },

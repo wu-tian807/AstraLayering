@@ -21,7 +21,7 @@ test('step01_artwork 发现上游九轴模型、复用画稿并刷新候选清�
   const root = await mkdtemp(join(tmpdir(), 'facial-rig-'));
   t.after(() => rm(root, { recursive: true, force: true }));
 
-  const upstream = 'nine-axis/step03_angles';
+  const upstream = 'nine-axis/step02_angles';
   await mkdir(join(root, upstream), { recursive: true });
   await mkdir(join(root, 'character-assembly/step01'), { recursive: true });
   await copyFile(contourKra, join(root, kraTaskPaths.characterAssembled));
@@ -31,7 +31,7 @@ test('step01_artwork 发现上游九轴模型、复用画稿并刷新候选清�
 
   await assert.rejects(() => discoverFacialUpstream(root), /先完成九轴/);
   const manager = await (await import('../../shared/tests/managed-task.ts')).managedTask(root);
-  await manager.seed('nine-axis', ['character.kra', 'parameters.json', 'deformers.json'], 'step03_angles');
+  await manager.seed('nine-axis', ['character.kra', 'parameters.json', 'deformers.json'], 'step02_angles');
   assert.equal(await discoverFacialUpstream(root), upstream);
 
   const step = 'facial-rig/step01_artwork';
@@ -162,7 +162,7 @@ test('finalizeFacialArtwork 在画稿补齐缺失部件后重新解析并刷新�
   const root = await mkdtemp(join(tmpdir(), 'facial-rig-finalize-'));
   t.after(() => rm(root, { recursive: true, force: true }));
 
-  const upstream = 'nine-axis/step03_angles';
+  const upstream = 'nine-axis/step02_angles';
   await mkdir(join(root, upstream), { recursive: true });
   await mkdir(join(root, 'character-assembly/step01'), { recursive: true });
   await copyFile(contourKra, join(root, kraTaskPaths.characterAssembled));

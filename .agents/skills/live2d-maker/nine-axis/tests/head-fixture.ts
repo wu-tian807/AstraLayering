@@ -27,21 +27,13 @@ export function initialAngleSnapshot(...args: Parameters<typeof seed>) {
   return validateSnapshot(snap);
 }
 
-export const frameSelection = JSON.stringify({
-  version: 1, frames: Object.fromEntries(nineAxisAngleRounds.map(name => [name, {
-    path: name + '.png', video: '../videos/' + name + '.mp4', frameIndex: 0, reason: 'fixture',
-  }])),
-});
-
-export async function writeFrameSelection(nine: string, png: Buffer) {
-  const dir = join(nine, '..', 'frames');
-  await mkdir(join(dir, 'frames'), { recursive: true });
-  for (const name of nineAxisAngleRounds) {
-    await writeFile(join(dir, name + '.png'), png);
-    await writeFile(join(dir, 'frames', name + '.png'), png);
-  }
-  await writeFile(join(dir, 'selected-frames.json'), frameSelection);
-  await writeFile(join(dir, 'views.json'), frameSelection);
+export async function writeVideoFixtures(taskRoot: string, png: Buffer) {
+  const dir = join(taskRoot, 'videos');
+  await mkdir(dir, { recursive: true });
+  await writeFile(join(dir, 'upper-body.png'), png);
+  await writeFile(join(dir, 'crop.json'), JSON.stringify({ box: { x: 0, y: 0, size: 32 }, axis: 16 }));
+  await writeFile(join(dir, 'videos.json'), '{}');
+  for (const name of nineAxisAngleRounds) await writeFile(join(dir, name + '.mp4'), 'video');
 }
 
 export async function rounds(task: Awaited<ReturnType<typeof import('../../shared/tests/managed-task.ts').managedTask>>, key: string, order: readonly string[]) {

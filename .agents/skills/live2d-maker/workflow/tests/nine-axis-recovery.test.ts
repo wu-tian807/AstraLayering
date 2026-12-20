@@ -15,7 +15,7 @@ test('重做角度再重做头发，从最新上游接手，撤出本步新增�
   const root = join(dir, 'case');
   await mkdir(root);
   const manager = await managedTask(root);
-  const section = 'nine-axis', angles = 'step03_angles', hair = 'step04_hair';
+  const section = 'nine-axis', angles = 'step02_angles', hair = 'step03_hair';
   const model = 'deformers.json', extra = 'physics.json';
   const write = (file: string, value: string) => writeFile(join(root, file), value);
   const retry = async (step: string) => {

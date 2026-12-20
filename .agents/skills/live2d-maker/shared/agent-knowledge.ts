@@ -1,4 +1,4 @@
-import { headPhysicsStep, headJawStep } from './nine-axis.ts';
+import { headAngleModelStep, headHairStep, headAccessoriesStep, headPhysicsStep, headJawStep } from './nine-axis.ts';
 import { bodyVtubeStep, bodyTurnStep, bodyVerticalStep, bodyTiltStep, bodyZposStep, bodyXposStep, bodyPhysicsStep, bodyShadingStep } from './body-nine-axis.ts';
 import { stepKnowledge, type KnowledgeRole } from './knowledge.ts';
 import type { AgentStep } from './agents/models.ts';
@@ -33,11 +33,10 @@ const agents: Record<AgentStep, { section: string; step: string; role?: Knowledg
   assembly: { section: 'character-assembly', step: 'step01' },
   shadow_mask: { section: 'shadow', step: 'step01_mask' },
   shadow_maps: { section: 'shadow', step: 'step01_normal-depth' },
-  nine_axis_view_frames: { section: 'nine-axis', step: 'step02_frames' },
-  nine_axis_head: { section: 'nine-axis', step: 'step03_angles' },
+  nine_axis_head: { section: 'nine-axis', step: headAngleModelStep },
   nine_axis_head_jaw: { section: 'nine-axis', step: headJawStep },
-  nine_axis_head_hair: { section: 'nine-axis', step: 'step04_hair' },
-  nine_axis_head_accessories: { section: 'nine-axis', step: 'step05_head-accessories' },
+  nine_axis_head_hair: { section: 'nine-axis', step: headHairStep },
+  nine_axis_head_accessories: { section: 'nine-axis', step: headAccessoriesStep },
   nine_axis_head_physics: { section: 'nine-axis', step: headPhysicsStep },
   body_nine_axis_turn: { section: 'body-nine-axis', step: bodyTurnStep },
   body_nine_axis_vertical: { section: 'body-nine-axis', step: bodyVerticalStep },

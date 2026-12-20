@@ -85,8 +85,8 @@ function formatLayerGroups(context: SvgLayerContext, entries: LayerEntry[], pend
   }).join('\n');
 }
 
-function knownTool(name: string, execute: FunctionTool['execute'], omitParameters: readonly string[] = []): FunctionTool {
-  return { ...toolDefinition(name, undefined, omitParameters), ...(omitParameters.length ? { omitParameters } : {}), execute };
+function knownTool(name: string, execute: FunctionTool['execute']): FunctionTool {
+  return { ...toolDefinition(name), execute };
 }
 
 function task(context: SvgLayerContext, stage: 'outline' | 'children', depth: number, entries: LayerEntry[],
@@ -106,7 +106,7 @@ function task(context: SvgLayerContext, stage: 'outline' | 'children', depth: nu
   };
   const taskRoot = taskRootOf(context.directory);
   return {
-    assignment: context.roleSession.assignment, step: partStep(context.profile.id, stage), cwd: context.directory, outputDirectory, shell: false,
+    assignment: context.roleSession.assignment, step: partStep(context.profile.id, stage), cwd: context.directory, outputDirectory,
     name: layerTaskName(stage, depth, batchId),
     prompt: knowledge.render('main', baseValues, { taskRoot, round, groups: pendingIds }),
     ...(continued && { resumeContext: knowledge.render('main', { ...baseValues, layer_todo: '', layer_groups: '' },
@@ -247,8 +247,7 @@ export async function drawSvgLayer(context: SvgLayerContext, layer: LayerEntry[]
     await rm(paths.traced, { force: true });
     await rm(paths.traceInfo, { force: true });
   };
-  const traceOmit = imagegen ? ['imagePath'] : [];
-  const trace = knownTool('trace_part_alpha', grouped(imagegen ? ['alignment', 'crop', 'edgeFit'] : ['alignment', 'crop', 'edgeFit', 'imagePath'], async ({ group }, paths, { alignment, crop, edgeFit, imagePath }) => {
+  const trace = knownTool('trace_part_alpha', grouped(['alignment', 'crop', 'edgeFit', 'imagePath'], async ({ group }, paths, { alignment, crop, edgeFit, imagePath }) => {
     if (alignment !== undefined && crop !== undefined) throw new Error('alignment 与 crop 只能二选一。');
     if (edgeFit !== undefined && (typeof edgeFit !== 'string' || !(edgeFit in edgeFitLevels))) {
       throw new Error('edgeFit 须为 tight、normal 或 loose。');
@@ -316,7 +315,7 @@ export async function drawSvgLayer(context: SvgLayerContext, layer: LayerEntry[]
     await writeAtomic(paths.traceInfo, traceInfo);
     await writeAtomic(paths.traced, svg);
     return saveDraft(paths, svg);
-  }), traceOmit);
+  }));
   const edit = knownTool('edit_part_svg', grouped(['preserve', 'regenerate', 'erase', 'directReason', 'preview'], async ({ group }, paths, input, signal) => {
     const edits = { preserve: input.preserve, regenerate: input.regenerate, erase: input.erase };
     const hasDraft = existsSync(paths.draft), mode = input.preview;

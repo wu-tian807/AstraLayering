@@ -180,9 +180,10 @@
       "type": "string",
       "minLength": 1
     },
-    "isolate": {
-      "description": "静态关键形对照。暂停求解，允许用 params 指定本地物理输出。仅用于无 time 的独立姿势。",
-      "type": "boolean"
+    "physics": {
+      "description": "是否运行物理求解，默认 true。设为 false 可暂停物理并允许静态 params 直接指定物理输出参数（不能与 time、signals 或 expressions 混用）。",
+      "type": "boolean",
+      "default": true
     }
   },
   "required": [

@@ -49,7 +49,6 @@
 
 | 步骤 | 语言模型键 | 生图覆盖键 |
 | --- | --- | --- |
-| 头部 02 选帧 | `nine_axis_view_frames_agent_model` | — |
 | 头部 03 脸部九轴 | `nine_axis_head_agent_model` | `nine_axis_head_image_model` |
 | 头部 04 头发 | `nine_axis_head_hair_agent_model` | `nine_axis_head_hair_image_model` |
 | 头部 05 其他物件 | `nine_axis_head_accessories_agent_model` | `nine_axis_head_accessories_image_model` |

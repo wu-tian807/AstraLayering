@@ -86,7 +86,7 @@ test('unfinished work is excluded even when it overwrites a delivered KRA', asyn
   const f = await exportFixture(t);
   const output = join(f.base, 'export');
   await f.manager.run(async () => {
-    await steps.getStore()!({ kind: 'begin', step: 'nine-axis/step03_angles', dir: 'nine-axis/step03_angles',
+    await steps.getStore()!({ kind: 'begin', step: 'nine-axis/step02_angles', dir: 'nine-axis/step02_angles',
       outputs: ['deformers.json', 'character.kra'] });
   });
   await f.put('character.kra', 'unfinished');
@@ -95,7 +95,7 @@ test('unfinished work is excluded even when it overwrites a delivered KRA', asyn
   assert.deepEqual(await readFile(join(output, 'character.kra')), f.kra);
   await assert.rejects(readFile(join(output, 'deformers.json')), { code: 'ENOENT' });
   const { completedSteps } = JSON.parse(await readFile(join(output, 'run.json'), 'utf8'));
-  assert.ok(!completedSteps.includes('nine-axis/step03_angles'));
+  assert.ok(!completedSteps.includes('nine-axis/step02_angles'));
   assert.equal(await readFile(join(f.root, 'character.kra'), 'utf8'), 'unfinished');
 });
 
@@ -136,8 +136,8 @@ test('live export requires completed physics and the selected route, including o
   await f.manager.persist();
   await f.put('physics.json', '{}');
   await assert.rejects(publish(), /物理模型/);
-  await f.manager.seed('nine-axis', ['physics.json'], 'step07_head-physics');
-  await f.manager.seed('nine-axis', ['character.kra', 'shadows.json'], 'step08_jaw-line');
+  await f.manager.seed('nine-axis', ['physics.json'], 'step06_head-physics');
+  await f.manager.seed('nine-axis', ['character.kra', 'shadows.json'], 'step07_jaw-line');
   await publish();
   assert.equal(await readFile(join(output, 'physics.json'), 'utf8'), '{}');
 });
@@ -148,7 +148,7 @@ test('全流程导出要求正式提交面捕、表情和动画，保留清单�
   f.run.live = true;
   const publish = () => exportCompletedRun({ name: f.name, dir: f.dir, output });
   await f.put('physics.json', '{}');
-  await f.manager.seed('nine-axis', ['physics.json'], 'step07_head-physics');
+  await f.manager.seed('nine-axis', ['physics.json'], 'step06_head-physics');
   await assert.rejects(publish(), /vtube.json/);
   await f.put('vtube.json', '{}');
   await f.manager.seed('body-nine-axis', ['vtube.json'], 'step08_body-vtube');

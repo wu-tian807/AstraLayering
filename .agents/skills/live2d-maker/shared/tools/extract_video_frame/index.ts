@@ -8,12 +8,15 @@ import { extractVideoFrame, normalizeView, translateFrame } from './frame.ts';
 import { mkdir, writeFile } from 'node:fs/promises';
 
 export function createFrameTool(options: { ffmpeg?: string; taskRoot: string; directory: string; videos: string; names: readonly string[];
-  size: number; overlay?: (frame: Buffer, size: number) => Promise<Buffer> }): FunctionTool {
+  size: number; overlay?: (frame: Buffer, size: number) => Promise<Buffer>; reserve?: boolean }): FunctionTool {
   const pngPath = (value: unknown, name: string) => {
     if (typeof value !== 'string' || !/\.png$/i.test(value)) throw Error(name + ' 须为 PNG 路径');
-    const path = fromTaskPath(options.taskRoot, value), local = relative(options.directory, path);
+    const taskPath = fromTaskPath(options.taskRoot, value);
+    const path = isAbsolute(value) || !isAbsolute(toTaskPath(options.directory, taskPath))
+      ? taskPath : fromTaskPath(options.directory, value);
+    const local = relative(options.directory, path);
     if (!local || isAbsolute(local) || local === '..' || local.startsWith('..' + sep) || local.split(sep)[0].toLowerCase() === 'frames')
-      throw Error(name + ' 须位于本选帧步骤内，frames/ 保留给原始帧');
+      throw Error(name + ' 须位于允许的输出目录内，子目录 frames/ 保留给原始帧');
     return path;
   };
   const offset = (value: unknown, name: string) => {
@@ -21,10 +24,8 @@ export function createFrameTool(options: { ffmpeg?: string; taskRoot: string; di
     if (typeof value !== 'number' || !Number.isSafeInteger(value)) throw Error(name + ' 须为整数像素');
     return value;
   };
-  const omitParameters = options.overlay ? [] : ['overlay'];
   return {
-    ...toolDefinition('extract_video_frame', undefined, omitParameters),
-    omitParameters,
+    ...toolDefinition('extract_video_frame'),
     async execute(value, signal) {
       if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('抽帧参数须为对象');
       const args = value as { video?: unknown; output?: unknown; frameIndex?: unknown; timeSeconds?: unknown;
@@ -41,12 +42,14 @@ export function createFrameTool(options: { ffmpeg?: string; taskRoot: string; di
       signal.throwIfAborted();
       const video = join(options.videos, `${args.video}.mp4`), rawFrame = join(options.directory, 'frames', relative(options.directory, output));
       const position = index !== undefined ? { frameIndex: index as number } : { timeSeconds: time as number };
-      await reserveOutputs([toTaskPath(options.taskRoot, rawFrame)]);
+      if (options.reserve) await reserveOutputs([toTaskPath(options.taskRoot, rawFrame)]);
       await extractVideoFrame(options.ffmpeg ?? await installedFFmpeg(), video, rawFrame, position, signal);
       const bytes = await translateFrame(await normalizeView(rawFrame, options.size), offsetX, offsetY);
       const comparison = overlay ? await options.overlay?.(bytes, options.size) : undefined;
       signal.throwIfAborted();
-      await reserveOutputs([output, ...overlay && comparison ? [overlay] : []].map(path => toTaskPath(options.taskRoot, path)));
+      if (options.reserve) {
+        await reserveOutputs([output, ...overlay && comparison ? [overlay] : []].map(path => toTaskPath(options.taskRoot, path)));
+      }
       await mkdir(dirname(output), { recursive: true });
       await writeFile(output, bytes);
       if (overlay && comparison) {

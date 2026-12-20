@@ -35,13 +35,13 @@ test('导入 .run 后只读进度来自明确记录，旧包仍能显示阶段�
   f.run.to = 'nine-axis';
   f.run.live = true;
   for (const id of ['normal-depth', 'body-nine-axis', 'facial-rig', 'default-motion'] as const) delete f.run.sections[id];
-  await f.manager.seed('nine-axis', [], 'step03_angles');
+  await f.manager.seed('nine-axis', [], 'step02_angles');
   await f.put('physics.json', '{}');
-  await f.manager.seed('nine-axis', ['physics.json'], 'step07_head-physics');
-  await f.manager.seed('nine-axis', ['character.kra', 'shadows.json'], 'step08_jaw-line');
+  await f.manager.seed('nine-axis', ['physics.json'], 'step06_head-physics');
+  await f.manager.seed('nine-axis', ['character.kra', 'shadows.json'], 'step07_jaw-line');
   await exportCompletedRun({ name: f.name, dir: f.dir, output });
   const file = join(output, 'run.json'), run = JSON.parse(await readFile(file, 'utf8'));
-  const step = join(output, 'nine-axis', 'step07_head-physics');
+  const step = join(output, 'nine-axis', 'step06_head-physics');
   const head = async () => {
     const view = await snapshot(output, f.name, dir);
     assert.deepEqual(view.errors, []);
@@ -53,17 +53,17 @@ test('导入 .run 后只读进度来自明确记录，旧包仍能显示阶段�
     return model.states;
   };
   assert.equal(run.live, true);
-  assert.equal((await head()).step03_angles, 'done');
+  assert.equal((await head()).step02_angles, 'done');
   assert.equal((await readStep(step)).status, 'completed');
-  assert.equal((await head())['step07_head-physics'], 'done');
+  assert.equal((await head())['step06_head-physics'], 'done');
   delete run.completedSteps;
   await writeFile(file, JSON.stringify(run));
   assert.equal((await readStep(step)).status, 'absent');
-  assert.equal((await head())['step07_head-physics'], 'unrecorded');
-  run.delivered = { 'nine-axis/step07_head-physics': ['physics.json'] };
+  assert.equal((await head())['step06_head-physics'], 'unrecorded');
+  run.delivered = { 'nine-axis/step06_head-physics': ['physics.json'] };
   await writeFile(file, JSON.stringify(run));
-  assert.equal((await head())['step07_head-physics'], 'done');
-  assert.equal((await head())['step08_jaw-line'], 'unrecorded');
+  assert.equal((await head())['step06_head-physics'], 'done');
+  assert.equal((await head())['step07_jaw-line'], 'unrecorded');
 });
 
 test('HTTP export downloads the shared ZIP; incomplete and stale-directory requests are refused', async t => {

@@ -10,9 +10,9 @@ import { isPoseDriveGroup } from '../rig-scope.ts';
 
 type Values = Record<string, number>;
 export type Key = { label?: string; time?: number; params?: Values; signals?: Values; expressions?: string[] };
-export type PreviewScope = { lockedIds?: readonly string[]; editablePhysics?: boolean | string };
+export type PreviewScope = { lockedIds?: readonly string[] };
 export type PreviewOptions = {
-  isolate?: boolean;
+  physics?: boolean;
   physicsStats?: { params: string[]; window?: Vec2 };
 };
 export const fps = 60;
@@ -40,7 +40,8 @@ function trajectory(ticks: number[], values: number[]) {
 }
 
 export function planPreview(snapshot: StepSnapshot, keys: Key[], scope: PreviewScope = {}, options: PreviewOptions = {}) {
-  const { isolate, physicsStats } = options;
+  const { physicsStats } = options;
+  const pausePhysics = options.physics === false;
   if (!Array.isArray(keys) || !keys.length || keys.length > 16 || !keys[0]) throw Error('Expected 1–16 frames');
   const timed = keys[0].time !== undefined;
   const tracking = keys[0].signals !== undefined;
@@ -52,18 +53,16 @@ export function planPreview(snapshot: StepSnapshot, keys: Key[], scope: PreviewS
     !window.every(Number.isFinite) || window[0] < 0 || window[0] >= window[1])) {
     throw Error('Use physicsStats.window [start, end] in increasing nonnegative seconds');
   }
-  if (isolate && (!scope.editablePhysics || timed || tracking)) {
-    throw Error('Isolate requires static params and an editable physics source');
+  if (pausePhysics && (timed || tracking)) {
+    throw Error('physics: false requires static params');
   }
   const catalog = buildParameterCatalog(snapshot, scope.lockedIds);
   const specs = new Map((physicsStats?.params ?? []).map(id => {
     if (!catalog.outputs.has(id)) throw Error('Expected a physics output ID: ' + id + ' (inspect_paramaters)');
     return [id, catalog.byId.get(id)!.spec] as const;
   }));
-  const isolated = new Set(isolate
-    ? typeof scope.editablePhysics === 'string'
-      ? snapshot.parameters.bindings.filter(b => b.source === scope.editablePhysics).flatMap(b => b.axes.map(a => a.parameterId))
-      : (snapshot.physics?.groups ?? []).filter(g => !isPoseDriveGroup(g)).flatMap(g => g.outputs.map(o => o.param))
+  const directPhysics = new Set(pausePhysics
+    ? (snapshot.physics?.groups ?? []).filter(g => !isPoseDriveGroup(g)).flatMap(g => g.outputs.map(o => o.param))
     : []);
   const expressionRefs = snapshot.expressions?.expressions ?? [];
   const expressionIds = new Set(expressionRefs.map(ref => ref.id));
@@ -75,14 +74,14 @@ export function planPreview(snapshot: StepSnapshot, keys: Key[], scope: PreviewS
       throw Error('Use either params or signals for the entire sequence, with time on every key or none');
     }
     if (key.expressions !== undefined) {
-      if (isolate) throw Error('Isolate cannot be combined with expressions');
+      if (pausePhysics) throw Error('physics: false cannot be combined with expressions');
       if (!Array.isArray(key.expressions) || key.expressions.some(id => typeof id !== 'string' || !expressionIds.has(id))) {
         throw Error('Unknown expression in frames[].expressions');
       }
     }
     for (const [id, v] of Object.entries(row)) {
       const entry = catalog.byId.get(id);
-      const editable = entry && (!entry.reason || (isolated.has(id) && !scope.lockedIds?.includes(id)));
+      const editable = entry && (!entry.reason || (directPhysics.has(id) && !scope.lockedIds?.includes(id)));
       const valid = tracking ? catalog.signals.has(id)
         : editable && (entry.spec.repeat || (v >= entry.spec.min && v <= entry.spec.max));
       if (!valid || !Number.isFinite(v)) throw Error('Invalid input: ' + id + ' (inspect_paramaters)');
@@ -93,7 +92,7 @@ export function planPreview(snapshot: StepSnapshot, keys: Key[], scope: PreviewS
   if (tracking && !names.length) throw Error('Expected a mapped tracking signal');
   const mapper = tracking ? createVTubeMapper({ ParameterSettings: catalog.settings }) : undefined;
   const defaults = Object.fromEntries(snapshot.parameters.parameters.map(p => [p.id, p.default]));
-  const exprPlayer = !isolate && expressionRefs.length
+  const exprPlayer = !pausePhysics && expressionRefs.length
     ? createExpressionPlayer(snapshot.expressions!, snapshot.expressionDocs!, snapshot.vtube)
     : undefined;
   function clampAll(valuesMap: Values) {

@@ -117,7 +117,7 @@ test('template defaults resolve all role efforts and native images without extra
     part_groups: 'gpt-6.3-astra-high', part_depth: 'gpt-6.3-astra-medium',
     raster_step01: 'gpt-6.3-astra-xhigh', raster_step01_review: 'gpt-6.3-astra-high', raster_step02: 'gpt-6.3-astra-medium',
     raster_step03: 'gpt-6.3-astra-medium', assembly: 'gpt-6.3-astra-high', shadow: 'gpt-6.3-astra-medium',
-    nine_axis_view_frames: 'gpt-6.3-astra-medium', nine_axis_head: 'gpt-6.3-astra-high',
+    nine_axis_head: 'gpt-6.3-astra-high',
     nine_axis_head_hair: 'gpt-6.3-astra-high', nine_axis_head_accessories: 'gpt-6.3-astra-high',
     nine_axis_head_physics: 'gpt-6.3-astra-high', nine_axis_head_jaw: 'gpt-6.3-astra-high',
     body_nine_axis_xyz: 'gpt-6.3-astra-high', body_nine_axis_zpos: 'gpt-6.3-astra-high',
@@ -187,7 +187,6 @@ test('body geometry shares one model while the five following stages can be set 
   await writeFile(join(root, '.env'), 'body_nine_axis_agent_model=retired-model-invalid\n');
   assert.deepEqual(loadWorkflowEnvironment({}, root).stepModels, baseline);
   const groups = {
-    nine_axis_view_frames: ['nine_axis_view_frames'],
     nine_axis_head: ['nine_axis_head'],
     nine_axis_head_hair: ['nine_axis_head_hair'],
     nine_axis_head_accessories: ['nine_axis_head_accessories'],

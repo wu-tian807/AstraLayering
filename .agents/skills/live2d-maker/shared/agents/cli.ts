@@ -112,7 +112,7 @@ export async function runCliTask(task: AgentTask, model: AgentModel, settings: W
   signal: AbortSignal, resumed?: string): Promise<AgentResult> {
   validateModelReasoningEffort(model, task.step ?? task.name);
   validateProviderModel(settings.providers, model, task.step ?? task.name);
-  const agyNative = task.step && (!task.onlyTools || task.onlyTools.includes('imagegen')) &&
+  const agyNative = task.step &&
     agentImageGeneration(task.step) && settings.stepImages[task.step] === 'agy-native';
   if (agyNative && task.step) validateImageSelection(settings, task.step, model);
   const executable = await cliExecutable(settings, model.harness);
