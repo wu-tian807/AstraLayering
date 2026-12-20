@@ -732,7 +732,7 @@ dialog select {
 }
 @media (max-width: 1150px) {
   main {
-    grid-template-columns: 260px minmax(280px, 1fr) 240px;
+    grid-template-columns: 260px minmax(0, 1fr) 240px;
   }
   .panel {
     padding: 15px 12px;

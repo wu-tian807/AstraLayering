@@ -1,0 +1,113 @@
+import assert from 'node:assert/strict';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { test, type TestContext } from 'node:test';
+import { openPage } from './browser-page.ts';
+import { startWorkbench } from './workbench-server.ts';
+
+async function fixture(t: TestContext) {
+  const root = await mkdtemp(join(tmpdir(), 'workbench-layout-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const { url } = await startWorkbench(t, { defaultDir: root, settingsPath: join(root, 'settings.json') });
+  const page = await openPage(t);
+  page?.setDefaultTimeout(8000);
+  return { root, url, page };
+}
+
+test('workbench navigation stays on one line per label and task controls remain visible at narrow widths', async t => {
+  const { root, url, page } = await fixture(t);
+  if (!page) return;
+  const name = 'long-task-name-'.repeat(4);
+  await mkdir(join(root, name));
+  await writeFile(join(root, name, 'groups.json'), '{"groups":[]}');
+  await page.route('**/api/version', route => route.fulfill({ json: {
+    label: 'v1.0.1', latest: '1.1.0', updateAvailable: true, releaseUrl: 'https://example.test/',
+  } }));
+  await page.route('**/api/task?*', async route => {
+    const snapshot = await (await route.fetch()).json();
+    await route.fulfill({ json: { ...snapshot, canExport: true } });
+  });
+  await page.goto(`${url}/?name=${name}&page=preview`);
+  await page.locator('.update-notice').waitFor();
+  await page.locator('.flow-toolbar [data-cubism-export]').waitFor();
+  const checkLayout = async (width: number) => {
+    await page.setViewportSize({ width, height: 800 });
+    const tipsFit = await page.locator('.step-tip').evaluateAll(elements => elements.every(el => {
+      const rect = el.getBoundingClientRect();
+      return rect.left >= 0 && rect.right <= innerWidth;
+    }));
+    assert.ok(tipsFit, `step tips at ${width}px`);
+    const lines = await page.locator('.global-tabs button').evaluateAll(buttons => buttons.map(button => {
+      const range = document.createRange();
+      range.selectNodeContents(button.lastChild!);
+      return new Set([...range.getClientRects()].map(rect => rect.top)).size;
+    }));
+    assert.deepEqual(lines, [1, 1, 1], `navigation at ${width}px`);
+    const clipped = await page.locator('.app-header, .flow-toolbar, .project-main > .page-heading').evaluateAll(bars =>
+      bars.flatMap(bar => {
+        const bounds = bar.getBoundingClientRect();
+        return [...bar.querySelectorAll('button, a, select')].filter(control => {
+          const rect = control.getBoundingClientRect();
+          return rect.left < 0 || rect.right > innerWidth || rect.top < bounds.top || rect.bottom > bounds.bottom;
+        }).map(control => control.textContent);
+      }));
+    assert.deepEqual(clipped, [], `clipped controls at ${width}px`);
+  };
+  for (const width of [1440, 1024, 901, 640, 470, 320]) await checkLayout(width);
+  await page.locator('[data-action="dismiss-update"]').click();
+  for (const width of [800, 621, 470]) await checkLayout(width);
+  await page.locator('.global-tabs [data-page="project"]').click();
+  await page.locator('.heading-actions [data-cubism-export]').waitFor();
+  await checkLayout(470);
+  await checkLayout(320);
+  await page.locator('[data-action="files"]').click();
+  assert.ok(await page.locator('#directory-dialog').evaluate(el => el.scrollWidth <= el.clientWidth));
+  await page.locator('[data-open-file="groups.json"]').click();
+  const inspector = page.locator('.output-inspector');
+  await inspector.locator('.artifact-text').filter({ hasText: '{"groups":[]}' }).waitFor();
+  assert.ok(await inspector.evaluate(el => el.getBoundingClientRect().right <= innerWidth));
+  await inspector.locator('[data-action="close-inspector"]').click();
+  await inspector.waitFor({ state: 'detached' });
+});
+
+test('configuration fields, save controls and long knowledge paths remain accessible', async t => {
+  const { url, page } = await fixture(t);
+  if (!page) return;
+  await page.route('**/api/version', route => route.fulfill({ json: { label: 'test' } }));
+  await page.goto(`${url}/?page=config`);
+  for (const viewport of [{ width: 390, height: 800 }, { width: 667, height: 375 }]) {
+    await page.setViewportSize(viewport);
+    await page.locator('[data-env-section="llm"]').click();
+    const last = page.locator('.env-field').last();
+    await last.locator('input').first().click({ trial: true });
+    assert.ok(await last.evaluate(field => {
+      const rect = field.getBoundingClientRect();
+      const panel = document.querySelector('.env-main')!.getBoundingClientRect();
+      return rect.top < panel.bottom && panel.bottom <= document.querySelector('.env-savebar')!.getBoundingClientRect().top + 1;
+    }));
+    await page.locator('[data-env-save]').scrollIntoViewIfNeeded();
+    assert.ok(await page.locator('[data-env-save]').evaluate(el => el.getBoundingClientRect().bottom <= innerHeight));
+    await page.locator('[data-env-section="image"]').click();
+  }
+  const file = 'part-layering/references/' + 'long-filename-'.repeat(5) + '.md';
+  await page.route('**/api/config/versions?*', r => r.fulfill({ json: { git: true, commits: [] } }));
+  await page.route('**/api/config/files?*', r => r.fulfill({ json: { directory: '/' + 'directory-'.repeat(10), paths: [file] } }));
+  await page.route('**/api/config/content?*', r => r.fulfill({ json: { text: '# Example' } }));
+  await page.locator('[data-config-mode="files"]').click();
+  await page.locator('.config-file-heading').waitFor();
+  for (const width of [390, 640]) {
+    await page.setViewportSize({ width, height: 800 });
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    assert.ok(await page.locator('.config-file-heading code').evaluate(el =>
+      el.getBoundingClientRect().bottom <= document.querySelector('.config-tabs')!.getBoundingClientRect().top));
+  }
+});
+
+test('Studio keeps the controls inside the viewport just above the single-column breakpoint', async t => {
+  const { url, page } = await fixture(t);
+  if (!page) return;
+  await page.setViewportSize({ width: 768, height: 800 });
+  await page.goto(`${url}/studio`);
+  assert.ok(await page.locator('aside.controls').evaluate(el => el.getBoundingClientRect().right <= innerWidth));
+});
