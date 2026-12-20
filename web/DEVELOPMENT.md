@@ -9,12 +9,18 @@
 | `.web/settings.json` | 新任务默认运行目录、Krita、knowledge |
 | `<任务>/run.json` | 本任务的总调度参数和 section 状态 |
 | skill 根目录 `.env` | 模型、服务连接与运行环境 |
-| 浏览器 localStorage | 所选任务、角色工作台基准目录与展开状态 |
+| 浏览器 localStorage | 界面语言、所选任务、角色工作台基准目录与展开状态 |
 | `<任务>/.web-project.json` | 任务显示名称 |
 
 全局设置提供新任务默认值。已有任务通过“执行参数”修改自己的配置；总调度持久化这些参数，每次启动 section 时传入。独立 section 每次显式接收运行目录、knowledge 与所需软件路径。
 
 Krita 使用独立选择与扫描组件。扫描先检查 PATH 和常见安装位置，再遍历目录，实时显示进度和结果，可停止并重新扫描。自动扫描跳过隐藏目录与系统虚拟目录，手动浏览可选择实际安装文件。九轴所需 FFmpeg 由管线自动准备，无需在全局设置中配置。
+
+## 界面语言
+
+工作台和角色工作台共用 `web/i18n.js`。顶栏选择保存在同源的 `astra-layering:language`，支持 `auto`、`zh-CN` 和 `en`。自动模式按浏览器语言偏好依次匹配，未匹配时使用简体中文。两页通过 import map 加载本地 i18next，切换语言无需刷新。
+
+新增文案时，在 `web/locales/zh-CN.js` 和 `web/locales/en.js` 添加相同的键和插值参数。动态界面在渲染时调用 `t(key, options)`。角色工作台的静态纯文本节点可用 `data-i18n`，属性可用 `data-i18n-title`、`data-i18n-aria` 和 `data-i18n-placeholder`。任务名、图层名、文件路径和日志保留原文。修改导航和工具栏时，用 `node --test web/tests/workbench-layout.test.ts` 检查中英文窄屏布局。
 
 ## API
 

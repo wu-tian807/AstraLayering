@@ -547,7 +547,7 @@ test('a completed outline requires its formal SVG and shows the published PNG wh
   await saveRun(task, await configureRun({ name: 'case', dir: f.dir, standard: false, from: 'part-layering', to: 'part-layering' }, task));
   const manager = await managedTask(task);
   await manager.agent('part-layering/step09_outline/depth01','draw',['parts/character/hair.svg'],true,'draw',['hair']);
-  const page = await openPage(t);
+  const page = await openPage(t, { locale: 'zh-CN' });
   if (!page) return;
   await page.route('**/api/version', route => route.fulfill({ json: { label: 'test' } }));
   await page.goto(f.url + '/?name=case&page=preview&stage=0');

@@ -194,7 +194,7 @@ test('failure notice includes the last model message and stays visibly stopped',
   const notice = source.slice(source.indexOf('function runNotice()'), source.indexOf('let flowObserver;'));
   const html = runInNewContext(notice + '\nrunNotice();', {
     data: { status: 'failed', errors: [], run: { error: '未交付结果\n模型最后消息：工具不可用' } },
-    taskStatusNames: { failed: '执行失败' }, esc: (value: string) => value, icon: () => '',
+    taskStatusNames: () => '执行失败', t: (key: string) => key, esc: (value: string) => value, icon: () => '',
   });
   assert.ok(html.includes('工具不可用'));
   assert.match(html, /class="run-notice error" open/);

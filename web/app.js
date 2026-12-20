@@ -1,7 +1,8 @@
+import { bindLanguage, languagePicker, t } from './i18n.js';
 import { facialStepPreviews, processFileList } from './process-files.js';
 import { workflowView, groupLayers, groupArtifacts,
  groupSummary, groupPreviewArtifacts, groupStageNodes, replacementGroupDraft,
- statusNames, displayStatus, statusLabel, workflowSectionHasProducts } from './progress.js';
+ statusNames, displayStatus, workflowSectionHasProducts } from './progress.js';
 import { selectedTask, rememberTask } from './task-selection.js';
 import { renderReport } from './report-markdown.js';
 import { morph } from './dom-morph.js';
@@ -55,6 +56,7 @@ async function get(path) { const response = await fetch(path); const value = awa
 const initial = await get('./api/tasks');
 const {stages, stepTemplates, stepArtifacts, mergeStages, liveRoute, workflowSectionVisible} =
  workflowView(initial.modelSections, initial.sections);
+const statusLabel = status => t('status.' + displayStatus(status));
 let tasks = initial.tasks, data = { files:[], sections:[] }, sectionSteps = structuredClone(stepTemplates);
 const state = {
  page:new URLSearchParams(location.search).get('page')||'project', name:selectedTask(initial.directory,tasks,new URLSearchParams(location.search).get('name')), loading:true,
@@ -74,7 +76,7 @@ const visibleStage=index=>{
  return workflowSectionVisible(id,data.run,observed);
 };
 // After the character preparation the character and clothing lanes run side by side; both merge into the assembly.
-const flowLanes = [{name:'人物线',stages:[0,1]}, {name:'衣服线',stages:[2,3]}];
+const flowLanes = [{key:'task.character',stages:[0,1]}, {key:'task.clothing',stages:[2,3]}];
 const [assemblyStage, shadowStage, lightingStage, ...modelStages] = mergeStages;
 const laneOf = index => flowLanes.findIndex(lane=>lane.stages.includes(index));
 const currentArtwork = {
@@ -110,23 +112,23 @@ function dismissedUpdate(){try{return localStorage.getItem(dismissedKey);}catch{
 function versionBadge() {
  if(!appVersion)return '';
  const update=appVersion.updateAvailable&&dismissedUpdate()!==appVersion.latest;
- return `<span class="app-version" title="${appVersion.source==='git'?'按 Git 发布标签确定':'按 package.json 确定'}">${esc(appVersion.label)}</span>${update?`<span class="update-notice"><a href="${esc(appVersion.releaseUrl)}" target="_blank" rel="noopener">有新版本 v${esc(appVersion.latest)} · 查看更新说明</a><button class="icon-button" data-action="dismiss-update" aria-label="不再提示此版本">${icon('close')}</button></span>`:''}`;
+ return `<span class="app-version" title="${appVersion.source==='git'?'按 Git 发布标签确定':'按 package.json 确定'}">${esc(appVersion.label)}</span>${update?`<span class="update-notice"><a href="${esc(appVersion.releaseUrl)}" target="_blank" rel="noopener">${t('nav.update',{version:appVersion.latest})}</a><button class="icon-button" data-action="dismiss-update" aria-label="${t('nav.dismiss')}">${icon('close')}</button></span>`:''}`;
 }
 
 function header() {
  const archive=data.run?.archive;
- return `<header class="app-header"><a class="brand" href="./"><span class="brand-mark">${icon('layers')}</span><span>Astra<span class="brand-light">Layering</span></span></a>${versionBadge()}
- <nav class="global-tabs" aria-label="工作台页面"><button data-page="project" class="${state.page==='project'||archive&&state.page==='preview'?'active':''}">${icon('branch')}${archive?'交付成果':'任务与执行'}</button>${archive?'':`<button data-page="preview" class="${state.page==='preview'?'active':''}">${icon('layers')}流程预览</button>`}<button data-page="config" class="${state.page==='config'?'active':''}">${icon('code')}管线配置</button></nav>
- <a class="button" href="./studio?${new URLSearchParams({project:state.name})}">${icon('eye')}角色工作台</a><button class="button" data-action="settings" title="Krita、运行目录与先验知识目录">${icon('settings')}全局设置</button><span class="demo-badge">${archive?'只读成果':'实时任务 · 每 4 秒同步'}</span></header>`;
+ return `<header class="app-header"><a class="brand" aria-label="AstraLayering" href="./"><span class="brand-mark">${icon('layers')}</span><span>Astra<span class="brand-light">Layering</span></span></a>${versionBadge()}
+ <nav class="global-tabs" aria-label="${t('nav.pages')}"><button data-page="project" class="${state.page==='project'||archive&&state.page==='preview'?'active':''}">${icon('branch')}${archive?t('nav.archive'):t('nav.tasks')}</button>${archive?'':`<button data-page="preview" class="${state.page==='preview'?'active':''}">${icon('layers')}${t('nav.preview')}</button>`}<button data-page="config" class="${state.page==='config'?'active':''}">${icon('code')}${t('nav.config')}</button></nav>
+ <a class="button" href="./studio?${new URLSearchParams({project:state.name})}">${icon('eye')}${t('nav.studio')}</a><button class="button" data-action="settings" title="${t('nav.settingsHint')}">${icon('settings')}${t('nav.settings')}</button>${languagePicker()}<span class="demo-badge">${archive?t('nav.readonly'):t('nav.sync')}</span></header>`;
 }
 // Why a failed lane stopped, unless one of its steps already says so (a step keeps a shortened copy).
 function laneFailure(section){
  const reason=String(section?.summary||'').trim();
  return reason&&!Object.values(section.messages||{}).some(message=>String(message).includes(reason))?reason:'';
 }
-const taskStatusNames = {ready:'待启动', running:'运行中', completed:'所选路线已完成', failed:'执行失败', blocked:'上游阻断', interrupted:'已中断', untracked:'无总控记录', layout:'旧版目录'};
+const taskStatusNames = status => t('taskStatus.' + status, { defaultValue: status });
 function pageHeading() {
- return `<div class="page-heading"><div class="task-heading"><select id="task-select" aria-label="选择任务"><option value="" ${!state.name?'selected':''}>选择任务</option>${tasks.map(task=>`<option value="${esc(task.name)}" ${task.name===state.name?'selected':''}>${esc(task.displayName||task.name)} · ${taskStatusNames[task.status]||task.status}</option>`).join('')}</select></div><div class="heading-actions"><button class="button" data-action="new">${icon('plus')}新建任务</button>${state.name?`${!data.run?.archive&&!data.runnerAlive&&!data.lockHeld?'<button class="button" data-action="run-options">执行参数</button>':''}<button class="button" data-action="files">${icon('folder')}全部产物</button>${stepToolbar()}`:''}</div></div>`;
+ return `<div class="page-heading"><div class="task-heading"><select id="task-select" aria-label="${t('task.select')}"><option value="" ${!state.name?'selected':''}>${t('task.select')}</option>${tasks.map(task=>`<option value="${esc(task.name)}" ${task.name===state.name?'selected':''}>${esc(task.displayName||task.name)} · ${esc(taskStatusNames(task.status))}</option>`).join('')}</select></div><div class="heading-actions"><button class="button" data-action="new">${icon('plus')}${t('task.new')}</button>${state.name?`${!data.run?.archive&&!data.runnerAlive&&!data.lockHeld?`<button class="button" data-action="run-options">${t('task.options')}</button>`:''}<button class="button" data-action="files">${icon('folder')}${t('task.files')}</button>${stepToolbar()}`:''}</div></div>`;
 }
 let archivedFiles = new Set();
 const assetLookup = new Map();
@@ -286,13 +288,7 @@ function inlineTreeRows(nodes,index,depth=0,flatView=false) {
 // Each acts on the matching steps of the task at once, then runs the task again.
 // Without any step record 继续 opens the run dialog instead. While the
 // task runs they cannot apply, so the toolbar holds the stop button in their place.
-const stepActionNames={continue:'继续',resume:'恢复',retry:'重试'};
-// Shown on hover and focus: what the button keeps or drops, and when to choose it.
-const stepActionHelp={
- continue:['保留已有产物和 agent 会话，让原来的 agent 从中断处接着做。','适合：手动停止或意外中断后，想沿着刚才的进度继续。'],
- resume:['保留已有产物和历史记录，用新会话接手未完成的工作。','适合：产物可用，但旧会话卡住、上下文过长或换了模型。'],
- retry:['还原相关产物，重做受影响的步骤。已完成的步骤会先追加一条 Git 还原提交。保留会话和提交历史。','适合：结果方向不对，需要从头再来。'],
-};
+const stepActions = ['continue', 'resume', 'retry'];
 function stepTargets() {
  return (data.sections||[]).flatMap((section,index)=>{
   if(!runnableStages.some(stage=>stage.id===section.id))return [];
@@ -304,13 +300,13 @@ const recoverySteps=(targets,action)=>targets.filter(target=>stepNeedsRecovery(t
 const stepLabel=target=>`${stages[target.index].name} ${target.id}`;
 function stepToolbar() {
  if(!state.name)return '';
- const exportButton=data.canExport?`<a class="button" data-export href="./api/export?${taskParams()}" title="下载最终模型、分层画稿、分件 SVG 和遮挡关系">导出成果</a><button type="button" class="button" data-cubism-export>导出 Cubism</button>`:'';
- if(data.run?.archive)return `<div class="step-toolbar" role="group" aria-label="导出">${exportButton}</div>`;
+ const exportButton=data.canExport?`<a class="button" data-export href="./api/export?${taskParams()}" title="${t('task.exportHint')}">${t('task.export')}</a><button type="button" class="button" data-cubism-export>${t('task.cubism')}</button>`:'';
+ if(data.run?.archive)return `<div class="step-toolbar" role="group" aria-label="${t('task.export')}">${exportButton}</div>`;
  const targets=stepTargets(),busy=data.runnerAlive||data.lockHeld;
- if(busy)return `<div class="step-toolbar" role="group" aria-label="任务控制"><button class="button" data-action="stop" title="${data.canStop?'停止运行，保留产物与续跑记录（命令行 --stop）':'当前运行未提供可用的停止入口'}" ${data.canStop?'':'disabled'}>${icon('stop')}停止</button></div>`;
+ if(busy)return `<div class="step-toolbar" role="group" aria-label="${t('task.controls')}"><button class="button" data-action="stop" title="${data.canStop?t('task.stopHint'):t('task.cannotStop')}" ${data.canStop?'':'disabled'}>${icon('stop')}${t('task.stop')}</button></div>`;
  const allowed=action=>action==='continue'||recoverySteps(targets,action).length>0;
- const scope=action=>{const steps=recoverySteps(targets,action);return steps.length?`作用于 ${steps.length} 个步骤：${steps.map(stepLabel).join('、')}`:'从未完成处续跑';};
- return `<div class="step-toolbar" role="group" aria-label="任务恢复">${Object.keys(stepActionNames).map(action=>`<span class="step-action"><button class="${action==='continue'?'primary':'button'}" data-step-toolbar="${action}" aria-describedby="step-tip-${action}" ${!allowed(action)?'disabled':''}>${stepActionNames[action]}</button><span class="step-tip" role="tooltip" id="step-tip-${action}"><b>${stepActionNames[action]}</b>${!targets.length?'<span>使用保存的参数，从未完成处继续执行。</span>':stepActionHelp[action].map(line=>`<span>${line}</span>`).join('')}${!targets.length?'':!allowed(action)?'<small>当前没有适用的步骤。</small>':`<small>${esc(scope(action))}。<span class="nowrap">命令行 --${action}</span></small>`}</span></span>`).join('')}${exportButton}</div>`;
+ const scope=action=>{const steps=recoverySteps(targets,action);return steps.length?`${t('task.scope',{count:steps.length})} · ${steps.map(stepLabel).join(', ')}`:t('task.unfinished');};
+ return `<div class="step-toolbar" role="group" aria-label="${t('task.recovery')}">${stepActions.map(action=>`<span class="step-action"><button class="${action==='continue'?'primary':'button'}" data-step-toolbar="${action}" aria-describedby="step-tip-${action}" ${!allowed(action)?'disabled':''}>${t('task.'+action)}</button><span class="step-tip" role="tooltip" id="step-tip-${action}"><b>${t('task.'+action)}</b>${!targets.length?`<span>${t('task.useSaved')}</span>`:['Help','When'].map(suffix=>t('task.'+action+suffix)).map(line=>`<span>${line}</span>`).join('')}${!targets.length?'':!allowed(action)?`<small>${t('task.none')}</small>`:`<small>${esc(scope(action))} · <span class="nowrap">${t('task.cli')} --${action}</span></small>`}</span></span>`).join('')}${exportButton}</div>`;
 }
 function groupDetail(index,group) {
  const section=stages[index].id;
@@ -426,7 +422,7 @@ function stepNode(index,step,nested=false) {
  ${step.id==='layers'?'':stepActivity(index,step)}
  ${artifacts(intermediatePreviews(index,step.id),index,step.id,'facial-intermediate-previews')}
  ${artifacts(rasterItems(index,step.id),index,step.id)}
- ${data.sections[index]?.products?.[step.id]?'<p class="step-activity">已有产物</p>':''}
+ ${data.sections[index]?.products?.[step.id]?`<p class="step-activity">${t('status.available')}</p>`:''}
  ${!(index===0&&step.id==='subject'&&data.subjectSelection?.mode==='blocked')&&data.sections[index]?.messages[step.id]?(step.status==='throttled'?waitBox(data.sections[index].messages[step.id]):['failed','blocked','interrupted'].includes(step.status)?errorBox(data.sections[index].messages[step.id]):`<p class="step-activity">${esc(data.sections[index].messages[step.id])}</p>`):''}
  </div>
  `}
@@ -459,7 +455,7 @@ function modelContent(index,step) {
  const items=step.status==='pending'?[]:available([...deliveredFrames,...deliveredForms,...base]);
  const message=section?.messages?.[step.id];
  const notice=!message?'':step.status==='throttled'?waitBox(message):['failed','blocked','interrupted'].includes(step.status)?errorBox(message):`<p class="step-activity">${esc(message)}</p>`;
- return artifacts(items,index,step.id,'nine-artifacts')+(section?.products?.[step.id]?'<p class="step-activity">已有产物</p>':'')+notice;
+ return artifacts(items,index,step.id,'nine-artifacts')+(section?.products?.[step.id]?`<p class="step-activity">${t('status.available')}</p>`:'')+notice;
 }
 function processArtifacts(index, step) {
  const section=data.sections[index];
@@ -511,9 +507,9 @@ function inspector() {
 function overviewCard(stage,index) {
  const status=observedDisplayStatus(index,stage.status),skipped=stage.status==='skipped',reason=String(data.sections?.[index]?.summary||'').trim();
  return `<article class="overview-card ${skipped?'skipped':status} ${state.stage===index?'selected':''}" data-overview="${index}">
- <button class="overview-stage" data-stage="${index}" aria-label="查看${esc(stage.name)}进展"><span class="node-number">${String(index+1).padStart(2,'0')}</span><h3>${esc(stage.name)}</h3>${kritaBadge(index)}</button>
+ <button class="overview-stage" data-stage="${index}" aria-label="${t('task.stepProgress',{name:stage.name})}"><span class="node-number">${String(index+1).padStart(2,'0')}</span><h3>${esc(stage.name)}</h3>${kritaBadge(index)}</button>
  ${(['failed','blocked'].includes(status)||skipped)&&reason?`<p class="overview-reason ${skipped?'':'status-error'}" title="${esc(reason)}">${esc(reason)}</p>`:''}
- <div class="overview-footer"><span class="execution-state ${status}">${statusMark(status)}${skipped?'无需执行':esc(statusLabel(status))}</span><div class="overview-actions"><button class="button" data-stage="${index}">${icon('eye')}预览</button></div></div>
+ <div class="overview-footer"><span class="execution-state ${status}">${statusMark(status)}${skipped?t('task.skip'):esc(statusLabel(status))}</span><div class="overview-actions"><button class="button" data-stage="${index}">${icon('eye')}${t('task.open')}</button></div></div>
  </article>`;
 }
 function preparationPanel() {
@@ -562,14 +558,14 @@ function archivePage() {
  ${artifacts(previews,0,'layers','archive-previews')}</div>${state.inspect?inspector():''}</section>`;
 }
 function projectPage() {
- if(!state.name)return `${pageHeading()}<section class="empty-workspace"><h2>开始一次角色制作</h2><p>新建任务并提供一张角色图，或选择已有任务所在的运行目录。</p><p>${esc(state.directory)}</p><button class="primary" data-action="new">新建任务</button></section>`;
+ if(!state.name)return `${pageHeading()}<section class="empty-workspace"><h2>${t('task.start')}</h2><p>${t('task.createHint')}</p><p>${esc(state.directory)}</p><button class="primary" data-action="new">${t('task.new')}</button></section>`;
  // The character preparation is shared; then the character and clothing lanes run in parallel and merge.
  const cards=indexes=>indexes.filter(visibleStage).map(index=>overviewCard(stages[index],index)).join('');
  const column=(kind,title,html)=>html?`<div class="overview-column ${kind}"><small class="overview-column-title">${title}</small>${html}</div>`:'';
- const lanes=[{name:'人物线',stages:[1]},{name:'衣服线',stages:[2,3]}].map(lane=>({...lane,html:cards(lane.stages)})).filter(lane=>lane.html);
+ const lanes=[{name:t('task.character'),stages:[1]},{name:t('task.clothing'),stages:[2,3]}].map(lane=>({...lane,html:cards(lane.stages)})).filter(lane=>lane.html);
  return `${pageHeading()}${preparationPanel()}${runNotice()}<section class="section-overview">
- <div class="overview-heading"><div><h2>管线执行</h2><p>${data.clothingSkipReason?'组装直接沿用人物线的分层稿。':data.clothingRequired?'人物分块准备完成后，人物线与衣服线并行，在穿戴组装合流。':'衣服管线会在素体步骤确认需要拆衣后显示。'}</p></div></div>
- <div class="overview-flow">${column('overview-start','共同准备',cards([0]))}${lanes.length?`<div class="overview-lanes">${lanes.map(lane=>`<div class="overview-lane"><small class="overview-column-title">${lane.name}</small><div class="overview-lane-cards">${lane.html}</div></div>`).join('')}</div>`:''}${column('overview-merge','合流',cards(mergeStages))}</div><p class="route-summary">${data.run?`本次路线：${esc(stages.find(stage=>stage.id===data.run.from)?.name)} → ${esc(stages.find(stage=>stage.id===data.run.to)?.name)}${workflowSectionVisible('normal-depth',data.run,false)&&data.run.to!=='normal-depth'?' · 含模拟光照':''}`:'尚未保存执行路线'}；可在“执行参数”中保存下一次执行的设置。</p></section>
+ <div class="overview-heading"><div><h2>${t('task.pipeline')}</h2><p>${data.clothingSkipReason?t('task.noClothing'):data.clothingRequired?t('task.clothingOn'):t('task.clothingAuto')}</p></div></div>
+ <div class="overview-flow">${column('overview-start',t('task.prep'),cards([0]))}${lanes.length?`<div class="overview-lanes">${lanes.map(lane=>`<div class="overview-lane"><small class="overview-column-title">${lane.name}</small><div class="overview-lane-cards">${lane.html}</div></div>`).join('')}</div>`:''}${column('overview-merge',t('task.merge'),cards(mergeStages))}</div><p class="route-summary">${data.run?`${t('task.route')} · ${esc(stages.find(stage=>stage.id===data.run.from)?.name)} → ${esc(stages.find(stage=>stage.id===data.run.to)?.name)}${workflowSectionVisible('normal-depth',data.run,false)&&data.run.to!=='normal-depth'?' · '+t('task.lighting'):''}`:t('task.noRoute')} · ${t('task.routeHint')}</p></section>
  ${state.inspect&&state.asset?.fromFiles?inspector():''}`;
 }
 // The section's machine-wide Krita slot, beside its own execution state:
@@ -587,19 +583,19 @@ function kritaBadge(index) {
 function graph() {
  if(!state.name)return '<section class="empty-workspace"><h2>尚未选择任务</h2><button class="button" data-page="project">选择任务</button></section>';
  const cards=indexes=>indexes.filter(visibleStage).map(flowCard).join('');
- const lanes=flowLanes.map((lane,i)=>({...lane,html:cards(lane.stages),i})).filter(lane=>lane.html);
+ const lanes=flowLanes.map((lane,i)=>({...lane,name:t(lane.key),html:cards(lane.stages),i})).filter(lane=>lane.html);
  const merge=cards([assemblyStage])+`<div class="flow-shadow-branches">${cards([shadowStage,lightingStage])}</div>`+cards(modelStages);
- const switcher=lanes.length>1?`<nav class="lane-switch" aria-label="切换关注的管线">${lanes.map(lane=>`<button data-lane="${lane.i}" class="${state.lane===lane.i?'active':''}" aria-label="查看${lane.name}" aria-pressed="${state.lane===lane.i}" title="${lane.name}"><span></span><small>${lane.name}</small></button>`).join('')}</nav>`:'';
- const taskLabel=esc(data.displayName||state.name)+' · '+(data.run?esc(stages.find(stage=>stage.id===data.run.from)?.name)+' → '+esc(stages.find(stage=>stage.id===data.run.to)?.name):'已有产物');
- return `<section class="workflow-shell"><div class="flow-area"><div class="flow-toolbar"><button class="button preview-back" data-page="project">${icon('branch')}执行控制</button><span title="${taskLabel}">${taskLabel}</span><div class="flow-legend">${Object.keys(statusNames).map(status=>`<span>${statusMark(status)}${statusNames[status]}</span>`).join('')}</div><div class="canvas-tools"><button data-action="zoom-out" aria-label="缩小画布">−</button><button data-action="zoom-reset" id="zoom-label">100%</button><button data-action="zoom-in" aria-label="放大画布">＋</button><button data-action="zoom-fit">适合高度</button></div>${!data.runnerAlive&&!data.lockHeld?'<button class="button" data-action="run-options">执行参数</button>':''}${stepToolbar()}</div>
- ${preparationPanel()}<div class="flow-scroll" tabindex="0" aria-label="完整流程画布"><div class="flow-size" data-flow-layout><div class="flow-world preview-world" data-flow-layout><svg class="flow-connectors" aria-hidden="true"></svg><div class="flow-input">${data.original?`<a href="${artifact(data.original)}" target="_blank" rel="noopener"><img src="${artifact(data.original)}" alt="原始输入图"></a>`:icon('image')}<b>输入角色图</b></div><div class="flow-grid"><div class="flow-lanes">${lanes.map(lane=>`<div class="flow-lane" data-lane-row="${lane.i}">${lane.html}</div>`).join('')}</div>${merge?`<div class="flow-merge" style="margin-top:${state.mergeShift}px">${merge}</div>`:''}</div></div></div></div>${switcher}
- <footer class="flow-footnote">滚轮或左右拖动横向浏览${lanes.length>1?' · 上下拖动或 Ctrl/⌘ + 滚轮切换人物线与衣服线':''} · 点击产物放大查看</footer></div>${state.inspect?inspector():''}</section>`;
+ const switcher=lanes.length>1?`<nav class="lane-switch" aria-label="${t('flow.switch')}">${lanes.map(lane=>`<button data-lane="${lane.i}" class="${state.lane===lane.i?'active':''}" aria-label="${t('flow.show',{name:lane.name})}" aria-pressed="${state.lane===lane.i}" title="${lane.name}"><span></span><small>${lane.name}</small></button>`).join('')}</nav>`:'';
+ const taskLabel=esc(data.displayName||state.name)+' · '+(data.run?esc(stages.find(stage=>stage.id===data.run.from)?.name)+' → '+esc(stages.find(stage=>stage.id===data.run.to)?.name):t('status.available'));
+ return `<section class="workflow-shell"><div class="flow-area"><div class="flow-toolbar"><button class="button preview-back" data-page="project">${icon('branch')}${t('flow.back')}</button><span title="${taskLabel}">${taskLabel}</span><div class="flow-legend">${Object.keys(statusNames).map(status=>`<span>${statusMark(status)}${statusLabel(status)}</span>`).join('')}</div><div class="canvas-tools"><button data-action="zoom-out" aria-label="${t('flow.zoomOut')}">−</button><button data-action="zoom-reset" id="zoom-label">100%</button><button data-action="zoom-in" aria-label="${t('flow.zoomIn')}">＋</button><button data-action="zoom-fit">${t('flow.fit')}</button></div>${!data.runnerAlive&&!data.lockHeld?`<button class="button" data-action="run-options">${t('task.options')}</button>`:''}${stepToolbar()}</div>
+ ${preparationPanel()}<div class="flow-scroll" tabindex="0" aria-label="完整流程画布"><div class="flow-size" data-flow-layout><div class="flow-world preview-world" data-flow-layout><svg class="flow-connectors" aria-hidden="true"></svg><div class="flow-input">${data.original?`<a href="${artifact(data.original)}" target="_blank" rel="noopener"><img src="${artifact(data.original)}" alt="原始输入图"></a>`:icon('image')}<b>${t('flow.input')}</b></div><div class="flow-grid"><div class="flow-lanes">${lanes.map(lane=>`<div class="flow-lane" data-lane-row="${lane.i}">${lane.html}</div>`).join('')}</div>${merge?`<div class="flow-merge" style="margin-top:${state.mergeShift}px">${merge}</div>`:''}</div></div></div></div>${switcher}
+ <footer class="flow-footnote">${t('flow.pan')}${lanes.length>1?' · '+t('flow.lanes'):''} · ${t('flow.enlarge')}</footer></div>${state.inspect?inspector():''}</section>`;
 }
 function runNotice() {
  if(data.status==='layout')return `<div class="run-notice error"><span>${icon('info')}${esc(data.message)}</span></div>`;
- const message=data.run?.error||data.lastLogMessage||'尚无总调度执行记录；可先保存本任务执行参数，再继续制作。';
+ const message=data.run?.error||data.lastLogMessage||t('task.noRun');
  const stopped=['failed','blocked','interrupted'].includes(data.status);
- return `<details data-details="run-notice" class="run-notice ${['failed','blocked'].includes(data.status)?'error':''}" ${stopped?'open':''}><summary>${icon(['failed','blocked'].includes(data.status)?'info':'clock')}<span>${stopped?esc(taskStatusNames[data.status])+' · ':''}${esc(message.split('\n')[0])}</span><small>运行记录与日志</small></summary><div>${data.errors.length?`<pre class="status-error">${esc(data.errors.join('\n'))}</pre>`:''}<pre>${esc(message)}</pre><pre class="live-log">${esc(data.logs||'暂无日志')}</pre><small>日志：${esc(data.logPath||data.directory)}${data.logUpdatedAt?' · 日志更新：'+esc(new Date(data.logUpdatedAt).toLocaleString()):''}${data.run?.updatedAt?' · 状态保存：'+esc(new Date(data.run.updatedAt).toLocaleString()):''}</small></div></details>`;
+ return `<details data-details="run-notice" class="run-notice ${['failed','blocked'].includes(data.status)?'error':''}" ${stopped?'open':''}><summary>${icon(['failed','blocked'].includes(data.status)?'info':'clock')}<span>${stopped?esc(taskStatusNames(data.status))+' · ':''}${esc(message.split('\n')[0])}</span><small>${t('task.logs')}</small></summary><div>${data.errors.length?`<pre class="status-error">${esc(data.errors.join('\n'))}</pre>`:''}<pre>${esc(message)}</pre><pre class="live-log">${esc(data.logs||t('task.noLogs'))}</pre><small>${t('task.log')} · ${esc(data.logPath||data.directory)}${data.logUpdatedAt?' · '+t('task.logTime')+' · '+esc(new Date(data.logUpdatedAt).toLocaleString(document.documentElement.lang)):''}${data.run?.updatedAt?' · '+t('task.saveTime')+' · '+esc(new Date(data.run.updatedAt).toLocaleString(document.documentElement.lang)):''}</small></div></details>`;
 }
 let flowObserver;
 // Lane geometry from the last layout, in world units: where each lane's view starts and how tall it is.
@@ -844,8 +840,8 @@ function bindConfigTree() {
  document.querySelectorAll('[data-config-folder]>summary').forEach(summary=>summary.onclick=()=>{if(!state.configFilter)state.configFolders.set(summary.parentElement.dataset.configFolder,!summary.parentElement.open);});
 }
 function configPage() {
- const tabs=`<nav class="config-mode-tabs" aria-label="配置内容"><button data-config-mode="env" class="${state.configMode==='env'?'active':''}">环境与模型</button><button data-config-mode="files" class="${state.configMode==='files'?'active':''}">先验知识</button></nav>`;
- return state.configMode==='env'?`<div class="page-heading config-heading"><div><div class="breadcrumb">工作空间 ${icon('chevron')}<span>本地配置</span></div><h1>管线配置</h1><p>设置模型、服务与制作先验。</p></div></div>${tabs}${envEditor.view()}`:tabs+promptConfigPage();
+ const tabs=`<nav class="config-mode-tabs" aria-label="${t('nav.configTabs')}"><button data-config-mode="env" class="${state.configMode==='env'?'active':''}">${t('nav.env')}</button><button data-config-mode="files" class="${state.configMode==='files'?'active':''}">${t('nav.knowledge')}</button></nav>`;
+ return state.configMode==='env'?`<div class="page-heading config-heading"><div><div class="breadcrumb">${t('nav.space')} ${icon('chevron')}<span>${t('nav.local')}</span></div><h1>${t('nav.config')}</h1><p>${t('nav.intro')}</p></div></div>${tabs}${envEditor.view()}`:tabs+promptConfigPage();
 }
 function configPreview(currentFile) {
  const kind=mediaKind(state.file),raw='./api/config/raw'+configQuery(state.file);
@@ -1232,7 +1228,11 @@ document.addEventListener('error',event=>{
 },true);
 await refreshTask(true).catch(()=>{});
 if(state.page==='config')await loadConfig();
-render();
+bindLanguage(() => {
+ document.title = 'AstraLayering · ' + t('nav.title');
+ for (const stage of stages) stage.name = t('stage.' + stage.id, { defaultValue: stage.name });
+ render();
+});
 if(state.page==='preview')focusPreviewStep();
 fetch('./api/version').then(r=>r.ok?r.json():null).then(value=>{if(value){appVersion=value;render();}}).catch(()=>{});
 setInterval(()=>refreshTask().catch(error=>toast('同步失败：'+error.message)),4000);

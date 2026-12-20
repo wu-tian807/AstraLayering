@@ -3,14 +3,15 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
+import { t as translate } from '../i18n.js';
 import { openPage } from './browser-page.ts';
 import { startWorkbench } from './workbench-server.ts';
 
-async function fixture(t: TestContext) {
+async function fixture(t: TestContext, locale = 'zh-CN') {
   const root = await mkdtemp(join(tmpdir(), 'workbench-layout-'));
   t.after(() => rm(root, { recursive: true, force: true }));
   const { url } = await startWorkbench(t, { defaultDir: root, settingsPath: join(root, 'settings.json') });
-  const page = await openPage(t);
+  const page = await openPage(t, { locale });
   page?.setDefaultTimeout(8000);
   return { root, url, page };
 }
@@ -54,7 +55,12 @@ test('workbench navigation stays on one line per label and task controls remain 
       }));
     assert.deepEqual(clipped, [], `clipped controls at ${width}px`);
   };
-  for (const width of [1440, 1024, 901, 640, 470, 320]) await checkLayout(width);
+  for (const lang of ['zh-CN', 'en']) {
+    await page.selectOption('.language-picker', lang);
+    await page.waitForFunction(lang => document.documentElement.lang === lang, lang);
+    assert.equal(await page.locator('.global-tabs [data-page="preview"]').innerText(), translate('nav.preview', { lng: lang }));
+    for (const width of [1440, 1024, 941, 901, 768, 640, 470, 390, 320]) await checkLayout(width);
+  }
   await page.locator('[data-action="dismiss-update"]').click();
   for (const width of [800, 621, 470]) await checkLayout(width);
   await page.locator('.global-tabs [data-page="project"]').click();
@@ -71,13 +77,48 @@ test('workbench navigation stays on one line per label and task controls remain 
   await inspector.waitFor({ state: 'detached' });
 });
 
+test('workbench and Studio share the language without discarding unsaved settings', async t => {
+  const { url, page } = await fixture(t, 'en-US');
+  if (!page) return;
+  await page.route('**/api/version', route => route.fulfill({ json: { label: 'test' } }));
+  await page.goto(`${url}/?page=config`);
+  const picker = page.locator('.language-picker');
+  assert.equal(await picker.inputValue(), 'auto');
+  assert.equal(await page.locator('html').getAttribute('lang'), 'en');
+  const field = page.locator('[data-env-model]:enabled').first();
+  await field.fill('example-model');
+  await picker.selectOption('zh-CN');
+  assert.equal(await field.inputValue(), 'example-model');
+
+  const [studio] = await Promise.all([
+    page.waitForEvent('popup'),
+    page.evaluate(() => { window.open('/studio'); }),
+  ]);
+  studio.setDefaultTimeout(8000);
+  await studio.setViewportSize({ width: 320, height: 800 });
+  await studio.locator('#task-dialog[open]').waitFor();
+  await studio.keyboard.press('Escape');
+  const studioPicker = studio.locator('.language-picker');
+  assert.equal(await studioPicker.inputValue(), 'zh-CN');
+  for (const lang of ['zh-CN', 'en']) {
+    if (lang === 'en') await studioPicker.selectOption('auto');
+    await page.waitForFunction(lang => document.documentElement.lang === lang, lang);
+    assert.equal(await studio.locator('#rig-tab').textContent(), translate('studio.rig', { lng: lang }));
+    assert.ok(await studio.locator('body > header').evaluate(el => el.scrollWidth <= el.clientWidth));
+  }
+  assert.equal(await picker.inputValue(), 'auto');
+  assert.equal(await field.inputValue(), 'example-model');
+  assert.ok(await page.locator('[data-env-save]').isEnabled());
+});
+
 test('configuration fields, save controls and long knowledge paths remain accessible', async t => {
   const { url, page } = await fixture(t);
   if (!page) return;
   await page.route('**/api/version', route => route.fulfill({ json: { label: 'test' } }));
   await page.goto(`${url}/?page=config`);
-  for (const viewport of [{ width: 390, height: 800 }, { width: 667, height: 375 }]) {
+  for (const viewport of [{ width: 390, height: 800 }, { width: 667, height: 375 }, { width: 320, height: 800 }]) {
     await page.setViewportSize(viewport);
+    await page.selectOption('.language-picker', viewport.width === 390 ? 'zh-CN' : 'en');
     await page.locator('[data-env-section="llm"]').click();
     const last = page.locator('.env-field').last();
     await last.locator('input').first().click({ trial: true });
@@ -87,7 +128,10 @@ test('configuration fields, save controls and long knowledge paths remain access
       return rect.top < panel.bottom && panel.bottom <= document.querySelector('.env-savebar')!.getBoundingClientRect().top + 1;
     }));
     await page.locator('[data-env-save]').scrollIntoViewIfNeeded();
-    assert.ok(await page.locator('[data-env-save]').evaluate(el => el.getBoundingClientRect().bottom <= innerHeight));
+    assert.ok(await page.locator('.env-savebar button').evaluateAll(buttons => buttons.every(el => {
+      const rect = el.getBoundingClientRect();
+      return rect.left >= 0 && rect.right <= innerWidth && rect.top >= 0 && rect.bottom <= innerHeight;
+    })));
     await page.locator('[data-env-section="image"]').click();
   }
   const file = 'part-layering/references/' + 'long-filename-'.repeat(5) + '.md';

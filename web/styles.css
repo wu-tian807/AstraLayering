@@ -14,6 +14,7 @@
 .app-version{font-size:11px;color:var(--muted);white-space:nowrap;flex-shrink:0;margin-left:calc(10px - var(--header-gap))}
 .update-notice{display:flex;align-items:center;gap:2px;font-size:11px;color:var(--accent);border:1px solid var(--line);border-radius:6px;padding:0 0 0 8px;white-space:nowrap}
 .update-notice a:hover{text-decoration:underline}
+.language-picker{font:inherit;font-size:12px;max-width:88px;padding:0 6px;height:35px;border:1px solid var(--line);border-radius:7px;background:var(--surface);color:var(--ink);cursor:pointer}
 .main{max-width:1840px;margin:auto;padding:0 24px 24px}.page-heading{display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:80px}.task-heading{display:flex;align-items:center;gap:20px}h1{font-size:24px;font-weight:650;letter-spacing:-.5px;display:flex;align-items:center;gap:12px}.task-status{display:flex;align-items:center;gap:7px;font-size:11px;color:var(--purple)}.task-status small{color:var(--muted);font-size:10px}.heading-actions{display:flex;align-items:center;gap:10px}
 .primary,.button{height:35px;border-radius:7px;display:inline-flex;align-items:center;justify-content:center;gap:7px;padding:0 13px;font-size:12px;font-weight:550;white-space:nowrap}.primary{background:var(--accent);color:white}.primary:hover{filter:brightness(1.06)}.button{border:1px solid var(--line);background:var(--surface)}.button:hover{border-color:#b9c8d1}.primary svg,.button svg{width:15px}.icon-button{display:grid;place-items:center;height:28px;width:28px;color:var(--muted);border-radius:5px}.icon-button:hover{background:var(--surface-soft)}.icon-button .icon{width:15px;height:15px}
 /* A single navigable canvas contains the section steps and their artifacts. */
@@ -77,7 +78,7 @@ dialog{border:1px solid #e1e5ec;box-shadow:0 25px 110px #142a4366;border-radius:
 .config-workspace{grid-template-rows:minmax(0,1fr);height:calc(100vh - 312px);min-height:500px}.config-tree,.config-content,.config-pair article,.code-body,.markdown-body,.config-tree-scroll{min-height:0}.tree-row[hidden]{display:none}
 .config-file-heading .small-tag,.config-pair header>small{white-space:nowrap}
 .config-file-icon{flex-shrink:0}
-@media(max-width:1360px){.app-header{--header-gap:24px}}
+@media(max-width:1480px){.app-header{--header-gap:18px}}
 @media(max-width:1200px){
  .main{padding:0 16px 16px}
  .app-header{padding:0 16px;--header-gap:16px}
@@ -87,20 +88,25 @@ dialog{border:1px solid #e1e5ec;box-shadow:0 25px 110px #142a4366;border-radius:
  .version-description{display:none}
  .config-workspace{grid-template-columns:220px 1fr}
 }
-@media(max-width:980px){
+@media(max-width:1100px){
  .demo-badge{display:none}
 }
 @media(max-width:900px){.app-version,.task-status{display:none}.flow-legend{display:none}.canvas-tools{margin-left:auto}.config-pair{flex-direction:column}.schema-panel{max-width:none;border-left:0;border-top:1px solid var(--line)}.version-bar{flex-wrap:wrap;height:auto;padding:12px}.version-sha{display:none}}
-@media(max-width:800px){
+@media(max-width:940px){
  .app-header{padding:0 12px;--header-gap:10px}
+ .app-version{display:none}
  .app-header>a.button{margin-left:auto}
  .global-tabs{order:1;flex-basis:100%;gap:0}
  .global-tabs button{flex:1;justify-content:center}
 }
-@media(max-width:420px){
+@media(max-width:520px){
  .app-header{padding:0 8px;--header-gap:6px}
  .app-header>.button{padding:0 7px;font-size:11px}
  .app-header>.button svg{display:none}
+ .language-picker{font-size:11px;padding:0 3px}
+}
+@media(max-width:400px){
+ .brand>.brand-mark+span{display:none}
 }
 @media(max-width:620px){.brand{font-size:16px;gap:6px}.brand-mark{height:27px;width:27px}.global-tabs button{font-size:12px;gap:5px}.page-heading{min-height:76px;gap:10px}.heading-actions{gap:6px}.heading-actions button{padding:0 8px;font-size:10px}.task-heading{gap:7px}h1{font-size:21px}.flow-toolbar{gap:8px;padding:12px}.flow-toolbar>span{font-size:10px}.flow-footnote{font-size:9px;padding:10px}.canvas-tools button{font-size:10px;min-width:24px}.canvas-tools button:last-child{padding:0 5px}.config-workspace{grid-template-columns:minmax(0,1fr);grid-template-rows:280px minmax(540px,1fr);height:auto}.config-tree{border-right:0;border-bottom:1px solid var(--line)}.config-file-heading{padding:12px;gap:8px}.config-file-heading h2{font-size:14px}.config-file-heading code{font-size:9px}.config-file-icon,.config-file-heading .small-tag{display:none}.config-content-footer{height:auto;min-height:40px;font-size:9px;padding:10px}.new-task-columns{grid-template-columns:1fr}.upload-zone{height:180px}.modal-footer{padding:14px}.modal-footer>span{display:none}}
 /* Runtime controls share the same canvas as the artifact map. */
@@ -301,6 +307,8 @@ button:disabled{opacity:.5;cursor:wait}.phase-mark:is(.failed,.blocked),.phase-m
 .preview-main{flex:1;min-height:0;max-width:none;width:100%;margin:0;padding:10px;display:flex;flex-direction:column}
 .preview-main>.workflow-shell{flex:1;height:auto;min-height:0}
 .preview-main .flow-toolbar{padding:8px 12px;gap:12px}
+.flow-legend{flex-wrap:wrap;justify-content:flex-end;row-gap:5px;max-width:65%}
+.flow-legend>span{white-space:nowrap}
 .preview-main .flow-toolbar>span{flex:1 1 130px;min-width:0;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
 .preview-main .preview-back{height:28px;font-size:11px}
 @media(max-width:620px){
@@ -392,6 +400,7 @@ button:disabled{opacity:.5;cursor:wait}.phase-mark:is(.failed,.blocked),.phase-m
 .env-editor{display:flex;flex-direction:column;flex:1 0 auto}
 .env-intro{flex-shrink:0;padding:16px 22px}
 .env-nav{overflow:auto}
+.env-nav button{gap:8px}
 .env-savebar{flex-shrink:0}
 @media(max-width:620px),(max-height:640px){
  .config-page:has(.env-editor)>.config-heading{min-height:56px}
