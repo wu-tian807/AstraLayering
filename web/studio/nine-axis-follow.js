@@ -1,7 +1,33 @@
 import { headPointerPosition, headRollInputBlocked } from '../head-motion.js';
-import { POSE_AXES } from '../parameter-catalog.js';
+import { clampParameter, POSE_AXES } from '../parameter-catalog.js';
 
 export const DEFAULT_MOUSE_SMOOTHING = 15;
+
+// Primary bindings with outOfRange: 'disable' hide their targets outside the
+// authored key span. Keep interactive mouse follow within the active span so
+// partially authored stages stay visible instead of vanishing into a blank frame.
+export function activeParameterRange(entry) {
+  const spec = entry?.spec;
+  if (!spec) return null;
+  let min = Infinity, max = -Infinity;
+  for (const binding of entry.bindings ?? []) {
+    if (!binding || binding.mode !== 'primary' || !Array.isArray(binding.axes)) continue;
+    const axis = binding.axes.find(a => a.parameterId === spec.id);
+    if (!axis || !axis.keys?.length) continue;
+    const disable = (axis.outOfRange ?? 'disable') === 'disable';
+    min = Math.min(min, disable ? axis.keys[0] : spec.min);
+    max = Math.max(max, disable ? axis.keys.at(-1) : spec.max);
+  }
+  if (!Number.isFinite(min) || min > spec.default || max < spec.default) return spec;
+  min = Math.max(spec.min, min);
+  max = Math.min(spec.max, max);
+  return min === spec.min && max === spec.max ? spec : { ...spec, min, max };
+}
+
+function hasActiveSpan(entry) {
+  const range = activeParameterRange(entry);
+  return !range || range.max > range.min;
+}
 
 export function controllable(catalog, id) {
   const entry = catalog?.byId.get(id);
@@ -24,7 +50,9 @@ export function nineAxisPresetEntries(catalog) {
     if (axis === 'X') inputs.push(poseInput(catalog, POSE_AXES.position.PosX));
     const gaze = 'ParamEyeBall' + axis;
     if (controllable(catalog, gaze)) inputs.push(gaze);
-    for (const id of inputs) if (id) entries.set(id, { axis: axis.toLowerCase() });
+    for (const id of inputs) {
+      if (id && hasActiveSpan(catalog.byId.get(id))) entries.set(id, { axis: axis.toLowerCase() });
+    }
   }
   return entries;
 }
@@ -36,7 +64,7 @@ export function previewInputs(section, catalog) {
   const entries = new Map();
   const usable = id => {
     const entry = catalog?.byId.get(id);
-    return entry && !entry.reason && (entry.bindings.length || entry.physicsInput);
+    return entry && !entry.reason && (entry.bindings.length || entry.physicsInput) && hasActiveSpan(entry);
   };
   const add = (id, control, axis) => {
     if (usable(id)) entries.set(id, { control, axis });
@@ -63,7 +91,7 @@ export function mouseDeltaSeconds(now, previous) {
 }
 
 export function smoothMouseValue(spec, current, target, dt, smoothing = DEFAULT_MOUSE_SMOOTHING) {
-  if (!smoothing || Math.abs(target - current) < (spec.max - spec.min) * 1e-4) return target;
+  if (!smoothing || Math.abs(target - current) <= (spec.max - spec.min) * 1e-4) return target;
   return current + (target - current) * -Math.expm1(-dt / (smoothing / 240));
 }
 
@@ -160,9 +188,11 @@ export class NineAxisFollow {
     const next = {};
     let settled = true;
     for (const [id, { axis }] of this.entries) {
-      const { spec } = this.catalog.byId.get(id);
-      const target = directMouseTarget(spec, this.pointer[axis]);
-      next[id] = smoothMouseValue(spec, this.params[id] ?? spec.default, target, dt);
+      const entry = this.catalog.byId.get(id);
+      const range = activeParameterRange(entry);
+      const target = directMouseTarget(range, this.pointer[axis]);
+      const value = smoothMouseValue(range, this.params[id] ?? entry.spec.default, target, dt);
+      next[id] = clampParameter(range, value);
       if (next[id] !== target) settled = false;
     }
     if (settled) this.stop();

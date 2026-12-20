@@ -1,6 +1,6 @@
 import { buildParameterCatalog, clampParameter, POSE_AXES } from '../parameter-catalog.js';
 import {
-  DEFAULT_MOUSE_SMOOTHING, controllable, directMouseTarget, isTrackingPointer, mouseDeltaSeconds,
+  DEFAULT_MOUSE_SMOOTHING, activeParameterRange, controllable, directMouseTarget, isTrackingPointer, mouseDeltaSeconds,
   nineAxisPresetEntries, pointerSignal, smoothMouseValue,
 } from './nine-axis-follow.js';
 import { reversedMapping, vtuberEditor } from './vtuber-panel.js';
@@ -1161,9 +1161,9 @@ export class RigPanel {
       if (signal) {
         target[id] = this.liveSignals.get(signal);
       } else {
-        const { spec } = this.catalog.byId.get(id);
+        const range = activeParameterRange(this.catalog.byId.get(id));
         const t = point[axis] * (binding.reverse ? -1 : 1);
-        target[id] = directMouseTarget(spec, t);
+        target[id] = directMouseTarget(range, t);
       }
     }
     this.customMouseTarget = target;
@@ -1181,17 +1181,20 @@ export class RigPanel {
     for (const [id, target] of Object.entries(this.customMouseTarget)) {
       const entry = this.mouseMap.get(id);
       if (!entry) continue;
-      const { spec } = this.catalog.byId.get(id);
+      const param = this.catalog.byId.get(id);
+      const { spec } = param;
       const current = prev[id] ?? this.baseParams[id] ?? spec.default;
       const { setting } = entry;
       let value;
       if (setting) {
         // Only explicitly bound signals use VTube ranges, clamps and smoothing.
         value = this.mouseMappers.get(setting).map({ [setting.Input]: target }, { dt })[id];
+        value = clampParameter(spec, value);
       } else {
-        value = smoothMouseValue(spec, current, target, dt, this.customMouseSmoothing);
+        const range = activeParameterRange(param);
+        value = smoothMouseValue(range, current, target, dt, this.customMouseSmoothing);
+        value = clampParameter(range, value);
       }
-      value = clampParameter(spec, value);
       next[id] = value;
       if (Math.abs(value - current) > 1e-6) moved = true;
     }
