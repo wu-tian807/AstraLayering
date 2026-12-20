@@ -1,3 +1,6 @@
+import { createReadStream } from 'node:fs';
+import type { ServerResponse } from 'node:http';
+import { pipeline } from 'node:stream/promises';
 import { lstat, mkdir, open, readdir, readFile, rename, stat, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { basename, dirname, isAbsolute, join, resolve, sep } from 'node:path';
@@ -5,6 +8,13 @@ import { randomUUID } from 'node:crypto';
 import { safeTaskPath as safePath } from '../.agents/skills/live2d-maker/shared/task-paths.ts';
 
 export { safePath };
+
+// The browser may abandon a response after decoding a poster or seeking.
+// pipeline destroys the file stream on disconnect, including a pending open.
+export async function streamFile(path: string, response: ServerResponse, range?: { start: number; end: number }) {
+  if (response.destroyed) return;
+  await pipeline(createReadStream(path, range), response);
+}
 
 // Task-relative keys exchanged with the browser always use '/', independent of
 // the native paths used by filesystem and workflow helpers.

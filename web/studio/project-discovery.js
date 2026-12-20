@@ -6,7 +6,12 @@ export function revision(entry) {
 
 export async function artifactResponse(folder, entry, signal) {
   const response = await fetch('./studio-artifact?' + new URLSearchParams({ folder, path: entry.path, version: entry.version }), { signal });
-  if (!response.ok) throw Object.assign(Error(`${entry.path}：读取失败 (${response.status})`), { status: response.status });
+  if (!response.ok) {
+    const body = await response.json().catch(() => null);
+    const detail = typeof body?.error === 'string' ? body.error.trim() : '';
+    const message = `${entry.path}：读取失败 (${response.status})`;
+    throw Object.assign(Error(detail ? message + ' · ' + detail : message), { status: response.status });
+  }
   return response;
 }
 
