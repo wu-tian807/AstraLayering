@@ -4,7 +4,7 @@ import { createVTubeMapper } from '../../.agents/skills/live2d-maker/shared/defo
 
 const { CameraFocus, artworkHalfBodyRect } = await import(new URL('../studio/camera-focus.js', import.meta.url).href);
 const { buildParameterCatalog } = await import(new URL('../parameter-catalog.js', import.meta.url).href);
-const { activeParameterRange, NineAxisFollow, nineAxisPresetEntries, pointerSignal, previewInputs } = await import(new URL('../studio/nine-axis-follow.js', import.meta.url).href);
+const { activeParameterRange, blinkParameterValue, NineAxisFollow, nineAxisPresetEntries, pointerSignal, previewInputs } = await import(new URL('../studio/nine-axis-follow.js', import.meta.url).href);
 
 test('workflow half-body framing includes hair through the waist without changing Studio framing', () => {
   const source = { contentBounds: { x: 50, y: 100, width: 400, height: 1000 } };
@@ -344,4 +344,36 @@ test('mouse follow constrains parameters to primary outOfRange:disable spans wit
   assert.deepEqual(activeParameterRange(multiPrimaryCatalog.byId.get('ParamAngleX')), {
     id: 'ParamAngleX', min: -30, max: 30, default: 0,
   });
+});
+
+test('facial preview auto-blink stays inside primary outOfRange:disable spans', () => {
+  const catalog = buildParameterCatalog({
+    parameters: {
+      parameters: [
+        { id: 'ParamEyeLOpen', min: 0, max: 1.5, default: 1 },
+        { id: 'ParamEyeROpen', min: 0, max: 1.5, default: 1 },
+      ],
+      bindings: [
+        {
+          id: 'EyeL',
+          source: 'EyeL',
+          mode: 'primary',
+          axes: [{ parameterId: 'ParamEyeLOpen', keys: [0.2, 1], interpolation: 'linear', outOfRange: 'disable' }],
+          keyforms: { '0': 'squint', '1': 'rest' },
+        },
+        {
+          id: 'EyeR',
+          source: 'EyeR',
+          mode: 'primary',
+          axes: [{ parameterId: 'ParamEyeROpen', keys: [1, 1.5], interpolation: 'linear', outOfRange: 'disable' }],
+          keyforms: { '0': 'rest', '1': 'wide' },
+        },
+      ],
+    },
+  });
+  const inputs = previewInputs('facial-rig', catalog);
+  assert.deepEqual([...inputs.keys()], ['ParamEyeLOpen', 'ParamEyeROpen']);
+  assert.equal(blinkParameterValue(catalog.byId.get('ParamEyeLOpen'), 1), 0.2);
+  assert.equal(blinkParameterValue(catalog.byId.get('ParamEyeLOpen'), 0.5), 0.6);
+  assert.equal(blinkParameterValue(catalog.byId.get('ParamEyeROpen'), 1), 1);
 });

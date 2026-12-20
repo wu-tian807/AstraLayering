@@ -85,15 +85,18 @@
           "minItems": 1
         },
         "preserveWorld": {
+          "description": "Preserve attached targets' world positions at params by converting authored forms (default true; set false to attach without rewriting forms).",
           "type": "boolean"
         },
         "params": {
+          "description": "Parameter values used when deriving automatic bbox or preserving world positions.",
           "type": "object",
           "additionalProperties": {
             "type": "number"
           }
         },
         "bbox": {
+          "description": "Rest bounding box [left, top, right, bottom] in parent space (omitted derives bounds from targets at params with an 8 px margin).",
           "type": "array",
           "items": {
             "type": "number"
@@ -102,6 +105,7 @@
           "maxItems": 4
         },
         "quad": {
+          "description": "Use bilinear quad interpolation (default true) or triangle interpolation (false).",
           "type": "boolean"
         }
       },
@@ -148,15 +152,18 @@
           "minItems": 1
         },
         "preserveWorld": {
+          "description": "Preserve attached targets' world positions at params by converting authored forms (default true; set false to attach without rewriting forms).",
           "type": "boolean"
         },
         "params": {
+          "description": "Parameter values used when preserving world positions.",
           "type": "object",
           "additionalProperties": {
             "type": "number"
           }
         },
         "pivot": {
+          "description": "Rest pivot [x, y] in parent space.",
           "type": "array",
           "items": {
             "type": "number"
@@ -165,6 +172,7 @@
           "maxItems": 2
         },
         "baseAngle": {
+          "description": "Rest orientation angle in degrees (default 0).",
           "type": "number"
         }
       },
@@ -200,9 +208,11 @@
           ]
         },
         "preserveWorld": {
+          "description": "Preserve target's world position at params by converting authored forms (default true; set false to reparent without rewriting forms).",
           "type": "boolean"
         },
         "params": {
+          "description": "Parameter values used when preserving world position.",
           "type": "object",
           "additionalProperties": {
             "type": "number"
@@ -230,6 +240,7 @@
           "minLength": 1
         },
         "cascade": {
+          "description": "Allow removing this node even while still referenced by children or authored forms (default false).",
           "type": "boolean"
         }
       },
@@ -303,6 +314,7 @@
           "minLength": 1
         },
         "cascade": {
+          "description": "Allow removing this node even while still referenced by children or authored forms (default false).",
           "type": "boolean"
         }
       },
@@ -322,6 +334,7 @@
           ]
         },
         "axis": {
+          "description": "Canvas X coordinate of the rig's vertical symmetry axis.",
           "type": "number"
         }
       },
@@ -360,9 +373,11 @@
       "additionalProperties": false,
       "properties": {
         "doubleSided": {
+          "description": "Render back-facing triangles when mesh flips (default false).",
           "type": "boolean"
         },
         "textureRepeat": {
+          "description": "Wrap UVs outside [0, 1] instead of clamping to edge (default false).",
           "type": "boolean"
         },
         "clip": {
@@ -378,6 +393,7 @@
               "minItems": 1
             },
             "invert": {
+              "description": "Invert clipping mask so content draws outside the mask layers (default false).",
               "type": "boolean"
             }
           },
@@ -386,6 +402,7 @@
           ]
         },
         "blendMode": {
+          "description": "Blend mode override (omitted inherits the KRA layer's blend mode): \"normal\", \"multiply\", or \"add\".",
           "type": "string",
           "enum": [
             "normal",
@@ -398,6 +415,7 @@
           "minLength": 1
         },
         "mesh": {
+          "description": "Structural ArtMesh subdivision [cols, rows] in cell counts (default [2, 2]).",
           "type": "array",
           "items": {
             "type": "integer",

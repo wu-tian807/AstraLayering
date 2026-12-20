@@ -1,12 +1,12 @@
 {
   "type": "object",
   "properties": {
-    "video": { "type": "string", "enum": ["left", "up", "down", "left-up", "left-down"] },
+    "video": { "type": "string", "enum": ["left", "up", "down", "left-up", "left-down"], "description": "本步骤提供的原视频方向名（以当前步骤实际提供的方向为准）。" },
     "output": { "type": "string" },
-    "frameIndex": { "type": "integer", "minimum": 0 },
-    "timeSeconds": { "type": "number", "minimum": 0 },
-    "offsetX": { "type": "integer", "default": 0 },
-    "offsetY": { "type": "integer", "default": 0 },
+    "frameIndex": { "type": "integer", "minimum": 0, "description": "目标帧序号（从 0 起，与 timeSeconds 二选一）。" },
+    "timeSeconds": { "type": "number", "minimum": 0, "description": "目标时间点（秒，≥ 0，与 frameIndex 二选一）。" },
+    "offsetX": { "type": "integer", "default": 0, "description": "规范化后的水平整数像素平移（向右为正，默认 0，露边补灰）。" },
+    "offsetY": { "type": "integer", "default": 0, "description": "规范化后的垂直整数像素平移（向下为正，默认 0，露边补灰）。" },
     "overlay": { "type": "string" }
   },
   "required": ["video", "output"],

@@ -108,8 +108,10 @@
       "maxItems": 15
     },
     "crop": {
+      "description": "取景区域（默认 full）：预设 head | half | full，或原画画布像素边界 [左, 上, 右, 下]。",
       "anyOf": [
         {
+          "description": "预设取景范围：head（头部）、half（上半身）、full（全画布，默认）。",
           "type": "string",
           "enum": [
             "head",
@@ -128,6 +130,7 @@
       ]
     },
     "size": {
+      "description": "单格输出像素分辨率：最长边整数或 [宽, 高]（默认 640，单边最大 2048）。",
       "anyOf": [
         {
           "type": "integer",

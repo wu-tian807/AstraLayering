@@ -11,6 +11,7 @@
       "minLength": 1
     },
     "source": {
+      "description": "裁取来源（默认 parent）：parent 从父组完成稿裁取；candidate 从本组当前草稿裁取。",
       "enum": [
         "parent",
         "candidate"
@@ -30,6 +31,7 @@
             "type": "string"
           },
           "fillRule": {
+            "description": "SVG 闭合路径填充规则（默认 nonzero）：nonzero 非零环绕；evenodd 奇偶规则。",
             "enum": [
               "nonzero",
               "evenodd"

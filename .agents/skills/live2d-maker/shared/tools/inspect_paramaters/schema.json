@@ -3,6 +3,7 @@
   "additionalProperties": false,
   "properties": {
     "group": {
+      "description": "目录总览按组筛选：face（五官）、head（头部九轴）、body（身体九轴）、position（身体位置）、vtube（已保存面捕映射明细）、other（其他）。",
       "type": "string",
       "enum": [
         "face",
@@ -14,6 +15,7 @@
       ]
     },
     "includeReadOnly": {
+      "description": "目录总览是否附带物理输出和本轮锁定参数（默认 false，仅返回可调输入）。",
       "type": "boolean"
     },
     "targetIds": {
@@ -48,6 +50,7 @@
       "minLength": 1
     },
     "bindingStatus": {
+      "description": "按父变形器归属筛选图层（默认 all）：all 全部；bound 已挂接父变形器；unbound 未挂接。",
       "type": "string",
       "enum": [
         "all",
@@ -56,8 +59,10 @@
       ]
     },
     "include": {
+      "description": "按块查询模型结构；省略时根据传入的过滤条件自动推断返回块。",
       "type": "array",
       "items": {
+        "description": "可选返回块：layers（图层）、deformers（变形器与覆盖）、parameters（参数与绑定）、forms（关键形组）。",
         "type": "string",
         "enum": [
           "layers",

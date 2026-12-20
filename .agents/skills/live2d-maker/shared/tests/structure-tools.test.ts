@@ -39,7 +39,12 @@ test('人物和衣服的逐层步骤使用共享工具目录和当前参数', ()
   }
   const copy = catalog.get('copy_parent_region').inputSchema;
   assert.deepEqual(copy.required, ['groupId', 'keep']);
-  assert.deepEqual(copy.properties, {
+  const stripDescriptions = (value: unknown): unknown => Array.isArray(value)
+    ? value.map(stripDescriptions)
+    : value && typeof value === 'object'
+      ? Object.fromEntries(Object.entries(value).filter(([k]) => k !== 'description').map(([k, v]) => [k, stripDescriptions(v)]))
+      : value;
+  assert.deepEqual(stripDescriptions(copy.properties), {
     groupId: { type: 'string', minLength: 1 },
     source: { enum: ['parent', 'candidate'] },
     keep: { type: 'array', maxItems: 256, items: {

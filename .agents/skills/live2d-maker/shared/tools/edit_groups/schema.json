@@ -34,6 +34,7 @@
           "pattern": "^[\\p{L}\\p{N}_-]+(?:/[\\p{L}\\p{N}_-]+)*$"
         },
         "kind": {
+          "description": "节点类型：group 为分组容器（无子节点时也按终止部件处理）；part 为终止部件，不可含子节点。",
           "type": "string",
           "enum": [
             "group",

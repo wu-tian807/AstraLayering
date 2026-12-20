@@ -14,6 +14,7 @@
       "maxLength": 2000
     },
     "preview": {
+      "description": "可选预览模式（省略不返回预览图）：svg 查看三态轮廓；blend 与参考图叠合；edge 边缘对比。只传 groupId 和 preview 可查看现有草稿。",
       "enum": ["svg", "blend", "edge"]
     },
     "preserve": {
@@ -36,6 +37,7 @@
             "maxItems": 2
           },
           "fillRule": {
+            "description": "SVG 路径填充规则（默认 nonzero）：nonzero 非零环绕；evenodd 奇偶规则。",
             "enum": [
               "nonzero",
               "evenodd"
@@ -64,6 +66,7 @@
             "maxItems": 2
           },
           "fillRule": {
+            "description": "SVG 路径填充规则（默认 nonzero）：nonzero 非零环绕；evenodd 奇偶规则。",
             "enum": [
               "nonzero",
               "evenodd"
@@ -92,6 +95,7 @@
             "maxItems": 2
           },
           "fillRule": {
+            "description": "SVG 路径填充规则（默认 nonzero）：nonzero 非零环绕；evenodd 奇偶规则。",
             "enum": [
               "nonzero",
               "evenodd"

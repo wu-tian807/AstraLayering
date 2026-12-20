@@ -3,6 +3,7 @@
   "additionalProperties": false,
   "properties": {
     "action": {
+      "description": "\"inspect\" renders trace overlays against reference and returns revision/mismatches without editing; \"fit\" solves and saves the lattice for targetId.",
       "type": "string",
       "enum": [
         "inspect",
@@ -84,11 +85,13 @@
       "maximum": 65535
     },
     "smoothness": {
+      "description": "Regularization weight in [0, 10] trading fit tightness for smooth grid curvature (default 0.02).",
       "type": "number",
       "minimum": 0,
       "maximum": 10
     },
     "space": {
+      "description": "Trace coordinate space (default \"canvas\", overrides traceFile.space): \"canvas\" uses original KRA pixels; \"view\" uses reference PNG pixels mapped via reference.bounds or crop.",
       "type": "string",
       "enum": [
         "canvas",
@@ -125,8 +128,10 @@
       ]
     },
     "crop": {
+      "description": "Canvas region to render or align view space (default \"full\"): preset \"head\" | \"half\" | \"full\" or [left, top, right, bottom] canvas pixels.",
       "anyOf": [
         {
+          "description": "Preset canvas crop region: \"head\", \"half\", or \"full\" (default \"full\").",
           "type": "string",
           "enum": [
             "head",
@@ -145,6 +150,7 @@
       ]
     },
     "size": {
+      "description": "Preview resolution in pixels: longest side integer or [width, height] (default 640, max 2048 per side).",
       "anyOf": [
         {
           "type": "integer",
@@ -185,11 +191,13 @@
           "minLength": 1
         },
         "weight": {
+          "description": "Relative fitting weight (defaults to 1 for visible, 0.03 for occluded).",
           "type": "number",
           "minimum": 0,
           "maximum": 1000
         },
         "visibility": {
+          "description": "\"visible\" (default, weight 1) for observed geometry; \"occluded\" (weight 0.03, further downweighted on conflict) for inferred hidden geometry.",
           "type": "string",
           "enum": [
             "visible",
@@ -237,11 +245,13 @@
           "minLength": 1
         },
         "weight": {
+          "description": "Relative fitting weight (defaults to 1 for visible, 0.03 for occluded).",
           "type": "number",
           "minimum": 0,
           "maximum": 1000
         },
         "visibility": {
+          "description": "\"visible\" (default, weight 1) for observed geometry; \"occluded\" (weight 0.03, further downweighted on conflict) for inferred hidden geometry.",
           "type": "string",
           "enum": [
             "visible",
@@ -275,11 +285,13 @@
           "minLength": 1
         },
         "weight": {
+          "description": "Relative fitting weight (defaults to 1 for visible, 0.03 for occluded).",
           "type": "number",
           "minimum": 0,
           "maximum": 1000
         },
         "visibility": {
+          "description": "\"visible\" (default, weight 1) for observed geometry; \"occluded\" (weight 0.03, further downweighted on conflict) for inferred hidden geometry.",
           "type": "string",
           "enum": [
             "visible",
@@ -313,11 +325,13 @@
           "minLength": 1
         },
         "weight": {
+          "description": "Relative fitting weight (defaults to 1 for visible, 0.03 for occluded).",
           "type": "number",
           "minimum": 0,
           "maximum": 1000
         },
         "visibility": {
+          "description": "\"visible\" (default, weight 1) for observed geometry; \"occluded\" (weight 0.03, further downweighted on conflict) for inferred hidden geometry.",
           "type": "string",
           "enum": [
             "visible",
