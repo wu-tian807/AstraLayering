@@ -6,7 +6,7 @@ import { mkdir, mkdtemp, realpath, readFile, rm, symlink, writeFile } from 'node
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { snapshot } from '../snapshot.ts';
-import { openPage } from './browser-page.ts';
+import { openPage, selectLanguage } from './browser-page.ts';
 import { t as translate } from '../i18n.js';
 import { startWorkbench } from './workbench-server.ts';
 import { applyStepAction } from '../../.agents/skills/live2d-maker/workflow/step-actions.ts';
@@ -72,7 +72,7 @@ test('part tree updates the active batch and selected phases during polling', { 
   const phase = cycle.locator('[data-phase="0:outline"]');
   await phase.locator('.phase-state.running').waitFor();
   for (const lng of ['zh-CN', 'en']) {
-    await page.selectOption('.language-picker', lng);
+    await selectLanguage(page, lng);
     await page.waitForFunction(lng => document.documentElement.lang === lng, lng);
     assert.equal(await cycle.locator('.cycle-context b').textContent(), 'face/piece');
     assert.equal(await row('face/piece').locator('small').textContent(), label('running', lng));

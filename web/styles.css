@@ -11,10 +11,10 @@
 .global-tabs button.active:after{content:'';position:absolute;bottom:0;left:0;right:0;height:2px;background:var(--accent)}
 .global-tabs svg{width:15px}
 .demo-badge{margin-left:auto;font-size:11px;color:var(--muted)}
+.version-slot{display:contents}
 .app-version{font-size:11px;color:var(--muted);white-space:nowrap;flex-shrink:0;margin-left:calc(10px - var(--header-gap))}
 .update-notice{display:flex;align-items:center;gap:2px;font-size:11px;color:var(--accent);border:1px solid var(--line);border-radius:6px;padding:0 0 0 8px;white-space:nowrap}
 .update-notice a:hover{text-decoration:underline}
-.language-picker{font:inherit;font-size:12px;max-width:88px;padding:0 6px;height:35px;border:1px solid var(--line);border-radius:7px;background:var(--surface);color:var(--ink);cursor:pointer}
 .main{max-width:1840px;margin:auto;padding:0 24px 24px}.page-heading{display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:80px}.task-heading{display:flex;align-items:center;gap:20px}h1{font-size:24px;font-weight:650;letter-spacing:-.5px;display:flex;align-items:center;gap:12px}.task-status{display:flex;align-items:center;gap:7px;font-size:11px;color:var(--purple)}.task-status small{color:var(--muted);font-size:10px}.heading-actions{display:flex;align-items:center;gap:10px}
 .primary,.button{height:35px;border-radius:7px;display:inline-flex;align-items:center;justify-content:center;gap:7px;padding:0 13px;font-size:12px;font-weight:550;white-space:nowrap}.primary{background:var(--accent);color:white}.primary:hover{filter:brightness(1.06)}.button{border:1px solid var(--line);background:var(--surface)}.button:hover{border-color:#b9c8d1}.primary svg,.button svg{width:15px}.icon-button{display:grid;place-items:center;height:28px;width:28px;color:var(--muted);border-radius:5px}.icon-button:hover{background:var(--surface-soft)}.icon-button .icon{width:15px;height:15px}
 /* A single navigable canvas contains the section steps and their artifacts. */
@@ -103,7 +103,6 @@ dialog{border:1px solid #e1e5ec;box-shadow:0 25px 110px #142a4366;border-radius:
  .app-header{padding:0 8px;--header-gap:6px}
  .app-header>.button{padding:0 7px;font-size:11px}
  .app-header>.button svg{display:none}
- .language-picker{font-size:11px;padding:0 3px}
 }
 @media(max-width:400px){
  .brand>.brand-mark+span{display:none}

@@ -1,0 +1,59 @@
+.language-picker {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 36px;
+  height: 36px;
+  border: 0;
+  border-radius: 50%;
+  padding: 0;
+  background: transparent;
+  color: inherit;
+}
+.language-picker:hover,
+.language-picker:focus-visible,
+body:has(#language-menu:popover-open) .language-picker {
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+}
+#language-menu {
+  position: fixed;
+  inset: auto;
+  width: 160px;
+  max-height: calc(100dvh - 64px);
+  margin: 0;
+  padding: 5px;
+  color: inherit;
+  background: var(--surface, var(--panel));
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  box-shadow: 0 6px 24px #10182824, 0 2px 6px #1018280a;
+}
+@supports (top: anchor(bottom)) {
+  #language-menu {
+    top: calc(anchor(bottom) + 6px);
+    right: anchor(right);
+  }
+}
+#language-menu button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  padding: 0 11px;
+  min-height: 38px;
+  font-size: 13px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  outline-offset: -2px;
+}
+#language-menu button:hover,
+#language-menu button:focus-visible {
+  background: color-mix(in srgb, currentColor 7%, transparent);
+}
+#language-menu [aria-checked="true"] {
+  color: var(--accent);
+  font-weight: 600;
+}
+#language-menu [aria-checked="false"] svg { visibility: hidden; }
