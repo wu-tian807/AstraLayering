@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 import { runInNewContext } from 'node:vm';
+import { tHtml } from '../i18n.js';
 import { modelSectionViews } from '../../.agents/skills/live2d-maker/shared/model-sections.ts';
 import { sectionIds } from '../../.agents/skills/live2d-maker/shared/workflow-graph.ts';
 import { displayStatus, sectionSteps, statusLabel, stepArtifacts, workflowSectionHasProducts, workflowView } from '../progress.js';
@@ -18,7 +19,7 @@ function render(statuses: string[], files: string[] = [], running = false, locke
     stages: statuses.map((status, i) => ({ name: '管线 ' + i, id: i === 6 ? 'nine-axis' : 'section-' + i, status })),
     state: { name: 'case', stage: 0 }, data: { files, runnerAlive: running, lockHeld: locked, ...(sections ? { sections } : {}), kritaInUse },
     mergeStages, stepArtifacts: {}, available: () => [], pageHeading: () => '', runNotice: () => '',
-    esc: String, icon: () => '', displayStatus, statusLabel,
+    esc: String, icon: () => '', displayStatus, statusLabel, tHtml,
     statusMark: (status: string) => `<i data-status="${status}"></i>`,
   }) as string;
 }

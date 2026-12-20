@@ -1,6 +1,6 @@
 // Display-only definitions, matched to the existing preparation, part and raster runners.
 // Execution states are supplied by the read-only task snapshot; these are labels only.
-import { partFiles, groupStepId } from './step-paths.js';
+import { partFiles, partSteps as partStepIds, groupStepId } from './step-paths.js';
 import { aggregateStatus } from './execution-state.js';
 export const groupPhases = [['outline', '提取与修刻 SVG'], ['children', '直属结构拆分']];
 // throttled: waiting to retry after a 429 or other temporary error; the agent keeps its slot and resumes on its own.
@@ -115,6 +115,24 @@ const viewName = name => ({ left: '左右转头', up: '抬头', down: '低头', 
 const rasterDelivery = (kra, png) => [
   ...(png ? [image(png, '合成 PNG')] : []), file(kra, '分层 KRA'),
 ];
+const mergePreviews = {
+  'part-layering': image(partFiles('part-layering').preview, '分块合成 SVG'),
+  'clothing-part-layering': image(partFiles('clothing-part-layering').preview, '衣服分块 SVG'),
+};
+
+// The published preview lives at the task root, outside its draft's workspace.
+export function publishedSvg(path, files) {
+  if (!path.endsWith('.draft.svg')) return;
+  for (const [section, preview] of Object.entries(mergePreviews)) {
+    if (path === section + '/preview.draft.svg' ||
+        (path.startsWith(`workspace/${section}/${partStepIds.merge}/`) && path.endsWith('/preview.draft.svg'))) {
+      return files.has(preview.path) ? preview : undefined;
+    }
+  }
+  const published = path.replace(/\.draft\.svg$/, '.svg');
+  if (files.has(published)) return image(published, published.split('/').at(-1));
+}
+
 export const stepArtifacts = [
   {
     preparation: [],
@@ -122,7 +140,7 @@ export const stepArtifacts = [
     simplified: [image('simplified-subject.png', '简化角色')],
     base: [image('base-subject.png', '素体参考')],
     initial: [file(partFiles('part-layering').groups, '分组树')],
-    merge: [image('part-layering/preview.draft.svg', '分块合成 · 中间产物'), image(partFiles('part-layering').preview, '分块合成 SVG')],
+    merge: [image('part-layering/preview.draft.svg', '分块合成 · 中间产物'), mergePreviews['part-layering']],
     occlusion: [image(partFiles('part-layering').depth, '遮挡深度预览'), file(partFiles('part-layering').occlusion, '遮挡深度表')],
   },
   {
@@ -133,7 +151,7 @@ export const stepArtifacts = [
   {
     clothing: [image('clothing.png', '纯衣服参考')],
     initial: [file(partFiles('clothing-part-layering').groups, '分组树')],
-    merge: [image('clothing-part-layering/preview.draft.svg', '衣服分块 · 中间产物'), image(partFiles('clothing-part-layering').preview, '衣服分块 SVG')],
+    merge: [image('clothing-part-layering/preview.draft.svg', '衣服分块 · 中间产物'), mergePreviews['clothing-part-layering']],
     occlusion: [image(partFiles('clothing-part-layering').depth, '遮挡深度预览'), file(partFiles('clothing-part-layering').occlusion, '遮挡深度表')],
   },
   {

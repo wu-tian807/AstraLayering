@@ -1,7 +1,7 @@
-import { partFiles } from '../../.agents/skills/live2d-maker/shared/step-paths.js';
+import { partFiles, partSteps } from '../../.agents/skills/live2d-maker/shared/step-paths.js';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { displayStatus, groupArtifacts, groupPhases, groupPreviewArtifacts, groupSummary, replacementGroupDraft, sectionSteps, stepArtifacts } from '../progress.js';
+import { displayStatus, groupArtifacts, groupPhases, groupPreviewArtifacts, groupSummary, publishedSvg, replacementGroupDraft, sectionSteps, stepArtifacts } from '../progress.js';
 
 test('normal progress labels keep existing artifacts distinct from running and completion', () => {
   const group = { webPhases: Object.fromEntries(groupPhases.map(([id]) => [id, 'pending'])) };
@@ -58,6 +58,18 @@ test('both part sections define the same two-stage plan and expose the formal de
 });
 
 for (const section of ['part-layering', 'clothing-part-layering']) {
+  test(`${section}: a published preview uses the formal artifact independently of the draft label`, () => {
+    const path = partFiles(section).preview;
+    const artifact = stepArtifacts[section === 'part-layering' ? 0 : 2].merge.find(item => item.path === path);
+    assert.ok(artifact);
+    for (const draft of [`${section}/preview.draft.svg`, `workspace/${section}/${partSteps.merge}/step-42/preview.draft.svg`]) {
+      assert.equal(publishedSvg(draft, new Set()), undefined);
+      assert.deepEqual(publishedSvg(draft, new Set(['preview.svg', 'clothing-preview.svg'])), artifact);
+    }
+    const filename = 'Model "A" & B.svg';
+    assert.equal(publishedSvg('other/Model "A" & B.draft.svg', new Set(['other/' + filename]))?.label, filename);
+  });
+
   test(`${section}: compact preview follows the latest SVG and excludes newer PNGs and reports`, () => {
     const group = { id: 'body/bow', webWorkspace: `workspace/${section}/step09_outline/002/parts/body/bow`, webPhases: { outline: 'running' } };
     const artifacts = groupArtifacts(section, group), files = new Set<string>(), versions: Record<string, string> = {};

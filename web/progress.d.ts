@@ -37,6 +37,7 @@ export function replacementGroupDraft(path: string, section: string, groups: Art
 export const sectionSteps: ProgressStep[][];
 export const nativeBodySteps: ProgressStep[];
 export const stepArtifacts: Record<string, Artifact[]>[];
+export function publishedSvg(path: string, files: ReadonlySet<string>): Artifact | undefined;
 
 export function workflowSectionHasProducts(id: string, files: ReadonlySet<string>, versions?: Record<string, string>): boolean;
 export function workflowView(models: readonly { id: string; name: string; steps: readonly string[]; output: string }[], sections: readonly string[]): {

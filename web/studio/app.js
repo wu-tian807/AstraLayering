@@ -1,3 +1,4 @@
+import { bindLanguage, languagePicker, t } from '../i18n.js';
 import { LightingStage, loadImage } from "./renderer.js";
 import { ProjectSession, ProjectDiscovery, artifactResponse, consistentRead, revision } from './project-discovery.js';
 import { imageFromBlob, deliveries, prepareDocument, readMaps, fallbackProject } from './project-document.js';
@@ -25,6 +26,22 @@ import {
   rendererVersion,
 } from "./lighting-model.js";
 const $ = (s) => document.querySelector(s);
+bindLanguage(() => {
+  document.title = 'AstraLayering · ' + t('studio.title');
+  $('#language-control').innerHTML = languagePicker();
+  for (const node of document.querySelectorAll('[data-i18n]')) node.textContent = t(node.dataset.i18n);
+  for (const attr of ['title', 'aria-label', 'placeholder']) {
+    const key = 'data-i18n-' + (attr === 'aria-label' ? 'aria' : attr);
+    for (const node of document.querySelectorAll('[' + key + ']')) node.setAttribute(attr, t(node.getAttribute(key)));
+  }
+});
+
+function projectStatus(key, error) {
+  const status = $('#project-status');
+  if (key) status.dataset.i18n = key;
+  else delete status.dataset.i18n;
+  status.textContent = key ? t(key) : error;
+}
 const esc = (s) =>
   String(s ?? "").replace(
     /[&<>"']/g,
@@ -1260,7 +1277,7 @@ async function openProject(folder, selection = {}) {
       commitProject(candidate, workspace);
     });
   } catch (error) {
-    if (id === state.generation) { $('#project-status').textContent = error.message; toast(error.message); }
+    if (id === state.generation) { projectStatus(null, error.message); toast(error.message); }
   } finally { finish(id); }
 }
 
@@ -1291,7 +1308,7 @@ async function chooseProject() {
   const generation = ++projectListGeneration;
   if (!$("#task-dialog").open) $("#task-dialog").showModal();
   $("#project-list").replaceChildren();
-  $("#project-status").textContent = "正在读取项目…";
+  projectStatus('studio.read');
   const addProject = (label, open, rename) => {
     const button = document.createElement('button');
     button.className = 'project-item';
@@ -1321,7 +1338,7 @@ async function chooseProject() {
     const isDefault = data.directory === data.default;
     $("#project-directory").textContent = data.directory;
     $("#project-base-reset").hidden = !base;
-    $("#project-status").textContent = data.projects.length ? "选择项目，加载图层和贴图" : "该文件夹中还没有任务";
+    projectStatus(data.projects.length ? 'studio.select' : 'studio.noTasks');
     for (const project of data.projects) {
       const label = project.displayName || project.name;
       // Display names are kept with the run directory's tasks only.
@@ -1330,7 +1347,7 @@ async function chooseProject() {
     }
   } catch (e) {
     if (generation === projectListGeneration)
-      $("#project-status").textContent = e.message;
+      projectStatus(null, e.message);
   }
 }
 let projectNameSelection;
