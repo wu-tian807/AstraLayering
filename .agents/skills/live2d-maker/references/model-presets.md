@@ -23,7 +23,7 @@
 
 | 用途 | 生图键 | 选择 agy 原生生图时同步设置的语言模型 |
 | --- | --- | --- |
-| 人物和衣服 Step09 轮廓提取与遮挡补形 | `part_outline_image_model`、`clothing_outline_image_model` | `part_draw_agent_model=gemini-4-hydrogen-medium` |
+| 人物和衣服 Step09 轮廓提取与遮挡补形 | `part_outline_image_model`、`clothing_outline_image_model` | `part_draw_agent_model=gemini-4-hydrogen-high` |
 | 头部 Step02 脸部转角 | `nine_axis_head_image_model` | `nine_axis_head_agent_model=gemini-4-neon-high` |
 | 头部 Step03 头发 | `nine_axis_head_hair_image_model` | `nine_axis_head_hair_agent_model=gemini-4-neon-high` |
 | 头部 Step04 其他物件 | `nine_axis_head_accessories_image_model` | `nine_axis_head_accessories_agent_model=gemini-4-neon-high` |

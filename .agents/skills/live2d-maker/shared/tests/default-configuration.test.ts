@@ -51,7 +51,10 @@ test('copying the Gemini preset selects agy for every role and every native imag
     assert.ok(['gemini-4-neon', 'gemini-4-hydrogen'].includes(model.model));
     validateProviderModel(settings.providers, model);
   }
-  assert.equal(settings.stepModels.part_outline.model, 'gemini-4-hydrogen');
+  for (const step of ['part_outline', 'clothing_outline'] as const) {
+    assert.equal(settings.stepModels[step].model, 'gemini-4-hydrogen');
+    assert.equal(settings.stepModels[step].effort, 'high');
+  }
   assert.equal(settings.stepModels.nine_axis_head.model, 'gemini-4-neon');
   for (const step of imageSteps()) {
     assert.equal(settings.stepImages[step], 'agy-native');
