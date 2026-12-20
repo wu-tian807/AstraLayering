@@ -2,12 +2,12 @@
 // Models name their saved KRA source; PNG snapshots are derived data.
 import { defineSnapshotChain } from './deformer/snapshot-chain.ts';
 import { kraFileNames } from './kra-paths.ts';
-export const headAngleModelStep = 'step03_angles';
-export const headHairStep = 'step04_hair';
-export const headAccessoriesStep = 'step05_head-accessories';
-export const headPhysicsStep = 'step07_head-physics';
-export const headJawStep = 'step08_jaw-line';
-export const headRollStep = 'step06_head-roll';
+export const headAngleModelStep = 'step02_angles';
+export const headHairStep = 'step03_hair';
+export const headAccessoriesStep = 'step04_head-accessories';
+export const headPhysicsStep = 'step06_head-physics';
+export const headJawStep = 'step07_jaw-line';
+export const headRollStep = 'step05_head-roll';
 export const finishingSteps = [headAccessoriesStep, headJawStep] as const;
 export type FinishingStep = typeof finishingSteps[number];
 export const headAngleSource = 'head-xy';
@@ -23,7 +23,7 @@ export const headModels = defineSnapshotChain('nine-axis', [
   { id: headJawStep, artwork: kraFileNames.characterNineAxis, shadows: true },
 ]);
 export const headModelSteps = headModels.ids;
-export const nineAxisSteps = ['step01_video', 'step02_frames', ...headModelSteps] as const;
+export const nineAxisSteps = ['step01_video', ...headModelSteps] as const;
 export const nineAxisAngleRounds = ['left', 'up', 'down'] as const;
 export const nineAxisModelRounds = [...nineAxisAngleRounds, 'xy'] as const;
 export const hairYawRounds = ['front', 'side', 'back', 'remaining'] as const;

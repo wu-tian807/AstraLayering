@@ -1,4 +1,3 @@
-import { selectedHeadFrames } from './head-references.ts';
 import { lstat } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { headModels, nineAxisAngleRounds } from './nine-axis.ts';
@@ -23,18 +22,9 @@ export function headSnapshotFiles(root: string, id: string, strict = false) {
 export const videoFiles = ['upper-body.png', 'crop.json', 'videos.json', ...nineAxisAngleRounds.map(g => g + '.mp4')]
   .map(name => 'videos/' + name);
 
-export async function frameFiles(task: string) {
-  const directory = join(task, 'frames'), manifest = 'selected-frames.json';
-  const selected = await present(join(directory, manifest)) ? await selectedHeadFrames(directory, nineAxisAngleRounds) : undefined;
-  const images = nineAxisAngleRounds.flatMap(name => [name + '.png', ...(selected?.[name].references ?? []).map(item => item.path)]);
-  return [manifest, 'views.json', ...images.flatMap(image => [image, 'frames/' + image])]
-    .map(file => 'frames/' + file);
-}
-
 export async function nineAxisDeliveries(root: string, id: string): Promise<string[]> {
   const task = dirname(root);
   if (id === 'step01_video') return videoFiles.map(file => join(task, file));
-  if (id === 'step02_frames') return (await frameFiles(task)).map(file => join(task, file));
   return headModels.ids.some(model => model === id) ? headSnapshotFiles(root, id) : [];
 }
 

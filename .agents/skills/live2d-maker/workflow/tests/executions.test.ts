@@ -423,7 +423,7 @@ test('重试还原提交落盘后崩溃，重新启动只补进度，保留旧�
 
 test('连续重试上游时不按尚未重新开工的下游旧基线复活已撤下的文件', async t => {
   const { root, history, open } = await fixture(t);
-  const upstream = 'nine-axis/step04_hair', downstream = 'nine-axis/step05_accessories';
+  const upstream = 'nine-axis/step03_hair', downstream = 'nine-axis/step05_accessories';
   const file = 'physics.json', path = join(root, file);
   async function save(step: string, value?: string) {
     const dispatch = await open(), files = value ? [file] : [];

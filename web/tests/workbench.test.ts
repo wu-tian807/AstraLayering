@@ -638,7 +638,7 @@ test('existing task-action accepts the nine-axis section ID and keeps another la
   await mkdir(task);
   await saveRun(task, await configureRun({ name: 'case', dir: f.dir, standard: false }, task));
   await put(task, 'deformers.json','up author');
-  await recordStep(task,'nine-axis/step03_angles','interrupted',{name:'head',thread:'up-thread'});
+  await recordStep(task,'nine-axis/step02_angles','interrupted',{name:'head',thread:'up-thread'});
   await recordStep(task,'part-layering/step09_outline/depth01','interrupted',{name:'part',thread:'part-thread',targets:['head']});
   const response = await f.post('task-action', { name: 'case', action: 'resume', section: 'nine-axis' });
   assert.equal(response.status, 202);
@@ -649,7 +649,7 @@ test('existing task-action accepts the nine-axis section ID and keeps another la
   assert.equal(state.sections.find(section=>section.id==='nine-axis')?.threadId,null);
   const wrongSection = await f.post('task-action', { name: 'case', action: 'retry', section: '6' });
   assert.equal(wrongSection.status, 400);
-  const wrongScope = await f.post('task-action', { name: 'case', action: 'retry', section: 'nine-axis', step: 'step03_angles/model/up' });
+  const wrongScope = await f.post('task-action', { name: 'case', action: 'retry', section: 'nine-axis', step: 'step02_angles/model/up' });
   assert.equal(wrongScope.status, 400);
   assert.equal(started.length, 1);
 });

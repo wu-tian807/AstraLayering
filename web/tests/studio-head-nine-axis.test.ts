@@ -68,13 +68,13 @@ test('head visibility matches top-level components and excludes the neck from ev
   assert.equal(visibility.select('face-hair-accessories'), true);
   assert.equal(visibility.visibilityMap()?.get('clip'), true);
   visibility.reset();
-  visibility.update(layers, 'nine-axis/step05_head-accessories');
+  visibility.update(layers, 'nine-axis/step04_head-accessories');
   assert.equal(visibility.visibilityMap()?.get('neck'), false);
-  visibility.update(layers, 'nine-axis/step08_jaw-line');
+  visibility.update(layers, 'nine-axis/step07_jaw-line');
   assert.equal(visibility.visibilityMap(), null);
-  visibility.update(layers, 'nine-axis/step06_head-roll');
+  visibility.update(layers, 'nine-axis/step05_head-roll');
   assert.equal(visibility.visibilityMap(), null);
-  for (const step of ['step06_head-roll', 'step07_head-physics', 'step08_jaw-line']) {
+  for (const step of ['step05_head-roll', 'step06_head-physics', 'step07_jaw-line']) {
     const flow = new HeadVisibility();
     flow.update(layers, 'nine-axis/' + step, null, true);
     assert.equal(flow.activeId, 'face-hair-accessories', step);
@@ -100,13 +100,13 @@ test('hair preview unlocks Y when a bound pitch key has geometry, independent of
     forms: new Map([['hair-xy', { version: 1, kind: 'form-group', id: 'hair-xy', poses }]]),
     deformers: { version: 3, kind: 'deformer-tree', deformers: [] },
   };
-  controller.update(layers, 'nine-axis/step04_hair', snapshot);
+  controller.update(layers, 'nine-axis/step03_hair', snapshot);
   assert.equal(controller.locksParameter('ParamAngleY'), true);
   controller.select('face');
   assert.equal(controller.locksParameter('ParamAngleY'), false);
   controller.select('face-hair');
   poses.pitch = { hair: {} };
-  controller.update(layers, 'nine-axis/step04_hair', { ...snapshot });
+  controller.update(layers, 'nine-axis/step03_hair', { ...snapshot });
   assert.equal(controller.locksParameter('ParamAngleY'), false);
   assert.equal(controller.constrainPose({ ParamAngleY: 20 }).ParamAngleY, 20);
 });
@@ -365,17 +365,17 @@ test('workflow and Studio use the same automatic head visibility as new rig step
   await writeFile(join(pendingStep, 'forms', 'hair-x.json'), JSON.stringify({ version: 1, kind: 'form-group', id: 'hair-x',
     poses: { left: { 'hair-1': hairForm }, right: { 'hair-1': hairForm } } }));
   const hairSnapshot = page.waitForResponse(response => response.url().includes('/api/studio/rig/snapshot?') &&
-    new URL(response.url()).searchParams.get('step') === 'nine-axis/step04_hair');
-  await f.manager.seed('nine-axis', ['character.kra', 'parameters.json', 'deformers.json', 'forms/hair-x.json'], 'step04_hair');
+    new URL(response.url()).searchParams.get('step') === 'nine-axis/step03_hair');
+  await f.manager.seed('nine-axis', ['character.kra', 'parameters.json', 'deformers.json', 'forms/hair-x.json'], 'step03_hair');
   const response = await hairSnapshot;
   assert.ok(response.ok(), await response.text());
-  await Promise.all([flow.locator('[data-head-status]').filter({ hasText: 'step04_hair' }).waitFor(),
+  await Promise.all([flow.locator('[data-head-status]').filter({ hasText: 'step03_hair' }).waitFor(),
     studio.locator('[data-head-visibility="face-hair"][aria-pressed="true"]').waitFor()]);
   assert.equal(await flow.locator(active).getAttribute('data-head-visibility'), 'face-hair');
   const status = await (await studioPage.request.get(`${url}/api/studio/project?folder=${encodeURIComponent(f.project)}`)).json();
-  assert.equal(status.rigStepVTube['nine-axis/step04_hair'].available, false);
-  const previous = await (await studioPage.request.get(url + '/api/studio/project?' + new URLSearchParams({ folder: f.project, rigStep: 'nine-axis/step03_angles' }))).json();
-  assert.equal(previous.rigStepVTube['nine-axis/step03_angles'].available, false);
+  assert.equal(status.rigStepVTube['nine-axis/step03_hair'].available, false);
+  const previous = await (await studioPage.request.get(url + '/api/studio/project?' + new URLSearchParams({ folder: f.project, rigStep: 'nine-axis/step02_angles' }))).json();
+  assert.equal(previous.rigStepVTube['nine-axis/step02_angles'].available, false);
   assert.equal(status.vtube.available, false);
   await studioPage.locator('[data-workspace="rig"]').click();
   await studioPage.locator('[data-param-filter="all"]').click();
@@ -392,7 +392,7 @@ test('workflow and Studio use the same automatic head visibility as new rig step
   await flow.locator('[data-head-visibility="face"]').click();
   const href = await flow.locator('[data-head-studio]').getAttribute('href');
   assert.equal(new URL(href!, url).searchParams.get('headVisibility'), 'face');
-  assert.equal(new URL(href!, url).searchParams.get('rigStep'), 'nine-axis/step04_hair');
+  assert.equal(new URL(href!, url).searchParams.get('rigStep'), 'nine-axis/step03_hair');
   await flow.locator('[data-head-studio]').click();
   await page.locator('#head-visibility-controls [data-head-visibility="face"][aria-pressed="true"]').waitFor();
 });
@@ -410,7 +410,7 @@ test('flow follows the mouse without vtube and opens the displayed head snapshot
     form.poses[pose]['face-1'].points = [[dx, dy], [32 + dx, dy], [dx, 32 + dy], [32 + dx, 32 + dy]];
   }
   await writeFile(formPath, JSON.stringify(form));
-  const head = 'nine-axis/step07_head-physics';
+  const head = 'nine-axis/step06_head-physics';
   const body = 'body-nine-axis/step01_body-x';
   for (const key of [head, body]) {
     const [section, step] = key.split('/');
@@ -515,7 +515,7 @@ test('body and eye previews enable only saved inputs and retain independent swit
     const project = new URL(response.url());
     return response.ok() && project.pathname === '/api/studio/project' && project.searchParams.get('rigStep') === step;
   });
-  await Promise.all([refreshed('nine-axis/step03_angles'), refreshed('body-nine-axis/step01_body-x')]);
+  await Promise.all([refreshed('nine-axis/step02_angles'), refreshed('body-nine-axis/step01_body-x')]);
   assert.equal(await plan.evaluate(node => node.scrollTop), 0);
   assert.equal(await turn.getAttribute('aria-pressed'), 'false');
   assert.equal(await gaze.getAttribute('aria-pressed'), 'false');

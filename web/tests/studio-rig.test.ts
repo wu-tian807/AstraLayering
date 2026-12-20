@@ -211,7 +211,7 @@ test('Studio only treats a registered model step as a revision selector', () => 
 
 test('Studio and rig tools select the same local shadows and refresh when only the bindings change', async t => {
   const f = await createCubismFixture(t);
-  for (const id of ['step05_head-accessories', 'step08_jaw-line']) {
+  for (const id of ['step04_head-accessories', 'step07_jaw-line']) {
     const step = '.', local = 'shadows.json';
     await saveStepSnapshot(f.project, step, initialAngleSnapshot([24, 20], []));
     await copyFile(contourKra, join(f.project, 'character.kra'));
@@ -236,7 +236,7 @@ test('Studio and rig tools select the same local shadows and refresh when only t
 
 test('Studio selects historical forms and KRA from the same execution without touching the current drawing', async t => {
   const f = await createCubismFixture(t);
-  const step = 'nine-axis/step03_angles';
+  const step = 'nine-axis/step02_angles';
   await copyFile(contourKra, join(f.project, 'character.kra'));
   await saveStepSnapshot(f.project, '.', initialAngleSnapshot([24, 20], []));
   const manager = await seedModel(t, f.project);
@@ -247,8 +247,8 @@ test('Studio selects historical forms and KRA from the same execution without to
   assert.equal(built.snapshot.parameters.bindings[0].id, 'headXY');
   assert.equal(evaluateRig(built.snapshot, { ParamAngleX: 15, ParamAngleY: -5 }).drawables.length, 1);
   await writeFile(join(f.project, 'character.kra'), 'draft');
-  await manager.seed('nine-axis', ['deformers.json', 'parameters.json', 'character.kra'], 'step04_hair');
-  assert.deepEqual(await discoverRigSteps(f.project), ['nine-axis/step04_hair', step]);
+  await manager.seed('nine-axis', ['deformers.json', 'parameters.json', 'character.kra'], 'step03_hair');
+  assert.deepEqual(await discoverRigSteps(f.project), ['nine-axis/step03_hair', step]);
   const original = await studioProject(f.project, 'demo', f.dir, undefined, step);
   assert.equal(original.rig.stepDir, step);
   assert.equal(original.files.document.path, step + '/character.kra');
@@ -262,7 +262,7 @@ test('Studio and Cubism export agree on a completed model and preserve the live 
   const f = await createCubismFixture(t);
   const manager = await seedModel(t, f.project);
   const project = await studioProject(f.project, 'demo', f.dir);
-  assert.equal(project.rig.stepDir, 'nine-axis/step03_angles');
+  assert.equal(project.rig.stepDir, 'nine-axis/step02_angles');
   assert.equal(project.files.document.path, 'character.kra');
   await assert.rejects(readCubismSources(f.project, { ...manager.state, to: 'nine-axis' }), /物理模型/);
   const selected = await readCubismSources(f.project, manager.state);

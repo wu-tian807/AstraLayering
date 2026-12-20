@@ -33,16 +33,12 @@ export type AgentTask = {
   // Original task text a follow-up turn is preceded by when its thread is new.
   resumeContext?: string;
   imageGeneration?: boolean;
-  // A restricted round can narrow its step capabilities, never expand them.
-  onlyTools?: readonly string[];
   onImageSaved?: (image: GeneratedImage) => Promise<void>;
   outputSchema?: Record<string, unknown>;
   timeoutMs?: number;
   cwd?: string;
   outputDirectory?: string;
   tools?: FunctionTool[];
-  // Off keeps a tool-less turn to the model and its image tool.
-  shell?: boolean;
   // Checked by the Codex app-server turn before it counts as completed, so a
   // rejected reply is logged as failed; returns the turn's images.
   checkResult?: (text: string, images: GeneratedImage[]) => GeneratedImage[];
@@ -150,7 +146,7 @@ export class AgentDispatcher {
         try {
           const paths = executionPaths(task, this.options.cwd ?? workflowsDirectory);
           const nextTransport = JSON.stringify({ paths,
-            role: task.role, imageGeneration: task.imageGeneration ?? false, shell: task.shell ?? true,
+            role: task.role, imageGeneration: task.imageGeneration ?? false,
             tools: task.tools?.map(({ name, description, inputSchema }) => ({ name, description, inputSchema })) ?? [] });
           if (nextTransport !== transportKey) {
             await session?.close(); session = undefined;
@@ -229,7 +225,7 @@ export class AgentDispatcher {
           validateProviderModel(settings.providers, selected, original.step ?? original.name);
           if (original.step) {
             const step = original.step;
-            const permitted = agentImageGeneration(step) && (!original.onlyTools || original.onlyTools.includes('imagegen'));
+            const permitted = agentImageGeneration(step);
             if (permitted) validateImageSelection(settings, step, selected);
             const name = imageGenerationToolName(settings, step, selected.harness);
             const render = (prompt: string) => renderImageTool(prompt, name);
@@ -249,7 +245,7 @@ export class AgentDispatcher {
           const generated: GeneratedImage[] = [];
           const paths = executionPaths(original, this.options.cwd!);
           const image = original.step && !isContourImageStep(original.step)
-            && (!original.onlyTools || original.onlyTools.includes('imagegen')) && !original.tools?.some(tool => tool.name === 'imagegen')
+            && !original.tools?.some(tool => tool.name === 'imagegen')
             ? imageGenerationTool(settings, original.step,
             join(paths.workspace, 'generated', randomUUID()),
             this.options.imageNormalization) : undefined;
@@ -306,13 +302,12 @@ export class AgentDispatcher {
     };
   }
 
-  // One-shot turns share the app-server session path. A turn without function
-  // tools stays shell-free unless the task asks otherwise.
+  // One-shot turns share the app-server session path.
   async run(task: AgentTask, signal?: AbortSignal): Promise<AgentResult> {
     const imageStep = task.step ? agentImageGeneration(task.step) : task.imageGeneration;
     const plain = !task.tools?.length;
     const session = this.createSession();
-    try { return await session.run(plain ? { ...task, shell: task.shell ?? false, ...(imageStep ? { checkResult: recordedImageResult(task.name) } : {}) } : task, signal); }
+    try { return await session.run(plain && imageStep ? { ...task, checkResult: recordedImageResult(task.name) } : task, signal); }
     finally { await session.close(); }
   }
 }

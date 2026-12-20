@@ -16,7 +16,7 @@ export function createEditContourSvgTool(options: ContourPaths & { canvas: Canva
   const { taskRoot, stepDir, canvas, reference } = options;
   const directory = fromTaskPath(taskRoot, stepDir);
   const previewTool = options.previewTool ?? createSvgPreviewTool({ directory, canvas,
-    reference: reference === undefined ? '' : fromTaskPath(taskRoot, reference), referenceAlignment: 'canvas',
+    reference: reference === undefined ? undefined : fromTaskPath(taskRoot, reference),
     observationDirectory: options.observationDirectory ?? join(directory, 'observations', 'contours') });
   return {
     ...toolDefinition('edit_contour_svg'),

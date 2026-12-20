@@ -87,7 +87,7 @@ test('legacy settings.json and run.json containing stale ffmpeg load cleanly; ni
   assert.equal('ffmpeg' in started[0], false);
 
   stubHistoryReader(t);
-  await recordStep(join(b.dir,'head'),'nine-axis/step02_frames','running');
+  await recordStep(join(b.dir,'head'),'nine-axis/step02_angles','running');
   const resumed = await b.post('task-action', { name: 'head', action: 'resume', section: 'nine-axis' });
   assert.equal(resumed.status, 202);
   assert.equal('ffmpeg' in started[1], false);

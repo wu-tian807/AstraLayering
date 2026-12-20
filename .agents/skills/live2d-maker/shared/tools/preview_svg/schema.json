@@ -35,7 +35,7 @@
     },
     "reference": {
       "type": "string",
-      "description": "补全阶段可选的本地参考图路径，支持 PNG/JPEG/WebP；指定后将其对应部件等比缩放、居中对齐到 SVG 可见内容范围。省略时按原图坐标叠加人物/衣服参考图。"
+      "description": "可选的本地参考图路径，支持 PNG/JPEG/WebP。与画布同尺寸且未传 referenceRegion/referenceOffset 时按 1:1 原画布坐标直接叠加；尺寸不同或提供 referenceRegion/referenceOffset 时按选区等比居中对齐到 SVG 可见范围。省略时使用当前默认底图。"
     },
     "referenceRegion": {
       "type": "array",

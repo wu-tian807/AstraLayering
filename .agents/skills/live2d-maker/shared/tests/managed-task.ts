@@ -66,7 +66,7 @@ export async function managedTask(root: string, standard = false) {
   };
 }
 
-export async function seedModel(t: TestContext, root: string, section = 'nine-axis', step = 'step03_angles') {
+export async function seedModel(t: TestContext, root: string, section = 'nine-axis', step = 'step02_angles') {
   stubHistoryReader(t);
   const files = (await readdir(root, { recursive: true })).map(path => path.split(sep).join('/')).filter(path =>
     /^(character\.kra|(deformers|parameters|motions|expressions|shadows|vtube|physics)\.json|(forms|expressions|animations)\/[^/]+\.json)$/.test(path));

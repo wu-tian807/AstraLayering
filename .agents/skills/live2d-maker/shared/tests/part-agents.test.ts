@@ -42,7 +42,7 @@ for (const section of ['part-layering', 'clothing-part-layering'] as const) desc
   // Codex native imagegen reports absolute savedPath values.
   const generatedPath = join(tmpdir(), 'case', 'step01', 'workspace', 'generated', 'image.png');
 
-  test('无工具一次性回合走 app-server：只读、关闭 shell，记录输入与结果和绝对 savedPath', async t => {
+  test('无工具一次性回合走 app-server：默认开启 shell，记录输入与结果和绝对 savedPath', async t => {
     const finalText = saved();
     const f = await fixture(t, [], 'completed', [{ type: 'imageGeneration', status: 'completed', savedPath: generatedPath }], { finalText });
     const result = await f.agents.run({ name: '生成', prompt: '测试提示词', imageGeneration: true });
@@ -60,16 +60,8 @@ for (const section of ['part-layering', 'clothing-part-layering'] as const) desc
     assert.equal(thread.sandbox, 'danger-full-access');
     assert.deepEqual(thread.dynamicTools.map((tool: { name: string }) => tool.name), ['report_blocker']);
     assert.equal(thread.config['features.image_generation'], true);
-    assert.equal(thread.config['features.shell_tool'], false);
-    assert.equal(thread.config['features.unified_exec'], false);
-  });
-
-  test('任务显式要求时一次性回合可开放 shell', async t => {
-    const f = await fixture(t, []);
-    await f.agents.run({ name: '可写', prompt: 'test', shell: true });
-    const thread = (await f.protocol()).find(message => message.method === 'thread/start').params;
-    assert.equal(thread.sandbox, 'danger-full-access');
     assert.equal(thread.config['features.shell_tool'], true);
+    assert.equal(thread.config['features.unified_exec'], true);
   });
 
   test('模型返回生图错误时报错并保留最终回复；文本含 overloaded 也不自动重新生成', async t => {

@@ -35,7 +35,7 @@ export const modelSections = defineModelSections({
     name: '头部九轴', steps: nineAxisSteps, output: 'deformers.json', historyOutput: 'physics.json',
     deliveries: nineAxisDeliveries, load: () => import('../nine-axis/run.ts'),
     hasSnapshot: nativeHeadStep, intermediateSteps: headModelSteps.slice(1, -1).reverse(),
-    noKritaSteps: ['step01_video', 'step02_frames', headPhysicsStep],
+    noKritaSteps: ['step01_video', headPhysicsStep],
     video: {
       step: 'step01_video',
       selected: async options => (await import('../nine-axis/run.ts')).selectsNineAxisVideo(options),

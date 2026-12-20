@@ -141,20 +141,20 @@ test('单跑按范围准备抽帧与预览，跳过已完成步骤和 dry-run，
     async prepareFFmpeg() { calls.push('ffmpeg'); return process.execPath; },
     async prepareChromium() { calls.push('chromium'); if (fail) throw Error('browser missing'); },
   });
-  await run('--step', 'step02_frames', '--dry-run');
-  await run('--step', 'step02_frames');
-  assert.deepEqual(calls, ['run', 'ffmpeg', 'run']);
+  await run('--step', 'step02_angles', '--dry-run');
+  await run('--step', 'step02_angles');
+  assert.deepEqual(calls, ['run', 'ffmpeg', 'chromium', 'run']);
   calls.length = 0;
-  await task.seed('nine-axis', [], 'step02_frames');
-  await run('--step', 'step02_frames');
+  await task.seed('nine-axis', [], 'step02_angles');
+  await run('--step', 'step02_angles');
   assert.deepEqual(calls, ['run']);
   calls.length = 0;
   fail = true;
-  await assert.rejects(run('--from-step', 'step03', '--to-step', 'step04'), /browser missing/);
+  await assert.rejects(run('--from-step', 'step04', '--to-step', 'step05'), /browser missing/);
   assert.deepEqual(calls, ['ffmpeg', 'chromium']);
   calls.length = 0;
   fail = false;
-  await run('--step', 'step03_angles');
+  await run('--step', 'step03_hair');
   assert.deepEqual(calls, ['ffmpeg', 'chromium', 'run']);
 });
 

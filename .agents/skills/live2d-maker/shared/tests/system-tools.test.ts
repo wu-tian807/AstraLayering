@@ -118,7 +118,7 @@ for (const harness of ['codex', 'claude', 'agv'] as const) for (const reviewer o
   test(harness + (reviewer ? ' submits a review' : ' blocks a plain turn'), { timeout: 15000 }, async t => {
     nodeExecutables(t);
     const { root } = await fixture(t);
-    const input: AgentTask = { ...task, cwd: root, role: reviewer ? 'review' : undefined, onlyTools: [] };
+    const input: AgentTask = { ...task, cwd: root, role: reviewer ? 'review' : undefined };
     const call = reviewer ? { tool: 'submit_review', arguments: { verdict: 'pass', summary: 'ok' } }
       : { tool: 'report_blocker', arguments: { reason: '图层粘连' } };
     const run = async () => {

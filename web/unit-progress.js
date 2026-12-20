@@ -58,7 +58,7 @@ export function unitProgress(step, { index, section = {}, esc, icon, statusMark,
     const label = verdicts[unit?.verdict] ?? (status === 'skipped' ? '无需执行' : statusLabel(status));
     const text = `${statusMark(status)}<span class="nine-task-title" title="${esc(title)}">${esc(title)}${meta ? `<small>${esc(meta)}</small>` : ''}</span>
       <span class="nine-task-status" data-verdict="${esc(unit?.verdict ?? '')}">${esc(label)}</span>`;
-    const attr = step.id === 'step03_angles' ? 'data-angle-round' : step.id === 'step04_hair' ? 'data-hair-round' : 'data-unit';
+    const attr = step.id === 'step02_angles' ? 'data-angle-round' : step.id === 'step03_hair' ? 'data-hair-round' : 'data-unit';
     const attrs = `class="nine-task ${esc(status)}" ${attr}="${esc(id)}"`;
     const notice = unit?.error || (message !== section.messages?.[step.id] ? message : '');
     const body = (reply ? `<p class="review-feedback agent-reply">${reportInline(reply.text)}</p>${evidence?.(reply.evidence) ?? ''}` : '')

@@ -2,7 +2,7 @@
 
 制作转头、俯仰和歪头，让五官、头发、头饰与下颌随姿态变化。在 Studio 用「快速显隐」逐组查看，再打开「物理效果」观察发梢回摆。
 
-总调度开启 `--live`（配合 `--standard` 或 `--no-standard` 均可）后会在阴影完成后自动进入头部九轴，Step08 交付后自动进入[身体九轴](../body-nine-axis/README.md)，再制作[五官绑定](../facial-rig/README.md)和默认动画。只做头部时指定 `--to nine-axis`，也可在[阴影](../shadow/README.md)完成后独立运行。
+总调度开启 `--live`（配合 `--standard` 或 `--no-standard` 均可）后会在阴影完成后自动进入头部九轴，Step07 交付后自动进入[身体九轴](../body-nine-axis/README.md)，再制作[五官绑定](../facial-rig/README.md)和默认动画。只做头部时指定 `--to nine-axis`，也可在[阴影](../shadow/README.md)完成后独立运行。
 
 ## 依赖与视频配置
 
@@ -29,35 +29,34 @@ nine_axis_view_video_model=MiniMax-H3
 
 ## 独立运行
 
-本管线的先验位于 `knowledge/head-nine-axis/`，前端归为“头部九轴”。每个方向或轮次按 `agent.json` 声明的顺序加载提示词。Step04 每轮拼接本轮目标与左右或整头发共用要求。专用工具说明位于该目录的 `tools/`，步骤工具说明可再覆盖。自定义 knowledge 也须使用此目录结构，旧 `knowledge/nine-axis/` 不作回退。
+本管线的先验位于 `knowledge/head-nine-axis/`，前端归为“头部九轴”。每个方向或轮次按 `agent.json` 声明的顺序加载提示词。Step03 每轮拼接本轮目标与左右或整头发共用要求。专用工具说明位于该目录的 `tools/`，步骤工具说明可再覆盖。自定义 knowledge 也须使用此目录结构，旧 `knowledge/nine-axis/` 不作回退。
 
 ```sh
 pnpm nine-axis --name my-character --dir /绝对路径/运行根目录 --knowledge /绝对路径/knowledge --from-step step01_video
 ```
 
 
-Step03 的第四轮处理脸部斜角。Step04 继承 Step03，负责所有头发角度。步骤顺序、可写表和只读引用由 [headModels](../shared/nine-axis.ts) 声明。Step08 完成后可直接导出或接续[身体九轴](../body-nine-axis/README.md)。在工作台「模型参数」中拖动滑杆，或将可控输入绑定到鼠标 X/Y。
+Step02 的第四轮处理脸部斜角。Step03 继承 Step02，负责所有头发角度。步骤顺序、可写表和只读引用由 [headModels](../shared/nine-axis.ts) 声明。Step07 完成后可直接导出或接续[身体九轴](../body-nine-axis/README.md)。在工作台「模型参数」中拖动滑杆，或将可控输入绑定到鼠标 X/Y。
 
 独立 section 启动无状态，每次传入 knowledge，按需传入运行目录和 Krita 路径。总调度在 `run.json` 中保存本任务参数并传给 section，网页全局设置提供新任务默认值。
 
-选帧 agent 使用 `extract_video_frame` 工具提取参考帧，工具负责调用管线自动准备的 FFmpeg。
+制作 agent 直接观看参考视频，并使用 `extract_video_frame` 工具按需提取规范化参考帧，工具负责调用管线自动准备的 FFmpeg。
 
 ## 制作流程
 
 | 步骤 | 内容 |
 | --- | --- |
 | `step01_video` | 从上游 KRA 裁切正面特写，生成左转头、抬头和低头的参考视频 |
-| `step02_frames` | 统一选取转面主参考及过渡帧 |
-| `step03_angles` | 同一 agent 制作左右转头、抬头、低头及二维过渡 |
-| `step04_hair` | 一份 KRA、一个会话。前四轮分区做左右，后三轮做整头发抬头、低头和四角 |
-| `step05_head-accessories` | 同会话分两轮制作头部其他物件：先做贴合与整体随动件，再做兽角、帽子、立体眼镜与面具等强纵深立体件 |
-| `step06_head-roll` | 以颈部接点为轴，整头随 `ParamAngleZ` 独立旋转 |
-| `step07_head-physics` | 同会话分三轮：独立保留头发物理（含三段式错相），再按需制作兽耳弹性物理，最后制作头部柔软挂件物理并做整头联合验收 |
-| `step08_jaw-line` | 先处理已有投影的挂载与修形，再修正头颈衔接，分离整张脸的轮廓线与填色，保持线稿贴合脸缘，让下颌线头随转面进退。消线段由侧脸半影柔和接入颈部投影。睫毛投影随眼睑开合的调整归基础表情（facial-rig） |
+| `step02_angles` | 同一 agent 观看视频并按需抽帧（大致左右 25°、上下 15° 左右）存入共享 `frames/`，依次制作左右转头、抬头、低头及二维过渡 |
+| `step03_hair` | 一份 KRA、一个会话。优先直接复用 Step02 保存在 `frames/` 的参考帧（仅在遮挡转折未覆盖时从原视频按需补抽），前四轮分区做左右，后三轮做整头发抬头、低头和四角 |
+| `step04_head-accessories` | 同会话分两轮制作头部其他物件（优先复用 `frames/` 的参考帧，按需从原视频补抽）：先做贴合与整体随动件，再做兽角、帽子、立体眼镜与面具等强纵深立体件 |
+| `step05_head-roll` | 以颈部接点为轴，整头随 `ParamAngleZ` 独立旋转 |
+| `step06_head-physics` | 同会话分三轮：独立保留头发物理（含三段式错相），再按需制作兽耳弹性物理，最后制作头部柔软挂件物理并做整头联合验收 |
+| `step07_jaw-line` | 先处理已有投影的挂载与修形，再修正头颈衔接，分离整张脸的轮廓线与填色，保持线稿贴合脸缘，让下颌线头随转面进退。消线段由侧脸半影柔和接入颈部投影。睫毛投影随眼睑开合的调整归基础表情（facial-rig） |
 
 素材沿用上游工程的尺寸、图层与投影关系。制作角度见 [angles.json](../knowledge/head-nine-axis/step01_video/references/angles.json)。
 
-从 `character.kra` 取画稿。视频、裁切与生成记录交付到 `videos/`，选帧和方向清单在 `frames/`。三方向的视频检查点独立保留在本次执行的草稿目录。
+从 `character.kra` 取画稿。视频、裁切与生成记录交付到 `videos/`；Step02 抽出的定稿目标帧与中间过渡帧交付到共享 `frames/` 供头发和头饰复用，后续步骤按需补抽的帧留在各自步骤工作区。三方向的视频检查点独立保留在本次执行的草稿目录。
 
 ## 原生步骤的交接
 
@@ -65,41 +64,41 @@ Step03 的第四轮处理脸部斜角。Step04 继承 Step03，负责所有头�
 
 | 步骤 | 模型交付 |
 | --- | --- |
-| Step03 | `deformers.json`、`parameters.json` 及脸部/五官关键形 |
-| Step04 | 头发关键形（按需补画 `character.kra`） |
-| Step05 | 头饰关键形与画稿 |
-| Step06 | `forms/head-z.json`（程序生成） |
-| Step07 | `physics.json` 及物理关键形 |
-| Step08 | 下颌线与投影关键形、画稿和投影关系 |
+| Step02 | `deformers.json`、`parameters.json`、脸部/五官关键形及共享 `frames/` |
+| Step03 | 头发关键形（按需补画 `character.kra`） |
+| Step04 | 头饰关键形与画稿 |
+| Step05 | `forms/head-z.json`（程序生成） |
+| Step06 | `physics.json` 及物理关键形 |
+| Step07 | 下颌线与投影关键形、画稿和投影关系 |
 
-Step07 使用独立的 `nine_axis_head_physics_agent_model`，在工作台「管线配置 → 环境与模型 → 头部物理制作」设置，也可在 skill 目录的 `.env` 中设置。例如单独试用 `gpt-6.3-astra-medium`，无需改动脸部或头发制作的模型。
+Step06 使用独立的 `nine_axis_head_physics_agent_model`，在工作台「管线配置 → 环境与模型 → 头部物理制作」设置，也可在 skill 目录的 `.env` 中设置。例如单独试用 `gpt-6.3-astra-medium`，无需改动脸部或头发制作的模型。
 
 ```dotenv
 nine_axis_head_physics_agent_model=gpt-6.3-astra-medium
 ```
 
-[头发物理教程](../../../../tutorial/live2d-guidance/formal/头部九轴/03-头发九轴物理.md)中的重点是发根贴合、发身弧长与厚度、不同发绺的先后和回落时的连续性。独立制作从 Step06 当前画稿和三轴结果出发。旧版参数拟合仅用于显式运行迁移脚本。
+[头发物理教程](../../../../tutorial/live2d-guidance/formal/头部九轴/03-头发九轴物理.md)中的重点是发根贴合、发身弧长与厚度、不同发绺的先后和回落时的连续性。独立制作从 Step05 当前画稿和三轴结果出发。旧版参数拟合仅用于显式运行迁移脚本。
 
-Step07 的[原速样片](../knowledge/head-nine-axis/step07_head-physics/references/hair-motion.mp4)依次展示转头慢停、微转、左右换向和俯仰。参考的是相近转幅和速度下，额前与脸侧的行程、长发的展开与余摆。翘梢和软饰在样片中偏静。制作时根据当前角色的自由长度、材质和支撑关系判断各处的表现。样片随知识目录加载，独立于角色的姿势快照和视频生成步骤。
+Step06 的[原速样片](../knowledge/head-nine-axis/step06_head-physics/references/hair-motion.mp4)依次展示转头慢停、微转、左右换向和俯仰。参考的是相近转幅和速度下，额前与脸侧的行程、长发的展开与余摆。翘梢和软饰在样片中偏静。制作时根据当前角色的自由长度、材质和支撑关系判断各处的表现。样片随知识目录加载，独立于角色的姿势快照和视频生成步骤。
 
-Step07 通过 edit_parameter 定义增量通道与绑定，edit_form 在共用变形器上制作整体摆动，在子层上细调局部形态。[edit_physics](../knowledge/shared/tools/edit_physics/description.md) 只编辑原生摆链。静态对照可隔离物理关键形，连续预览始终运行求解器。中断后保留已画的关键形和驱动，交付时检查本地通道均已连接。工作台和导出使用与模型同一步的原生表，切回 Step06 可对照无新增物理的头部运动。
+Step06 通过 edit_parameter 定义增量通道与绑定，edit_form 在共用变形器上制作整体摆动，在子层上细调局部形态。[edit_physics](../knowledge/shared/tools/edit_physics/description.md) 只编辑原生摆链。静态对照可隔离物理关键形，连续预览始终运行求解器。中断后保留已画的关键形和驱动，交付时检查本地通道均已连接。工作台和导出使用与模型同一步的原生表，切回 Step05 可对照无新增物理的头部运动。
 
-Step06 由程序生成。`ParamAngleZ` 的 -30、0、30 分别对应 -15°、0°、15°。工作台允许用独立滑杆歪头，鼠标移动只驱动 X/Y。Z 归零时应与 Step05 的同一姿态完全重合。
+Step05 由程序生成。`ParamAngleZ` 的 -30、0、30 分别对应 -15°、0°、15°。工作台允许用独立滑杆歪头，鼠标移动只驱动 X/Y。Z 归零时应与 Step04 的同一姿态完全重合。
 
-Step08 同一会话分两轮。先核对已有投影的投射关系、受影蒙版和父级运动，补齐随动关键形。再检查头颈近景。由制作 agent 观察转头、俯仰和歪头叠加时的连续画面。对照独显颈层，检查上端既不露空也不从下颌两侧鼓出。补画保持颈圈和肩颈接点，新增脸部线稿和明暗随头运动。左右转头的半程和端点分别开关侧脸、颌底与颈影，合成后消线段不留亮带或硬边。最后一次编辑后需要重新观察。
+Step07 同一会话分两轮。先核对已有投影的投射关系、受影蒙版和父级运动，补齐随动关键形。再检查头颈近景。由制作 agent 观察转头、俯仰和歪头叠加时的连续画面。对照独显颈层，检查上端既不露空也不从下颌两侧鼓出。补画保持颈圈和肩颈接点，新增脸部线稿和明暗随头运动。左右转头的半程和端点分别开关侧脸、颌底与颈影，合成后消线段不留亮带或硬边。最后一次编辑后需要重新观察。
 
 所有模型阶段共享任务根目录的画稿、模型表和关键形。步骤记录保存当前轮次和会话引用。按执行对应的本地 Git 提交查看历史模型。
 
 ## 头发九轴
 
-Step04 从 Step03 接收模型参数，复用 Step03 的脸部二维表。头发继承脸部的 X、Y 参数范围，按发束的转折与遮挡需要选择键位。所有轮次共用一个工作画稿、一组形变器和一个会话。用 `edit_deformer` 建立层级，`fit_form` 拟合，`edit_form` 微调。所有写入都校验本轮权限和上游只读数据。
+Step03 从 Step02 接收模型参数，复用 Step02 的脸部二维表与 `frames/` 参考帧。头发继承脸部的 X、Y 参数范围，按发束的转折与遮挡需要选择键位。所有轮次共用一个工作画稿、一组形变器和一个会话。用 `edit_deformer` 建立层级，`fit_form` 拟合，`edit_form` 微调。所有写入都校验本轮权限和上游只读数据。
 
-左右与上下轮次和 Step03 共用源轮廓提取、SVG 编辑、叠图、拟合与生图通道。头发生图设置为 `nine_axis_head_hair_image_model`，留空继承全局选择。透明目标图只作形变参考。按原视频和原画的遮挡顺序让下层发片伸入上层，检查额角到眼尾的覆盖、发冠接点和新露出发面的原色。斜角轮复用单轴，不提供生图和重建层级工具。
+左右与上下轮次和 Step02 共用源轮廓提取、SVG 编辑、叠图、拟合与生图通道。头发生图设置为 `nine_axis_head_hair_image_model`，留空继承全局选择。透明目标图只作形变参考。按原视频和原画的遮挡顺序让下层发片伸入上层，检查额角到眼尾的覆盖、发冠接点和新露出发面的原色。各轮统一按 `agent.json` 提供完整工具集。
 
 | 轮次 | 可写范围 | 参考与复核 |
 | --- | --- | --- |
-| front、side、back、remaining | Y=0 的 left、right 和本轮允许的绑定 | 按前发、侧发、后发、其余头发逐步加入。后发轮起可协调整体。用正面、左转帧与可用的原视频复核两侧端点和半程 |
-| up、down | 整头发各自的单个姿势 | 依次复用 Step02 的 up.png、down.png。沿用左右轮的层级与绑定 |
+| front、side、back、remaining | Y=0 的 left、right 和本轮允许的绑定 | 按前发、侧发、后发、其余头发逐步加入。后发轮起可协调整体。用正面、原视频及按需抽取的参考帧复核两侧端点和半程 |
+| up、down | 整头发各自的单个姿势 | 观看 `videos/up.mp4`、`videos/down.mp4` 并按需抽帧对照。沿用左右轮的层级与绑定 |
 | xy | 一轮完成 left-up、right-up、left-down、right-down | 对照已完成的脸耳和四个单轴，复核九宫格与斜角过渡，不另生成视频 |
 
 七轮使用同一制作会话，按工作单元验收。投影在投射者和接收面都就绪后加入。

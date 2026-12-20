@@ -26,8 +26,8 @@ async function setImages(directory: string, enabled: boolean, step = 'raster-lay
 
 test('nine-axis steps use their own agent.json while sharing a model slot', async t => {
   const knowledge = await temporaryKnowledge(t);
-  const entries = [['step02_frames', ['nine_axis_view_frames']], ['step03_angles', ['nine_axis_head']],
-    ['step08_jaw-line', ['nine_axis_head_jaw']], ['step04_hair',['nine_axis_head_hair']], ['step05_head-accessories',['nine_axis_head_accessories']]] as const;
+  const entries = [['step02_angles', ['nine_axis_head']],
+    ['step07_jaw-line', ['nine_axis_head_jaw']], ['step03_hair',['nine_axis_head_hair']], ['step04_head-accessories',['nine_axis_head_accessories']]] as const;
   for (const [directory] of entries) await setImages(knowledge, false, 'head-nine-axis/' + directory);
   for (const [directory, identities] of entries) {
     await setImages(knowledge, true, 'head-nine-axis/' + directory);
@@ -92,7 +92,6 @@ for (const model of ['codex-native', 'gpt-image-2.5-flare', 'gemini-nano-banana-
     const session = agents.createSession();
     try {
       await session.run({ step: 'raster_step02', name: 'declared', prompt: 'done' });
-      await session.run({ step: 'raster_step02', name: 'restricted', prompt: 'done', onlyTools: ['krita'] });
       await setImages(knowledge, false); // settings deliberately retain the old model selection.
       assert.equal(imageGenerationTool(settings, 'raster_step02', knowledge), undefined);
       await session.run({ step: 'raster_step02', name: 'manual', prompt: 'done', imageGeneration: true,

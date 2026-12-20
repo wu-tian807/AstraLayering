@@ -1,5 +1,5 @@
 import { seedModel, mockRequest } from '../../shared/tests/managed-task.ts';
-import { videoFiles, frameFiles } from '../../shared/step-deliveries.ts';
+import { videoFiles } from '../../shared/step-deliveries.ts';
 import { rounds } from './head-fixture.ts';
 import { realpath } from 'node:fs/promises';
 import { fixturePose } from '../../body-nine-axis/tests/pose-fixture.ts';
@@ -32,13 +32,13 @@ import { headPhysicsStep, headRollStep, headHairStep } from '../../shared/nine-a
 import { readStep } from '../../shared/step-chain.ts';
 import { readRig } from '../../shared/tools/rig-context.ts';
 import { angleModelStep } from '../angles-step.ts';
-import { initialAngleSnapshot, xyBinding, writeFrameSelection } from './head-fixture.ts';
+import { initialAngleSnapshot, xyBinding, writeVideoFixtures } from './head-fixture.ts';
 import { hairRounds } from '../hair-progress.ts';
 import { runWorkflow as startHead } from '../run.ts';
 import { runWorkflow as startBody } from '../../body-nine-axis/run.ts';
 import { bodyZposStep, bodyXposStep, nativeBodyFiles, bodyVtubeStep, bodyShadingStep, bodyPhysicsStep, bodyVerticalStep, bodyTurnStep, bodyTiltStep } from '../../shared/body-nine-axis.ts';
 
-test('native hair continues the same seven-round snapshot after interruption without requiring legacy jaw or rewriting Step03', async t => {
+test('native hair continues the same seven-round snapshot after interruption without requiring legacy jaw or rewriting Step02', async t => {
   const root = await realpath(await mkdtemp(join(tmpdir(), 'astra-native-hair-')));
   t.after(() => rm(root, { recursive: true, force: true }));
   const taskRoot = join(root, 'case'), nine = join(taskRoot, 'nine-axis');
@@ -66,14 +66,11 @@ test('native hair continues the same seven-round snapshot after interruption wit
       CurveCount: 1, TotalSegmentCount: 2, TotalPointCount: 3, UserDataCount: 0, TotalUserDataSize: 0 },
       Curves: [{ Target: 'Parameter', Id: 'ParamAngleY', Segments: [0, 0, 0, .5, -10, 0, 1, 0] }] }]]),
   });
-  await writeFrameSelection(nine, png);
-  await mkdir(join(taskRoot, 'videos'));
-  for (const file of videoFiles) await writeFile(join(taskRoot, file), file.endsWith('.json') ? '{}' : 'video');
+  await writeVideoFixtures(taskRoot, png);
   const document = (label: string) => JSON.stringify({ version: 2, shadows: [], excluded: [label] });
   await writeFile(join(taskRoot, 'shadows.json'), document('original'));
   const manager = await seedModel(t, taskRoot);
   await manager.seed('nine-axis', videoFiles, 'step01_video');
-  await manager.seed('nine-axis', await frameFiles(taskRoot), 'step02_frames');
   const runWorkflow = (...args: Parameters<typeof startHead>) => manager.run(() => startHead(...args));
   const runBody = (...args: Parameters<typeof startBody>) => manager.run(() => startBody(...args));
   const progress = () => rounds(manager, headHairStep, hairRounds);
@@ -86,21 +83,19 @@ test('native hair continues the same seven-round snapshot after interruption wit
     assert.equal((await readStep(join(nine, angleModelStep))).status, 'completed');
     const state = await progress();
     const yaw = state.completed.length < 4;
-    assert.equal(task.tools?.some(tool => tool.name === 'edit_deformer'), yaw);
-    const single = state.next !== 'xy';
-    for (const name of ['trace_alpha_contour', 'edit_contour_svg', 'preview_svg']) {
-      assert.equal(task.tools?.some(tool => tool.name === name), single);
+    for (const name of ['edit_deformer', 'extract_video_frame', 'trace_alpha_contour', 'edit_contour_svg', 'preview_svg']) {
+      assert.ok(task.tools?.some(tool => tool.name === name), name);
     }
-    assert.equal(!!task.onImageSaved, single);
-    assert.equal(task.onlyTools?.includes('imagegen') ?? true, single);
+    assert.ok(task.onImageSaved);
     assert.ok(!task.tools?.some(tool => tool.name === 'edit_shadows'));
     for (const name of ['view_rig', 'view_bitmap', 'inspect_paramaters', 'inspect_rig', 'edit_form', 'fit_form', 'krita']) {
       assert.ok(task.tools?.some(tool => tool.name === name));
     }
     for (const input of [
       join(taskRoot, 'videos', 'upper-body.png'),
-      ...yaw ? [join(taskRoot, 'videos', 'left.mp4'), join(taskRoot, 'frames', 'left.png')]
-        : state.next === 'xy' ? [] : [join(taskRoot, 'frames', state.next + '.png')], join(hair, 'character.kra'),
+      join(taskRoot, 'frames'),
+      ...yaw ? [join(taskRoot, 'videos', 'left.mp4')]
+        : state.next === 'xy' ? [] : [join(taskRoot, 'videos', state.next + '.mp4')], join(hair, 'character.kra'),
     ]) assert.ok(task.prompt.includes(input), `Missing hair round path: ${input}`);
     assert.doesNotMatch(task.prompt, /\{uri:/);
     if (state.next === 'side' && interrupt) throw Error('fixture interruption');
@@ -125,10 +120,10 @@ test('native hair continues the same seven-round snapshot after interruption wit
       const path = task.tools!.find(tool => tool.name === 'edit_contour_svg')!;
       const fit = task.tools!.find(tool => tool.name === 'fit_form')!;
       await trace.execute({ layerUuid: ids[1], outputSvg: 'source.svg', space: 'view' }, signal);
-      await path.execute({ path: 'target.svg', add: [{ d: 'M0 0H30V32H0Z' }], preview: 'edge' }, signal);
+      await path.execute({ path: 'target.svg', add: [{ d: 'M0 0H30V32H0Z' }], preview: 'edge', reference: join(taskRoot, 'videos/upper-body.png') }, signal);
       const args = {
         source: 'hair-xy', pose: 'left', targetId: ids[1], params: { ParamAngleX: -30, ParamAngleY: 0 },
-        reference: { path: join(taskRoot, 'frames/left.png'), bounds: [0, 0, 32, 32] },
+        reference: { path: join(taskRoot, 'videos/upper-body.png'), bounds: [0, 0, 32, 32] },
         completion: { part: ids[1], sourceSvg: 'source.svg', targetSvg: 'target.svg' },
         anchors: [[0, 0], [32, 0], [32, 32], [0, 32]].map(([x, y], i) =>
           ({ id: 'a' + i, source: [x, y], target: [x === 32 ? 30 : x, y] })),
@@ -187,14 +182,14 @@ test('native hair continues the same seven-round snapshot after interruption wit
   assert.deepEqual(exported.rig!.vtube, undefined);
   assert.ok(exported.rig!.animations?.has(animation));
   assert.equal(await readFile(join(model, 'forms/head-xy.json'), 'utf8'), xBefore);
-  assert.equal((await readStep(join(nine, 'step08_jaw-line'))).status, 'absent');
+  assert.equal((await readStep(join(nine, 'step07_jaw-line'))).status, 'absent');
   await runWorkflow(options, dependencies);
   assert.equal(called.length, 7);
   const original = JSON.parse(await readFile(join(hair, 'forms/hair-xy.json'), 'utf8'));
   const hairCommit = await manager.history.head();
   await t.test('accessories and jaw update the root model and keep committed artwork across interruptions', async headTest => {
     await ensureFFmpeg({ signal: headTest.signal });
-    const accessories = 'step05_head-accessories', jaw = 'step08_jaw-line';
+    const accessories = 'step04_head-accessories', jaw = 'step07_jaw-line';
     const masks = taskRoot;
     await mkdir(masks, { recursive: true });
     const previous = await readFile(join(hair, 'character.kra'));
@@ -204,10 +199,11 @@ test('native hair continues the same seven-round snapshot after interruption wit
       if (task.step === 'nine_axis_head_accessories' && task.resumeContext) {
         accessoryDepthCalls++;
         assert.equal(task.name, '头部强纵深立体件');
-        assert.ok(task.prompt.includes(join(taskRoot, 'frames/up.png')));
-        assert.ok(task.prompt.includes(join(taskRoot, 'frames/down.png')));
+        assert.ok(task.prompt.includes(join(taskRoot, 'videos/up.mp4')));
+        assert.ok(task.prompt.includes(join(taskRoot, 'videos/down.mp4')));
         assert.doesNotMatch(task.prompt, /\{(?:uri|reference):/);
         assert.equal(task.tools?.some(tool => tool.name === 'trace_alpha_contour'), true);
+        assert.equal(task.tools?.some(tool => tool.name === 'extract_video_frame'), true);
         if (accessoryDepthCalls === 1) throw Error('interrupted accessory depth');
         // Zero-edit delivery in depth round when no deep head objects exist.
         return { text: '无强纵深头部物件，保持原模型交付', threadId: task.step, images: [], harness: 'codex' as const };
@@ -224,7 +220,7 @@ test('native hair continues the same seven-round snapshot after interruption wit
         const { groups } = JSON.parse(item.text);
         assert.equal(groups[0].downstream.ParamFringe.targets[0].id, 'FringeWarp');
         const preview = await tools.get('view_rig')!.execute({
-          isolate: true, size: 128, frames: [{ params: { ParamFringe: 16 } }],
+          physics: false, size: 128, frames: [{ params: { ParamFringe: 16 } }],
         }, signal);
         assert.equal(preview.contentItems[1].type, 'inputImage');
         await writeFile(join(taskRoot, 'shadows.json'), document('mounted'));
@@ -240,9 +236,10 @@ test('native hair continues the same seven-round snapshot after interruption wit
       }
       if (first) {
         assert.equal(task.name, '头部贴合与随动件');
-        assert.ok(task.prompt.includes(join(taskRoot, 'frames/left.png')));
-        assert.ok(task.prompt.includes(join(taskRoot, 'frames/up.png')));
-        assert.ok(task.prompt.includes(join(taskRoot, 'frames/down.png')));
+        assert.ok(task.prompt.includes(join(taskRoot, 'frames')));
+        assert.ok(task.prompt.includes(join(taskRoot, 'videos/left.mp4')));
+        assert.ok(task.prompt.includes(join(taskRoot, 'videos/up.mp4')));
+        assert.ok(task.prompt.includes(join(taskRoot, 'videos/down.mp4')));
       }
       const kra = join(dir, 'character.kra');
       if (calls <= 3) assert.ok(task.prompt.includes(kra));
@@ -421,8 +418,8 @@ test('native hair continues the same seven-round snapshot after interruption wit
       const view = tools.get('view_rig')!;
       const key = { params: { ParamFringe: 16 } };
       await assert.rejects(view.execute({ frames: [key] }, signal), /Invalid input/);
-      await assert.rejects(view.execute({ isolate: true, frames: [{ time: 0, ...key }] }, signal), /static params/);
-      const isolated = await view.execute({ isolate: true, size: 128, frames: [key] }, signal);
+      await assert.rejects(view.execute({ physics: false, frames: [{ time: 0, ...key }] }, signal), /static params/);
+      const isolated = await view.execute({ physics: false, size: 128, frames: [key] }, signal);
       assert.equal(isolated.contentItems[1].type, 'inputImage');
       const result = await view.execute({ size: 128, frames: [
         { time: 0, params: {} }, { time: .15, params: { ParamAngleX: 22 } },
@@ -484,8 +481,8 @@ test('native hair continues the same seven-round snapshot after interruption wit
     assert.equal(stream.outputs[0].reflect, true);
     assert.equal(stream.outputs[0].vertexIndex, 5);
     assert.equal(dynamic.parameters.bindings.filter(b => b.source === 'head-physics').length, 3);
-    assert.throws(() => planPreview(dynamic, [{ params: { ParamFringe: 16 } }], {}, { isolate: true }), /static params/);
-    assert.throws(() => planPreview(dynamic, [{ signals: {} }], { editablePhysics: 'head-physics' }, { isolate: true }), /static params/);
+    assert.equal(planPreview(dynamic, [{ params: { ParamFringe: 16 } }], {}, { physics: false }).frames.length, 1);
+    assert.throws(() => planPreview(dynamic, [{ signals: {} }], {}, { physics: false }), /static params/);
     const { frames } = planPreview(dynamic, [{ time: 0, params: {} },
       { time: .15, params: { ParamAngleX: 22 } }, { time: .3, params: { ParamAngleX: 0 } }]);
     const motion = [frames[0], frames[9], frames[18], frames.at(-1)!];
@@ -804,7 +801,6 @@ test('native hair continues the same seven-round snapshot after interruption wit
       let shadeTurns = 0;
       const shading = { rig: { exporter: bodyExporter }, agents: { async run(task: AgentTask) {
         assert.equal(task.step, 'body_nine_axis_shading');
-        assert.equal(task.shell, true);
         const tools = new Map(task.tools!.map(tool => [tool.name, tool]));
         for (const tool of ['krita', 'edit_shadows', 'inspect_physics', 'edit_deformer', 'view_bitmap', 'view_rig', 'edit_form', 'fit_form']) assert.ok(tools.has(tool));
         assert.ok(!tools.has('edit_physics'));

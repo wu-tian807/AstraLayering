@@ -13,7 +13,7 @@ test('flow preview retains the right edge, manual zoom and a middle position acr
     const root = await mkdtemp(join(tmpdir(), 'flow-viewport-'));
     t.after(() => rm(root, { recursive: true, force: true }));
     const task = join(root,'case');
-    const work = await recordStep(task, 'nine-axis/step08_jaw-line', 'completed', {name:'jaw'});
+    const work = await recordStep(task, 'nine-axis/step07_jaw-line', 'completed', {name:'jaw'});
     const workspace = join(task, work.workspace);
     await mkdir(workspace, {recursive:true});
     const { url: origin } = await startWorkbench(t, { defaultDir: root, settingsPath: join(root, 'settings.json') });
@@ -49,7 +49,7 @@ test('flow preview retains the right edge, manual zoom and a middle position acr
     await viewport.evaluate(element => { element.scrollLeft = element.scrollWidth; });
     const refresh = async (number: number) => {
       await writeFile(join(workspace, `poll-${number}.md`), 'saved research');
-      await page.locator(`[data-details="process:6:step08_jaw-line"] [data-asset$="/poll-${number}.md"]`).waitFor({ state: 'attached' });
+      await page.locator(`[data-details="process:6:step07_jaw-line"] [data-asset$="/poll-${number}.md"]`).waitFor({ state: 'attached' });
       await page.waitForTimeout(100);
       assert.equal(await page.locator('#zoom-label').textContent(), '90%');
     };
@@ -111,7 +111,7 @@ test('the shadow and lighting branches share one card width while model stages r
   const root = await mkdtemp(join(tmpdir(), 'flow-columns-'));
   t.after(() => rm(root, { recursive: true, force: true }));
   const task = join(root, 'case');
-  for (const step of ['normal-depth/step01_normal-depth', 'nine-axis/step03_angles',
+  for (const step of ['normal-depth/step01_normal-depth', 'nine-axis/step02_angles',
     'body-nine-axis/step01_body-x', 'facial-rig/step06_eyes', 'default-motion/step01_plan']) {
     await recordStep(task, step, 'interrupted');
   }
@@ -163,8 +163,8 @@ test('Step03 shows one card with four progress rows and direct outputs', { timeo
   t.after(() => rm(root, { recursive: true, force: true }));
   const task = join(root,'case');
   await putFile(task, 'deformers.json', {});
-  await recordStep(task,'nine-axis/step03_angles','interrupted',{units:[{id:'left',state:'completed'}]});
-  const hair = await recordStep(task,'nine-axis/step04_hair','interrupted',{units:[{id:'front',state:'completed'}]});
+  await recordStep(task,'nine-axis/step02_angles','interrupted',{units:[{id:'left',state:'completed'}]});
+  const hair = await recordStep(task,'nine-axis/step03_hair','interrupted',{units:[{id:'front',state:'completed'}]});
   const { url: origin } = await startWorkbench(t, { defaultDir: root, settingsPath: join(root, 'settings.json') });
   const page = await openPage(t, { viewport: { width: 1000, height: 850 } });
   if (!page) return;
@@ -173,14 +173,14 @@ test('Step03 shows one card with four progress rows and direct outputs', { timeo
   await page.route('**/api/version', route => route.fulfill({ json: { label: 'test' } }));
   await page.route('**/api/studio/project?*', route => route.fulfill({ json: { rig: { available: false }, rigSteps: [] } }));
   await page.goto(`${origin}/?name=case&page=preview&stage=6`);
-  const card = page.locator('[data-node="6:step03_angles"]'); await card.waitFor();
+  const card = page.locator('[data-node="6:step02_angles"]'); await card.waitFor();
   const section = page.locator('[data-section="6"]');
   const plan = section.locator('.preview-step-plan');
   const count = (steps: ProgressStep[]): number => steps.reduce((sum, step) => sum + 1 + count(step.children), 0);
   const currentPlan = sectionSteps[6];
   const steps = await plan.locator('[data-step]').evaluateAll(nodes => nodes.map(node => node.getAttribute('data-step')));
   assert.equal(steps.length, count(currentPlan));
-  assert.equal(steps[steps.indexOf('6:step03_angles') + 1], '6:step04_hair');
+  assert.equal(steps[steps.indexOf('6:step02_angles') + 1], '6:step03_hair');
   const sizes = await page.evaluate(() => {
     const common = document.querySelector('[data-node="0:initial"]') as HTMLElement;
     const nine = document.querySelector('[data-node="6:step01_video"]') as HTMLElement;
@@ -188,10 +188,10 @@ test('Step03 shows one card with four progress rows and direct outputs', { timeo
   });
   assert.deepEqual(sizes.nine, sizes.common, 'pending nine-axis cards use the existing card geometry');
   assert.equal(await plan.locator('[data-step="6:step01_preparation"]').count(), 0);
-  assert.equal(await plan.locator('[data-step="6:step03_angles/model/left"]').count(), 0);
-  assert.equal(await plan.locator('[data-step="6:step03_angles/model"]').count(), 0);
-  assert.equal(await plan.locator('[data-step="6:step03_angles/video"]').count(), 0);
-  assert.equal(await plan.locator('[data-step="6:step05_head-accessories"]').count(), 1);
+  assert.equal(await plan.locator('[data-step="6:step02_angles/model/left"]').count(), 0);
+  assert.equal(await plan.locator('[data-step="6:step02_angles/model"]').count(), 0);
+  assert.equal(await plan.locator('[data-step="6:step02_angles/video"]').count(), 0);
+  assert.equal(await plan.locator('[data-step="6:step04_head-accessories"]').count(), 1);
   const pendingToggle = section.locator('[data-step-toggle="6:step01_video"]');
   await pendingToggle.click();
   assert.equal(await pendingToggle.getAttribute('aria-expanded'), 'false');
@@ -199,7 +199,7 @@ test('Step03 shows one card with four progress rows and direct outputs', { timeo
   await pendingToggle.click();
   assert.equal(await pendingToggle.getAttribute('aria-expanded'), 'true');
   await page.locator('.flow-scroll').evaluate(element => {
-    const node = element.querySelector('[data-node="6:step03_angles"]')!;
+    const node = element.querySelector('[data-node="6:step02_angles"]')!;
     element.scrollLeft += node.getBoundingClientRect().left - element.getBoundingClientRect().left - 20;
   });
   assert.equal(await card.locator('.step-node').count(), 0);
@@ -215,7 +215,7 @@ test('Step03 shows one card with four progress rows and direct outputs', { timeo
   assert.equal(await page.locator('.output-inspector .artifact-text').textContent(), '{}');
   await page.locator('[data-action="close-inspector"]').click();
   assert.equal(await card.locator('.nine-task-title').evaluateAll(elements => elements.some(element => element.scrollWidth > element.clientWidth + 1)), false);
-  const hairCard = page.locator('[data-node="6:step04_hair"]');
+  const hairCard = page.locator('[data-node="6:step03_hair"]');
   assert.equal(await hairCard.locator('[data-hair-round]').count(), 7);
   for (const id of ['up', 'down', 'xy']) {
     assert.equal(await hairCard.locator(`[data-hair-round="${id}"].pending`).count(), 1);
@@ -224,7 +224,7 @@ test('Step03 shows one card with four progress rows and direct outputs', { timeo
   assert.equal(await hairCard.locator('[data-hair-round="side"].pending').count(), 1);
   assert.equal(await hairCard.locator('.nine-task-group > .step-activity').count(), 1);
   assert.equal(await hairCard.locator('[data-node]').count(), 0, 'rounds are not executable children');
-  const accessoriesCard = page.locator('[data-node="6:step05_head-accessories"]');
+  const accessoriesCard = page.locator('[data-node="6:step04_head-accessories"]');
   assert.equal(await accessoriesCard.locator('button[data-asset="deformers.json"]').count(), 0);
   hair.execution.units.push({id:'side', state:'completed'});
   await hair.save();
@@ -233,7 +233,7 @@ test('Step03 shows one card with four progress rows and direct outputs', { timeo
   assert.equal(await hairCard.locator('[data-hair-round="back"].pending').count(), 1);
   assert.equal(await page.locator('[data-section="6"] a[href*="studio?"]').count(), 1);
   const cause = '请先在全局设置中选择 Krita';
-  await page.route('**/api/studio/project?*', route => route.fulfill({ json: { rig: { available: true, stepDir: 'nine-axis/step03_angles', version: '1' }, rigSteps: ['nine-axis/step03_angles'] } }));
+  await page.route('**/api/studio/project?*', route => route.fulfill({ json: { rig: { available: true, stepDir: 'nine-axis/step02_angles', version: '1' }, rigSteps: ['nine-axis/step02_angles'] } }));
   await page.route('**/api/studio/rig/snapshot?*', route => route.fulfill({ status: 400, json: { error: cause } }));
   await page.locator('[data-head-status]').filter({ hasText: cause }).waitFor({ timeout: 8000 });
   assert.equal(await page.locator('[data-head-preview] canvas').isVisible(), false);

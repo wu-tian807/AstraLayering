@@ -120,7 +120,7 @@ export function createFunctionToolSession(options: AgentOptions, resumeThreadId?
   let lines: ReturnType<typeof createInterface> | undefined;
   let reader: Promise<void> | undefined;
   let threadId: string | undefined, cwd: string | undefined, toolDefinitions: string | undefined;
-  let imageGeneration: boolean | undefined, shell: boolean | undefined;
+  let imageGeneration: boolean | undefined;
   let nextId = 0, closed = false, busy = false, stderr = '';
   let activeTurnId: string | undefined;
   let startRequestId: number | undefined;
@@ -472,13 +472,12 @@ export function createFunctionToolSession(options: AgentOptions, resumeThreadId?
       if (enableImageGeneration && task.step && environment.stepImages[task.step] === 'codex-native') {
         validateImageSelection(environment, task.step, { harness: 'codex', model: selectedModel.model });
       }
-      const enableShell = task.shell ?? true;
-      if (threadId && (cwd !== workingDirectory || imageGeneration !== enableImageGeneration || shell !== enableShell ||
+      if (threadId && (cwd !== workingDirectory || imageGeneration !== enableImageGeneration ||
           toolDefinitions !== JSON.stringify(definitions))) {
-        throw new Error('延续会话不能改变工作目录、工具定义、shell 或生图开关');
+        throw new Error('延续会话不能改变工作目录、工具定义或生图开关');
       }
       cwd = workingDirectory; toolDefinitions = JSON.stringify(definitions);
-      imageGeneration = enableImageGeneration; shell = enableShell;
+      imageGeneration = enableImageGeneration;
       busy = true;
       const timeoutMs = task.timeoutMs;
       const signal = AbortSignal.any([closing.signal, ...(externalSignal ? [externalSignal]
@@ -491,7 +490,7 @@ export function createFunctionToolSession(options: AgentOptions, resumeThreadId?
         // otherwise a dotted features.image_generation=true may win by key order.
         config: flattenConfig({ ...overrides, ...productionCodexConfig, model_reasoning_effort: selectedModel.effort, web_search: 'disabled',
           ...(options.baseUrl ? { openai_base_url: options.baseUrl } : {}),
-          features: { image_generation: imageGeneration, shell_tool: shell, unified_exec: shell, multi_agent: false } }),
+          features: { image_generation: imageGeneration, shell_tool: true, unified_exec: true, multi_agent: false } }),
         dynamicTools: definitions,
       };
       const input: Record<string, unknown>[] = [{ type: 'text', text: workspacePrompt(task.prompt, paths), text_elements: [] }];

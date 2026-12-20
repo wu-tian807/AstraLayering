@@ -142,7 +142,7 @@ export async function runWorkflow(options: BodyNineAxisOptions, dependencies: Bo
       const guides = id === bodyTurnStep || id === bodyTiltStep ? [createBodyGuideTool(context)]
         : id === bodyXposStep ? [createStepGuideTool(context)] : [];
       const tools = knowledge.tools('main', [...specific, ...guides, createInspectRigTool(context),
-        createInspectParametersTool(context), createViewRigTool(context, { editablePhysics: id === bodyPhysicsStep || id === bodyShadingStep }),
+        createInspectParametersTool(context), createViewRigTool(context),
         ...(id === bodyVtubeStep ? [createEditVTubeTool(context), createInspectPhysicsTool(context)]
           : [createEditParameterTool(context), createEditFormTool(context), createEditDeformerTool(context)]),
         ...(knowledge.toolNames('main').includes('view_bitmap') ? [createBitmapTool(directory, join(output, 'observations'))] : [])]);
@@ -159,7 +159,7 @@ export async function runWorkflow(options: BodyNineAxisOptions, dependencies: Bo
               + rounds.slice(0, rounds.indexOf(round)).map(r => physicsTitles[r.id]).join('、') + '。沿用当前模型，继续本轮。'
             : prompt(plan.rounds[0]);
           await runModelTurn(runner, { step: role, name: title, cwd: directory, outputDirectory: output,
-            tools, prompt: prompt(round), shell: id === bodyShadingStep, resumeContext },
+            tools, prompt: prompt(round), resumeContext },
           () => verify(last), options.signal, round.id);
         },
         async commit() {},

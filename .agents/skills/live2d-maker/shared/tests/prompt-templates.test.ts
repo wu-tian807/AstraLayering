@@ -85,7 +85,7 @@ test('启动检查固定引用、专项先验文件和声明的工具',async t=>
     await writeFile(prior,original);
   }
 
-  const groupPrompt=join(root,'head-nine-axis/step03_angles/prompts/groups/fixture/nested/extra.md');
+  const groupPrompt=join(root,'head-nine-axis/step02_angles/prompts/groups/fixture/nested/extra.md');
   await mkdir(dirname(groupPrompt),{recursive:true});
   await writeFile(groupPrompt,'{reference:missing-group.png}');
   assert.throws(()=>checkKnowledge(root),/reference:missing-group\.png/);
@@ -113,9 +113,9 @@ test('启动检查固定引用、专项先验文件和声明的工具',async t=>
 
 test('只接受已登记且位于 main.then 末尾的可重复轮次',async t=>{
   const root=await temporaryKnowledge(t);
-  const hair=stepKnowledge('nine-axis','step04_hair',root);
+  const hair=stepKnowledge('nine-axis','step03_hair',root);
   const agentPath=join(hair.directory,'agent.json');
-  const config=JSON.parse(await readFile(join(defaultKnowledgeDirectory,'head-nine-axis/step04_hair/agent.json'),'utf8'));
+  const config=JSON.parse(await readFile(join(defaultKnowledgeDirectory,'head-nine-axis/step03_hair/agent.json'),'utf8'));
   const originalRounds=config.main.then;
   await mkdir(hair.directory,{recursive:true});
   const write=(then: unknown[])=>writeFile(agentPath,JSON.stringify({main:{...config.main,then}}));

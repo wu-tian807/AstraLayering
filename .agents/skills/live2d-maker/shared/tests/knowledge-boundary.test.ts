@@ -16,7 +16,7 @@ async function fixture(t: any) {
   const put=async(path:string,text:string)=>{await mkdir(dirname(path),{recursive:true});await writeFile(path,text);};
   const prior=async(name:string)=>{
     const directory=join(root,name);
-    await put(join(directory,'head-nine-axis/step02_frames/agent.json'),JSON.stringify({main:{initial:['shared/prompts/main.md'],tools:['view_bitmap']}}));
+    await put(join(directory,'head-nine-axis/step02_angles/agent.json'),JSON.stringify({main:{initial:['shared/prompts/main.md'],tools:['view_bitmap']}}));
     await put(join(directory,'shared/prompts/main.md'),name+' {shared_reference:x.png}');
     await put(join(directory,'shared/prompts/runtime/agent-turn.md'),name);
     return directory;
@@ -26,7 +26,7 @@ async function fixture(t: any) {
 
 test('same-process calls retain their own knowledge handles and asynchronous runtime reads',async t=>{
   const f=await fixture(t),a=await f.prior('A'),b=await f.prior('B');
-  useKnowledge(a);const handle=stepKnowledge('nine-axis','step02_frames');
+  useKnowledge(a);const handle=stepKnowledge('nine-axis','step02_angles');
   const pending=(async()=>{await delay(10);return runtimePrompt('agent-turn');})();
   useKnowledge(b);
   assert.equal(runtimePrompt('agent-turn'),'B');
@@ -36,9 +36,9 @@ test('same-process calls retain their own knowledge handles and asynchronous run
 
 test('declared handlers are required while native imagegen remains an adapter capability',async t=>{
   const f=await fixture(t),root=await f.prior('A');useKnowledge(root);
-  const knowledge=stepKnowledge('nine-axis','step02_frames');
+  const knowledge=stepKnowledge('nine-axis','step02_angles');
   assert.throws(()=>knowledge.tools('main',[]),Error);
-  await f.put(join(root,'head-nine-axis/step02_frames/agent.json'),JSON.stringify({main:{initial:['shared/prompts/main.md'],tools:['imagegen']}}));
+  await f.put(join(root,'head-nine-axis/step02_angles/agent.json'),JSON.stringify({main:{initial:['shared/prompts/main.md'],tools:['imagegen']}}));
   assert.deepEqual(knowledge.tools('main',[]),[]);
 });
 
@@ -98,27 +98,27 @@ test('a reviewer has only initial prompts while its repair can declare separate 
 test('head knowledge uses the explicit namespace, resolves its shared prompts and orders tool overrides', async t => {
   const f = await fixture(t), root = join(f.root, 'head-priors'); useKnowledge(root);
   const agent = JSON.stringify({ main: { initial: ['head-nine-axis/prompts/common.md', 'prompts/main.md'], tools: ['view_bitmap'] } });
-  await f.put(join(root, 'nine-axis/step02_frames/agent.json'), agent);
-  assert.throws(() => stepKnowledge('nine-axis', 'step02_frames').render('main', {}), Error);
-  await f.put(join(root, 'head-nine-axis/step02_frames/agent.json'), agent);
+  await f.put(join(root, 'nine-axis/step02_angles/agent.json'), agent);
+  assert.throws(() => stepKnowledge('nine-axis', 'step02_angles').render('main', {}), Error);
+  await f.put(join(root, 'head-nine-axis/step02_angles/agent.json'), agent);
   await f.put(join(root, 'head-nine-axis/prompts/common.md'), 'head common\n');
-  await f.put(join(root, 'head-nine-axis/step02_frames/prompts/main.md'), 'frame task');
-  const step = stepKnowledge('nine-axis', 'step02_frames');
-  assert.equal(step.render('main', {}), 'head common\nframe task');
-  assert.equal(renderKnowledge('{reference:step02_frames/references/source.png}', {}, { section: 'nine-axis' }), join(root, 'head-nine-axis/step02_frames/references/source.png'));
+  await f.put(join(root, 'head-nine-axis/step02_angles/prompts/main.md'), 'angle task');
+  const step = stepKnowledge('nine-axis', 'step02_angles');
+  assert.equal(step.render('main', {}), 'head common\nangle task');
+  assert.equal(renderKnowledge('{reference:step02_angles/references/source.png}', {}, { section: 'nine-axis' }), join(root, 'head-nine-axis/step02_angles/references/source.png'));
   const provided = [{ ...toolDefinition('view_bitmap'), description: 'provided fallback', execute: async () => textResult('') }];
   await f.put(join(root, 'shared/tools/view_bitmap/description.md'), 'common tool');
   assert.equal(step.tools('main', provided)[0].description, 'common tool');
   await f.put(join(root, 'head-nine-axis/tools/view_bitmap/description.md'), 'head tool');
   assert.equal(step.tools('main', provided)[0].description, 'head tool');
-  await f.put(join(root, 'head-nine-axis/step02_frames/tools/view_bitmap/description.md'), 'step tool');
+  await f.put(join(root, 'head-nine-axis/step02_angles/tools/view_bitmap/description.md'), 'step tool');
   assert.equal(step.tools('main', provided)[0].description, 'step tool');
 });
 
 test('knowledge startup requires the Step03 full-table prompt and ignores retired corner steps', async t => {
   const root = await temporaryKnowledge(t);
   checkKnowledge(root);
-  const step = stepKnowledge('nine-axis', 'step03_angles', root);
+  const step = stepKnowledge('nine-axis', 'step02_angles', root);
   const round = step.rounds('main').find(round => round.id === 'xy');
   assert.ok(round);
   const [prompt] = step.files('main', undefined, round);
@@ -131,11 +131,11 @@ test('head modeling loads each round prompt and the same shared instructions for
   const path = join(defaultKnowledgeDirectory, 'head-nine-axis/tools', name, 'description.md');
   assert.ok((await readFile(path, 'utf8')).trim());
   await assert.rejects(readFile(join(defaultKnowledgeDirectory, 'shared/tools', name, 'description.md')), { code: 'ENOENT' });
-  for (const step of ['step03_angles', 'step04_hair', 'step05_head-accessories', 'step08_jaw-line']) {
+  for (const step of ['step02_angles', 'step03_hair', 'step04_head-accessories', 'step07_jaw-line']) {
     const knowledge = stepKnowledge('nine-axis', step);
     for (const round of knowledge.rounds('main')) {
       const files = knowledge.files('main', undefined, round);
-      if (step === 'step04_hair') {
+      if (step === 'step03_hair') {
         const common = ['up', 'down', 'xy'].includes(round.id) ? '整头发共用.md' : '左右转头共用.md';
         assert.ok(files.includes(join(knowledge.directory, 'prompts', common)));
         assert.equal(files.includes(join(knowledge.directory, 'prompts', '轮廓与搭接.md')), round.id !== 'xy');

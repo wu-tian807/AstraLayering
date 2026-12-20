@@ -44,18 +44,16 @@ async function fixture(t: TestContext) {
   return { directory, reference, path, observationDirectory, tool: createSvgPreviewTool({ directory, reference, canvas, observationDirectory }) };
 }
 
-test('九轴复用 SVG 预览时，同画布参考保持原坐标、局部矢量边缘和输入文件', async t => {
+test('同画布参考保持原坐标、局部矢量边缘和输入文件，并保留统一固定参数表', async t => {
   const f = await fixture(t);
   const source = await readFile(f.path), originalReference = await readFile(f.reference);
   const supplied = join(f.directory, 'source-face.png');
   await sharp({ create: { ...canvas, channels: 4, background: '#00ff00' } }).png().toFile(supplied);
   const suppliedBytes = await readFile(supplied);
-  const tool = createSvgPreviewTool({ ...f, canvas, referenceAlignment: 'canvas', comparisonModes: ['edge'] });
+  const tool = createSvgPreviewTool({ ...f, canvas });
   const properties = tool.inputSchema.properties as Record<string, { enum?: string[]; description?: string }>;
-  assert.ok(properties.reference); assert.ok(!properties.referenceRegion); assert.ok(!properties.referenceOffset);
-  assert.deepEqual(properties.mode.enum, ['svg', 'edge']);
-  assert.ok(!properties.mode.description?.includes('blend'));
-  await assert.rejects(tool.execute({ path: f.path, mode: 'blend' }, signal), Error);
+  assert.ok(properties.reference && properties.referenceRegion && properties.referenceOffset);
+  assert.deepEqual(properties.mode.enum, ['svg', 'blend', 'edge']);
   assert.equal(info(await tool.execute({ path: f.path }, signal)).mode, 'svg');
   for (const [reference, background] of [[undefined, [0, 0, 255]], [supplied, [0, 255, 0]]] as const) {
     const result = await tool.execute({ path: f.path, mode: 'edge', crop: [10, 10, 80, 80], scale: 4, ...(reference ? { reference } : {}) }, signal);
@@ -69,10 +67,10 @@ test('九轴复用 SVG 预览时，同画布参考保持原坐标、局部矢量
     assert.deepEqual(pixel(44, 100), background, 'edge is the fill boundary; interior remains the reference');
     assert.deepEqual(pixel(20, 100), background);
   }
-  const wrongSize = join(f.directory, 'wrong-size.png');
-  await sharp({ create: { width: 60, height: 60, channels: 4, background: '#fff' } }).png().toFile(wrongSize);
-  await assert.rejects(tool.execute({ path: f.path, mode: 'edge', reference: wrongSize }, signal), Error);
-  await assert.rejects(tool.execute({ path: f.path, mode: 'edge', reference: supplied, referenceRegion: [0, 0, 100, 100] }, signal), Error);
+  const smaller = join(f.directory, 'smaller.png');
+  await sharp({ create: { width: 60, height: 60, channels: 4, background: '#fff' } }).png().toFile(smaller);
+  assert.ok(info(await tool.execute({ path: f.path, mode: 'edge', reference: smaller }, signal)).alignment);
+  assert.ok(info(await tool.execute({ path: f.path, mode: 'edge', reference: supplied, referenceRegion: [0, 0, 100, 100] }, signal)).alignment);
   assert.deepEqual(await readFile(f.path), source);
   assert.deepEqual(await readFile(f.reference), originalReference);
   assert.deepEqual(await readFile(supplied), suppliedBytes);
@@ -333,7 +331,7 @@ test('生成图选区对齐 SVG 实际内容，保留宽高比例；crop 和 sca
   const generated = join(f.directory, 'generated.png');
   await sharp({ create: { width: 200, height: 100, channels: 4, background: 'blue' } }).png().toFile(generated);
   const before = await Promise.all([readFile(f.path), readFile(f.reference), readFile(generated)]);
-  const tool = createSvgPreviewTool({ ...f, canvas, allowGeneratedReference: true });
+  const tool = createSvgPreviewTool({ ...f, canvas });
   const args = { path: f.path, mode: 'edge', reference: generated, referenceRegion: [100, 20, 80, 40] };
   const automatic = info(await tool.execute(args, signal));
   assert.deepEqual(automatic.alignment, { svgBounds: [20, 30, 60, 20], scale: .5, offset: [0, 0], translation: [30, 30] });
@@ -357,13 +355,12 @@ test('生成图选区对齐 SVG 实际内容，保留宽高比例；crop 和 sca
   assert.deepEqual(await Promise.all([readFile(f.path), readFile(f.reference), readFile(generated)]), before);
 });
 
-test('生成图参数仅向补全开放，定义快照互不影响；错误坐标和偏移返回校验错误，外部参考可直接对照', async t => {
+test('统一固定参数表下错误坐标和偏移返回校验错误，外部参考可直接对照', async t => {
   const f = await fixture(t);
   const generated = join(f.directory, 'generated.png');
   await sharp({ create: { width: 200, height: 100, channels: 4, background: 'blue' } }).png().toFile(generated);
-  assert.equal((f.tool.inputSchema.properties as object).hasOwnProperty('reference'), false);
-  await assert.rejects(f.tool.execute({ path: f.path, mode: 'edge', reference: generated }, signal), Error);
-  const tool = createSvgPreviewTool({ ...f, canvas, allowGeneratedReference: true });
+  const tool = createSvgPreviewTool({ ...f, canvas });
+  assert.ok((tool.inputSchema.properties as object).hasOwnProperty('reference'));
   assert.ok((tool.inputSchema.properties as object).hasOwnProperty('referenceRegion'));
   const base = { path: f.path, mode: 'edge', reference: generated };
   const outside = await mkdtemp(join(tmpdir(), 'part-layering-reference-outside-'));

@@ -30,7 +30,6 @@ test('preview masks multiline and inherited credentials while exposing resolved 
  assert.equal(data.fields.find(f=>f.key==='part_draw_agent_model')?.label,'分层 SVG 提取与修刻');
  assert.equal(data.fields.find(f=>f.key==='part_groups_agent_model')?.label,'部件分组与拆分');
  assert.deepEqual(data.fields.filter(f=>f.section==='llm'&&f.key.startsWith('nine_axis_')).map(f=>[f.key,f.label,f.effective]),[
-  ['nine_axis_view_frames_agent_model','头部参考选帧','gpt-6.3-astra-medium'],
   ['nine_axis_head_agent_model','头部脸部九轴','gpt-6.3-astra-high'],
   ['nine_axis_head_hair_agent_model','头部头发九轴','gpt-6.3-astra-high'],
   ['nine_axis_head_accessories_agent_model','头部其他物件九轴','gpt-6.3-astra-high'],

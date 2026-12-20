@@ -31,6 +31,7 @@
       "fit_form",
       "inspect_paramaters",
       "view_rig",
+      "extract_video_frame",
       "trace_alpha_contour",
       "edit_contour_svg",
       "view_bitmap",

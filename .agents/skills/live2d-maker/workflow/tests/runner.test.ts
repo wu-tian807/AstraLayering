@@ -563,13 +563,13 @@ test('总入口显式九轴路线独立执行，默认路线仍止于 shadow，�
     calls.push(id);
     assert.equal(run.jobs, 3);
     assert.equal(context.slots?.limit, 3);
-    return { summary: 'nine-axis complete', output: 'nine-axis/step08_jaw-line/deformers.json' };
+    return { summary: 'nine-axis complete', output: 'nine-axis/step07_jaw-line/deformers.json' };
   };
   await runTask({ ...f.options, from: 'nine-axis', to: 'nine-axis' }, { preflight, execute });
   assert.deepEqual(calls, ['nine-axis']);
   const saved = (await readRun(f.directory))!;
   assert.deepEqual(Object.keys(saved.sections), ['nine-axis']);
-  assert.equal(saved.output, 'nine-axis/step08_jaw-line/deformers.json');
+  assert.equal(saved.output, 'nine-axis/step07_jaw-line/deformers.json');
   calls.length = 0;
   await runTask({ name: 'case', dir: f.options.dir }, { preflight, execute });
   assert.deepEqual(calls, ['nine-axis']);
@@ -593,13 +593,12 @@ test('总入口状态使用 Step 03 模型会话，轮次不生成子步骤', as
   const manager = await managedTask(f.directory);
   manager.state.from = manager.state.to = 'nine-axis';
   await manager.seed('nine-axis', [], 'step01_video');
-  await manager.seed('nine-axis', [], 'step02_frames');
-  await manager.agent('nine-axis/step03_angles', 'model-thread', ['parameters.json'], false, 'left');
+  await manager.agent('nine-axis/step02_angles', 'model-thread', ['parameters.json'], false, 'left');
   const status = await taskStatus(f.options), nine = status.sections[0];
   assert.equal(nine.threadId, 'model-thread');
   assert.deepEqual(nine.steps.map(step => [step.name, step.status, step.threadId]), [
-    ['step01_video', 'completed', undefined], ['step02_frames', 'completed', undefined],
-    ['step03_angles', 'running', 'model-thread'],
+    ['step01_video', 'completed', undefined],
+    ['step02_angles', 'running', 'model-thread'],
   ]);
 });
 
@@ -671,7 +670,7 @@ test('身体失败不会启动五官和动画，续跑复用已有头部并从�
   const files = ['character.kra', 'parameters.json', 'deformers.json', 'physics.json', 'shadows.json'];
   for (const file of files) await writeFile(join(f.directory, file), file === 'parameters.json'
     ? JSON.stringify({ version: 1, kind: 'parameters', parameters: [], bindings: [] }) : '{}');
-  await manager.seed('nine-axis', files, 'step08_jaw-line');
+  await manager.seed('nine-axis', files, 'step07_jaw-line');
   const preparations: string[] = [];
   const runtime = {
     async prepareFFmpeg() { preparations.push('ffmpeg'); return process.execPath; },
@@ -839,7 +838,7 @@ test('总调度为九轴准备 FFmpeg，静态阴影不准备，拒绝 --ffmpeg 
 test('a saved round with completed=false keeps the section and task unfinished without reporting a failure',async t=>{
   const f=await fixture(t);
   const result=await runTask({...f.options,standard:false,from:'part-layering',to:'part-layering'},{preflight,
-    execute:async()=>({summary:'前发已保存，等待同一会话的侧发提示词',completed:false,output:'nine-axis/step04_hair/deformers.json'}),
+    execute:async()=>({summary:'前发已保存，等待同一会话的侧发提示词',completed:false,output:'nine-axis/step03_hair/deformers.json'}),
   });
   assert.equal(result.status,'interrupted');assert.equal(result.sections['part-layering']?.status,'interrupted');
   assert.match(result.sections['part-layering']!.summary!,/前发已保存/);assert.equal(result.error,undefined);
@@ -880,7 +879,7 @@ test('环境准备区分生成视频、静态步骤、动态预览和高分辨�
     runtimeRequirements(f.directory, [{ id, selection: { fromStep, toStep } }], '4K');
   const none = { chromium: false, ffmpeg: false, upscale: false };
   assert.deepEqual(await needs('nine-axis', 'step01_video'), none);
-  assert.deepEqual(await needs('nine-axis', 'step01', 'step02'), { ...none, ffmpeg: true });
+  assert.deepEqual(await needs('nine-axis', 'step01', 'step03'), { ...none, chromium: true, ffmpeg: true });
   assert.deepEqual(await needs('facial-rig', 'step02'), none);
   assert.deepEqual(await needs('facial-rig', 'step05'), { chromium: true, ffmpeg: true, upscale: true });
   assert.deepEqual(await needs('default-motion', 'step01'), { ...none, chromium: true, ffmpeg: true });

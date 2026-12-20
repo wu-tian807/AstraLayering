@@ -26,11 +26,11 @@ async function fixture(t: any) {
 }
 
 test('web presents every current workflow step and keeps hair rounds inside one executable step', () => {
-  assert.deepEqual(nineAxisSteps, ['step01_video','step02_frames','step03_angles','step04_hair','step05_head-accessories','step06_head-roll','step07_head-physics','step08_jaw-line']);
+  assert.deepEqual(nineAxisSteps, ['step01_video','step02_angles','step03_hair','step04_head-accessories','step05_head-roll','step06_head-physics','step07_jaw-line']);
   const steps = sectionSteps[6]; assert.deepEqual(steps.map(step => step.id), nineAxisSteps);
-  const angles = steps.find(s => s.id === 'step03_angles')!;
-  const hair = steps.find(s => s.id === 'step04_hair')!;
-  for (const step of [hair, steps.find(s => s.id === 'step07_head-physics')!]) {
+  const angles = steps.find(s => s.id === 'step02_angles')!;
+  const hair = steps.find(s => s.id === 'step03_hair')!;
+  for (const step of [hair, steps.find(s => s.id === 'step06_head-physics')!]) {
     for (const name of ['deformers.json', 'parameters.json']) {
       assert.ok(stepArtifacts[6][step.id].some(item => item.path === name));
     }
@@ -40,13 +40,13 @@ test('web presents every current workflow step and keeps hair rounds inside one 
   assert.deepEqual(angles.children, []);
   assert.deepEqual(angles.rounds?.map(round => [round.id, round.title]), angleRounds.map(round => [round, angleRoundLabel(round)]));
   for (const file of ['deformers.json', 'parameters.json', 'forms/head-xy.json']) {
-    assert.ok(stepArtifacts[6].step03_angles.some(item => item.path === file));
+    assert.ok(stepArtifacts[6].step02_angles.some(item => item.path === file));
   }
   assert.deepEqual(hair.children,[]);
   assert.deepEqual(hair.rounds?.map(round => [round.id, round.title]), hairRounds.map(round => [round, hairRoundLabel(round)]));
   assert.ok(stepArtifacts[6][hair.id].some(item => item.path.endsWith('forms/hair-xy.json')));
   assert.equal(steps.some(step => ['step09_head-pitch', 'step10_head-angle-xy'].includes(step.id)), false);
-  for (const id of ['step04_hair', 'step05_head-accessories']) {
+  for (const id of ['step03_hair', 'step04_head-accessories']) {
     for (const name of ['deformers.json', 'character.kra']) assert.ok(stepArtifacts[6][id].some(item => item.path === name));
   }
 });
@@ -67,7 +67,7 @@ test('八步完成到头物理，未启动的步骤不认其他步骤已写入�
   assert.deepEqual(f.errors, []);
 });
 
-for (const [id, rounds, field] of [['step03_angles', angleRounds, 'angles'], ['step04_hair', hairRounds, 'hair']] as const) {
+for (const [id, rounds, field] of [['step02_angles', angleRounds, 'angles'], ['step03_hair', hairRounds, 'hair']] as const) {
   test(id + ' 单工作区的中断、限流与全部轮次完成未提交', async t => {
     const f = await fixture(t);
     const since = new Date(Date.now() - 2000).toISOString();
@@ -101,7 +101,7 @@ for (const [id, rounds, field] of [['step03_angles', angleRounds, 'angles'], ['s
 
 test('a stopped publisher shows pending commit on the owning cards and keeps recovery actions', async t => {
   const { root } = await fixture(t);
-  const keys = [['nine-axis', 'step04_hair', 'step04_hair'], ['part-layering', 'step08_initial', 'initial'],
+  const keys = [['nine-axis', 'step03_hair', 'step03_hair'], ['part-layering', 'step08_initial', 'initial'],
     ['raster-layering', 'step01', 'step01'], ['shadow', 'step01_mask', 'step01']];
   for (const [section, id] of keys) await recordStep(root, section + '/' + id, 'saving');
   const view = await snapshot(root, basename(root), dirname(root));
@@ -117,12 +117,12 @@ test('a stopped publisher shows pending commit on the owning cards and keeps rec
 
 test('只读包展示已完成的步骤，不从当前配置推算轮次', async t => {
   const f = await fixture(t);
-  const delivered = { 'nine-axis/step03_angles': [], 'nine-axis/step04_hair': [] };
+  const delivered = { 'nine-axis/step02_angles': [], 'nine-axis/step03_hair': [] };
   const index = await executionIndex(f.root, {}, new Set(), f.errors, delivered);
   const head = await f.get({ archive: true, index: index.get('nine-axis') });
   assert.deepEqual(f.errors, []);
-  assert.equal(head.states.step03_angles, 'done');
-  assert.equal(head.states.step04_hair, 'done');
+  assert.equal(head.states.step02_angles, 'done');
+  assert.equal(head.states.step03_hair, 'done');
   assert.equal(head.angles, undefined);
   assert.equal(head.hair, undefined);
 });
@@ -134,7 +134,7 @@ test('empty tasks use the current staged progress and a live section reports sta
 });
 
 test('a previous section success cannot become a later standalone step error, while actual failures retain their reason', async t => {
-  const f = await fixture(t), step = 'step03_angles';
+  const f = await fixture(t), step = 'step02_angles';
   const { run } = await recordStep(f.root, 'nine-axis/' + step, 'running');
   for (const status of ['completed', 'failed']) {
     const summary = status === 'completed' ? 'previous operation succeeded' : 'current operation failed';

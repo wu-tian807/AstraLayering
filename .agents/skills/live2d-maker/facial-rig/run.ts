@@ -139,9 +139,9 @@ async function runFacialSection(task: string, root: string, sectionDir: string, 
           if (!dependencies.agents) await preflightAgentSteps(environment, [role], { runsRoot: root, progress, env: environment.env });
         };
         const turn = (step: AgentStep, name: string, tools: FunctionTool[], verify: () => Promise<void>,
-          round?: ReturnType<typeof knowledge.rounds>[number], shell = false) =>
+          round?: ReturnType<typeof knowledge.rounds>[number]) =>
           runModelTurn(agents(), { step, name, tools: knowledge.tools('main', tools), cwd: sectionDir,
-            outputDirectory: output, shell, prompt: knowledge.render('main', {}, { taskRoot: task, round }).trim() },
+            outputDirectory: output, prompt: knowledge.render('main', {}, { taskRoot: task, round }).trim() },
           verify, options.signal, round?.id);
         const artwork = artworkRoles[id as keyof typeof artworkRoles];
         const config = agentSteps[id];
@@ -164,7 +164,7 @@ async function runFacialSection(task: string, root: string, sectionDir: string, 
               const missing = snapshot.layers.filter(layer => layer.nodeType === 'paintlayer' && layer.effectiveVisible
                 && !original.has(layer.uuid) && !available.has(parents[layer.uuid]));
               if (missing.length) throw Error('以下新建可见图层尚未挂入父变形器：' + missing.map(layer => `${layer.name} (${layer.uuid})`).join('、'));
-            }, undefined, true);
+            });
           });
         } else if (config || id === 'step07_eye-physics') {
           const role = config?.agent ?? 'facial_rig_eye_physics';
@@ -201,7 +201,7 @@ async function runFacialSection(task: string, root: string, sectionDir: string, 
             context.previewDir = output;
             tools = [createInspectPhysicsTool(context), createEditPhysicsTool(context), createEditParameterTool(context),
               createEditFormTool(context), createInspectRigTool(context), createInspectParametersTool(context),
-              createViewRigTool(context, { editablePhysics: true }), bitmap()];
+              createViewRigTool(context), bitmap()];
             verify = prepared.verify;
           }
           for (const round of selected.slice(completed.length)) {

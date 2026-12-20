@@ -6,7 +6,7 @@
 
 | 阶段 | 接续的交付 | 最后一步 |
 | --- | --- | --- |
-| [头部九轴](../nine-axis/README.md) | 阴影蒙版和角色画稿 | `nine-axis/step08_jaw-line` |
+| [头部九轴](../nine-axis/README.md) | 阴影蒙版和角色画稿 | `nine-axis/step07_jaw-line` |
 | [身体九轴](../body-nine-axis/README.md) | 头部模型、物理和明暗 | `body-nine-axis/step08_body-vtube` |
 | [五官绑定](../facial-rig/README.md) | 头身模型和面捕映射 | `facial-rig/step09_expressions` |
 | [默认动画与有源物理](../default-motion/README.md) | 五官绑定和基础表情 | `default-motion/step02_active-idle` |

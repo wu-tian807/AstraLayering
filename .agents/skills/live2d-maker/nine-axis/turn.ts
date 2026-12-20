@@ -1,5 +1,4 @@
 import { activeExecution, stepDraft } from '../workflow/executions.ts';
-import { selectedHeadFrames } from '../shared/head-references.ts';
 import { readFile, rm } from 'node:fs/promises';
 import { savedVideoBytes } from './video-inputs.ts';
 import { nineAxisAngleRounds } from '../shared/nine-axis.ts';
@@ -402,63 +401,5 @@ export async function produceCornerVideos(directory: string, pitch: string, gene
   await clearVideoJobs(directory, cornerViews);
 }
 
-// The reference frames are chosen by an agent from the left, up and down
-// videos and recorded in selected-frames.json; views.json is written from it.
 export const turnViews = nineAxisAngleRounds;
 type TurnView = typeof turnViews[number];
-// An agent picks each frame once; frames already delivered are kept as is.
-export async function runFrameSelection(directory: string, names: readonly string[], select: () => Promise<void>, videoDirectory = directory, size?: number) {
-  try { await checkSelectedFrames(directory, names, size, videoDirectory); return; }
-  catch (error) { if (['EACCES', 'EPERM'].includes((error as NodeJS.ErrnoException).code ?? '')) throw error; }
-  await select();
-  await checkSelectedFrames(directory, names, size, videoDirectory);
-}
-
-export async function checkSelectedFrames(directory: string, names: readonly string[], size?: number, videoDirectory = directory) {
-  const frames = await selectedHeadFrames(directory, names);
-  for (const name of names) {
-    const main = frames[name];
-    for (const frame of [main, ...main.references ?? []]) {
-      if (typeof frame.video !== 'string' || relative(resolve(directory, frame.video), resolve(videoDirectory, name + '.mp4')) ||
-          typeof frame.reason !== 'string' || !frame.reason.trim()) throw Error(name + '：缺少本步视频路径或选择依据');
-      const { frameIndex, timeSeconds } = frame;
-      if (frameIndex === undefined ? (timeSeconds === undefined || !Number.isFinite(timeSeconds) || timeSeconds < 0)
-        : (!Number.isSafeInteger(frameIndex) || frameIndex < 0 || timeSeconds !== undefined)) {
-        throw Error(name + '：记录实际 frameIndex 或 timeSeconds');
-      }
-      for (const key of ['offsetX', 'offsetY'] as const) if (frame[key] !== undefined && !Number.isSafeInteger(frame[key])) {
-        throw Error(name + '：' + key + ' 须为整数像素');
-      }
-      const raw = await sharp(join(directory, 'frames', frame.path)).metadata();
-      if (raw.format !== 'png' || !raw.width || !raw.height) throw Error(name + '：原帧须为非空 PNG');
-      const meta = await sharp(join(directory, frame.path)).metadata();
-      size ??= meta.width;
-      if (meta.format !== 'png' || !meta.width || meta.width !== meta.height || meta.width !== size) {
-        throw Error(frame.path + '：参考帧必须保留裁框并规范化为等大正方形 PNG');
-      }
-    }
-  }
-  return frames;
-}
-
-export async function finishViews(directory: string, videoDirectory = directory) {
-  const task = dirname(directory), upperBody = join(videoDirectory, 'upper-body.png');
-  const { width = 0 } = await sharp(upperBody).metadata();
-  const frames = await checkSelectedFrames(directory, turnViews, width, videoDirectory);
-  // Keep the selection portable when the agent used absolute tool receipts.
-  for (const view of turnViews) {
-    const main = frames[view];
-    for (const item of [main, ...main.references ?? []]) {
-      item.video = relative(directory, join(videoDirectory, view + '.mp4')).split(sep).join('/');
-      if (item.overlay) item.overlay = relative(directory, resolve(directory, item.overlay)).split(sep).join('/');
-    }
-  }
-  await writeAtomic(join(directory, 'selected-frames.json'), JSON.stringify({ version: 1, frames }, null, 2) + '\n', atomicWriteOptions);
-  await writeAtomic(join(directory, 'views.json'), JSON.stringify({ version: 1, input: { path: toTaskPath(task, upperBody) },
-    ...Object.fromEntries(turnViews.map(view => {
-      const { frameIndex, timeSeconds, offsetX, offsetY, overlay, reason, references } = frames[view];
-      return [view, { path: `${view}.png`, references, frame: { frameIndex, timeSeconds, offsetX, offsetY },
-        ...(overlay ? { overlay: toTaskPath(task, resolve(directory, overlay)) } : {}), reason,
-        video: { path: toTaskPath(task, join(videoDirectory, `${view}.mp4`)) } }];
-    })) }, null, 2) + '\n', atomicWriteOptions);
-}

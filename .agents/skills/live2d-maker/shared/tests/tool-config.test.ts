@@ -103,7 +103,7 @@ test('本地工具定义实际注册到 App Server，续轮保留定义并使用
   assert.deepEqual(calls, ['draw', 'repair']);
 });
 
-test('阶段限制随工具定义注册，普通预览只注册原图参数', async t => {
+test('preview_svg 始终注册 schema.json 中的完整固定参数表', async t => {
   nodeExecutables(t);
   const root = await mkdtemp(join(tmpdir(), 'preview-tool-registration-'));
   t.after(() => rm(root, { recursive: true, force: true }));
@@ -117,10 +117,7 @@ test('阶段限制随工具定义注册，普通预览只注册原图参数', as
   const start = protocol.find(message => message.method === 'thread/start');
   const properties = start.params.dynamicTools[0].inputSchema.properties;
   assert.ok(properties.crop);
-  assert.equal(properties.reference, undefined);
-  assert.equal(properties.referenceRegion, undefined);
-  assert.equal(properties.referenceOffset, undefined);
-  const completion = createSvgPreviewTool({ directory: root, reference: join(root, 'reference.png'),
-    canvas: { width: 100, height: 100 }, observationDirectory: root, allowGeneratedReference: true });
-  assert.ok((completion.inputSchema.properties as Record<string, unknown>).referenceRegion);
+  assert.ok(properties.reference);
+  assert.ok(properties.referenceRegion);
+  assert.ok(properties.referenceOffset);
 });

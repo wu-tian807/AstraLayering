@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { nineAxisStepCard } from '../nine-axis-flow.js';
 import { sectionSteps, statusLabel } from '../progress.js';
 
-const [angles, hair] = ['step03_angles', 'step04_hair'].map(id => sectionSteps[6].find(step => step.id === id)!);
+const [angles, hair] = ['step02_angles', 'step03_hair'].map(id => sectionSteps[6].find(step => step.id === id)!);
 
 const context = (products = new Set<string>(), collapsed = new Set<string>()) => ({
   esc: (value: unknown) => String(value).replaceAll('<', '&lt;').replaceAll('"', '&quot;'),
@@ -36,7 +36,7 @@ test('Step03 shows its four rounds and outputs directly with one workflow entry'
   assert.deepEqual([...html.matchAll(/data-angle-round="([^"]+)"/g)].map(match => match[1]), ['left', 'up', 'down', 'xy']);
   assert.match(html, /class="nine-task done" data-angle-round="left"/);
   assert.match(html, /class="nine-task throttled" data-angle-round="up"/);
-  assert.doesNotMatch(html, /<details|step03_angles\/(model|video)/);
+  assert.doesNotMatch(html, /<details|step02_angles\/(model|video)/);
 });
 
 test('hair rounds use sequential display rows, one cumulative output and the parent recovery controls', () => {
@@ -50,7 +50,7 @@ test('hair rounds use sequential display rows, one cumulative output and the par
 
   assert.match(html, /class="nine-task done" data-hair-round="front"/);
   assert.match(html, /class="nine-task pending" data-hair-round="side"/);
-  assert.doesNotMatch(html, /<details|step04_hair\//);
+  assert.doesNotMatch(html, /<details|step03_hair\//);
   const closed = nineAxisStepCard(step, context(new Set([step.id]), new Set([`6:${step.id}`])));
   assert.doesNotMatch(closed, /data-hair-round/);
 });

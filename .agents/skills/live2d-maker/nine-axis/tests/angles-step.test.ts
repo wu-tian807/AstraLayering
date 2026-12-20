@@ -1,8 +1,9 @@
+import '../../shared/tests/ignore-local-env.ts';
 import { managedTask, mockRequest } from '../../shared/tests/managed-task.ts';
 import { rounds } from './head-fixture.ts';
-import { frameFiles } from '../../shared/step-deliveries.ts';
+import { videoFiles } from '../../shared/step-deliveries.ts';
 import { writeExecution } from '../../workflow/executions.ts';
-import { initialAngleSnapshot, xyBinding, writeFrameSelection } from './head-fixture.ts';
+import { initialAngleSnapshot, xyBinding } from './head-fixture.ts';
 import assert from 'node:assert/strict';
 import { copyFile, mkdir, mkdtemp, realpath, readFile, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
@@ -32,7 +33,7 @@ async function put(file: string, data: string | Buffer) {
   await writeFile(file, data);
 }
 
-const key = 'nine-axis/step03_angles';
+const key = 'nine-axis/step02_angles';
 async function fixture(t: TestContext) {
   const root = await realpath(await mkdtemp(join(tmpdir(), 'astra-angle-model-'))), taskRoot = join(root, 'case'), nine = join(taskRoot, 'nine-axis');
   t.after(() => rm(root, { recursive: true, force: true }));
@@ -43,13 +44,15 @@ async function fixture(t: TestContext) {
   const crop = join(video, 'crop.json');
   await put(crop, JSON.stringify({ box: { x: 0, y: -2, size: 24 }, axis: 11 }));
   const png = await contourComposite(kraPath);
-  await writeFrameSelection(nine, png);
+  await put(join(video, 'upper-body.png'), png);
+  await put(join(video, 'videos.json'), '{}');
+  for (const name of ['left', 'up', 'down']) await put(join(video, name + '.mp4'), 'fixture video');
   const options = { name: 'case', dir: root };
   const context = { taskRoot, stepDir, kraPath, exporter: exportContourLayer };
   const upstream = await readFile(kraPath);
   const manager = await managedTask(taskRoot);
   await manager.seed('shadow', ['character.kra'], 'step01_mask');
-  await manager.seed('nine-axis', await frameFiles(taskRoot), 'step02_frames');
+  await manager.seed('nine-axis', videoFiles, 'step01_video');
   const runWorkflow = (...args: Parameters<typeof start>) => manager.run(() => start(...args));
   const progress = () => rounds(manager, angleModelStep, angleRounds);
   return { options, context, nine, crop, video, upstream, manager, runWorkflow, progress };
@@ -79,7 +82,7 @@ test('Step 03 uses one agent session to author and repair the full headXY table'
   await assert.rejects(f.runWorkflow({ ...f.options, step: angleModelStep + '/up' }), /已定义的九轴步骤或分支/);
   const scale = angleScale();
   let sessions = 0, repair = false;
-  await f.runWorkflow({ ...f.options, step: 'step03_angles' }, {
+  await f.runWorkflow({ ...f.options, step: 'step02_angles' }, {
     environment: loadWorkflowEnvironment({}),
     angleRig: { exporter: exportContourLayer },
     async generate() { assert.fail('Step 03 never generates corner videos'); },
@@ -104,8 +107,11 @@ test('Step 03 uses one agent session to author and repair the full headXY table'
               await call(tool(task, 'edit_parameter'), { revision: rig.revision, operations: [{ op: 'set_binding', binding: xyBinding() }] });
               rig = await call(inspect, { include: ['layers', 'deformers', 'parameters'] });
             }
+            assert.deepEqual(task.tools?.map(tool => tool.name), [
+              'inspect_rig', 'edit_deformer', 'edit_parameter', 'edit_form', 'fit_form', 'inspect_paramaters', 'view_rig',
+              'extract_video_frame', 'trace_alpha_contour', 'edit_contour_svg', 'view_bitmap', 'preview_svg',
+            ]);
             if (state.next === 'xy') {
-              assert.deepEqual(task.tools?.map(tool => tool.name), ['inspect_rig', 'edit_parameter', 'edit_form', 'fit_form', 'inspect_paramaters', 'view_rig']);
               const missing = 'right-up';
               const { axes, keyforms } = rig.bindings[0];
               const [x, y] = axes.map((axis: { keys: number[] }) => axis.keys);
@@ -122,10 +128,6 @@ test('Step 03 uses one agent session to author and repair the full headXY table'
               ] });
               return finish();
             }
-            assert.deepEqual(task.tools?.map(tool => tool.name), [
-              'inspect_rig', 'edit_deformer', 'edit_parameter', 'edit_form', 'fit_form', 'inspect_paramaters', 'view_rig',
-              'trace_alpha_contour', 'edit_contour_svg', 'view_bitmap', 'preview_svg',
-            ]);
             const deformer = tool(task, 'edit_deformer'), paramsTool = tool(task, 'edit_parameter');
             const currentBinding = rig.bindings[0];
             if (state.next === 'left') {
@@ -212,7 +214,7 @@ test('Step 03 uses one agent session to author and repair the full headXY table'
   });
   assert.equal(sessions, 4);
   assert.deepEqual(seen, ['左右转头', '左右转头', '抬头', '低头', '二维关键形']);
-  assert.equal((await readStep(join(f.nine, 'step03_angles'))).status, 'completed');
+  assert.equal((await readStep(join(f.nine, 'step02_angles'))).status, 'completed');
   assert.equal((await readStep(join(f.nine, angleModelStep))).status, 'completed');
   assert.deepEqual(await f.progress(), { completed: angleRounds, next: 'done' });
   assert.deepEqual(await readFile(f.context.kraPath), f.upstream);

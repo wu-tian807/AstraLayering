@@ -64,9 +64,8 @@ function wireframe(snapshot: StepSnapshot, params: Record<string, number>, ids: 
 }
 
 export function createViewRigTool(context: RigToolContext, scope: PreviewScope = {}): FunctionTool {
-  const omitParameters = scope.editablePhysics ? [] : ['isolate'];
   return {
-    ...toolDefinition('view_rig', undefined, omitParameters), omitParameters,
+    ...toolDefinition('view_rig'),
     async execute(value, signal) {
       const args = value as Args;
       const { mode = 'color' } = args;
@@ -82,7 +81,8 @@ export function createViewRigTool(context: RigToolContext, scope: PreviewScope =
         throw Error('overlayNodes accepts up to 16 Warp, Rotation, or paint layer IDs');
       }
       // The timeline already includes the solver outputs. Never re-stabilize a moving frame.
-      const posed = timed || args.isolate ? { ...rig, snapshot: { ...rig.snapshot, physics: undefined } } : rig;
+      const pausePhysics = args.physics === false;
+      const posed = timed || pausePhysics ? { ...rig, snapshot: { ...rig.snapshot, physics: undefined } } : rig;
       async function* draw() {
         for await (const frame of renderSequence(posed, frames, selection, crop, size, signal, shadows)) {
           let image: Buffer = frame.png;
@@ -108,7 +108,7 @@ export function createViewRigTool(context: RigToolContext, scope: PreviewScope =
       const png = images.length > 1 || frames[0].label !== undefined ? await labeledSheet(images, labels, size) : images[0];
       const image = await previewImage(png);
       const savedPath = await savePreview(context, png, args.output, 'rig', signal);
-      const result = textResult({ revision: rig.revision, savedPath, ...(args.isolate && { note: '独立关键形，未运行物理' }) });
+      const result = textResult({ revision: rig.revision, savedPath, ...(pausePhysics && { note: '已关闭物理求解，按静态参数直接渲染' }) });
       result.contentItems.push(image);
       return result;
     },

@@ -183,7 +183,7 @@ function applySnapshot(next) {
  if(state.stage===7&&!sectionSteps[7].some(step=>step.id===state.selectedStep))state.selectedStep=defaultStep(7);
  const nativeHeadSteps=data.sections[6]?.nativeSteps;
  if(nativeHeadSteps)sectionSteps[6]=sectionSteps[6].filter(step=>nativeHeadSteps.includes(step.id));
- if(state.stage===6&&state.selectedStep==='step03_angles/model')state.selectedStep='step03_angles';
+ if(state.stage===6&&state.selectedStep==='step02_angles/model')state.selectedStep='step02_angles';
  if(state.stage===6&&!sectionSteps[6].some(step=>step.id===state.selectedStep||step.children.some(child=>child.id===state.selectedStep||child.children.some(group=>group.id===state.selectedStep))))state.selectedStep=defaultStep(6);
  if(data.clothingSkipReason) {
   sectionSteps[4][0].title='沿用人物线交付';
@@ -195,8 +195,8 @@ function applySnapshot(next) {
   if(data.run?.archive&&stage.status==='pending')stage.status=fallback;
   const mark=steps=>steps.forEach(step=>{
    step.status=data.sections[index]?.states[step.id]||fallback;
-   if(index===6&&['step04_hair','step03_angles'].includes(step.id)) {
-    const progress=step.id==='step04_hair'?data.sections[index]?.hair:data.sections[index]?.angles;
+   if(index===6&&['step03_hair','step02_angles'].includes(step.id)) {
+    const progress=step.id==='step03_hair'?data.sections[index]?.hair:data.sections[index]?.angles;
     if(progress) {
      step.rounds=Object.keys(progress.rounds).flatMap(id=>{
       const round=step.rounds.find(item=>item.id===id);
@@ -465,10 +465,12 @@ function modelContent(index,step) {
  const section=data.sections[index];
  const base=stepArtifacts[index]?.[step.id]||[];
  const seen=new Set(base.map(item=>item.path));
+ const deliveredFrames=(section?.outputs?.[step.id]||[]).filter(path=>/^frames\/.+\.png$/i.test(path)&&!seen.has(path))
+  .map(path=>({path,label:'参考帧 · '+path.slice(7,-4),kind:'image'}));
  const rawForms=(section?.outputs?.[step.id]||[]).filter(path=>/^forms\/[^/]+\.json$/.test(path)&&!seen.has(path));
  const named=rawForms.length>1||base.some(item=>item.path.startsWith('forms/'));
  const deliveredForms=rawForms.map(path=>({path,label:named?'关键形 · '+path.slice(6,-5):'关键形',kind:'file'}));
- const items=step.status==='pending'?[]:available([...deliveredForms,...base]);
+ const items=step.status==='pending'?[]:available([...deliveredFrames,...deliveredForms,...base]);
  const message=section?.messages?.[step.id];
  const notice=!message?'':step.status==='throttled'?waitBox(message):['failed','blocked','interrupted'].includes(step.status)?errorBox(message):`<p class="step-activity">${esc(message)}</p>`;
  return artifacts(items,index,step.id,'nine-artifacts')+(section?.products?.[step.id]?'<p class="step-activity">已有产物</p>':'')+notice;

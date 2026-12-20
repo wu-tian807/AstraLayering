@@ -56,10 +56,10 @@ console.log(JSON.stringify(claude?{type:'result',session_id:id,result:'done'}:{e
     environment.codex.codexPathOverride = native;
     const agents = new AgentDispatcher({ environment, agentConcurrency: 1, cwd: f.directory, logDirectory: join(f.directory, 'agents') });
     let reviews = 0;
-    const result = await agents.run({ step: 'part_children', name: 'transport-parent', prompt: 'NESTED_PARENT', shell: false,
+    const result = await agents.run({ step: 'part_children', name: 'transport-parent', prompt: 'NESTED_PARENT',
       tools: [{ name: 'delegate_review', description: 'Await an independent review.', inputSchema: { type: 'object', properties: {}, additionalProperties: false },
         async execute(_, signal) {
-          const result = await withAgentSlotReleased(async signal => { reviews++; return agents.run({ step: 'raster_step01_review', name: 'transport-review', prompt: 'NESTED_CHILD', shell: false }, signal); }, signal);
+          const result = await withAgentSlotReleased(async signal => { reviews++; return agents.run({ step: 'raster_step01_review', name: 'transport-review', prompt: 'NESTED_CHILD' }, signal); }, signal);
           return textResult(result.text);
         } }] }, t.signal);
     assert.equal(result.text, 'done'); assert.equal(reviews, 1);

@@ -24,30 +24,15 @@ export async function observedPath(path: string): Promise<string> {
 }
 
 export function createSvgPreviewTool(options: {
-  directory: string; reference: string; canvas: Canvas; observationDirectory: string; parent?: string;
-  allowGeneratedReference?: boolean;
-  referenceAlignment?: 'content' | 'canvas';
-  comparisonModes?: readonly ('blend' | 'edge')[];
+  directory: string; reference?: string; canvas: Canvas; observationDirectory: string; parent?: string;
   observed?: (observation: SvgObservation, sourceHash: string) => void;
 }): FunctionTool {
   let count = 0;
   const stamp = new Date().toISOString().replace(/[:.]/g, '-');
-  const fixedReference = options.referenceAlignment === 'canvas';
-  const omitParameters = fixedReference ? ['referenceRegion', 'referenceOffset']
-    : options.allowGeneratedReference ? [] : ['reference', 'referenceRegion', 'referenceOffset'];
-  const definition = toolDefinition('preview_svg', undefined, omitParameters);
-  const modes = ['svg', ...(options.comparisonModes ?? ['blend', 'edge'])];
-  if (options.comparisonModes) {
-    const property = (definition.inputSchema.properties as Record<string, { enum: string[]; description: string }>).mode;
-    property.enum = modes;
-    const descriptions: Record<string, string> = { svg: 'svg 白底独显', blend: 'blend 半透明叠加', edge: 'edge 用红色 SVG 边缘对照底图' };
-    property.description = modes.map(mode => descriptions[mode]).join('；');
-  }
-  if (fixedReference) (definition.inputSchema.properties as Record<string, { description: string }>).reference.description =
-    '可选同画布参考 PNG/JPEG/WebP；保持像素坐标，不缩放或居中对齐。尺寸必须与 SVG 画布一致。';
+  const definition = toolDefinition('preview_svg');
+  const modes: readonly string[] = ['svg', 'blend', 'edge'];
   return {
     ...definition,
-    omitParameters,
     async execute(value, signal, context) {
       signal.throwIfAborted();
       if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('SVG 预览参数须为对象');
@@ -63,20 +48,20 @@ export function createSvgPreviewTool(options: {
       if ((args.referenceRegion !== undefined || args.referenceOffset !== undefined) && args.reference === undefined) {
         throw new Error('referenceRegion 和 referenceOffset 须配合 reference 使用');
       }
-      let referencePath = options.reference, referenceRegion: number[] | undefined, referenceBytes: Buffer | undefined;
+      let referencePath = options.reference ?? '', referenceRegion: number[] | undefined, referenceBytes: Buffer | undefined;
       let alignment: { svgBounds: number[]; scale: number; offset: number[]; translation: number[] } | undefined;
       let defaultCrop = [0, 0, options.canvas.width, options.canvas.height];
+      if (mode !== 'svg' && args.reference === undefined && !referencePath) {
+        throw new Error('blend / edge 预览须通过 reference 传入参考 PNG');
+      }
       if (args.reference !== undefined) {
         if (typeof args.reference !== 'string' || !args.reference.trim() || mode === 'svg') throw new Error('reference 须为叠加对照的图片路径');
         referencePath = await realpath(fromTaskPath(root, args.reference));
         referenceBytes = await readFile(referencePath);
         const meta = await sharp(referenceBytes).metadata();
         if (!['png', 'jpeg', 'webp'].includes(meta.format ?? '')) throw new Error('对照图片须为 PNG、JPEG 或 WebP');
-        if (fixedReference) {
-          if (meta.autoOrient.width !== options.canvas.width || meta.autoOrient.height !== options.canvas.height) {
-            throw new Error(`同坐标参考尺寸须为 ${options.canvas.width}×${options.canvas.height}，不能自动对齐`);
-          }
-        } else {
+        const sameCanvas = meta.autoOrient.width === options.canvas.width && meta.autoOrient.height === options.canvas.height;
+        if (!(sameCanvas && args.referenceRegion === undefined && args.referenceOffset === undefined)) {
           referenceRegion = (args.referenceRegion ?? [0, 0, meta.autoOrient.width, meta.autoOrient.height]) as number[];
           if (!Array.isArray(referenceRegion) || referenceRegion.length !== 4 || referenceRegion.some(n => !Number.isSafeInteger(n) || n < 0) ||
             !referenceRegion[2] || !referenceRegion[3] || referenceRegion[0] + referenceRegion[2] > meta.autoOrient.width ||
@@ -170,7 +155,7 @@ export function createSvgPreviewTool(options: {
       const shownBounds = bounds && { ...bounds, parent: await toAgentPath(root, bounds.parent) };
       return { success: true, contentItems: [
         { type: 'inputText', text: JSON.stringify({ source: shown.source, mode, crop, scale, width: outWidth, height: outHeight, savedPath: shown.savedPath, bounds: shownBounds,
-          ...(fixedReference ? { referenceAlignment: 'canvas' } : {}),
+          ...(mode !== 'svg' && !alignment ? { referenceAlignment: 'canvas' } : {}),
           ...(args.reference === undefined ? {} : { reference: shown.reference, referenceHash: shown.referenceHash, referenceRegion, alignment }) }) },
         { type: 'inputImage', imageUrl: `data:image/png;base64,${data.toString('base64')}` },
       ] };
