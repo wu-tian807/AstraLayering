@@ -1,5 +1,12 @@
 # 更新记录
 
+## v1.0.2
+
+- **Gemini Helium**　工作台和命令行都可以选择 `gemini-helium`，支持 `low`、`medium`、`high` 和 `xhigh` 四档思考力度。[#579](https://github.com/wu-tian807/AstraLayering/pull/579)
+- **agy 订阅预设**　新增 [Gemini 配置模板](https://github.com/wu-tian807/AstraLayering/blob/v1.0.2/.agents/skills/live2d-maker/references/gemini.example.env)，由 Hydrogen 和 Neon 分工制作，使用 `agy-native` 生图。Codex 仍是内置默认方案，也可以单独为分件补形和头部形变参考图选用 Nano Banana。已有 `.env` 时请按[配置说明](https://github.com/wu-tian807/AstraLayering/blob/v1.0.2/.agents/skills/live2d-maker/references/model-presets.md#两套订阅预设)合并模型选项，保留原有密钥、服务和路径。[#580](https://github.com/wu-tian807/AstraLayering/pull/580)
+- **头部九轴视频**　`pnpm env:check` 新增 `videoApi`，列出视频服务、模型、配置状态和缺失字段，方便在生成或接续下载转头视频前补齐配置。报告不显示密钥和服务地址。[#580](https://github.com/wu-tian807/AstraLayering/pull/580)
+- **安装与文档**　启动指引补充了 Node.js、项目依赖和 Krita 的准备顺序。仓库首页可在[简体中文](https://github.com/wu-tian807/AstraLayering/blob/v1.0.2/readme.md)和[英文](https://github.com/wu-tian807/AstraLayering/blob/v1.0.2/readme.en.md)之间切换。[#580](https://github.com/wu-tian807/AstraLayering/pull/580)
+
 ## v1.0.1
 
 **升级前请检查旧版模型配置。** 如果 `.env` 还在用 `high_model`、`medium_model`、`layering_` 前缀或旧版 Codex、生图连接键，请先按[配置迁移表](https://github.com/wu-tian807/AstraLayering/blob/v1.0.1/.agents/skills/live2d-maker/references/model-presets.md#配置覆盖与旧键迁移)更新。工作台保留原文件，但已停止读取这些旧键。
