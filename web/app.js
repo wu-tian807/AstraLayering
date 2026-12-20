@@ -280,8 +280,8 @@ function inlineTreeRows(nodes,index,depth=0,flatView=false) {
  const view=groupViews[index];
  return nodes.map(node=>{
   const branch=!!node.groups?.length,open=branch&&view.expanded.has(node.id)&&!flatView;
-  const status=groupSummary(node);
-  return `<div class="tree-row ${view.selected===node.id?'selected':''}" style="--depth:${depth}" title="${esc(node.id+' · '+status.text)}">${branch&&!flatView?`<button class="tree-toggle" data-tree-expand="${esc(node.id)}" data-tree-stage="${index}" aria-label="${open?'收起':'展开'} ${esc(node.id)}" aria-expanded="${open}">${icon(open?'down':'chevron')}</button>`:'<span class="tree-toggle"></span>'}<button class="tree-label" data-tree-group="${esc(node.id)}" data-tree-stage="${index}">${statusMark(status.status)}<span>${esc(node.id.split('/').at(-1))}</span><small>${esc(status.text)}</small></button></div>${open?inlineTreeRows(node.groups,index,depth+1):''}`;
+  const {status}=groupSummary(node), label=statusLabel(status);
+  return `<div class="tree-row ${view.selected===node.id?'selected':''}" style="--depth:${depth}" title="${esc(node.id+' · '+label)}">${branch&&!flatView?`<button class="tree-toggle" data-tree-expand="${esc(node.id)}" data-tree-stage="${index}" aria-label="${open?'收起':'展开'} ${esc(node.id)}" aria-expanded="${open}">${icon(open?'down':'chevron')}</button>`:'<span class="tree-toggle"></span>'}<button class="tree-label" data-tree-group="${esc(node.id)}" data-tree-stage="${index}">${statusMark(status)}<span>${esc(node.id.split('/').at(-1))}</span><small>${esc(label)}</small></button></div>${open?inlineTreeRows(node.groups,index,depth+1):''}`;
  }).join('');
 }
 // 继续 reuses sessions. 恢复 hands unfinished work to new sessions.
@@ -350,7 +350,7 @@ function groupCycle(index) {
  const candidates=view.depth>=0?layers[view.depth]||[]:view.search?all:roots;
  const nodes=view.search?candidates.filter(node=>node.id.toLowerCase().includes(view.search.toLowerCase())):candidates;
  return `<div class="group-cycle" data-cycle="${index}">
- <div class="cycle-context"><span>第 ${depth+1} 层</span><b title="${esc(group.id)}">${esc(group.id)}</b>${statusMark(summary.status)}<span>${esc(summary.text)}</span></div>
+ <div class="cycle-context"><span>第 ${depth+1} 层</span><b title="${esc(group.id)}">${esc(group.id)}</b>${statusMark(summary.status)}<span>${esc(statusLabel(summary.status))}</span></div>
  <div class="group-workspace">
  <div class="inline-tree"><div class="inline-tree-heading">${icon('branch')}group / part 树<small>${all.length} 个节点</small></div>
  <div class="tree-controls"><select data-tree-depth="${index}" aria-label="${esc(stages[index].name)}拆分树深度"><option value="-1">完整层级</option>${layers.map((nodes,i)=>`<option value="${i}" ${view.depth===i?'selected':''}>第 ${i+1} 层 · ${nodes.length} 个节点</option>`).join('')}</select><button class="icon-button" data-expand-all="${index}" title="展开全部层级">${icon('expand')}</button></div>

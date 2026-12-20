@@ -107,7 +107,7 @@ test('settings dialog renders multi-version Krita dropdown, syncs input, and pre
   await page.route('**/api/version', route => route.fulfill({ json: { label: 'test' } }));
 
   await page.goto(origin, { waitUntil: 'domcontentloaded' });
-  await page.locator('[data-open-settings], #open-settings, button:has-text("设置")').first().click();
+  await page.locator('[data-action="settings"]').click();
   await page.locator('#settings-dialog[open]').waitFor();
 
   const select = page.locator('[data-found-select="krita"]');

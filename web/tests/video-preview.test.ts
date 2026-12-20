@@ -49,7 +49,7 @@ test('video covers decode real frames, and unscaled output playback survives zoo
     return [...context.getImageData(0, 0, 8, 8).data];
   });
   assertPattern(coverPixels);
-  await page.getByRole('button', { name: '播放左右转头视频', exact: true }).click();
+  await page.locator('.video-cover[data-asset$="videos/left.mp4"]').click();
   const player = page.locator('.output-inspector video');
   await player.evaluate(async video => {
     const media = video as HTMLVideoElement & { playbackToken: string };
@@ -57,10 +57,10 @@ test('video covers decode real frames, and unscaled output playback survives zoo
   });
   await page.waitForFunction(() => (document.querySelector('.output-inspector video') as HTMLVideoElement)?.currentTime > .2);
   const before = await player.evaluate(video => (video as HTMLVideoElement).currentTime);
-  await page.getByRole('button', { name: '缩小画布', exact: true }).click();
+  await page.locator('[data-action="zoom-out"]').click();
   const workspace = join(root, 'case/workspace/nine-axis/step01_video/001');
   await mkdir(workspace, { recursive: true }); await writeFile(join(workspace, 'poll.md'), 'Saved progress');
-  await page.waitForFunction(() => document.querySelector('[data-details="process:6:step01_video"]')?.textContent?.includes('1 个过程文件'));
+  await page.locator('[data-details="process:6:step01_video"] [data-asset$="/poll.md"]').waitFor({ state: 'attached' });
   const playback = await player.evaluate(video => {
     const media = video as HTMLVideoElement & { playbackToken: string };
     const canvas = document.createElement('canvas'); canvas.width = canvas.height = 8;

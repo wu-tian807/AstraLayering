@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { snapshot } from '../snapshot.ts';
 import { openPage } from './browser-page.ts';
+import { t as translate } from '../i18n.js';
 import { startWorkbench } from './workbench-server.ts';
 import { applyStepAction } from '../../.agents/skills/live2d-maker/workflow/step-actions.ts';
 import { acquireTaskLock, configureRun, saveRun } from '../../.agents/skills/live2d-maker/workflow/state.ts';
@@ -51,7 +52,7 @@ test('part tree updates the active batch and selected phases during polling', { 
   const f = await fixture(t);
   await f.start();
   const { url } = await startWorkbench(t, { defaultDir: f.dir, settingsPath: join(f.dir, 'settings.json') });
-  const page = await openPage(t);
+  const page = await openPage(t, { locale: 'en-US' });
   if (!page) return;
   page.setDefaultTimeout(12_000);
   await page.route('**/api/version', route => route.fulfill({ json: { label: 'test' } }));
@@ -64,22 +65,31 @@ test('part tree updates the active batch and selected phases during polling', { 
   const cycle = page.locator('[data-cycle="0"]');
   const row = (id: string) => cycle.locator(`[data-tree-group="${id}"]`);
   await row('face/piece').locator('.phase-mark.running').waitFor();
-  assert.equal(await row('face').locator('small').textContent(), '进行中');
-  assert.equal(await row('hair').locator('small').textContent(), '已有产物');
+  const label = (status: string, lng = 'en') => translate('status.' + status, { lng });
+  assert.equal(await row('face').locator('small').textContent(), label('running'));
+  assert.equal(await row('hair').locator('small').textContent(), label('available'));
   await row('face/piece').evaluate(button => (button as HTMLButtonElement).click());
-  const phase = cycle.locator('[data-phase="0:outline"] .phase-state');
-  await phase.filter({ hasText: '进行中' }).waitFor();
+  const phase = cycle.locator('[data-phase="0:outline"]');
+  await phase.locator('.phase-state.running').waitFor();
+  for (const lng of ['zh-CN', 'en']) {
+    await page.selectOption('.language-picker', lng);
+    await page.waitForFunction(lng => document.documentElement.lang === lng, lng);
+    assert.equal(await cycle.locator('.cycle-context b').textContent(), 'face/piece');
+    assert.equal(await row('face/piece').locator('small').textContent(), label('running', lng));
+    assert.equal(await cycle.locator('.cycle-context span:last-child').textContent(), label('running', lng));
+    assert.equal(await phase.locator('.phase-state.running').textContent(), label('running', lng));
+  }
 
   await request('hair');
   await row('hair').locator('.phase-mark.running').waitFor();
-  assert.equal(await row('face/piece').locator('small').textContent(), '进行中');
+  assert.equal(await row('face/piece').locator('small').textContent(), label('running'));
   await f.put('parts/face/piece.svg',svg);
   await putFile(f.task,face.request+'/result.json',{status:'completed'});
   face.member.state='completed'; await stage.save();
-  await phase.filter({ hasText: '已完成' }).waitFor();
-  assert.equal(await row('hair').locator('small').textContent(), '进行中');
-  assert.equal(await row('face/piece').locator('small').textContent(), '已有产物');
-  assert.equal(await phase.textContent(), '已完成');
+  await phase.locator('.phase-state.done').waitFor();
+  assert.equal(await row('hair').locator('small').textContent(), label('running'));
+  assert.equal(await row('face/piece').locator('small').textContent(), label('available'));
+  assert.equal(await phase.locator('.phase-state').textContent(), label('done'));
   assert.equal(await cycle.locator('.cycle-context b').textContent(), 'face/piece');
 });
 
