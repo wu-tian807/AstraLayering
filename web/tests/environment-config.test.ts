@@ -57,7 +57,7 @@ test('preview masks multiline and inherited credentials while exposing resolved 
  const models=new Map(data.models.map(model=>[model.id,model]));
  for(const [id,harness] of [
   ['gpt-6.3-astra','codex'],['gpt-6.2-sol','codex'],['gpt-6.2-astra','codex'],['claude-fable-5-2','claude'],
-  ['gemini-4-neon','agv'],['gemini-4-carbon','agv'],['gemini-4-argon','agv'],['gemini-4-hydrogen','agv'],
+  ['gemini-4-neon','agv'],['gemini-4-carbon','agv'],['gemini-4-argon','agv'],['gemini-4-hydrogen','agv'],['gemini-helium','agv'],
  ]) {
   assert.equal(models.get(id)?.harness,harness,id);
   assert.equal(models.get(id)?.allowed,true,id);
@@ -65,7 +65,7 @@ test('preview masks multiline and inherited credentials while exposing resolved 
  for(const id of ['gemini-4-carbon','gemini-4-argon']) {
   assert.deepEqual(models.get(id)?.efforts,['low','medium','high']);
  }
- for (const id of ['gemini-4-neon','gemini-4-hydrogen']) {
+ for (const id of ['gemini-4-neon','gemini-4-hydrogen','gemini-helium']) {
   assert.deepEqual(models.get(id)?.efforts,['low','medium','high','xhigh']);
  }
 });
