@@ -17,7 +17,7 @@ import { recordStep, putFile } from './execution-fixture.ts';
 test('body steps report their own progress without synthesizing artwork previews', async t => {
   const root = await mkdtemp(join(tmpdir(), 'body-physics-workbench-'));
   t.after(() => rm(root, { recursive: true, force: true }));
-  const empty = (await modelProgress(root, new Set(), [], 'body-nine-axis')).section;
+  const empty = await modelProgress(root, new Set(), [], 'body-nine-axis');
   assert.deepEqual(Object.keys(empty.states), bodyModels.ids);
   const outputs = ['character.kra','deformers.json','parameters.json'];
   for (const path of outputs) await putFile(root, path);
@@ -28,7 +28,7 @@ test('body steps report their own progress without synthesizing artwork previews
   for (const [i,id] of bodyModels.ids.entries()) {
     assert.ok(stepArtifacts[7][id].some(item => item.path === 'deformers.json'));
     await recordStep(root, 'body-nine-axis/' + id, 'completed', {outputs});
-    const progress = (await modelProgress(root, new Set(await inventory(root)), errors, 'body-nine-axis')).section;
+    const progress = await modelProgress(root, new Set(await inventory(root)), errors, 'body-nine-axis');
     assert.equal(progress.status, i === bodyModels.ids.length-1 ? 'done' : 'available');
     assert.equal('previews' in progress, false);
     assert.deepEqual(Object.values(progress.states), bodyModels.ids.map((_,k) => k<=i ? 'done' : 'pending'));
@@ -62,7 +62,7 @@ test('身体俯仰中断会保留已完成的横转和工作区进展', async t 
   await recordStep(root, 'body-nine-axis/'+x, 'completed', {outputs});
   const work = await recordStep(root, 'body-nine-axis/'+y, 'interrupted', {outputs, name:'pitch'});
   await putFile(root, work.workspace+'/view.png');
-  const progress = (await modelProgress(root, new Set(await inventory(root)), [], 'body-nine-axis')).section;
+  const progress = await modelProgress(root, new Set(await inventory(root)), [], 'body-nine-axis');
   assert.deepEqual([x,y,z].map(id => progress.states[id]), ['done','interrupted','pending']);
   assert.equal(progress.products[y], true);
 });

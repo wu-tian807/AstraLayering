@@ -158,7 +158,7 @@ test('the shadow and lighting branches share one card width while model stages r
   }
 });
 
-test('Step03 shows one card with four progress rows and direct outputs', { timeout: 35_000 }, async t => {
+test('Head angle and hair cards show fixed rounds, direct outputs and live updates', { timeout: 35_000 }, async t => {
   const root = await mkdtemp(join(tmpdir(), 'nine-axis-layout-'));
   t.after(() => rm(root, { recursive: true, force: true }));
   const task = join(root,'case');
@@ -203,12 +203,12 @@ test('Step03 shows one card with four progress rows and direct outputs', { timeo
     element.scrollLeft += node.getBoundingClientRect().left - element.getBoundingClientRect().left - 20;
   });
   assert.equal(await card.locator('.step-node').count(), 0);
-  assert.equal(await card.locator('[data-angle-round]').count(), 4);
+  assert.equal(await card.locator('[data-unit]').count(), 4);
   assert.equal(await card.locator('.step-content').count(), 1);
   assert.equal(await page.locator('[data-section="6"] a[href*="studio?"]').count(), 1);
   assert.equal(await page.locator('[data-head-preview] canvas').isVisible(), false, 'an unavailable model does not reserve an empty canvas');
-  assert.equal(await card.locator('[data-angle-round="left"].done').count(), 1);
-  assert.equal(await card.locator('[data-angle-round="up"].pending').count(), 1);
+  assert.equal(await card.locator('[data-unit="left"].done').count(), 1);
+  assert.equal(await card.locator('[data-unit="up"].pending').count(), 1);
   assert.equal(await card.locator('[data-node]').count(), 0);
   await card.locator('button[data-asset="deformers.json"]').click();
   await page.waitForFunction(() => document.querySelector('.output-inspector .artifact-text')?.textContent === '{}');
@@ -216,21 +216,22 @@ test('Step03 shows one card with four progress rows and direct outputs', { timeo
   await page.locator('[data-action="close-inspector"]').click();
   assert.equal(await card.locator('.nine-task-title').evaluateAll(elements => elements.some(element => element.scrollWidth > element.clientWidth + 1)), false);
   const hairCard = page.locator('[data-node="6:step03_hair"]');
-  assert.equal(await hairCard.locator('[data-hair-round]').count(), 7);
+  assert.equal(await hairCard.locator('[data-unit]').count(), 7);
   for (const id of ['up', 'down', 'xy']) {
-    assert.equal(await hairCard.locator(`[data-hair-round="${id}"].pending`).count(), 1);
+    assert.equal(await hairCard.locator(`[data-unit="${id}"].pending`).count(), 1);
   }
-  assert.equal(await hairCard.locator('[data-hair-round="front"].done').count(), 1);
-  assert.equal(await hairCard.locator('[data-hair-round="side"].pending').count(), 1);
+  assert.equal(await hairCard.locator('[data-unit="front"].done').count(), 1);
+  assert.equal(await hairCard.locator('[data-unit="side"].pending').count(), 1);
   assert.equal(await hairCard.locator('.nine-task-group > .step-activity').count(), 1);
   assert.equal(await hairCard.locator('[data-node]').count(), 0, 'rounds are not executable children');
   const accessoriesCard = page.locator('[data-node="6:step04_head-accessories"]');
+  assert.equal(await accessoriesCard.locator('[data-unit].pending').count(), 2);
   assert.equal(await accessoriesCard.locator('button[data-asset="deformers.json"]').count(), 0);
   hair.execution.units.push({id:'side', state:'completed'});
   await hair.save();
   // Four-second polling can miss a tick while an earlier snapshot is in flight.
-  await hairCard.locator('[data-hair-round="side"].done').waitFor({ timeout: 12_000 });
-  assert.equal(await hairCard.locator('[data-hair-round="back"].pending').count(), 1);
+  await hairCard.locator('[data-unit="side"].done').waitFor({ timeout: 12_000 });
+  assert.equal(await hairCard.locator('[data-unit="back"].pending').count(), 1);
   assert.equal(await page.locator('[data-section="6"] a[href*="studio?"]').count(), 1);
   const cause = '请先在全局设置中选择 Krita';
   await page.route('**/api/studio/project?*', route => route.fulfill({ json: { rig: { available: true, stepDir: 'nine-axis/step02_angles', version: '1' }, rigSteps: ['nine-axis/step02_angles'] } }));

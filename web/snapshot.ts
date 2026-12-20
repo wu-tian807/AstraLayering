@@ -6,7 +6,7 @@ import { mapSteps, maskSteps } from '../.agents/skills/live2d-maker/shadow/steps
 import { partFiles, shadowStep } from '../.agents/skills/live2d-maker/shared/step-paths.js';
 import { clothingModeLocked, readClothingDecision } from '../.agents/skills/live2d-maker/shared/part/dressup.ts';
 import { kraTaskPaths } from '../.agents/skills/live2d-maker/shared/kra-paths.ts';
-import { isModelSection, modelSectionIds, type ModelSectionId } from '../.agents/skills/live2d-maker/shared/model-sections.ts';
+import { isModelSection, modelSectionIds, modelSections, type ModelRound, type ModelSectionId } from '../.agents/skills/live2d-maker/shared/model-sections.ts';
 import { sectionIds } from '../.agents/skills/live2d-maker/shared/workflow-graph.ts';
 import { visibleTaskFile } from '../.agents/skills/live2d-maker/shared/run-layout.ts';
 import { listSteps } from '../.agents/skills/live2d-maker/workflow/step-actions.ts';
@@ -24,7 +24,7 @@ import { projectDisplayName } from './project-metadata.ts';
 import { canStopTask } from '../.agents/skills/live2d-maker/workflow/control.ts';
 import { exportableRun } from '../.agents/skills/live2d-maker/workflow/export.ts';
 import { kritaRecordFile, kritaSlotsInUse, readKritaRecord } from '../.agents/skills/live2d-maker/shared/krita/section-krita.ts';
-import { nineAxisProgress } from './nine-axis-progress.ts';
+import { reviewRounds } from '../.agents/skills/live2d-maker/shared/raster/review.ts';
 import { modelProgress } from './model-progress.ts';
 import { executionIndex } from './execution-index.ts';
 import { executionStatus, aggregateStatus, type ExecutionStatus } from './execution-state.js';
@@ -50,18 +50,37 @@ export async function summary(directory: string, name: string) {
   if (!run) return { name, displayName, status: 'untracked', directory, run: undefined, runnerAlive: false, lockHeld: false };
   return { name, displayName, directory, run, ...await observeRun(directory, run) };
 }
-// Only these runners use main.rounds verbatim. A conditional loop or a
-// parallel dispatch reports its actual members instead of a guessed plan.
-function plannedRounds(section: string, steps: string[], knowledge?: string) {
-  const plans: Record<string, { id: string; title: string }[]> = {};
-  if (!isModelSection(section) || section === 'nine-axis') return plans;
+type UnitPlan = {
+  kind: 'fixed' | 'review';
+  rounds: { id: string; title: string; conditional?: boolean }[];
+};
+const reviewPhases = [
+  { id: 'draw', title: '分件绘制与对齐' },
+  ...reviewRounds.flatMap(({ round, review, repair }) => [
+    { id: review, title: `第 ${round} 轮轮廓复核`, conditional: round > 1 },
+    { id: repair, title: `第 ${round} 轮修复`, conditional: true },
+  ]),
+];
+
+function plannedRounds(section: string, knowledge?: string) {
+  const plans: Record<string, UnitPlan> = {};
+  if (!isModelSection(section)) {
+    for (const step of workflowDefinitions[section as keyof typeof workflowDefinitions] ?? []) {
+      if ('review' in step && step.review) plans[step.id] = { kind: 'review', rounds: reviewPhases };
+    }
+    return plans;
+  }
+  const { steps, resolveRounds } = modelSections[section];
   for (const step of steps) {
     try {
-      const rounds = stepKnowledge(section, step, knowledge).rounds('main');
-      if (rounds.length < 2 || rounds.some(round => round.repeat)) continue;
-      plans[step] = rounds.map(({ id, prompts }) => ({ id, title: basename(prompts[0], '.md') }));
+      const configured = stepKnowledge(section, step, knowledge).rounds('main');
+      if (configured.length < 2 || configured.some(round => round.repeat)) continue;
+      const rounds: ModelRound[] = resolveRounds?.(step, configured) ?? configured;
+      plans[step] = { kind: 'fixed', rounds: rounds.map(round => ({
+        id: round.id, title: round.title ?? basename(round.prompts[0], '.md'),
+      })) };
     } catch {
-      // An unavailable knowledge directory must not hide saved executions.
+      // An unavailable or incompatible knowledge directory must not hide saved executions.
     }
   }
   return plans;
@@ -148,16 +167,17 @@ export async function snapshot(directory: string, name: string, dir: string, kno
         if (settling) messages[step.id] = '模型回合已结束，正在收尾和校验产物。';
         if (states[step.id] === 'throttled') messages[step.id] = call!.retryError!;
         if ('review' in step && step.review) {
-          for (const phase of ['draw', 'review-01', 'repair-01', 'review-02', 'repair-02']) {
+          for (const { id: phase } of reviewPhases) {
             const unit = execution?.units.find(item => item.id === phase);
             states[phase] = unit?.state === 'completed' ? 'done' : completed && !archive ? 'skipped'
               : !unit ? 'pending' : unit.state === 'running' ? states[step.id] : statusOf(unit.state);
             if (states[phase] === 'throttled' || settling && states[phase] === 'running') messages[phase] = messages[step.id];
           }
-          if (completed && states['repair-02'] === 'done') messages['repair-02'] = '已修复，未经再次审阅';
+          const lastRepair = reviewRounds.at(-1)!.repair;
+          if (completed && states[lastRepair] === 'done') messages[lastRepair] = '已修复，未经再次审阅';
         }
         if (reason && running && !completed) {
-          const phase = states.draw === 'done' ? ['review-01', 'repair-01', 'review-02', 'repair-02'].find(key => states[key] === 'failed' || states[key] === 'blocked') : undefined;
+          const phase = states.draw === 'done' ? reviewPhases.find(({ id }) => states[id] === 'failed' || states[id] === 'blocked')?.id : undefined;
           messages[phase ?? step.id] ??= reason;
         }
       }
@@ -207,8 +227,7 @@ export async function snapshot(directory: string, name: string, dir: string, kno
   };
   for (const id of modelSectionIds) {
     const saved = record.run?.sections[id], activity = modelActivity(id);
-    const section = id === 'nine-axis' ? await nineAxisProgress(directory, fileSet, errors, activity)
-      : (await modelProgress(directory, fileSet, errors, id, activity)).section;
+    const section = await modelProgress(directory, fileSet, errors, id, activity);
     sections.push({ ...section, summary: saved?.summary, ...(saved?.skipped ? { skipped: true } : {}) });
   }
   // Every section, including nine-axis, reads the existing machine-wide slot
@@ -228,7 +247,7 @@ export async function snapshot(directory: string, name: string, dir: string, kno
       ...(record.state === 'running' ? { pid: record.pid, version: record.version, startedAt: record.startedAt } : {}) };
     const observed = indexed.get(section.id);
     const outputs = observed ? Object.fromEntries(Object.entries(observed.steps).filter(([, entry]) => entry.outputs?.length).map(([stepId, entry]) => [stepId, entry.outputs!])) : undefined;
-    const unitPlans = archive ? {} : plannedRounds(section.id, Object.keys(section.states), knowledge);
+    const unitPlans = archive ? {} : plannedRounds(section.id, knowledge);
     const view = { ...section, krita, unitPlans, ...(observed && { versions: observed.versions, units: observed.units, replies: observed.replies, workspaces: observed.workspaces, latest: observed.latest,
       ...(outputs && Object.keys(outputs).length && { outputs }),
       ...(observed.threadId && { threadId: observed.threadId }) }) };

@@ -33,10 +33,17 @@ test('当前画稿仅取三个根目录文件，不跟随步骤提交或工作�
   assert.equal(run("assetVersion({path:'character.kra'},2,'step01')"), 'previous');
 });
 
-test('raster review 位于 step01，step02 只有边缘精修', () => {
-  for (const i of [1, 3]) {
-    assert.deepEqual(sectionSteps[i][0].children.map(step => step.id), ['draw', 'review-01', 'repair-01', 'review-02', 'repair-02']);
-    assert.equal(sectionSteps[i][1].children.length, 0);
+test('人物与衣服的复核属于 step01 的内部轮次，step02 只有边缘精修', async t => {
+  const root = await realpath(await mkdtemp(join(tmpdir(), 'raster-plan-')));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const { sections } = await snapshot(root, 'case', tmpdir());
+  for (const [index, id] of [[1, 'raster-layering'], [3, 'clothing-raster-layering']] as const) {
+    const plans = sections.find(section => section.id === id)!.unitPlans;
+    assert.equal(plans.step01.kind, 'review');
+    assert.deepEqual(plans.step01.rounds.map(row => row.id), ['draw', 'review-01', 'repair-01', 'review-02', 'repair-02']);
+    assert.deepEqual(plans.step01.rounds.filter(row => !row.conditional).map(row => row.id), ['draw', 'review-01']);
+    assert.equal(plans.step02, undefined);
+    assert.ok(sectionSteps[index].every(step => !step.children.length));
   }
 });
 

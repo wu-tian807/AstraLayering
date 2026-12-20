@@ -54,18 +54,7 @@ export async function modelProgress(directory: string, files: Set<string>, error
   const summary = aggregateStatus(ids.map(id => states[id]));
   const status: Status = ['done', 'failed', 'blocked', 'throttled'].includes(summary) ? summary
     : activity.failed ? 'failed' : activity.active ? 'running' : summary;
-  function progress<T extends string>(id: string, order: readonly T[]) {
-    const entry = index?.steps[id];
-    if (activity.archive || !entry || entry.state === 'pending') return;
-    // Live steps can publish without individual agent rounds.
-    const done = new Set(entry.state === 'completed' && !entry.units.length ? order
-      : entry.units.filter(unit => unit.state === 'completed').map(unit => unit.id));
-    const next = order.find(round => !done.has(round)) ?? 'done';
-    const rounds = Object.fromEntries(order.map(round => [round, done.has(round) ? 'done' :
-      round === next && entry.units.some(unit => unit.id === round && unit.state !== 'pending') ? states[id] : 'pending'])) as Record<T, Status>;
-    return { rounds, next, awaitingContinue: next !== 'done' && done.size > 0 && states[id] === 'interrupted' && rounds[next] === 'pending' };
-  }
-  return { progress, section: { id: section, status, states, messages, products, steps, groups: [], orchestrator: liveRoute.includes(section),
+  return { id: section, status, states, messages, products, steps, groups: [], orchestrator: liveRoute.includes(section),
     threadId: index?.threadId ?? null,
-    summary: undefined as string | undefined, skipped: undefined as boolean | undefined } };
+    summary: undefined as string | undefined, skipped: undefined as boolean | undefined };
 }

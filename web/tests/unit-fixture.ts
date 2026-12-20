@@ -3,7 +3,15 @@ import { dirname } from 'node:path';
 import { sectionSteps } from '../progress.js';
 import { putFile, recordStep } from './execution-fixture.ts';
 import { clothingPreparationStep, partFiles, partSteps, type PartStep } from '../../.agents/skills/live2d-maker/shared/step-paths.js';
-import { stepKnowledge } from '../../.agents/skills/live2d-maker/shared/knowledge.ts';
+import { knowledgeSteps } from '../../.agents/skills/live2d-maker/shared/knowledge-steps.ts';
+import { headAngleModelStep, headHairStep, nineAxisHairRounds, nineAxisModelRounds } from '../../.agents/skills/live2d-maker/shared/nine-axis.ts';
+
+export function expectedRounds(section: string, step: string) {
+  if (section === 'nine-axis' && step === headAngleModelStep) return [...nineAxisModelRounds];
+  if (section === 'nine-axis' && step === headHairStep) return [...nineAxisHairRounds];
+  const continuation = knowledgeSteps.find(item => item.section === section && item.step === step)?.mainContinuation;
+  return continuation?.length ? ['initial', ...continuation] : undefined;
+}
 
 const sections = ['part-layering', 'raster-layering', 'clothing-part-layering', 'clothing-raster-layering',
   'character-assembly', 'shadow', 'nine-axis', 'body-nine-axis', 'facial-rig', 'normal-depth', 'default-motion'];
@@ -42,8 +50,7 @@ export async function seedUnits(root: string, picture: Buffer) {
         continue;
       }
       const review = section.endsWith('raster-layering') && phase === 'step01';
-      const ids = review ? ['draw', 'review-01', 'repair-01', 'review-02'] : step.rounds?.map(r => r.id)
-        ?? ([7, 8, 10].includes(index) ? stepKnowledge(section, phase).rounds('main').map(r => r.id) : ['main']);
+      const ids = review ? ['draw', 'review-01', 'repair-01', 'review-02'] : expectedRounds(section, phase) ?? ['main'];
       const work = await recordStep(root, key, 'completed');
       const painter = await work.agent(step.title, ids[0]);
       for (const [order, id] of ids.entries()) {

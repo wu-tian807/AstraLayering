@@ -49,7 +49,7 @@ test('导入 .run 后只读进度来自明确记录，旧包仍能显示阶段�
     assert.equal(model.status, 'done');
     assert.equal(model.states.step01_video, 'unrecorded');
     assert.equal(model.steps.length, 0);
-    assert.equal('angles' in model && model.angles !== undefined, false);
+    assert.deepEqual(model.unitPlans, {});
     return model.states;
   };
   assert.equal(run.live, true);
