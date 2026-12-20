@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {test} from 'node:test';
-import {generateVideo} from '../turn.ts';
+import {generateVideo, type VideoJob} from '../turn.ts';
 import {parseWorkflowEnvironment} from '../../shared/harness/environment.ts';
 import {videoProviders} from '../../shared/video.ts';
 for(const provider of videoProviders)test(`${provider} submits first frame, polls and downloads using its own protocol`,async t=>{
  const requests:{url:string;init?:RequestInit}[]=[];let downloads=0;
- const baseUrl='https://video.test/api',api={provider,baseUrl,apiKey:'secret-fixture',model:provider==='minimax'?'MiniMax-H3':'my-seedance-model'};
+ const baseUrl='https://video.test/api',api={provider,baseUrl,apiKey:'secret-fixture',model:provider==='minimax'?'MiniMax-H3':'team/seedance-2.5-custom'};
  t.mock.method(globalThis,'fetch',async (url:string,init?:RequestInit)=>{
   requests.push({url,init});
   if(init?.method==='POST')return Response.json(provider==='minimax'?{task_id:'task-1'}:{id:'task-1',status:'queued'});
@@ -21,7 +21,10 @@ for(const provider of videoProviders)test(`${provider} submits first frame, poll
  assert.equal(result.bytes.toString(),'mp4');assert.equal(downloads,2);
  const body=JSON.parse(requests[0].init!.body as string);
  assert.equal(body.model,api.model);
- assert.equal(Object.hasOwn(body,'ratio'),false);
+ if (provider === 'minimax' || provider === 'volcengine') assert.equal(body.ratio, 'adaptive');
+ else assert.equal(Object.hasOwn(body,'ratio'),false);
+ if (provider !== 'openai') assert.equal(body.generate_audio,false);
+ else assert.equal(Object.hasOwn(body, 'generate_audio'),false);
  assert.equal(Object.hasOwn(body,'aspect_ratio'),false);
  if(provider==='volcengine') {
   assert.equal(requests[0].url,baseUrl+'/contents/generations/tasks');
@@ -46,6 +49,74 @@ for(const provider of videoProviders)test(`${provider} submits first frame, poll
  }
 });
 
+const proxy = { provider: 'minimax' as const, baseUrl: 'https://proxy.test/hailuo', model: 'MiniMax-H3', apiKey: 'fixture' };
+const audioRejection = { error: { http_code: '400', message: 'unsupported field generate_audio', type: 'bad_request_error' } };
+
+test('a MiniMax proxy can reject audio without losing the adaptive frame or resubmitting on resume', async t => {
+  const posts: Record<string, unknown>[] = [];
+  let saved: VideoJob | undefined, resuming = false;
+  const checkpoint = { read: async () => saved, write: async (job: VideoJob) => { saved = job; } };
+  t.mock.method(globalThis, 'fetch', async (url: string, init?: RequestInit) => {
+    if (init?.method === 'POST') {
+      posts.push(JSON.parse(String(init.body)));
+      return posts.length === 1 ? Response.json(audioRejection, { status: 400 }) : Response.json({ task_id: 'paid' });
+    }
+    if (url.endsWith('/paid')) {
+      if (!resuming) return new Response('', { status: 401 });
+      return Response.json({ task: { status: 'succeeded', content: { url: 'https://cdn.test/clip' } } });
+    }
+    return new Response('mp4');
+  });
+  const run = () => generateVideo(proxy, 'turn', Buffer.from('image'), { poll: 1, checkpoint });
+  await assert.rejects(run(), /401/);
+  assert.equal(saved?.id, 'paid');
+  resuming = true;
+  assert.equal((await run()).id, 'paid');
+  assert.equal(posts.length, 2);
+  const { generate_audio, ...withoutAudio } = posts[0];
+  assert.equal(generate_audio, false);
+  assert.equal(withoutAudio.ratio, 'adaptive');
+  assert.deepEqual(posts[1], withoutAudio);
+});
+
+test('separate explicit rejections only remove the named optional fields once', async t => {
+  const posts: Record<string, unknown>[] = [];
+  t.mock.method(globalThis, 'fetch', async (_url: string, init?: RequestInit) => {
+    posts.push(JSON.parse(String(init?.body)));
+    if (posts.length === 1) return Response.json({ error: { code: 'unsupported_parameter', param: 'ratio' } }, { status: 422 });
+    return new Response("Unknown parameter: 'generate_audio'", { status: 400 });
+  });
+  await assert.rejects(generateVideo(proxy, 'turn', Buffer.from('image')), /400/);
+  assert.equal(posts.length, 3);
+  const { ratio, ...withoutRatio } = posts[0];
+  assert.equal(ratio, 'adaptive');
+  assert.deepEqual(posts[1], withoutRatio);
+  const { generate_audio, ...required } = withoutRatio;
+  assert.equal(generate_audio, false);
+  assert.deepEqual(posts[2], required);
+});
+
+test('unrelated validation, ambiguous responses and server errors never cause parameter removal', async t => {
+  const cases = [
+    [400, { message: 'unsupported FL2VA ratio' }],
+    [400, { message: 'The selected aspect ratio is not supported' }],
+    [400, { message: 'unsupported field resolution' }],
+    [400, { message: 'unsupported field generate_audio_format' }],
+    [400, { message: 'invalid value for generate_audio' }],
+    [400, { task_id: 'existing', ...audioRejection }],
+    [403, audioRejection], [429, audioRejection], [500, audioRejection],
+  ] as const;
+  let index = 0;
+  const calls = t.mock.method(globalThis, 'fetch', async () => {
+    const [status, detail] = cases[index];
+    return Response.json(detail, { status });
+  });
+  for (; index < cases.length; index++) {
+    await assert.rejects(generateVideo(proxy, 'turn', Buffer.from('image')));
+    assert.equal(calls.mock.callCount(), index + 1);
+  }
+});
+
 for (const [model, resolution] of [['minimax/hailuo-3', '2K'], ['minimax/hailuo-3-max', '768p']]) {
  test(`OpenRouter ${model} submits at ${resolution}`, async t => {
   const videoApi = parseWorkflowEnvironment(`video_provider=openrouter\nvideo_base_url=https://video.test/api/v1\nvideo_api_key=fixture\nnine_axis_view_video_model=${model}`).videoApi!;
@@ -54,6 +125,8 @@ for (const [model, resolution] of [['minimax/hailuo-3', '2K'], ['minimax/hailuo-
     const body = JSON.parse(init.body as string);
     assert.equal(body.model, model);
     assert.equal(body.resolution, resolution);
+    assert.equal(body.frame_images[0].frame_type, 'first_frame');
+    assert.equal(body.frame_images[0].image_url.url, 'data:image/png;base64,' + Buffer.from('png').toString('base64'));
     return Response.json({ id: 'task-1', status: 'completed' });
    }
    return new Response('mp4');
@@ -63,13 +136,13 @@ for (const [model, resolution] of [['minimax/hailuo-3', '2K'], ['minimax/hailuo-
  });
 }
 
-for (const provider of ['volcengine', 'openrouter'] as const) {
- test(`${provider} resumes a job submitted before the explicit aspect ratio was removed`, async t => {
+for (const [provider, fixed] of [['volcengine', true], ['openrouter', true], ['volcengine', false], ['minimax', false]] as const) {
+ test(`${provider} resumes a legacy job with ${fixed ? 'fixed' : 'omitted'} aspect ratio`, async t => {
   const baseUrl = 'https://video.test/api', model = 'fixture-model', prompt = 'turn', image = Buffer.from('png');
   const url = `data:image/png;base64,${image.toString('base64')}`;
-  const body = provider === 'volcengine'
+  const body = provider !== 'openrouter'
    ? { model, content: [{ type: 'text', text: prompt }, { type: 'image_url', image_url: { url }, role: 'first_frame' }],
-     duration: 5, resolution: '720p', ratio: '1:1', generate_audio: false }
+     duration: 5, resolution: provider === 'minimax' ? '768P' : '720p', ...(fixed ? { ratio: '1:1' } : {}), generate_audio: false }
    : { model, prompt, duration: 5, resolution: '720p', aspect_ratio: '1:1', generate_audio: false,
      frame_images: [{ type: 'image_url', image_url: { url }, frame_type: 'first_frame' }] };
   const requestHash = createHash('sha256').update(JSON.stringify({ provider, baseUrl, body })).digest('hex');
@@ -79,6 +152,9 @@ for (const provider of ['volcengine', 'openrouter'] as const) {
   };
   const calls = t.mock.method(globalThis, 'fetch', async (url: string, init?: RequestInit) => {
    assert.notEqual(init?.method, 'POST');
+   if (url.endsWith('/existing-video') && provider === 'minimax') {
+    return Response.json({ task: { status: 'succeeded', content: { url: 'https://cdn.test/video.mp4' } } });
+   }
    if (url.endsWith('/existing-video')) return Response.json(provider === 'volcengine'
     ? { status: 'succeeded', content: { video_url: 'https://cdn.test/video.mp4' } } : { status: 'completed' });
    return new Response('mp4');
