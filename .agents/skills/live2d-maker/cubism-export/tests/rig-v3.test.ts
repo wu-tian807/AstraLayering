@@ -291,7 +291,8 @@ test('completed v3 KRA, group masking, native parameters and physics reach the C
   await t.test('Chromium 启动失败时仍交付 MOC3，不引用图标或改用 KRA 合成图', async t => {
     const launch = t.mock.method(chromium, 'launch', async () => { throw Error('Chromium unavailable'); });
     const icon = await runtimeIcon(sources, new Map());
-    assert.equal(launch.mock.callCount(), 1);
+    // macOS may retry with software rendering after the Metal launch fails.
+    assert.ok(launch.mock.callCount() > 0, '图标渲染应实际尝试启动 Chromium');
     assert.equal(icon, undefined);
     const result = packageRuntime('physics', ir, moc, icon);
     assert.ok(result.report.ok && result.report.diagnostics.some(item => item.code === 'ICON_SKIPPED'));
