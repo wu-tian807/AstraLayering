@@ -3,7 +3,7 @@
 *{box-sizing:border-box}body{margin:0}button,input,select{font:inherit}button,a,input,select{-webkit-tap-highlight-color:transparent}button{cursor:pointer;color:inherit;border:0;background:none}button:disabled{cursor:default}button,a{outline-offset:3px}button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--accent)}a{color:inherit;text-decoration:none}h1,h2,h3,p{margin:0}svg.icon{width:18px;height:18px;flex:0 0 auto;vertical-align:middle}button .icon,a .icon{pointer-events:none}.spacer{flex:1}
 .app-header{--header-gap:44px;min-height:60px;background:var(--surface);border-bottom:1px solid var(--line);display:flex;align-items:center;padding:0 24px;flex-wrap:wrap;gap:0 var(--header-gap);white-space:nowrap}
 .brand{display:flex;min-height:48px;align-items:center;gap:10px;font-size:20px;font-weight:750;letter-spacing:-.7px}
-.brand-mark{height:32px;width:32px;background:#177e73;border-radius:9px;display:grid;place-items:center;color:white}
+.brand-mark{height:32px;width:32px}
 .brand-light{font-weight:450}
 .global-tabs{display:flex;align-self:stretch;min-height:40px;gap:28px}
 .global-tabs button{display:flex;white-space:nowrap;align-items:center;gap:8px;position:relative;color:var(--muted);padding:0 2px}

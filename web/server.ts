@@ -16,7 +16,7 @@ import { sectionIds } from '../.agents/skills/live2d-maker/shared/workflow-graph
 import { visibleTaskFile } from '../.agents/skills/live2d-maker/shared/run-layout.ts';
 import { acquireTaskLock, configureRun, directoryFor, readRun, saveRun, selectedSections, sectionId, registeredSectionId, observeRun, taskExecutionRoute, taskKrita, taskPreparationRoute, type TaskOptions } from '../.agents/skills/live2d-maker/workflow/state.ts';
 import { applyStepAction, applyTaskAction, validStepId } from '../.agents/skills/live2d-maker/workflow/step-actions.ts';
-import { configAPI, configRaw, streamMediaFile } from './config.ts';
+import { configAPI, configRaw, mediaTypes, streamMediaFile } from './config.ts';
 import { createEnvironmentConfig, EnvironmentConflict } from './environment-config.ts';
 import { atomicJSON, artifactExtensions, browse, inside, safePath, streamFile } from './files.ts';
 import { createSoftwareScan } from './software-scan.ts';
@@ -658,7 +658,7 @@ export async function createWorkbench({ settingsPath = join(root, '.web/settings
       if (vendor[path]) { response.writeHead(200, { 'Content-Type': 'text/javascript; charset=utf-8' }); response.end(await readFile(join(root, vendor[path]))); return; }
       const staticFiles: Record<string, string> = { '/': 'index.html', '/app.js': 'app.js', '/process-files.js': 'process-files.js', '/progress.js': 'progress.js', '/rig-preview.js': 'rig-preview.js', '/head-motion.js': 'head-motion.js', '/report-markdown.js': 'report-markdown.js', '/task-selection.js': 'task-selection.js', '/dom-morph.js': 'dom-morph.js', '/env-editor.js': 'env-editor.js', '/settings-dialog.js': 'settings-dialog.js', '/server-picker.js': 'server-picker.js', '/styles.css': 'styles.css', '/studio': 'studio/index.html', '/studio/app.js': 'studio/app.js', '/studio/styles.css': 'studio/styles.css', '/studio/renderer.js': 'studio/renderer.js', '/studio/lighting-model.js': 'studio/lighting-model.js' };
       staticFiles['/model-patterns.js'] = '../.agents/skills/live2d-maker/shared/model-patterns.js';
-      for (const name of ['i18n.js', 'language-menu.css', 'locales/zh-CN.js', 'locales/en.js']) staticFiles['/' + name] = name;
+      for (const name of ['swallow.svg', 'i18n.js', 'language-menu.css', 'locales/zh-CN.js', 'locales/en.js']) staticFiles['/' + name] = name;
       staticFiles['/report-links.js'] = '../.agents/skills/live2d-maker/shared/report-links.js';
       staticFiles['/execution-state.js'] = 'execution-state.js';
       staticFiles['/nine-axis-flow.js'] = 'nine-axis-flow.js';
@@ -673,7 +673,7 @@ export async function createWorkbench({ settingsPath = join(root, '.web/settings
       }
       for (const name of ['moc3-compare.js', 'document-loader.js', 'document-worker.js', 'layer-panel.js', 'layer-model.js', 'head-visibility.js', 'surface-preview.js', 'surface-worker.js', 'surface-coverage.js', 'part-maps.js', 'harmonic-fill.js', 'projection-model.js', 'projection-panel.js', 'drive-graph.js', 'motion-panel.js', 'rig-renderer.js', 'rig-paint.js', 'rig-panel.js', 'vtuber-panel.js', 'physics-panel.js', 'camera-focus.js', 'nine-axis-follow.js', 'project-discovery.js', 'project-document.js', 'presentation.js']) staticFiles['/studio/' + name] = 'studio/' + name;
       if (!staticFiles[path]) { json({ error: 'Not found' }, 404); return; }
-      const type = path.endsWith('.js') ? 'text/javascript' : path.endsWith('.css') ? 'text/css' : 'text/html';
+      const type = path.endsWith('.js') ? 'text/javascript' : path.endsWith('.css') ? 'text/css' : mediaTypes[extname(path)] ?? 'text/html';
       // The shell is identical for every project. Allow history navigation to
       // retain its live workbench while ordinary HTTP loads revalidate it.
       if (path === '/studio') response.setHeader('Cache-Control', 'private, no-cache');
