@@ -60,12 +60,12 @@ function requiredRuntimeSpecs(platform) {
     {
       tool: 'ffmpeg',
       required: true,
-      requiredPaths: isWin ? ['ffmpeg.exe'] : ['ffmpeg'],
+      requiredPaths: [isWin ? 'ffmpeg.exe' : 'ffmpeg', 'LICENSES.txt'],
     },
     {
       tool: 'upscayl',
       required: !isLinux,
-      requiredPaths: isWin ? ['upscayl-bin.exe', 'vcomp140.dll', 'ready.json'] : ['upscayl-bin', 'ready.json'],
+      requiredPaths: isWin ? ['upscayl-bin.exe', 'vcomp140.dll', 'LICENSE', 'ready.json'] : ['upscayl-bin', 'LICENSE', 'ready.json'],
     },
     {
       tool: 'git',

@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Loaded inside Krita and calls Krita / PyQt5 APIs; licensed under GNU GPL v3 or later (see COPYING).
 """Fixed-operation bridge for a dedicated Krita process, never a script evaluator.
 
 Krita owns compositing, masks, clipping imports, blend modes and color management.

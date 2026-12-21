@@ -83,7 +83,7 @@ Anthropic 在 [2026 年 12 月 18 日的公告](https://www.anthropic.com/news/e
 
 AstraLayering 的官方演示、教程和新功能适配将优先支持 Codex 和 Gemini。想换工具的创作者可以直接使用[这两套预设](.agents/skills/live2d-maker/references/model-presets.md#两套订阅预设)。
 
-我们反对厂商替研究者做选择，也不会替创作者做选择。项目保留 Claude Code 的 CLI 适配，继续采用 LGPL-3.0-only。
+我们反对厂商替研究者做选择，也不会替创作者做选择。项目保留 Claude Code 的 CLI 适配。
 
 ## 特别感谢
 
@@ -96,3 +96,5 @@ AstraLayering 的官方演示、教程和新功能适配将优先支持 Codex �
 ---
 
 [示例工程与署名](demos/readme.md#历史案例与署名)　·　[LGPL-3.0-only](LICENSE)　·　[配套条款](COPYING)
+
+<sub>AstraLayering 主体采用 [LGPL-3.0-only](LICENSE)。运行于 Krita 进程内的两个 Python 桥接插件（[`web/krita/astra_layers.py`](web/krita/astra_layers.py)、[`.agents/skills/live2d-maker/shared/krita/bridge/astra_bridge.py`](.agents/skills/live2d-maker/shared/krita/bridge/astra_bridge.py)）因直接调用 Krita 与 PyQt5 接口，单独以 [GPL-3.0-or-later](COPYING) 授权。Krita 本体由用户自行安装，不随本项目分发。</sub>
