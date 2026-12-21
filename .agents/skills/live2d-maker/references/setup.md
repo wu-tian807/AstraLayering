@@ -12,7 +12,7 @@
 | 项目依赖 | 安装方式 | 什么时候需要 |
 | --- | --- | --- |
 | [Node.js](https://nodejs.org/) 24.12+（含 npm） | **手动安装** | 启动工作台或运行制作管线 |
-| <a id="krita-与显示环境"></a>[Krita](https://krita.org/)（含 Python 插件） | **手动安装** | 预览角色、绘制和绑定。在「全局设置」选择可执行文件 |
+| <a id="krita-与显示环境"></a>[Krita](https://krita.org/)（需支持 Python 脚本） | **手动安装** | 预览、制作和导出模型。在「全局设置」中选择 Krita，工作台会自动加载所需插件 |
 | Xvfb | **按需手动安装** | 仅限没有桌面环境的 Linux，装好后由程序启动虚拟显示 |
 | Codex App 或 Codex CLI | **手动安装**（三选一） | 默认方案。登录后管线复用账号，执行程序随项目依赖安装，无需 Rust 或 C++ 编译环境 |
 | Claude Code CLI | **手动安装**（三选一） | 使用 Claude 时登录 `claude` 或配置 API。找不到命令时填写 `claude_path` |
