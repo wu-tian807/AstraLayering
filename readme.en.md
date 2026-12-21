@@ -1,4 +1,4 @@
-# <img src="web/swallow.svg" width="40" height="40" align="middle" alt=""> AstraLayering
+# <img src="web/swallow.svg" width="40" height="40" align="middle" hspace="4" alt="">AstraLayering
 
 [简体中文](readme.md) · **EN**
 
