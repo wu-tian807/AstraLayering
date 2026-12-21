@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128">
+  <style>
+    @media (prefers-color-scheme: dark) {
+      #wing { fill: #24ccb3 }
+      #body { fill: #399bb2 }
+      #feather { fill: #9189ff }
+    }
+  </style>
+  <path id="wing" fill="#05ad9b" d="M14 103C39 83 66 38 77 8C85 36 82 49 98 55L82 62Q77 52 75 42C59 63 51 84 14 103Z"/>
+  <path id="body" fill="#116477" d="M7 114C38 94 59 100 73 79Q78 71 81 60Q94 59 99 51Q105 38 116 42L122 41Q115 46 112 57C102 94 63 91 24 121Q45 104 42 102C37 100 18 109 7 114Z"/>
+  <path id="feather" fill="#7066df" d="M36 80C58 57 90 54 99 68Q102 74 99 78.8C76 68 56 69 36 80Z"/>
+</svg>

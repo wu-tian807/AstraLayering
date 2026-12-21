@@ -85,11 +85,18 @@ header {
   background: #191b21;
 }
 .brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   font-size: 18px;
   letter-spacing: -0.5px;
   font-weight: 750;
 }
-.brand span {
+.brand img {
+  width: 30px;
+  height: 30px;
+}
+.brand-light {
   font-weight: 400;
   color: #a8adba;
 }
@@ -120,6 +127,7 @@ nav .active {
 @media (max-width: 390px) {
   body > header { gap: 4px; padding: 0 8px; }
   body > header nav a { padding: 0 4px; white-space: nowrap; }
+  .brand > span { display: none; }
 }
 main {
   height: calc(100dvh - 48px);

@@ -16,6 +16,25 @@ async function fixture(t: TestContext, locale = 'zh-CN') {
   return { root, url, page };
 }
 
+test('workbench and Studio share a loadable brand image and tab icon', async t => {
+  const { url, page } = await fixture(t);
+  if (!page) return;
+  await page.route('**/api/version', route => route.fulfill({ json: { label: 'test' } }));
+  const icons = new Set<string>();
+  for (const path of ['/', '/studio']) {
+    await page.goto(url + path);
+    const brand = page.locator('header .brand img');
+    await brand.waitFor();
+    const src = await brand.evaluate(async (image: HTMLImageElement) => {
+      await image.decode();
+      return image.currentSrc;
+    });
+    assert.equal(await page.locator('link[rel="icon"]').evaluate((link: HTMLLinkElement) => link.href), src);
+    icons.add(src);
+  }
+  assert.equal(icons.size, 1);
+});
+
 test('workbench navigation stays on one line per label and task controls remain visible at narrow widths', async t => {
   const { root, url, page } = await fixture(t);
   if (!page) return;
