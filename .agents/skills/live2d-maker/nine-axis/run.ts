@@ -23,7 +23,6 @@ import { createEditPhysicsTool } from '../shared/tools/edit_physics/index.ts';
 import { completedRounds, modelWorkspace, runModelTurn } from '../shared/agents/model-turn.ts';
 import { modelDeliveryOutputs, modelOutputs, snapshotFiles } from '../shared/deformer/snapshot-chain.ts';
 import { headPhysicsStep, headRollStep, finishingSteps, headAccessoriesStep, headJawStep, type FinishingStep, headHairStep, headModels, nineAxisSteps, nineAxisProgressSteps } from '../shared/nine-axis.ts';
-import { managedFFmpegExecutable, ffmpegEnvironment } from '../shared/ffmpeg.ts';
 import { createFrameTool } from '../shared/tools/extract_video_frame/index.ts';
 import { missingDeliveries, videoFiles } from '../shared/step-deliveries.ts';
 import { requireVideoApi } from '../shared/video.ts';
@@ -108,11 +107,6 @@ export function selectsNineAxisVideo(options: Pick<NineAxisOptions, 'step' | 'se
 
 const videoReferenceSteps = new Set<string>([angleModelStep, headHairStep, headAccessoriesStep]);
 
-export function needsNineAxisFFmpeg(options: Pick<NineAxisOptions, 'step' | 'selection' | 'dryRun'>): boolean {
-  if (options.dryRun) return false;
-  return selectNineAxisSteps(options).selected.some(({ id }) => videoReferenceSteps.has(id));
-}
-
 type StepHandler = (step: ChainStep) => Promise<void>;
 
 export async function runWorkflow(options: NineAxisOptions, dependencies: NineAxisDependencies = {}): Promise<string> {
@@ -164,16 +158,8 @@ export async function runWorkflow(options: NineAxisOptions, dependencies: NineAx
       ] };
   });
   const baseEnvironment = dependencies.environment ?? loadWorkflowEnvironment();
-  if (!dependencies.generate && !options.dryRun && selectedIds.includes('step01_video')) await preflightTurnVideo(task, baseEnvironment);
-  const ffmpeg = needsNineAxisFFmpeg(options) ? dependencies.ffmpeg ?? managedFFmpegExecutable : undefined;
-  const environment = ffmpeg ? {
-    ...baseEnvironment,
-    env: ffmpegEnvironment(ffmpeg, baseEnvironment.env),
-    codex: {
-      ...baseEnvironment.codex,
-      ...(baseEnvironment.codex.env ? { env: ffmpegEnvironment(ffmpeg, baseEnvironment.codex.env) } : {}),
-    },
-  } : baseEnvironment;
+  const environment: WorkflowEnvironment = { ...baseEnvironment, codex: { ...baseEnvironment.codex } };
+  if (!dependencies.generate && !options.dryRun && selectedIds.includes('step01_video')) await preflightTurnVideo(task, environment);
   let turnInput: Promise<TurnInput> | undefined;
   const getTurnInput = () => turnInput ??= (dependencies.resolveInput ?? resolveTurnInput)(options.name, root);
   let summary = 'nine-axis 已完成（沿用已有结果）', agentPool: AgentDispatcher | undefined;

@@ -31,4 +31,5 @@ process.execArgv.forEach((arg, index) => {
 // that real sections share; each test process gets its own set.
 const slots = join(tmpdir(), `astra-krita-test-slots-${process.pid}`);
 process.env.ASTRA_STUDIO_KRITA_SLOTS = slots;
+process.env.ASTRA_PREVIEW_IDLE_MS ||= '500';
 process.once('exit', () => fs.rmSync(slots, { recursive: true, force: true }));

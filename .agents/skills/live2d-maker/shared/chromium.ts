@@ -16,6 +16,9 @@ export const chromiumBinary = (target = platform) =>
 export const chromiumFiles = (target = platform) => [chromiumBinary(target), 'icudtl.dat'];
 const chromiumRoot = join(workflowsDirectory, 'data', 'chromium');
 export const previewArgs = ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'];
+export const hardwarePreviewArgs = process.platform === 'darwin'
+  ? ['--use-angle=metal', '--ignore-gpu-blocklist']
+  : undefined;
 
 async function installChromium(staging: string, signal?: AbortSignal) {
   const cli = join(dirname(require.resolve('playwright/package.json')), 'cli.js');

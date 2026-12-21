@@ -181,8 +181,8 @@ export function planPreview(snapshot: StepSnapshot, keys: Key[], scope: PreviewS
   function isQuiet(params: Values, state: ReturnType<typeof observe>) {
     const previous = frames.at(-1)!.params;
     return !exprPlayer?.fading
-      && !Object.keys(params).some(id => Math.abs(params[id] - previous[id]) > 1e-5)
-      && !state?.groups.some(group => group.particles.some(p => Math.hypot(...p.velocity) > 1e-4));
+      && !Object.keys(params).some(id => Math.abs(params[id] - previous[id]) > 2e-4)
+      && !state?.groups.some(group => group.particles.some(p => Math.hypot(...p.velocity) > 1e-3));
   }
   let pauseQuiet = 0;
   const input: Values = {};
@@ -208,7 +208,7 @@ export function planPreview(snapshot: StepSnapshot, keys: Key[], scope: PreviewS
     // A non-decaying pendulum must not leave the preview running indefinitely.
     // An idle can keep the solver moving forever. Show a short follow-through.
     const looping = player?.playing && snapshot.motions?.motions.some(ref => ref.role === 'idle' && ref.loop !== false);
-    const maxTailFrames = (looping ? 2 : 30) * fps;
+    const maxTailFrames = (looping ? 2 : 8) * fps;
     for (let i = 1; i <= maxTailFrames; i++) {
       const raw = animated(input, 1 / fps);
       const params = solver?.step(raw, 1 / fps) ?? raw;

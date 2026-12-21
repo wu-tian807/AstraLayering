@@ -14,7 +14,7 @@ import sharp from 'sharp';
 import { zipSync, strToU8 } from 'fflate';
 import { cropUpperBody, ffmpegPath, generateVideo, produceCornerVideos, producePitchVideos, resolveTurnInput, frameOverlay, upperBodyBox } from '../turn.ts';
 import { createFrameTool } from '../../shared/tools/extract_video_frame/index.ts';
-import { needsNineAxisFFmpeg, selectsNineAxisVideo, runWorkflow, videoPrompt } from '../run.ts';
+import { selectsNineAxisVideo, runWorkflow, videoPrompt } from '../run.ts';
 import { applyStepAction } from '../../workflow/step-actions.ts';
 import { readStep } from '../../shared/step-chain.ts';
 import { loadWorkflowEnvironment } from '../../shared/harness/environment.ts';
@@ -386,24 +386,11 @@ test('missing video credentials stop Step01 before preparing FFmpeg, reading art
   }
 });
 
-test('video-referencing head modeling steps add FFmpeg to the nine-axis agent PATH', () => {
-  for (const step of ['step01_video', 'step05_head-roll', 'step06_head-physics', 'step07_jaw-line']) {
-    assert.equal(needsNineAxisFFmpeg({ step }), false, step);
-  }
-  for (const step of ['step02_angles', 'step03_hair', 'step04_head-accessories']) {
-    assert.equal(needsNineAxisFFmpeg({ step }), true, step);
-    assert.equal(needsNineAxisFFmpeg({ step, dryRun: true }), false, step);
-  }
-  assert.equal(needsNineAxisFFmpeg({ selection: { toStep: 'step01_video' } }), false);
-  assert.equal(needsNineAxisFFmpeg({ selection: { toStep: 'step02_angles' } }), true);
-});
-
-test('nine-axis preflight keeps Node and managed FFmpeg ahead of the inherited Codex PATH without mutating the base options', async t => {
+test('nine-axis preflight preserves Node ahead of the inherited Codex PATH without mutating the base options', async t => {
   const { root, task } = await fixture(t);
   await mkdir(join(task, 'videos'));
   for (const file of videoFiles) await writeFile(join(task, file), file.endsWith('crop.json') ? '{"box":{"size":128}}' : 'fixture');
-  const ffmpegDir = join(root, 'managed-ffmpeg-bin'), seenPath = join(root, 'codex-path.txt');
-  await mkdir(ffmpegDir, { recursive: true });
+  const seenPath = join(root, 'codex-path.txt');
   const fakeCodex = join(root, 'fake-codex.mjs');
   await writeFile(fakeCodex, `#!/usr/bin/env node
 import { writeFileSync } from 'node:fs';
@@ -428,11 +415,10 @@ if (process.argv.includes('--version')) {
   const manager = await managedTask(task);
   await assert.rejects(manager.run(() => runWorkflow({ name: 'case', dir: root, step: 'step02_angles' }, {
     environment: baseEnvironment,
-    ffmpeg: join(ffmpegDir, 'ffmpeg'),
   })), /codex/i);
 
   assert.equal(baseEnvironment.codex.codexPathOverride, undefined);
   assert.equal(baseEnvironment.codex.env.PATH, '/codex/bin');
   const probedEntries = (await readFile(seenPath, 'utf8')).split(delimiter);
-  assert.deepEqual(probedEntries, [dirname(process.execPath), ffmpegDir, '/codex/bin']);
+  assert.deepEqual(probedEntries, [dirname(process.execPath), '/codex/bin']);
 });

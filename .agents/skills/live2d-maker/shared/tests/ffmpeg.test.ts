@@ -8,6 +8,7 @@ import { delimiter, dirname, join } from 'node:path';
 import { promisify } from 'node:util';
 import { setTimeout as delay } from 'node:timers/promises';
 import { checkFFmpeg, ensureFFmpeg, ffmpegCandidates, ffmpegEnvironment, ffmpegReleases, type FFmpegAsset } from '../ffmpeg.ts';
+import { agentShellEnvironment } from '../agents/shell-environment.ts';
 import type { PreparationProgress } from '../preparation-progress.ts';
 
 const sha256 = (bytes: Uint8Array) => createHash('sha256').update(bytes).digest('hex');
@@ -35,6 +36,19 @@ test('selected FFmpeg executes with spaces in its path; child tools inherit the 
   assert.equal(process.env.PATH, originalPath);
   await assert.rejects(checkFFmpeg(root), Error);
   await assert.rejects(checkFFmpeg(process.execPath), Error);
+});
+
+test('agentShellEnvironment injects managed Python, FFmpeg and Git uniformly without mutating base env', async () => {
+  const base = { PATH: '/usr/bin', FOO: 'bar' };
+  const env = await agentShellEnvironment(base, {
+    python: async () => '/managed/python/bin/python3',
+    ffmpeg: async () => '/managed/ffmpeg/ffmpeg',
+    git: async () => ({ executable: '/managed/git/bin/git', env: { GIT_EXEC_PATH: '/managed/git/libexec' } }),
+  });
+  assert.equal(base.PATH, '/usr/bin');
+  assert.equal(env.ASTRA_STUDIO_FFMPEG, '/managed/ffmpeg/ffmpeg');
+  assert.equal(env.GIT_EXEC_PATH, '/managed/git/libexec');
+  assert.deepEqual(env.PATH.split(delimiter), ['/managed/python/bin', '/managed/ffmpeg', '/managed/git/bin', '/usr/bin']);
 });
 
 test('pinned LGPL FFmpeg release manifest covers all five platforms with valid digests', () => {

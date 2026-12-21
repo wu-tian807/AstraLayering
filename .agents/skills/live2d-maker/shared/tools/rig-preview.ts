@@ -1,8 +1,9 @@
 import { randomUUID } from 'node:crypto';
-import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { dirname, isAbsolute, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { launchPreviewBrowser, previewArgs } from '../chromium.ts';
+import type { Browser, Page } from 'playwright';
+import { hardwarePreviewArgs, launchPreviewBrowser, previewArgs } from '../chromium.ts';
 import sharp from 'sharp';
 import { fromTaskPath, toTaskPathReal } from '../task-paths.ts';
 import { shadowLayerIds, shadowUuid } from '../deformer/shadow-visibility.js';
@@ -14,6 +15,7 @@ export type Crop = 'head' | 'half' | 'full' | Bbox;
 export type Reference = string | { path: string; bounds?: Bbox };
 type FrameAppearance = { opacity: number; parts: [string, number][] };
 export type RenderFrame = { label?: string; params: Record<string, number>; appearance?: FrameAppearance };
+export type RenderOptions = { background?: string; format?: 'png' | 'jpeg'; jpegQuality?: number };
 export type Rig = Awaited<ReturnType<typeof readRig>>;
 type RenderRig = Pick<Rig, 'snapshot' | 'textures'>;
 
@@ -26,7 +28,7 @@ const modules = new Map([
 ]);
 const html = `<!doctype html><meta charset="utf-8">
 <script type="importmap">{"imports":{"three":"/three.module.js"}}</script>
-<canvas></canvas>
+<canvas id="gl"></canvas><canvas id="flat" style="display:none"></canvas>
 <script type="module">
 import { RigRenderer, createRigBitmap } from '/render.js';
 import { createPaintEvaluator } from '/evaluate.js';
@@ -35,29 +37,59 @@ import { createShadowVisibility } from '/shadow-visibility.js';
 try {
   const { snapshot, forms, baseline, ids, selection, crop, size, shadows } = await (await fetch('/rig.json')).json();
   snapshot.forms = new Map(forms);
-  const canvas = document.querySelector('canvas');
+  const canvas = document.getElementById('gl');
+  const flat = document.getElementById('flat');
+  const fctx = flat.getContext('2d');
   const view = new RigRenderer(canvas);
   view.renderer.setPixelRatio(1);
   view.renderer.setSize(...size, false);
   const bitmaps = await Promise.all(ids.map(async (id, i) =>
     [id, await createRigBitmap(await (await fetch('/texture/' + i)).blob())]));
   view.setTextures(snapshot.canvas, new Map(bitmaps), snapshot.layers);
-  const [x0, y0, right, bottom] = crop;
-  const shown = new Set(selection);
-  const projections = createShadowVisibility(snapshot.layers, shadows);
-  const evaluator = createPaintEvaluator(snapshot);
-  const baselineEvaluator = baseline && createPaintEvaluator({ ...baseline.snapshot, forms: new Map(baseline.forms) });
-  window.drawRig = (params, useBaseline, effects) => {
+  let state = null;
+  const applyConfig = (cfg) => {
+    const snap = cfg.snapshot;
+    snap.forms = new Map(cfg.forms);
+    const [w, h] = cfg.size;
+    if (canvas.width !== w || canvas.height !== h) view.renderer.setSize(w, h, false);
+    const [x0, y0, right, bottom] = cfg.crop;
+    state = {
+      snapshot: snap,
+      baseline: cfg.baseline,
+      size: cfg.size,
+      rect: { x0, y0, width: right - x0, height: bottom - y0 },
+      shown: new Set(cfg.selection),
+      projections: createShadowVisibility(snap.layers, cfg.shadows),
+      evaluator: createPaintEvaluator(snap),
+      baselineEvaluator: cfg.baseline && createPaintEvaluator({ ...cfg.baseline.snapshot, forms: new Map(cfg.baseline.forms) }),
+    };
+  };
+  applyConfig({ snapshot, forms, baseline, selection, crop, size, shadows });
+  window.configureRig = applyConfig;
+  window.drawRig = (params, useBaseline, effects, outputOptions) => {
     // Single-frame evaluation matches Studio at equilibrium and keeps each
     // contact-sheet cell independent of the order of the sampled parameters.
+    const { snapshot: snap, baseline: base, size: dim, rect, shown, projections, evaluator, baselineEvaluator } = state;
     const source = useBaseline ? baselineEvaluator : evaluator;
     const evaluated = source.evaluate(source.stabilize(params), { applyPhysics: false, includeHiddenGeometry: true, readonlyBuffers: true });
-    const painted = applyMotionAppearance(evaluated, snapshot.layers, effects && { opacity: effects.opacity, parts: new Map(effects.parts) });
+    const painted = applyMotionAppearance(evaluated, snap.layers, effects && { opacity: effects.opacity, parts: new Map(effects.parts) });
     const frame = projections.apply(painted, { selected: shown });
-    const appearance = useBaseline ? baseline.snapshot.deformers : snapshot.deformers;
-    view.renderFrame(frame, { x0, y0, width: right - x0, height: bottom - y0 }, snapshot.layers, appearance.layerOverrides);
+    const appearance = useBaseline ? base.snapshot.deformers : snap.deformers;
+    view.renderFrame(frame, rect, snap.layers, appearance.layerOverrides);
+    const bg = outputOptions?.background;
+    let outCanvas = canvas;
+    if (bg) {
+      if (flat.width !== dim[0] || flat.height !== dim[1]) { flat.width = dim[0]; flat.height = dim[1]; }
+      fctx.fillStyle = bg;
+      fctx.fillRect(0, 0, dim[0], dim[1]);
+      fctx.drawImage(canvas, 0, 0);
+      outCanvas = flat;
+    }
+    const dataUrl = outputOptions?.format === 'jpeg'
+      ? outCanvas.toDataURL('image/jpeg', outputOptions?.jpegQuality ?? 0.92)
+      : outCanvas.toDataURL('image/png');
     return {
-      png: canvas.toDataURL('image/png').split(',')[1],
+      png: dataUrl.split(',')[1],
       parameters: frame.parameters,
       drawnLayers: frame.drawables.filter(d => d.enabled && d.visible && d.opacity > 0 && view.supportedLayers.has(d.id)).map(d => d.id),
       blendWarnings: [...view.blendWarnings],
@@ -125,6 +157,104 @@ export function selectedLayers(snapshot: StepSnapshot, only?: string[], hidden?:
     (!only?.length || visible.has(layer.uuid) || projections.has(shadowUuid(layer.uuid))) && !excluded.has(layer.uuid)).map(layer => layer.uuid);
 }
 
+type BrowserRig = {
+  rigLoaded?: boolean; rigError?: string;
+  configureRig(config: unknown): void;
+  drawRig(params: Record<string, number>, useBaseline: boolean, appearance?: FrameAppearance, outputOptions?: RenderOptions): {
+    png: string; parameters: Record<string, number>; drawnLayers: string[]; blendWarnings: string[]; webglVersion: string;
+  };
+};
+
+// Keep one warm preview browser (and its loaded WebGL textures) across consecutive
+// calls so multi-pose checks don't cold-launch Chromium and re-upload 200 PNGs each time.
+const IDLE_CLOSE_MS = Math.max(0, Number(process.env.ASTRA_PREVIEW_IDLE_MS) || 30_000);
+let preferHardware = Boolean(hardwarePreviewArgs) && process.env.ASTRA_PREVIEW_SWIFTSHADER !== '1';
+let warmBrowser: Browser | undefined;
+let warmBrowserLaunching: Promise<Browser> | undefined;
+let warmPage: { page: Page; textureKey: string; busy: boolean } | undefined;
+let activeRenders = 0;
+let idleTimer: ReturnType<typeof setTimeout> | undefined;
+
+function scheduleIdleClose() {
+  if (idleTimer) clearTimeout(idleTimer);
+  if (activeRenders > 0 || !warmBrowser) return;
+  idleTimer = setTimeout(() => { void closePreviewBrowser(); }, IDLE_CLOSE_MS);
+  idleTimer.unref();
+}
+
+export async function closePreviewBrowser() {
+  if (idleTimer) { clearTimeout(idleTimer); idleTimer = undefined; }
+  const page = warmPage?.page;
+  warmPage = undefined;
+  const browser = warmBrowser;
+  warmBrowser = undefined;
+  await page?.close().catch(() => {});
+  await browser?.close().catch(() => {});
+}
+
+async function acquirePreviewBrowser(signal: AbortSignal): Promise<Browser> {
+  if (warmBrowser?.isConnected()) return warmBrowser;
+  warmBrowser = undefined;
+  warmPage = undefined;
+  if (!warmBrowserLaunching) {
+    const args = preferHardware && hardwarePreviewArgs ? hardwarePreviewArgs : previewArgs;
+    warmBrowserLaunching = launchPreviewBrowser({ signal, args })
+      .catch(async error => {
+        if (!preferHardware || signal.aborted) throw error;
+        preferHardware = false;
+        return launchPreviewBrowser({ signal, args: previewArgs });
+      })
+      .then(browser => {
+        warmBrowser = browser;
+        browser.on('disconnected', () => {
+          if (warmBrowser === browser) { warmBrowser = undefined; warmPage = undefined; }
+        });
+        return browser;
+      })
+      .finally(() => { warmBrowserLaunching = undefined; });
+  }
+  return warmBrowserLaunching;
+}
+
+async function computeTextureKey(snapshot: StepSnapshot, textures: [string, string][]): Promise<string> {
+  const fileStamps = await Promise.all(textures.map(async ([id, path]) => {
+    const info = await stat(path).catch(() => undefined);
+    return `${id}:${path}:${info?.size ?? 0}:${info?.mtimeMs ?? 0}`;
+  }));
+  const layerStamp = snapshot.layers.map(l => `${l.uuid}:${l.parentUuid ?? ''}:${l.order}:${l.visible ? 1 : 0}:${l.opacity}:${l.blendMode}:${l.alphaInherit ? 1 : 0}:${l.alphaInheritedFrom.join(',')}`).join(';');
+  return `${snapshot.canvas.join('x')}|${layerStamp}|${fileStamps.join('|')}`;
+}
+
+async function createLoadedPage(browser: Browser, payload: string, textures: [string, string][], size: Vec2): Promise<Page> {
+  const page = await browser.newPage({ viewport: { width: size[0], height: size[1] } });
+  await page.route(origin + '/**', async route => {
+    const path = new URL(route.request().url()).pathname, module = modules.get(path);
+    try {
+      if (path === '/') return await route.fulfill({ contentType: 'text/html', body: html });
+      if (path === '/rig.json') return await route.fulfill({ contentType: 'application/json', body: payload });
+      if (module) return await route.fulfill({ contentType: 'text/javascript', path: fileURLToPath(module) });
+      if (/^\/texture\/\d+$/.test(path)) {
+        const texture = textures[Number(path.slice(9))];
+        if (texture) return await route.fulfill({ contentType: 'image/png', path: texture[1] });
+      }
+      await route.fulfill({ status: 404 });
+    } catch {
+      await route.abort().catch(() => {});
+    }
+  });
+  await page.goto(origin);
+  await page.waitForFunction(() => {
+    const rig = globalThis as unknown as BrowserRig;
+    return rig.rigLoaded || rig.rigError;
+  });
+  const error = await page.evaluate(() => (globalThis as unknown as BrowserRig).rigError);
+  if (error) {
+    await page.close().catch(() => {});
+    throw Error('WebGL rig preview failed: ' + error);
+  }
+  return page;
+}
+
 export async function renderRigFrames(rig: RenderRig, frames: RenderFrame[], selection: string[], crop: Bbox, size: Vec2, signal: AbortSignal,
   shadows?: unknown, baseline?: StepSnapshot) {
   const rendered = [];
@@ -133,58 +263,81 @@ export async function renderRigFrames(rig: RenderRig, frames: RenderFrame[], sel
 }
 
 export async function* renderSequence(rig: RenderRig, frames: RenderFrame[], selection: string[], crop: Bbox, size: Vec2, signal: AbortSignal,
-  shadows?: unknown, baseline?: StepSnapshot) {
+  shadows?: unknown, baseline?: StepSnapshot, outputOptions?: RenderOptions) {
   const textures = [...rig.textures.entries()];
-  const payload = JSON.stringify({
-    snapshot: rig.snapshot, forms: [...rig.snapshot.forms], ids: textures.map(([id]) => id), selection, crop, size, shadows,
+  const config = {
+    snapshot: rig.snapshot, forms: [...rig.snapshot.forms], selection, crop, size, shadows,
     ...(baseline && { baseline: { snapshot: baseline, forms: [...baseline.forms] } }),
-  });
+  };
+  const payload = JSON.stringify({ ...config, ids: textures.map(([id]) => id) });
+  const textureKey = await computeTextureKey(rig.snapshot, textures);
   signal.throwIfAborted();
-  const browser = await launchPreviewBrowser({ signal, args: previewArgs });
-  const abort = () => { void browser.close().catch(() => {}); };
+
+  activeRenders++;
+  if (idleTimer) { clearTimeout(idleTimer); idleTimer = undefined; }
+  let page: Page | undefined;
+  let ownsCachedSlot = false;
+  let broken = false;
+  const abort = () => {
+    broken = true;
+    void page?.close().catch(() => {});
+  };
   signal.addEventListener('abort', abort, { once: true });
   try {
-    signal.throwIfAborted();
-    const page = await browser.newPage({ viewport: { width: size[0], height: size[1] } });
-    await page.route(origin + '/**', async route => {
-      const path = new URL(route.request().url()).pathname, module = modules.get(path);
-      try {
-        if (path === '/') return await route.fulfill({ contentType: 'text/html', body: html });
-        if (path === '/rig.json') return await route.fulfill({ contentType: 'application/json', body: payload });
-        if (module) return await route.fulfill({ contentType: 'text/javascript', path: fileURLToPath(module) });
-        if (/^\/texture\/\d+$/.test(path)) {
-          const texture = textures[Number(path.slice(9))];
-          if (texture) return await route.fulfill({ contentType: 'image/png', path: texture[1] });
-        }
-        await route.fulfill({ status: 404 });
-      } catch {
-        await route.abort().catch(() => {});
+    let browser = await acquirePreviewBrowser(signal);
+    if (warmPage && !warmPage.busy && !warmPage.page.isClosed() && warmPage.textureKey === textureKey) {
+      warmPage.busy = true;
+      ownsCachedSlot = true;
+      page = warmPage.page;
+      await page.evaluate(cfg => (globalThis as unknown as BrowserRig).configureRig(cfg), config);
+    } else {
+      const canClaimCache = !warmPage || !warmPage.busy;
+      if (canClaimCache && warmPage) {
+        const stale = warmPage.page;
+        warmPage = undefined;
+        await stale.close().catch(() => {});
       }
-    });
-    await page.goto(origin);
-    type BrowserRig = {
-      rigLoaded?: boolean; rigError?: string;
-      drawRig(params: Record<string, number>, useBaseline: boolean, appearance?: FrameAppearance): {
-        png: string; parameters: Record<string, number>; drawnLayers: string[]; blendWarnings: string[]; webglVersion: string;
-      };
-    };
-    await page.waitForFunction(() => {
-      const rig = globalThis as unknown as BrowserRig;
-      return rig.rigLoaded || rig.rigError;
-    });
-    const error = await page.evaluate(() => (globalThis as unknown as BrowserRig).rigError);
-    if (error) throw Error('WebGL rig preview failed: ' + error);
+      try {
+        page = await createLoadedPage(browser, payload, textures, size);
+      } catch (error) {
+        if (!preferHardware || signal.aborted) throw error;
+        // Hardware ANGLE WebGL failed on this host; permanently fall back to SwiftShader.
+        preferHardware = false;
+        await closePreviewBrowser();
+        browser = await acquirePreviewBrowser(signal);
+        page = await createLoadedPage(browser, payload, textures, size);
+      }
+      if (canClaimCache && !warmPage) {
+        warmPage = { page, textureKey, busy: true };
+        ownsCachedSlot = true;
+      }
+    }
     const draws = frames.map(({ params, appearance }) => ({ params, appearance, useBaseline: false }));
     if (baseline) draws.push({ params: {}, appearance: undefined, useBaseline: true });
     for (const draw of draws) {
       signal.throwIfAborted();
-      const { png, ...metadata } = await page.evaluate(({ params, useBaseline, appearance }) =>
-        (globalThis as unknown as BrowserRig).drawRig(params, useBaseline, appearance), draw);
+      const { png, ...metadata } = await page.evaluate(({ draw: current, opts }) =>
+        (globalThis as unknown as BrowserRig).drawRig(current.params, current.useBaseline, current.appearance, opts),
+        { draw, opts: outputOptions });
       yield { png: Buffer.from(png, 'base64'), ...metadata };
     }
+  } catch (error) {
+    broken = true;
+    throw error;
   } finally {
     signal.removeEventListener('abort', abort);
-    await browser.close();
+    if (ownsCachedSlot) {
+      if (broken || !page || page.isClosed()) {
+        if (warmPage?.page === page) warmPage = undefined;
+        await page?.close().catch(() => {});
+      } else if (warmPage?.page === page) {
+        warmPage.busy = false;
+      }
+    } else {
+      await page?.close().catch(() => {});
+    }
+    activeRenders = Math.max(0, activeRenders - 1);
+    scheduleIdleClose();
   }
 }
 

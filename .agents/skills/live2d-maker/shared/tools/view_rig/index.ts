@@ -83,8 +83,14 @@ export function createViewRigTool(context: RigToolContext, scope: PreviewScope =
       // The timeline already includes the solver outputs. Never re-stabilize a moving frame.
       const pausePhysics = args.physics === false;
       const posed = timed || pausePhysics ? { ...rig, snapshot: { ...rig.snapshot, physics: undefined } } : rig;
+      const directVideo = timed && mode === 'color';
       async function* draw() {
-        for await (const frame of renderSequence(posed, frames, selection, crop, size, signal, shadows)) {
+        const renderOptions = directVideo ? { background: '#8791a3', format: 'jpeg' as const, jpegQuality: 0.92 } : undefined;
+        for await (const frame of renderSequence(posed, frames, selection, crop, size, signal, shadows, undefined, renderOptions)) {
+          if (directVideo) {
+            yield frame.png;
+            continue;
+          }
           let image: Buffer = frame.png;
           if (mode === 'edge') image = await edgeOverlay(image, refImage);
           if (mode === 'wireframe') {
@@ -95,7 +101,7 @@ export function createViewRigTool(context: RigToolContext, scope: PreviewScope =
         }
       }
       if (timed) {
-        const videoPath = await writeVideo(context, draw(), signal, args.output);
+        const videoPath = await writeVideo(context, draw(), signal, args.output, directVideo ? 'mjpeg' : 'png');
         const labels = args.frames.filter(key => key.label).map(key => ({ time: Math.round(key.time! * fps) / fps, label: key.label }));
         return textResult({ revision: rig.revision, videoPath, fps, frameCount: frames.length, duration: frames.length / fps, physics,
           ...(labels.length && { labels }),
