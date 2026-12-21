@@ -1059,7 +1059,7 @@
       "kind": "rotation",
       "parent": "HeadRoll",
       "pivot": [
-        1750.0,
+        1750,
         292.5
       ]
     },
@@ -1524,6 +1524,7 @@
     "681a928c-12f7-43a4-abae-7b1a09977132": "FaceEyeLeft",
     "9938e5f7-b1e1-42ee-909a-fb1c44c6159d": "HairFrontRight",
     "e94488e5-ec90-4f58-a034-3494d1a75dc2": "HairFrontLeft",
+    "4246859b-47ef-4e59-b746-58149f964d57": "FaceSurface",
     "95630232-9bd4-4547-a85e-39137bad3c26": "FaceEyeRight",
     "fad69e16-8064-48ce-8b01-a1f5c624543b": "FaceEyeRight",
     "77093845-f515-404e-93bb-537e06aa80bb": "FaceEyeRight",
@@ -1550,9 +1551,10 @@
     "37cbe3bb-80a2-5af0-a9e2-53d13bde4af4": "TempleUpper",
     "9e70d671-7dc0-549b-a392-a718f035125e": "LowWrist",
     "660025d0-3faa-5398-a322-a1455282022a": "LowWrist",
-    "9d7d2f30-a185-4610-9959-494614d10390": "NeckMount",
-    "21ed9f46-bf75-41e6-a9e1-c77c8b7fb44f": "FaceSurface",
-    "1593d6d8-42df-4394-a0ec-f74ecf7e1fe5": "FaceSurface"
+    "91253c45-2d0d-48a8-b78b-6426ed4ec5c8": "FaceSurface",
+    "8a8fa54e-ea7e-40f8-b3dd-2376c62b8d18": "FaceSurface",
+    "30f4f2d9-009d-4369-a513-d64307feafd1": "FaceSurface",
+    "282b8573-19bf-40f2-ae77-e47c7d53fa61": "NeckMount"
   },
   "layerOverrides": {
     "6602669b-f0ef-4fa4-9927-8af912b80032": {
@@ -2579,7 +2581,12 @@
       "mesh": [
         46,
         24
-      ]
+      ],
+      "clip": {
+        "by": [
+          "6602669b-f0ef-4fa4-9927-8af912b80032"
+        ]
+      }
     },
     "b1d43188-5e51-4771-b702-9c42edef9e3a": {
       "mesh": [
@@ -2703,6 +2710,18 @@
         "by": [
           "22a97945-4cbd-4e80-9021-c84efbfa2c39"
         ]
+      }
+    },
+    "4246859b-47ef-4e59-b746-58149f964d57": {
+      "mesh": [
+        28,
+        30
+      ],
+      "clip": {
+        "by": [
+          "282b8573-19bf-40f2-ae77-e47c7d53fa61"
+        ],
+        "invert": true
       }
     },
     "95630232-9bd4-4547-a85e-39137bad3c26": {
@@ -2911,32 +2930,51 @@
       ],
       "blendMode": "normal"
     },
-    "9d7d2f30-a185-4610-9959-494614d10390": {
+    "91253c45-2d0d-48a8-b78b-6426ed4ec5c8": {
       "mesh": [
-        12,
-        12
-      ]
-    },
-    "21ed9f46-bf75-41e6-a9e1-c77c8b7fb44f": {
-      "mesh": [
-        38,
-        40
+        22,
+        16
       ],
       "clip": {
         "by": [
-          "9d7d2f30-a185-4610-9959-494614d10390"
-        ],
-        "invert": true
-      }
+          "6602669b-f0ef-4fa4-9927-8af912b80032"
+        ]
+      },
+      "blendMode": "multiply"
     },
-    "1593d6d8-42df-4394-a0ec-f74ecf7e1fe5": {
+    "8a8fa54e-ea7e-40f8-b3dd-2376c62b8d18": {
+      "mesh": [
+        22,
+        16
+      ],
+      "clip": {
+        "by": [
+          "6602669b-f0ef-4fa4-9927-8af912b80032"
+        ]
+      },
+      "blendMode": "multiply"
+    },
+    "30f4f2d9-009d-4369-a513-d64307feafd1": {
       "mesh": [
         32,
-        12
+        14
       ],
       "clip": {
         "by": [
-          "9d7d2f30-a185-4610-9959-494614d10390"
+          "6602669b-f0ef-4fa4-9927-8af912b80032"
+        ]
+      },
+      "blendMode": "multiply"
+    },
+    "282b8573-19bf-40f2-ae77-e47c7d53fa61": {
+      "mesh": [
+        12,
+        8
+      ],
+      "blendMode": "multiply",
+      "clip": {
+        "by": [
+          "744d3b6b-6492-497d-a2e9-2b0feb89840c"
         ]
       }
     }
