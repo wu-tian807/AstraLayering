@@ -460,7 +460,7 @@ export async function createWorkbench({ settingsPath = join(root, '.web/settings
         if (url.searchParams.get('dir') !== requestDir) { json({ error: '追踪目录已改变' }, 409); return; }
         const name = url.searchParams.get('name') ?? '', directory = await task(name, requestDir);
         if (taskSnapshot) { json(await snapshot(directory, name, requestDir, settings.knowledge)); return; }
-        if (path === '/api/export/cmo3' || path === '/api/export/cmo3/inspect') {
+        if (cubismExport) {
           const query = url.searchParams;
           const options = { name, dir: requestDir, krita: settings.krita,
             ...cubismChoices(query.get('format') ?? undefined, query.get('deformerMode') ?? undefined),
@@ -468,10 +468,10 @@ export async function createWorkbench({ settingsPath = join(root, '.web/settings
           try {
             if (path.endsWith('/inspect')) { json(await inspectCubism(options)); return; }
             const result = await buildCubism(options);
-            const editor = options.format === 'cmo3', filename = name + (editor ? '.cmo3' : '-moc3.zip');
+            const editor = options.format !== 'moc3', filename = name + (editor ? '.' + options.format : '-moc3.zip');
             const shadows = new Set(result.report.diagnostics.filter(item => item.code === 'SHADOW_INDEPENDENT_SOURCES')
               .map(item => item.objectId));
-            if (shadows.size) response.setHeader('X-Astra-Shadow-Review', String(shadows.size));
+            if (!editor && shadows.size) response.setHeader('X-Astra-Shadow-Review', String(shadows.size));
             if (result.report.diagnostics.some(item => item.code === 'ICON_SKIPPED')) response.setHeader('X-Astra-Icon', 'skipped');
             response.writeHead(200, {
               'Content-Type': editor ? 'application/octet-stream' : 'application/zip', 'Content-Length': result.bytes.length,

@@ -4,6 +4,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { createRigEvaluator, topologicalOrder } from '../shared/deformer/evaluate.js';
 import { resolveGroup, rigGeometry } from '../shared/deformer/mutate.js';
 import type { Bbox, EvaluatedDrawable, ParameterBinding, StepSnapshot, Vec2 } from '../shared/deformer/types.js';
+import { buildParameterCatalog, FACE_PARAM_GROUPS, PARAMETER_GROUPS } from '../shared/deformer/parameter-catalog.js';
 import { groupMaskGeometry } from '../shared/deformer/uv-grid.js';
 import type { Mesh } from './ir-builder.ts';
 import type { Bounds, Triangle } from './mesh-trim.ts';
@@ -30,6 +31,34 @@ function* samples(axes: SampleAxis[], depth = axes.length - 1, keys: number[] = 
     keys[depth] = value;
     yield* samples(axes, depth - 1, keys);
   }
+}
+
+function parameterGroups(snapshot: StepSnapshot) {
+  const { groups, byId } = buildParameterCatalog(snapshot);
+  const result: { id: string; name: string; members: string[] }[] = [];
+  function add(key: string, name: string, members: string[]) {
+    if (members.length) result.push({ id: 'Group_' + key, name, members });
+  }
+  for (const { key, label, items } of groups) {
+    if (key === 'face') {
+      for (const { id, label, ids } of FACE_PARAM_GROUPS) add(id, label, ids.filter(id => byId.has(id)));
+    } else if (key === 'other') {
+      const controls = items.filter(item => !item.reason);
+      add('vtube', PARAMETER_GROUPS.vtube, controls.filter(i => i.mappings.length).map(i => i.spec.id));
+      add('other', label, controls.filter(i => !i.mappings.length).map(i => i.spec.id));
+      add('physics', '物理输出', items.filter(i => i.reason).map(i => i.spec.id));
+    } else {
+      add(key, label, items.map(i => i.spec.id));
+    }
+  }
+  return result;
+}
+
+// A shared, uniformly subdivided grid must include every source knot line.
+function commonDivisions(a: number, b: number) {
+  let x = a, y = b;
+  while (y) [x, y] = [y, x % y];
+  return a / x * b;
 }
 
 export function prepareRigPoses(source: StepSnapshot, diagnostics: Diagnostic[], mode: Mode) {
@@ -158,10 +187,10 @@ export function prepareRigPoses(source: StepSnapshot, diagnostics: Diagnostic[],
 
   const parents = (id: string) => definitions.get(id)?.parent ?? snapshot.deformers.parents?.[id];
   const roots = new Map<string, { id: string; point: (x: number, y: number) => Vec2 }>();
-  function nativeParent(id: string) {
-    for (let p = parents(id); p; p = parents(p)) if (roots.has(p)) return roots.get(p);
+  function nativeParent(id: string, active: typeof roots) {
+    for (let p = parents(id); p; p = parents(p)) if (active.has(p)) return active.get(p);
   }
-  function relevantTracks(id: string, appearance?: Set<string>, paramDepth?: Map<string, number>) {
+  function relevantTracks(id: string, appearance?: Set<string>, paramDepth?: Map<string, number>, active = roots) {
     const visited = new Set<string>();
     const tracks = new Set<ParameterBinding>();
     const pending: [string, number][] = [[id, 0]];
@@ -179,7 +208,7 @@ export function prepareRigPoses(source: StepSnapshot, diagnostics: Diagnostic[],
         }
       }
       const parent = parents(node);
-      if (parent && !roots.has(parent)) pending.push([parent, depth + 1]);
+      if (parent && !active.has(parent)) pending.push([parent, depth + 1]);
       for (const glue of glueByMesh.get(node) ?? []) pending.push([glue.id, depth], [glue.meshA, depth], [glue.meshB, depth]);
     }
     return [...tracks];
@@ -222,18 +251,24 @@ export function prepareRigPoses(source: StepSnapshot, diagnostics: Diagnostic[],
 
   // Sample each joint once in its parent's rest space. Baking a chain
   // into additive per-mesh offsets loses rotation of child translations.
-  function extractNativeDeformers() {
+  function extractNativeDeformers(targets: Map<string, BakeTarget>) {
     if (mode !== 'hybrid' || glues.length) return;
+    const children = new Map<string, number>();
+    for (const [id, target] of targets) {
+      for (let p = parents(target.anchor ?? id); p; p = parents(p)) {
+        children.set(p, (children.get(p) ?? 0) + 1);
+      }
+    }
     // Definitions can be authored child first. Stop at the first ancestor
     // that must stay baked. Never skip a moving node or apply a parent twice.
     for (const def of topologicalOrder(snapshot.deformers.deformers)) {
-      if (appearanceAxes.has(def.id)) continue;
+      if (!children.has(def.id) || appearanceAxes.has(def.id)) continue;
       let ancestor = def.parent;
       while (ancestor && !tracksByNode.has(ancestor) && definitions.get(ancestor)?.kind === 'rotation') {
         ancestor = definitions.get(ancestor)!.parent;
       }
       const parent = ancestor ? roots.get(ancestor) : undefined;
-      if (ancestor && (!parent || definitions.get(ancestor)?.kind !== 'rotation' || def.kind !== 'rotation')) continue;
+      if (ancestor && (!parent || definitions.get(ancestor)?.kind !== 'rotation')) continue;
       const tracks = [...tracksByNode.get(def.id) ?? []];
       if (!tracks.length || tracks.some(track => (track.constraints?.length && !localConstraints.has(track))
         || track.axes.some(axis => axis.interpolation === 'step'))) continue;
@@ -245,14 +280,14 @@ export function prepareRigPoses(source: StepSnapshot, diagnostics: Diagnostic[],
       const axes = axesFor(def.id);
       const ordinary = axes.filter(a => a.parameter.kind !== 'blend_shape');
       const additive = axes.filter(a => a.parameter.kind === 'blend_shape');
-      if ((!ordinary.length && (def.kind !== 'rotation' || !additive.length)) || ordinary.some(a => a.parameter.default_value !== 0) ||
+      if (!axes.length || ordinary.some(a => a.parameter.default_value !== 0) ||
         ordinary.reduce((n, a) => n * a.keys.length, 1) > 4096) continue;
 
       const local = { ...snapshot, physics: undefined, parameters: { ...snapshot.parameters, bindings: tracks },
         deformers: { ...snapshot.deformers, deformers: [{ ...def, parent: null }] } };
       const space = (values: Pose) => rigGeometry(local, values).deformerSpace(def.id);
       const id = randomUUID();
-      const common = { id, name: def.id, parentId: parent?.id ?? '', partId: '',
+      const common = { id, name: def.name?.trim() || def.id, parentId: parent?.id ?? '', partId: '',
         axes: ordinary.map(({ parameter, keys }, index) => ({ parameter: parameter.id, keys, native: keys, index })) };
       function sample<T>(read: (s: ReturnType<typeof space>) => T, subtract: (a: T, b: T) => T) {
         const rest = read(space({}));
@@ -282,17 +317,20 @@ export function prepareRigPoses(source: StepSnapshot, diagnostics: Diagnostic[],
       } else {
         // A blended lattice offset belongs on the parent controls, not in
         // the child's (possibly rotated) UV frame. Preserve all knot lines.
-        if (!additive.length || def.quad === false) continue;
-        const columns = Math.max(...authored.map(f => f.cols ?? 1));
-        const rows = Math.max(...authored.map(f => f.rows ?? 1));
-        if (authored.some(f => columns % (f.cols ?? 1) || rows % (f.rows ?? 1))) continue;
+        // Keep a single, unshared top-level grid directly editable on its mesh.
+        if (def.quad === false || (!parent && !additive.length && children.get(def.id) === 1)) continue;
+        const columns = authored.reduce((n, f) => commonDivisions(n, f.cols ?? 1), 1);
+        const rows = authored.reduce((n, f) => commonDivisions(n, f.rows ?? 1), 1);
+        // Avoid turning mutually prime resolutions into a huge editable cage.
+        const largest = Math.max(...authored.map(f => ((f.cols ?? 1) + 1) * ((f.rows ?? 1) + 1)));
+        if ((columns + 1) * (rows + 1) > Math.max(largest, 1024)) continue;
         const [x0, y0, x1, y1] = def.bbox;
         const { forms, morphs } = sample(s =>
           Array.from({ length: (columns + 1) * (rows + 1) }, (_, i): Vec2 => {
             const x = x0 + (x1 - x0) * (i % (columns + 1)) / columns;
             const y = y0 + (y1 - y0) * Math.floor(i / (columns + 1)) / rows;
             const [u, v] = s.point([x, y]);
-            return [u - snapshot.canvas[0] / 2, snapshot.canvas[1] / 2 - v];
+            return parent?.point(u, v) ?? [u - snapshot.canvas[0] / 2, snapshot.canvas[1] / 2 - v];
           }), (a, b) => a.map(([x, y], i): Vec2 => [x - b[i][0], y - b[i][1]]));
         roots.set(def.id, { id, point: (x, y) => [(x - x0) / (x1 - x0), (y - y0) / (y1 - y0)] });
         deformers.push({ ...common, runtimeId: 'Warp_' + id.replaceAll('-', ''), kind: 'warp', columns, rows,
@@ -303,17 +341,42 @@ export function prepareRigPoses(source: StepSnapshot, diagnostics: Diagnostic[],
 
   function bake(targets: Map<string, BakeTarget>, materialized: boolean) {
     if (!targets.size) return;
+    if (materialized) extractNativeDeformers(targets);
+    // A joint under a curved warp inherits its pivot and local angle, not
+    // curvature over the whole limb. Bake those branches up to the nearest
+    // native rotation, leaving other children attached to the shared warp.
+    const regular = new Map<string, BakeTarget>(), jointBranches = new Map<string, BakeTarget>();
+    for (const [id, target] of targets) {
+      let joint = false, bakeWarp = false;
+      for (let p = parents(target.anchor ?? id); p; p = parents(p)) {
+        const rotation = definitions.get(p)?.kind === 'rotation';
+        if (roots.has(p)) {
+          bakeWarp = joint && !rotation;
+          break;
+        }
+        if (rotation) joint = true;
+      }
+      (bakeWarp ? jointBranches : regular).set(id, target);
+    }
+    bakeBatch(regular, materialized, roots);
+    if (jointBranches.size) {
+      const rotations = new Map([...roots].filter(([id]) => definitions.get(id)?.kind === 'rotation'));
+      bakeBatch(jointBranches, materialized, rotations);
+    }
+  }
+
+  function bakeBatch(targets: Map<string, BakeTarget>, materialized: boolean, active: typeof roots) {
+    if (!targets.size) return;
     const [width, height] = snapshot.canvas;
     const catalog = snapshot.layers.map(layer => {
       const bounds = targets.get(layer.uuid)?.paintBounds;
       // The KRA groups carry their own opacity in the Offscreen stack.
       return { ...layer, effectiveOpacity: layer.opacity, bbox: bounds ? bbox(bounds) : layer.bbox };
     });
-    if (materialized) extractNativeDeformers();
     const tree = snapshot.deformers;
-    const localTree = roots.size ? { ...tree,
-      deformers: tree.deformers.map(d => d.parent && roots.has(d.parent) ? { ...d, parent: null } : d),
-      parents: Object.fromEntries(Object.entries(tree.parents ?? {}).filter(([, p]) => !p || !roots.has(p))),
+    const localTree = active.size ? { ...tree,
+      deformers: tree.deformers.map(d => d.parent && active.has(d.parent) ? { ...d, parent: null } : d),
+      parents: Object.fromEntries(Object.entries(tree.parents ?? {}).filter(([, p]) => !p || !active.has(p))),
     } : tree;
     const evaluator = createRigEvaluator({ ...snapshot, deformers: localTree, layers: catalog,
       parameters: { ...snapshot.parameters, bindings: samplingBindings } });
@@ -347,7 +410,7 @@ export function prepareRigPoses(source: StepSnapshot, diagnostics: Diagnostic[],
       if (rest) Object.assign(mesh, appearance(rest));
       const trackOwner = groupMask && anchorBox ? anchor! : id;
       const appearanceParams = new Set<string>(), paramDepth = new Map<string, number>();
-      const tracks = relevantTracks(trackOwner, appearanceParams, paramDepth);
+      const tracks = relevantTracks(trackOwner, appearanceParams, paramDepth, active);
       let axes = axesFor(trackOwner, tracks);
       if (groupMask && anchor && !anchorBox && relevantTracks(anchor).length) {
         diagnostics.push({ severity: 'loss', code: 'RIG_V3_STATIC_GROUP_MASK', objectId: id,
@@ -361,7 +424,7 @@ export function prepareRigPoses(source: StepSnapshot, diagnostics: Diagnostic[],
       }
       let primary = axes.filter(axis => axis.parameter.kind !== 'blend_shape');
       const neutral = geometry(base);
-      const root = nativeParent(trackOwner);
+      const root = nativeParent(trackOwner, active);
       if (root) mesh.parentId = root.id;
       const localPoint = root?.point ?? ((x: number, y: number): Vec2 => [x - width / 2, height / 2 - y]);
       const positions = (drawable: Pick<EvaluatedDrawable, 'positions'>) =>
@@ -484,7 +547,7 @@ export function prepareRigPoses(source: StepSnapshot, diagnostics: Diagnostic[],
                 ]);
               }
             });
-            deformers.push({ id: warpId, runtimeId: 'Warp_' + warpId.replaceAll('-', ''), name: mesh.name + ' ' + grid[0].parameter.runtime_id,
+            deformers.push({ id: warpId, runtimeId: 'Warp_' + warpId.replaceAll('-', ''), name: mesh.name + ' · ' + grid.map(a => a.parameter.name).join(' / '),
               kind: 'warp', columns: warpCols, rows: warpRows, partId: mesh.partId, parentId: mesh.parentId, forms,
               axes: grid.map(({ parameter, keys }, index) => ({ parameter: parameter.id, keys, native: keys, index })) });
             mesh.parentId = warpId;
@@ -529,5 +592,5 @@ export function prepareRigPoses(source: StepSnapshot, diagnostics: Diagnostic[],
       mesh.morphs = mesh.morphs.filter(morph => morph.opacityDeltas || morph.positions.some(points => points.some(([x, y]) => x !== 0 || y !== 0)));
     }
   }
-  return { parameters, deformers, layers, maskSources, animatedVisibility, bake, physics: rigPhysics(snapshot.physics, parameters) };
+  return { parameters, parameterGroups: parameterGroups(snapshot), deformers, layers, maskSources, animatedVisibility, bake, physics: rigPhysics(snapshot.physics, parameters) };
 }

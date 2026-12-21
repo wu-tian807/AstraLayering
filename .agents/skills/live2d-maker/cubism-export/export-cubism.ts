@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { link, lstat, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
-import { zipSync } from 'fflate';
+import { zipSync, type Zippable } from 'fflate';
 import { acquireTaskLock, directoryFor, readRun, type TaskRun } from '../workflow/state.ts';
 import { assertExportReady, exportableRun, exportDestination, sourceFile } from '../workflow/export.ts';
 import { workflowKrita } from '../workflow/krita.ts';
@@ -24,13 +24,13 @@ type Report = ReturnType<typeof reportFor>;
 export class CubismPolicyError extends Error {
   readonly report: Report;
   constructor(report: Report) {
-    super('Cubism 导出失败：' + report.diagnostics.filter(d => d.severity === 'blocker').map(d => d.message).join('、'));
+    super('模型导出失败：' + report.diagnostics.filter(d => d.severity === 'blocker').map(d => d.message).join('、'));
     this.report = report;
   }
 }
 
 export function cubismChoices(format = 'cmo3', deformerMode = 'hybrid'): { format: Format; deformerMode: Mode } {
-  if (format !== 'cmo3' && format !== 'moc3') throw Error('format 须为 cmo3 或 moc3');
+  if (format !== 'cmo3' && format !== 'moc3' && format !== 'zipzi') throw Error('format 须为 cmo3、moc3 或 zipzi');
   if (deformerMode !== 'hybrid' && deformerMode !== 'bake' && deformerMode !== 'fit') throw Error('deformer-mode 须为 hybrid、bake 或 fit');
   return { format, deformerMode };
 }
@@ -49,7 +49,7 @@ async function withTask<T>(options: CubismOptions, action: (root: string, run: T
   if (info.isSymbolicLink() || !info.isDirectory()) throw Error('任务必须是实际目录');
   const root = await realpath(path);
   await sourceFile(root, 'run.json');
-  await assertExportReady(root, 'Cubism 导出需要已完成的正式任务');
+  await assertExportReady(root, '模型导出需要已完成的正式任务');
   const unlock = await acquireTaskLock(root);
   try {
     const run = await exportableRun(root, await readRun(root));
@@ -73,9 +73,7 @@ async function inspect(root: string, run: TaskRun, options: CubismOptions) {
   const sources = await readCubismSources(root, run);
   const draft = await buildCubismIR(sources, options.deformerMode, Boolean(options.keepNativeRanges));
   lowerRuntime(draft, sources, options.format);
-  const result = draft.diagnostics.some(item => item.severity === 'blocker') ? undefined : await runCubismWasm({
-    operation: 'inspect', format: options.format, name: options.name, model: draft.model,
-  });
+  const result = draft.diagnostics.some(item => item.severity === 'blocker') ? undefined : await processModel('inspect', options, draft);
   return { sources, report: reportFor(mergeDiagnostics(draft.diagnostics, result?.diagnostics), draft.model) };
 }
 
@@ -158,6 +156,25 @@ function motionDocument(ref: MotionRef, doc: Motion3Document): Motion3Document {
     ...(ref.fadeOut !== undefined && { FadeOutTime: ref.fadeOut }) } };
 }
 
+function expressionDocument({ ref, doc }: NonNullable<RuntimeIR['expressions']>[number]) {
+  const { fadeIn, fadeOut } = resolveExpressionFade(ref, doc);
+  return { ...doc, FadeInTime: fadeIn, FadeOutTime: fadeOut };
+}
+
+export function processModel(operation: 'inspect' | 'encode', { format, name }: Pick<CubismOptions, 'format' | 'name'>, ir: RuntimeIR) {
+  // Keep editable clips separate, including independent idle tracks.
+  const sidecars = format === 'zipzi' && (ir.motions?.length || ir.expressions?.length) ? {
+    motions: (ir.motions ?? []).map(({ ref, doc }) => ({
+      name: ref.name || ref.id, text: JSON.stringify(motionDocument(ref, doc)),
+    })),
+    expressions: (ir.expressions ?? []).map(entry => ({
+      name: entry.ref.name || entry.ref.id, text: JSON.stringify(expressionDocument(entry)),
+    })),
+  } : undefined;
+  const textures = operation === 'encode' ? ir.model.assets.map(asset => ir.pngs.get(asset.id)!) : [];
+  return runCubismWasm({ operation, format, name, model: ir.model, sidecars }, textures);
+}
+
 function packageMotions(ir: RuntimeIR, files: Record<string, Uint8Array>): RuntimeMotions {
   const entries = ir.motions ?? [];
   const idle = entries.filter(e => e.ref.role === 'idle');
@@ -190,8 +207,7 @@ function packageExpressions(ir: RuntimeIR, files: Record<string, Uint8Array>): R
     const file = 'expressions/' + ref.id + '.exp3.json';
     if (used.has(file.toLowerCase())) throw Error('导出表情文件名冲突：' + file);
     used.add(file.toLowerCase());
-    const { fadeIn, fadeOut } = resolveExpressionFade(ref, doc);
-    const packaged = { ...doc, FadeInTime: fadeIn, FadeOutTime: fadeOut };
+    const packaged = expressionDocument({ ref, doc });
     files[file] = Buffer.from(JSON.stringify(packaged, null, 2));
     result.push({ file, name: ref.name || ref.id });
   }
@@ -248,16 +264,34 @@ async function encode(root: string, run: TaskRun, options: CubismOptions): Promi
     const layers = ir.model.assets.length;
     lowerRuntime(ir, sources, options.format);
     await packCubismTextures(ir);
-    const result = await runCubismWasm({ operation: 'encode', format: options.format, name: options.name, model: ir.model }, ir.model.assets.map(asset => ir.pngs.get(asset.id)!));
+    const result = await processModel('encode', options, ir);
     const final = reportFor(mergeDiagnostics(ir.diagnostics, result.diagnostics), ir.model, layers);
     if (!final.ok) throw new CubismPolicyError(final);
-    if (!result.bytes.length) throw Error('Cubism 编码器未返回产物');
-    if (options.format === 'cmo3') return { files: { [options.name + '.cmo3']: result.bytes }, bytes: result.bytes, report: final };
+    if (!result.bytes.length) throw Error('模型编码器未返回产物');
+    if (options.format !== 'moc3') {
+      const bytes = options.format === 'zipzi' ? packageZipzi(ir.pngs, result) : result.bytes;
+      return { files: { [options.name + '.' + options.format]: bytes }, bytes, report: final };
+    }
     const icon = await runtimeIcon(sources, ir.materials!);
     return packageRuntime(options.name, ir, result, icon, final);
   } finally {
     await rm(temporary, { recursive: true, force: true });
   }
+}
+
+// Zipzi container v1 stores PNGs by content hash and deflates only JSON.
+export function packageZipzi(pngs: RuntimeIR['pngs'], result: Awaited<ReturnType<typeof runCubismWasm>>) {
+  const manifest = {
+    format: 'zipzi-project-package', container_version: 1, document: 'project.json',
+    document_sha256: createHash('sha256').update(result.bytes).digest('hex'), required_features: [],
+  };
+  const entries: Zippable = { 'format.json': Buffer.from(JSON.stringify(manifest)), 'project.json': result.bytes };
+  for (const { asset_id, package_path } of result.textures!) {
+    const png = pngs.get(asset_id);
+    if (!png) throw Error('Zipzi 工程缺少贴图 ' + asset_id);
+    entries[package_path] = [png, { level: 0 }];
+  }
+  return zipSync(entries);
 }
 
 export function packageRuntime(name: string, ir: RuntimeIR, result: Awaited<ReturnType<typeof runCubismWasm>>,
@@ -274,8 +308,12 @@ export function packageRuntime(name: string, ir: RuntimeIR, result: Awaited<Retu
   groups.push(...standardParameterGroups(ir.model.parameters.map(item => item.runtime_id)));
   if (groups.length) metadata.Groups = groups;
   for (const texture of result.textures!) files[texture.package_path] = ir.pngs.get(texture.asset_id)!;
-  const cdi = { Version: 3, Parameters: ir.model.parameters.map(item => ({ Id: item.runtime_id, Name: item.name, GroupId: '' })),
-    ParameterGroups: [], Parts: ir.model.parts.map(item => ({ Id: item.runtime_id, Name: item.name })) };
+  const palette = ir.model.parameterGroups ?? [];
+  const membership = new Map(palette.flatMap(group => group.members.map(id => [id, group.id] as const)));
+  const cdi = { Version: 3, Parameters: ir.model.parameters.map(item => ({
+    Id: item.runtime_id, Name: item.name, GroupId: membership.get(item.runtime_id) ?? '',
+  })), ParameterGroups: palette.map(group => ({ Id: group.id, Name: group.name, GroupId: '' })),
+    Parts: ir.model.parts.map(item => ({ Id: item.runtime_id, Name: item.name })) };
   files[references.DisplayInfo] = Buffer.from(JSON.stringify(cdi, null, 2));
   if (ir.physics) files[references.Physics] = Buffer.from(JSON.stringify(ir.physics, null, 2));
   const motions = packageMotions(ir, files);
@@ -309,10 +347,13 @@ export const buildCubism = (options: CubismOptions) => withTask(options, (root, 
 export async function exportCubism(options: CubismOptions & { output: string }) {
   return withTask(options, async (root, run) => {
     const { output, physical } = await exportDestination(root, options.output);
-    if (options.format === 'cmo3' && !output.toLowerCase().endsWith('.cmo3')) throw Error('编辑器工程须使用 .cmo3 扩展名');
+    const project = options.format !== 'moc3';
+    if (project && !output.toLowerCase().endsWith('.' + options.format)) {
+      throw Error('编辑器工程须使用 .' + options.format + ' 扩展名');
+    }
     const artifact = await encode(root, run, options);
     await mkdir(dirname(physical), { recursive: true });
-    if (options.format === 'cmo3' || output.toLowerCase().endsWith('.zip')) {
+    if (project || output.toLowerCase().endsWith('.zip')) {
       const temporary = await mkdtemp(join(dirname(physical), '.astra-cubism-'));
       try {
         const file = join(temporary, 'artifact');
@@ -338,6 +379,6 @@ export async function exportCubism(options: CubismOptions & { output: string }) 
   });
 }
 
-export async function inspectCubismArtifact(path: string, format: Format) {
+export async function inspectCubismArtifact(path: string, format: Exclude<Format, 'zipzi'>) {
   return runCubismWasm<Record<string, unknown>>({ operation: 'roundtrip', name: '', format }, [await readFile(path)]);
 }

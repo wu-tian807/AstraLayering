@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises';
 import { WASI } from 'node:wasi';
 import type { Diagnostic } from './sources.ts';
 
-export type Format = 'cmo3' | 'moc3';
+export type Format = 'cmo3' | 'moc3' | 'zipzi';
 type Response = { error?: string; diagnostics?: (Diagnostic & { object_id?: string })[];
   model3?: string; textures?: { asset_id: string; package_path: string; width: number; height: number }[] };
 const wasm = new URL('./wasm/astra_cubism_wasm.wasm', import.meta.url);
@@ -11,7 +11,7 @@ let compiled: Promise<WebAssembly.Module> | undefined;
 export async function runCubismWasm<T = Response>(metadata: object, inputs: Uint8Array[] = []) {
   compiled ??= readFile(wasm).then(bytes => WebAssembly.compile(bytes)).catch(error => {
     compiled = undefined;
-    throw Error('无法载入 Cubism WASM 编码器', { cause: error });
+    throw Error('无法载入模型导出编码器', { cause: error });
   });
   const wasi = new WASI({ version: 'preview1', args: [], env: {}, preopens: {} });
   const instance = await WebAssembly.instantiate(await compiled, wasi.getImportObject() as WebAssembly.Imports);

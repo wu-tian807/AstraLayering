@@ -1,6 +1,6 @@
 # Zipzi 2D
 
-The encoder embeds the MIT-licensed Zipzi crates pinned in [Cargo.toml](Cargo.toml).
+The encoder embeds the MIT-licensed Zipzi crates pinned in [Cargo.toml](Cargo.toml) and the `zipzi-project` document writer and animation adapters from the same revision.
 
 MIT License
 

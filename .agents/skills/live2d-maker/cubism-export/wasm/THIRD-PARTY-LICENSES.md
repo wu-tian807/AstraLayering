@@ -1,6 +1,6 @@
 # Zipzi 2D
 
-The bundled WASM module `astra_cubism_wasm.wasm` embeds the MIT-licensed Zipzi crates (`zipzi-core`, `zipzi-contract`, `zipzi-cmo3`, `zipzi-moc3`) from `https://github.com/getzipzi/zipzi-2d` (commit `8267274a27c6252003020725f4c828246af04103`).
+The bundled WASM module `astra_cubism_wasm.wasm` embeds the MIT-licensed Zipzi crates (`zipzi-core`, `zipzi-contract`, `zipzi-cmo3`, `zipzi-moc3`, `zipzi-animation`, `zipzi-live2d`, and the document writer and animation adapters from `zipzi-project`) from `https://github.com/getzipzi/zipzi-2d` (commit `8267274a27c6252003020725f4c828246af04103`).
 
 MIT License
 

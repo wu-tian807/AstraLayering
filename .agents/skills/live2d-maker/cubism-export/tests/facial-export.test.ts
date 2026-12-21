@@ -11,7 +11,7 @@ import { saveStepSnapshot } from '../../shared/deformer/snapshot.js';
 import { managedTask } from '../../shared/tests/managed-task.ts';
 import type { Diagnostic } from '../sources.ts';
 import type { NodePoseForm, StepSnapshot } from '../../shared/deformer/types.js';
-import { prepareRigPoses } from '../rig-poses.ts';
+import { prepareRigPoses, type BakeTarget } from '../rig-poses.ts';
 import { readCubismSources } from '../sources.ts';
 import { lowerModelForMoc3V5, standardParameterGroups } from '../export-cubism.ts';
 
@@ -234,8 +234,57 @@ test('prepareRigPoses splits independent facial/head/body grids into parent warp
 
   assert.equal(eyeTarget.mesh.forms.length, 9, 'appearance component (ParamEyeLOpen x ParamEyeLSmile) stays on ArtMesh');
   assert.equal(poses.deformers.length, 2, 'headXY and bodyXY each split into independent parent Warp deformers');
-  assert.equal(poses.deformers[0].name.includes('ParamBodyAngleX'), true, 'outer ancestor body deformer wraps inner head deformer');
+  const [body, head] = poses.deformers;
+  assert.equal(body.name, 'Body');
+  assert.deepEqual(body.axes.map(a => a.parameter), poses.parameters.slice(2, 4).map(p => p.id));
+  assert.equal(head.parentId, body.id);
+  assert.equal(eyeTarget.mesh.parentId, head.id);
+  assert.equal(refTarget.mesh.parentId, body.id);
   assert.equal(refTarget.mesh.forms.length, 0, 'hidden layers skip keyform baking');
+});
+
+test('hybrid keeps both source lattice resolutions and applies a curved parent only at a joint pivot', () => {
+  const panel = randomUUID(), hand = randomUUID();
+  const catalog = parseRigCatalog(`<DOC><IMAGE width="60" height="60"><layers>
+    <layer uuid="{${panel}}" name="Panel" nodetype="paintlayer"/>
+    <layer uuid="{${hand}}" name="Hand" nodetype="paintlayer"/>
+  </layers></IMAGE></DOC>`);
+  const bend = (cols: number): NodePoseForm => ({
+    cols, rows: 1, points: Array.from({ length: 2 * (cols + 1) }, (_, i): [number, number] => {
+      const col = i % (cols + 1);
+      return [col * 60 / cols + (col === 1 ? 6 : 0), i > cols ? 60 : 0];
+    }),
+  });
+  const snapshot: StepSnapshot = {
+    ...catalog,
+    deformers: { version: 3, kind: 'deformer-tree', deformers: [
+      { id: 'surface', kind: 'warp', parent: null, bbox: [0, 0, 60, 60] },
+      { id: 'wrist', kind: 'rotation', parent: 'surface', pivot: [30, 30] },
+    ], parents: { [panel]: 'surface', [hand]: 'wrist' } },
+    parameters: { version: 1, kind: 'parameters', parameters: [{ id: 'Bend', min: -1, max: 1, default: 0 }],
+      bindings: [{ id: 'bend', mode: 'primary', source: 'move', axes: [{ parameterId: 'Bend', keys: [-1, 0, 1] }],
+        keyforms: { 0: 'two', 1: 'rest', 2: 'three' } }] },
+    forms: new Map([['move', { version: 1, kind: 'form-group', id: 'move',
+      poses: { two: { surface: bend(2) }, three: { surface: bend(3) } } }]]),
+  };
+  const rig = prepareRigPoses(snapshot, [], 'hybrid');
+  const targets = new Map<string, BakeTarget>();
+  for (const id of [panel, hand]) targets.set(id, {
+    mesh: { id, runtimeId: id, name: id, assetId: id, partId: '', parentId: '', drawOrder: 0, opacity: 1, blend: 'normal',
+      clipBy: [], invertMask: false, vertices: [], uvs: [], triangles: [], axes: [], forms: [], morphs: [] },
+    bounds: [0, 0, 60, 60], paintBounds: [0, 0, 60, 60], hidden: false, groupMask: false,
+  });
+  rig.bake(targets, true);
+  const [surface] = rig.deformers;
+  assert.ok(surface.kind === 'warp');
+  assert.equal(surface.columns, 6);
+  assert.deepEqual(surface.forms[0].positions[3], [6, 30]);
+  assert.deepEqual(surface.forms[2].positions[2], [-4, 30]);
+  assert.equal(targets.get(panel)!.mesh.parentId, surface.id);
+  const joint = targets.get(hand)!.mesh;
+  assert.equal(joint.parentId, '');
+  assert.deepEqual(joint.forms[0].positions[0], [-24, 30]);
+  assert.deepEqual(joint.forms[2].positions[0], [-27, 30]);
 });
 
 test('lowerModelForMoc3V5 lowers inheritAlpha shadow groups into clipBy and clears Cubism 5.3 offscreens/rawBlend', () => {
