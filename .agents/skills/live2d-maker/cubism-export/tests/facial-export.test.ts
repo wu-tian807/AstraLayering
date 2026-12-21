@@ -70,6 +70,70 @@ test('multi-axis mouth blend keeps a 2D key grid instead of a 1D blend_shape', (
   assert.equal(mesh.forms.length, 6, '保留开合 × 形状的六种组合');
 });
 
+test('group masks retain interior motion through grid splitting and independent visibility switches', () => {
+  const anchor = randomUUID(), mask = randomUUID();
+  const xml = `<DOC><IMAGE width="64" height="64"><layers>
+    <layer uuid="{${randomUUID()}}" name="Group" nodetype="grouplayer"><layers>
+      <layer uuid="{${mask}}" name="Opening" nodetype="transparencymask"/>
+      <layer uuid="{${anchor}}" name="Base" nodetype="paintlayer"/>
+    </layers></layer>
+  </layers></IMAGE></DOC>`;
+  const offsets = Array.from({ length: 9 }, (_, i) => i);
+  const snapshot: StepSnapshot = {
+    ...parseRigCatalog(xml),
+    deformers: { version: 3, kind: 'deformer-tree', deformers: [], parents: {} },
+    parameters: { version: 1, kind: 'parameters', parameters: [
+      { id: 'Open', min: 0, max: 1, default: 0 }, { id: 'Shape', min: -1, max: 1, default: 0 },
+      { id: 'Offset', min: 0, max: 8, default: 0 }, { id: 'Hide', min: 0, max: 1, default: 0 },
+    ], bindings: [
+      { id: 'opening', source: 'motion', mode: 'blend',
+        axes: [{ parameterId: 'Open', keys: [0, .5, 1] }, { parameterId: 'Shape', keys: [-1, 0, 1] }],
+        keyforms: Object.fromEntries([0, 1, 2].flatMap(i => [0, 1, 2].map(j => [`${i},${j}`, i === 2 ? 'open' : 'rest']))) },
+      { id: 'offset', source: 'motion', mode: 'primary', axes: [{ parameterId: 'Offset', keys: offsets }],
+        keyforms: Object.fromEntries(offsets.map(i => [i, i ? 'shift' : 'rest'])) },
+      { id: 'hide', source: 'motion', mode: 'primary', axes: [{ parameterId: 'Hide', keys: [0, 1] }],
+        keyforms: { 0: 'rest', 1: 'hidden' } },
+    ] },
+    forms: new Map([['motion', { version: 1, kind: 'form-group', id: 'motion', poses: {
+      open: { [anchor]: { cols: 2, rows: 2, points: [
+        [0, 0], [32, 0], [64, 0], [0, 32], [32, 37], [64, 32], [0, 64], [32, 64], [64, 64],
+      ] } },
+      shift: { [anchor]: shift(2) }, hidden: { [anchor]: { opacity: 0 } },
+    } }]]),
+  };
+  // 9 opening keys × 9 offsets force a split even without the visibility track.
+  for (const height of [64, 48]) {
+    const plan = prepareRigPoses(snapshot, [], 'hybrid');
+    const target = (id: string, h: number): BakeTarget => ({
+      mesh: { id, runtimeId: id, name: id, assetId: id, partId: '', parentId: '', drawOrder: 0,
+        opacity: id === mask ? 0 : 1, blend: 'normal', clipBy: [], invertMask: false,
+        vertices: [], uvs: [], triangles: [], axes: [], forms: [], morphs: [] },
+      bounds: [0, 0, 64, h], paintBounds: [0, 0, 64, h], hidden: id === mask, groupMask: id === mask,
+      anchor: id === mask ? anchor : undefined,
+    });
+    const base = target(anchor, 64), aperture = target(mask, height);
+    plan.bake(new Map([[anchor, base], [mask, aperture]]), true);
+    const hide = plan.parameters.find(p => p.runtime_id === 'Hide')!.id;
+    assert.ok(base.mesh.axes.some(a => a.parameter === hide));
+    assert.ok(aperture.mesh.axes.every(a => a.parameter !== hide));
+    const parent = plan.deformers.find(d => d.id === aperture.mesh.parentId);
+    assert.ok(!parent || parent.kind === 'warp');
+    const grid = parent?.kind === 'warp' ? parent : aperture.mesh;
+    const open = grid.axes.findIndex(a => a.parameter === plan.parameters[0].id);
+    assert.ok(open >= 0);
+    const at = (value: number) => grid.forms.find(f => f.keys.every((k, i) => k === (i === open ? value : 0)))!.positions;
+    assert.deepEqual(at(0)[0], at(1)[0]);
+    assert.deepEqual(at(0)[4], [0, 0]);
+    assert.deepEqual(at(1)[4], [0, -5]);
+    if (height === 48) {
+      // The cropped edge is halfway from the moving center to the fixed bottom.
+      assert.equal(aperture.mesh.parentId, '');
+      assert.equal(at(0)[7][1], -16);
+      assert.equal(at(1)[7][1], -18.5);
+    }
+  }
+});
+
 test('standard parameter groups only include parameters present in the model', () => {
   assert.deepEqual(standardParameterGroups(['ParamEyeLOpen', 'ParamEyeROpen', 'ParamMouthOpenY']), [
     { Target: 'Parameter', Name: 'EyeBlink', Ids: ['ParamEyeLOpen', 'ParamEyeROpen'] },
