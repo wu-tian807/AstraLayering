@@ -1,12 +1,24 @@
 # Cubism 和 Zipzi 2D 模型导出
 
-Cubism 导出面向 **Cubism 5.3+ 编辑器和 MOC3 v5 运行时**，以只读方式读取已完成任务的保存态 `.kra` 与正式 JSON 产物（阴影、头身九轴、物理、面捕、表情和动画），通过 `pnpm export --format cmo3` 或 `pnpm export --format moc3` 分别生成可编辑工程（`.cmo3`）与运行时包（`.moc3`、`.model3.json`、`.physics3.json`、`.cdi3.json` 与纹理图集）。原画图层与绑定关系仍以任务内 `.kra` 为真相源。
+## 从制作工作台导出
 
-CLI 与工作台用法见[工作流说明](../.agents/skills/live2d-maker/workflow/README.md#导出模型)。
+在[制作工作台](../web/README.md#导出模型)选中已完成的任务或只读成果，点击 **导出模型**。在「格式」下拉菜单中按用途选择。
+
+| 用途 | 选择 | 导出内容 |
+| --- | --- | --- |
+| <img src="icons/zipzi.svg" width="22" align="middle" alt=""> 在 Zipzi 2D 中继续编辑 | Zipzi 2D 可编辑工程 | 单个 `.zipzi` 文件，含图集、变形器、物理、独立动作和表情 |
+| <img src="icons/live2d-cubism.png" width="22" align="middle" alt=""> 在 Live2D Cubism Editor 中调整绑定 | Cubism 5.3+ 工程 | 单个 `.cmo3` 文件，保留部件、网格、变形器和参数，不嵌入动作和表情文件 |
+| <img src="icons/vtube-studio.png" width="22" align="middle" alt=""> 在 VTube Studio 中使用面捕、待机和热键 | MOC3 v5 运行时包 | ZIP 包含 `.moc3`、`.model3.json`、`.cdi3.json`、图集、`.vtube.json` 和模型已有的物理、动作及表情文件 |
+
+首次导出可保留「混合」变形器设置。点击 **预检**，通过后点击 **下载**。若提示 `PHYSICS_Y`，说明 CMO3 无法保留该模型的 Y 向物理。需要继续编辑时可改选 Zipzi，需要运行模型时可改选 MOC3，再次预检后下载。
+
+导出器只读访问已保存的 KRA 和正式 JSON 产物。要修改原画，请用[导出成果](../web/README.md#导出成果)取得分层 KRA。批量处理或指定输出路径时，参见[命令行用法](../.agents/skills/live2d-maker/workflow/README.md#导出模型)。
 
 ## Zipzi 2D 工程
 
-`pnpm export --format zipzi` 输出单个可编辑的 `.zipzi` 文件。导出器将同一份模型状态直接写入 [Zipzi 原生工程](https://github.com/getzipzi/zipzi-2d/tree/8267274a27c6252003020725f4c828246af04103/crates/zipzi-project#native-project-container)（容器 v1、文档 v47）。`format.json` 记录 `project.json` 的 SHA-256，`assets/` 按 PNG 内容摘要存储图集。直接在支持 v47 的 Zipzi 2D 中打开文件。
+用 [Zipzi 2D v0.9.0-alpha.2](https://github.com/getzipzi/zipzi-2d/releases/tag/v0.9.0-alpha.2) 直接打开下载的 `.zipzi`，无需解压或转换。AstraLayering 写出原生容器 v1、文档 v47。该版编辑器[可以读取 v47，保存时写为 v48](https://github.com/getzipzi/zipzi-2d/blob/v0.9.0-alpha.2/crates/zipzi-project/README.md#L71-L75)。如果还要在旧版编辑器中打开原文件，请用「另存为」保存修改。
+
+工作台和 `pnpm export --format zipzi` 使用同一套[工程编码器](https://github.com/getzipzi/zipzi-2d/tree/8267274a27c6252003020725f4c828246af04103/crates/zipzi-project#native-project-container)。`format.json` 记录 `project.json` 的 SHA-256，`assets/` 按 PNG 内容摘要存储图集。
 
 工程沿用下文的变形器采样规则，保留离屏组、组蒙版、BlendShape 约束和 Y 向物理输入。每个待机动作、触发动作和表情分别写入工程，保留各自的名称和淡入淡出设置。VTube Studio 面捕、热键和合并待机播放使用 MOC3 运行时包。修改原始画稿仍使用 KRA。
 
@@ -82,3 +94,5 @@ pnpm --dir .agents/skills/live2d-maker test:cubism
 内嵌编码器依赖的 `zipzi-2d`（commit `8267274a27c6252003020725f4c828246af04103`：`zipzi-core`、`zipzi-contract`、`zipzi-cmo3`、`zipzi-moc3`、`zipzi-animation`、`zipzi-live2d` 和 `zipzi-project` 的文档及动画转换模块）MIT 许可文本同时保存在源码目录与 `.wasm` 同级的 [THIRD-PARTY-LICENSES.md](../.agents/skills/live2d-maker/cubism-export/wasm/THIRD-PARTY-LICENSES.md) 中，随发布包一并分发。
 
 构建时 [build.rs](../tools/cubism-wasm/build.rs) 从 Cargo 锁定的同一份 Zipzi 源码编译内存编码模块。更新依赖时需核对工程文档版本、动作和表情导入接口及容器清单，并用 Zipzi 的 `ProjectIo.load` 回读样例。
+
+文档图标取自 [Zipzi 2D](https://github.com/getzipzi/zipzi-2d/blob/v0.9.0-alpha.2/crates/zipzi-editor/assets/branding/zipzi-logo.svg)、[Live2D Cubism 官网](https://www.live2d.com/wp-content/uploads/2024/11/cropped-favicon-180x180.png)和 [VTube Studio 品牌页](https://denchisoft.com/branding/)，仅用于标识导出目标。各标识归其权利人所有。

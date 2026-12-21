@@ -207,7 +207,13 @@ ZIP 对 JSON 使用 Deflate 压缩。`manifest.json` 记录包内成果路径、
 
 ### 导出模型
 
-在任务页选择「导出模型」，或在本技能目录运行以下命令。可编辑工程可选 Cubism 5.3+（.cmo3）或 Zipzi 2D（.zipzi），运行时包使用 MOC3 v5。工作台使用全局设置中的 Krita，CLI 使用任务记录的 Krita，也可通过 `--krita` 指定。
+**制作工作台**　先在「全局设置」选好 Krita。在「任务与执行」或「交付成果」中选中任务，点击 **导出模型**，选择格式后依次点击 **预检 → 下载**。详见[工作台导出步骤](../../../../web/README.md#导出模型)。
+
+- <img src="../../../../docs/icons/zipzi.svg" width="20" align="middle" alt=""> **Zipzi 2D**　下载单个 `.zipzi` 工程，继续编辑模型、动作和表情。
+- <img src="../../../../docs/icons/live2d-cubism.png" width="20" align="middle" alt=""> **Live2D Cubism Editor 5.3+**　下载 `.cmo3` 工程，调整网格、变形器和参数。
+- <img src="../../../../docs/icons/vtube-studio.png" width="20" align="middle" alt=""> **VTube Studio**　选择 MOC3 v5 运行时包，下载包含贴图和配置的 ZIP。
+
+**命令行**　在本技能目录运行以下命令。默认使用任务记录的 Krita，也可通过 `--krita` 指定。
 
 ```sh
 pnpm export --format moc3 --name my-character --dir "/绝对路径/.run" --inspect-only --json
@@ -218,7 +224,7 @@ pnpm export --format zipzi --name my-character --dir "/绝对路径/.run" --outp
 
 预检读取已完成的模型、物理和 KRA 元数据。正常采样和插值直接导出。发现明显形变偏差时应修复导出链路并复验。遇到无法保留的内容时，导出会停止并列出具体原因。CLI 默认写入当前目录。`--format moc3` 的输出可指定 ZIP 或新目录。
 
-Zipzi 2D 直接打开单个 `.zipzi` 文件。工程内含模型与图集，保留物理的 Y 通道、各条动作和表情。面捕映射、热键和自动待机播放属于 VTube Studio 运行时包。
+用 [Zipzi 2D v0.9.0-alpha.2](../../../../docs/cubism-export.md#zipzi-2d-工程) 直接打开单个 `.zipzi` 文件。工程内含模型与图集，保留物理的 Y 通道、各条动作和表情。面捕映射、热键和自动待机播放属于 VTube Studio 运行时包。
 
 默认 `--deformer-mode hybrid` 保留旋转变形器，简单变形可拟合为 Warp，其余采样为 ArtMesh 关键形。`bake` 使用 ArtMesh 烘焙，`fit` 扩大 Warp 拟合范围。`--keep-native-ranges` 保留源参数区间。Cubism 工程保留可编辑部件、网格、变形器和参数。需要修改源画时使用任务内保存的 KRA。
 
