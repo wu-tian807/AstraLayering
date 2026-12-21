@@ -8,7 +8,7 @@ Bring a still illustration to life.
 
 [**Download the workbench**](https://github.com/wu-tian807/AstraLayering/releases/latest) · [**Try Requiem online**](https://wu-tian807.github.io/requiem-live2d/) · [**Download Requiem**](https://github.com/wu-tian807/requiem-live2d) · [**Make your own character**](web/README.md#制作与续跑) · [**Export and support**](#export-and-support)
 
-AstraLayering uses AI to separate an illustration into layers, paint in the hidden parts, and rig the character. Every GIF below was recorded in Studio with **Requiem** (安魂曲).
+AstraLayering uses AI to separate an illustration into layers, paint in the hidden parts, and rig the character. Every GIF below was recorded in Studio with **Requiem** (安魂曲). You can also [try Requiem on your computer](demos/readme.md#试玩安魂曲).
 
 ## Layers
 
@@ -55,10 +55,6 @@ Want to edit the artwork? Click [**Export**](web/README.md#导出成果) and ope
 
 Starting with v1.0.4, the workbench exports [native Zipzi projects](docs/cubism-export.md#zipzi-2d-工程). [Try it with Requiem](demos/readme.md#从工作台导出安魂曲).
 
----
-
-[Try Requiem locally](demos/readme.md#试玩安魂曲) · [Workbench guide](web/README.md) · [Models and services](.agents/skills/live2d-maker/references/model-presets.md) · [Sample projects and credits](demos/readme.md) · [LGPL-3.0-only](LICENSE) / [Accompanying GPL text](COPYING)
-
 ## Roadmap
 
 **Run the full workflow unattended.** From layer separation and rigging to physics and export, we want the workflow to handle different art styles, outfits, and character designs without prompting you at every step or leaving you to fix the results by hand.
@@ -87,7 +83,7 @@ Large labs can use their best tools to test and improve methods that independent
 
 We’ll prioritize Codex and Gemini in AstraLayering’s official demos, tutorials, and support for new features. Creators who want to switch can use [either preset](.agents/skills/live2d-maker/references/model-presets.md#两套订阅预设).
 
-We believe researchers should choose their own tools. We owe creators the same freedom. AstraLayering will keep its Claude Code CLI integration and its [LGPL-3.0-only](LICENSE) license.
+We believe researchers should choose their own tools. We owe creators the same freedom. AstraLayering will keep its Claude Code CLI integration and its LGPL-3.0-only license.
 
 ## Special thanks
 
@@ -96,3 +92,7 @@ Thank you to the [Zipzi 2D](https://github.com/getzipzi/zipzi-2d) team for open-
 Thank you to [Live2D](https://www.live2d.com/) and [VTube Studio](https://denchisoft.com/). Studio’s [MOC3 comparison](web/README.md#对照实际导出包) can load Live2D Cubism Core from a local VTube Studio installation to compare the exported model with the preview frame by frame. AstraLayering does not redistribute Cubism Core.
 
 We also thank [Krita](https://krita.org/) for layered artwork and compositing, [Three.js](https://threejs.org/) for real-time rendering, [Upscayl](https://github.com/upscayl/upscayl-ncnn) for image upscaling, and [FFmpeg](https://ffmpeg.org/) and [Playwright](https://playwright.dev/) for recording and checking motion previews.
+
+---
+
+[Sample projects and credits](demos/readme.md#历史案例与署名) · [LGPL-3.0-only](LICENSE) · [Accompanying GPL text](COPYING)

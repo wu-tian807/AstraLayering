@@ -13,7 +13,7 @@ pnpm web
 pnpm web --port 4387
 ```
 
-打开终端显示的地址。默认地址是 `http://127.0.0.1:4387`；使用远程工作台时，打开部署方提供的入口。安装细节见 [安装与前置](../.agents/skills/live2d-maker/references/setup.md)。
+启动器会自动打开工作台。用命令行启动时，打开终端显示的地址。使用远程工作台时，打开部署方提供的入口。安装细节见[安装与前置](../.agents/skills/live2d-maker/references/setup.md)。
 
 点击顶栏的地球图标，选择「自动」「简体中文」或「English」。「自动」会跟随浏览器语言。两个工作台共用这项设置，切换时无需刷新页面。
 
