@@ -1,5 +1,18 @@
 # 更新记录
 
+## v1.0.5
+
+**使用 VTube Studio 的用户请重新导出模型。** 在制作工作台选中已完成的任务或只读成果，点击「导出模型」，选择「MOC3 v5 运行时包」，依次点击「预检」和「下载」。运行包里的表情参数已针对 VTube Studio 换算，请勿将表情文件复制回源模型。
+
+- **MOC3 形变**　修复了张嘴时口型蒙版、转头时眼部蒙版和衣袖投影丢失局部形变的问题。转头和物理共用同一曲面时，视角变化只应用一次。[#597](https://github.com/wu-tian807/AstraLayering/pull/597)
+- **VTube Studio**　修正了非零默认值下的表情切换和面捕叠加，保留热键过渡时间和物理帧率设置。新增[逐帧对照工具](https://github.com/wu-tian807/AstraLayering/blob/v1.0.5/docs/cubism-export.md#工作台预览与宿主验证)，可用本机 Cubism Core 核对导出结果。[#597](https://github.com/wu-tian807/AstraLayering/pull/597)
+- **视频预览**　连续调用 `view_rig` 时复用浏览器和贴图，缩短彩色视频的编码和物理收尾时间。macOS 优先使用 Metal，失败时回退到软件渲染。各制作阶段都能找到已安装的托管 FFmpeg。[#598](https://github.com/wu-tian807/AstraLayering/pull/598)
+- **头部九轴**　下颌线制作改用侧脸、抬头和侧抬头三张参考图，说明转头和抬头时下颌线、颌下阴影与颈部投影如何一起变化。[#596](https://github.com/wu-tian807/AstraLayering/pull/596)
+- **工作台与使用指南**　制作工作台、角色工作台和项目首页换用飞燕图标。中英文首页精简了导航，安装和示例指南明确了 Krita 的设置方式，所需插件由工作台自动加载。[#591](https://github.com/wu-tian807/AstraLayering/pull/591) [#592](https://github.com/wu-tian807/AstraLayering/pull/592) [#593](https://github.com/wu-tian807/AstraLayering/pull/593) [#594](https://github.com/wu-tian807/AstraLayering/pull/594)
+- **安装包**　标明两个 Krita 桥接插件的许可，打包 Full 版时会检查随附的 FFmpeg 许可文件，macOS 和 Windows 版还会检查 Upscayl 许可文件。[#595](https://github.com/wu-tian807/AstraLayering/pull/595)
+
+**已知差异**　安魂曲在极端转头时，眼部蒙版等局部仍有偏差。「委屈」表情的部分增量超出 VTube Studio 支持的范围，与面捕叠加时可能偏离工作台预览。导出时若出现 `VTS_EXPRESSION_RANGE`，请在 VTube Studio 中复核。[#597](https://github.com/wu-tian807/AstraLayering/pull/597)
+
 ## v1.0.4
 
 **可以从工作台直接导出 Zipzi 2D 可编辑工程了。** 在制作工作台选中已完成的任务或只读成果，点击「导出模型」，选择「Zipzi 2D 可编辑工程」，再依次点击「预检」和「下载」。也可以[用随包附带的安魂曲试一次](https://github.com/wu-tian807/AstraLayering/blob/v1.0.4/demos/readme.md#从工作台导出安魂曲)。
