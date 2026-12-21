@@ -5,7 +5,7 @@ import { createRigEvaluator, topologicalOrder } from '../shared/deformer/evaluat
 import { resolveGroup, rigGeometry } from '../shared/deformer/mutate.js';
 import type { Bbox, EvaluatedDrawable, ParameterBinding, StepSnapshot, Vec2 } from '../shared/deformer/types.js';
 import { buildParameterCatalog, FACE_PARAM_GROUPS, PARAMETER_GROUPS } from '../shared/deformer/parameter-catalog.js';
-import { groupMaskGeometry } from '../shared/deformer/uv-grid.js';
+import { groupMaskGeometry, inverseWarpPoint, warpPointUV } from '../shared/deformer/uv-grid.js';
 import type { Mesh } from './ir-builder.ts';
 import type { Bounds, Triangle } from './mesh-trim.ts';
 import { rigPhysics, type Morph, type Parameter } from './physics-bake.ts';
@@ -17,6 +17,21 @@ export type BakeTarget = { mesh: Mesh; bounds: Bounds; paintBounds: Bounds; hidd
 type SampleAxis = { parameter: Parameter; keys: number[]; constraints?: Morph['constraints'] };
 type Pose = Record<string, number>;
 type Frame = Map<string, EvaluatedDrawable>;
+
+// Rebase one sample on the view-only surface. Start at its known rest UV.
+// Small displacements converge quickly. Use the shared inverse for larger bends.
+function localUV(surface: Vec2[], columns: number, rows: number, target: Vec2, index: number): Vec2 {
+  const initialUV: Vec2 = [(index % (columns + 1)) / columns, Math.floor(index / (columns + 1)) / rows];
+  let [u, v] = initialUV;
+  for (let step = 0; step < 16; step++) {
+    const [x, y] = warpPointUV(surface, columns, rows, u, v);
+    const dx = target[0] - x, dy = target[1] - y;
+    if (Math.max(Math.abs(dx), Math.abs(dy)) < 1e-6) return [u, v];
+    u += dx;
+    v += dy;
+  }
+  return inverseWarpPoint([0, 0, 1, 1], surface, columns, rows, ...target, { initialUV });
+}
 
 function bbox([x, y, w, h]: Bounds): Bbox {
   return [x, y, x + w, y + h];
@@ -446,6 +461,7 @@ export function prepareRigPoses(source: StepSnapshot, diagnostics: Diagnostic[],
       // multiplying their key counts into a Cartesian product on a single ArtMesh.
       const unusedHidden = hidden && !groupMask && !maskSources.has(id);
       let project = materialized ? positions : () => mesh.vertices;
+      let localize: ((forms: typeof mesh.forms) => void) | undefined;
       const totalForms = primary.reduce((n, axis) => n * axis.keys.length, 1);
       // A parameter's Cubism type is model-wide, but only a joint physics
       // track on this mesh or its ancestors requires a split. An unrelated
@@ -506,6 +522,28 @@ export function prepareRigPoses(source: StepSnapshot, diagnostics: Diagnostic[],
           }
         }
         if (groups.length > 1 && canSplit) {
+          // Bind intersecting axes in one table when separating a dense
+          // local surface would resample its deformation at the wrong pose.
+          if (!corrections.size && (groupMask || columns > 1 || rows > 1)) {
+            const geometry = new Set(relevantTracks(trackOwner, undefined, undefined, active, true)
+              .flatMap(t => t.axes.map(a => a.parameterId)));
+            const geometric = groups.filter(g => g.some(a => geometry.has(a.parameter.runtime_id)));
+            const fits = (axes: SampleAxis[]) => {
+              const keys = axes.reduce((n, a) => n * a.keys.length, 1);
+              return keys <= 576 && keys * mesh.vertices.length <= 600_000;
+            };
+            // Do not detach a joint axis from its moving pivot. Keep the full
+            // geometry on one grid if possible. Otherwise isolate independent
+            // physics outputs before considering the remaining primary grid.
+            const surfaces = fits(geometric.flat()) && (active !== roots || localAxes.size)
+              ? geometric
+              : geometric.filter(g => !g.some(a => outputs.has(a.parameter.runtime_id) && !primaryIds.has(a.parameter.runtime_id)));
+            const combined = surfaces.flat();
+            if (surfaces.length > 1 && fits(combined)) {
+              for (const g of surfaces) groups.splice(groups.indexOf(g), 1);
+              groups.push(combined);
+            }
+          }
           // Nest ancestor deformers (Body -> Head -> local) strictly outside leaf grids so
           // child warps stay inside [0, 1] without Bezier extrapolation distortion.
           const groupDepth = (g: SampleAxis[]) => Math.max(...g.map(a => paramDepth.get(a.parameter.runtime_id) ?? 0));
@@ -517,17 +555,34 @@ export function prepareRigPoses(source: StepSnapshot, diagnostics: Diagnostic[],
           const onMesh = absolute.filter(grid => grid.some(a => meshParams.has(a.parameter.runtime_id)));
           if (!onMesh.length) onMesh.push(absolute.at(-1)!);
           primary = onMesh.flat();
-          // For non-uniform group masks or small layers with dense meshes (e.g. 32x4 eye lids),
-          // use 4-corner bilinear parent warps so child motion outside [0, 1] extrapolates linearly.
-          const cornerIndices = (!regular || (pw < 320 && ph < 320 && (columns > 1 || rows > 1)))
-            ? [0, columns, rows * (columns + 1), rows * (columns + 1) + columns]
-            : null;
+          // Each physics offset is authored at a particular view. The outer
+          // surface owns this common view once. Child keys are expressed in
+          // that surface's UV coordinates, not at shifted canvas positions.
+          const views = new Set(corrections.values());
+          const shared = views.size === 1 ? [...views][0] : undefined;
+          const viewIndex = shared ? primary.indexOf(shared) : -1;
+          const outer = groups.find(g => !onMesh.includes(g));
+          const rebase = regular && (columns > 1 || rows > 1) && viewIndex >= 0 && outer && corrections.has(outer);
+          const surfaceByKey = new Map<number, Vec2[]>();
+          const normalized = (drawable: Pick<EvaluatedDrawable, 'positions'>) =>
+            Array.from({ length: drawable.positions.length / 2 }, (_, i): Vec2 =>
+              [(drawable.positions[2 * i] - px) / pw, (drawable.positions[2 * i + 1] - py) / ph]);
+          if (rebase && shared) {
+            for (const key of shared.keys) enqueue([[shared.parameter.runtime_id, key]], frame => {
+              surfaceByKey.set(key, normalized(geometry(frame)));
+            });
+            localize = forms => {
+              for (const form of forms) {
+                const surface = surfaceByKey.get(form.keys[viewIndex])!;
+                form.positions = form.positions.map((p, i) => localUV(surface, columns, rows, p, i));
+              }
+            };
+          }
+          const cornerIndices = regular ? null
+            : [0, columns, rows * (columns + 1), rows * (columns + 1) + columns];
           for (const grid of groups) {
             if (onMesh.includes(grid)) continue;
-            // A small mesh may have a stationary outline and animate only
-            // interior points. Four corners would discard that local motion.
-            const localPoints = regular && grid.some(axis => localAxes.has(axis.parameter.runtime_id));
-            const corners = localPoints ? null : cornerIndices;
+            const corners = cornerIndices;
             const warpCols = corners ? 1 : columns;
             const warpRows = corners ? 1 : rows;
             const sampleWarp = (pts: Vec2[]) => corners ? corners.map(i => pts[i]) : pts;
@@ -538,7 +593,7 @@ export function prepareRigPoses(source: StepSnapshot, diagnostics: Diagnostic[],
             const origin = sampleWarp(toParent(neutral));
             // A reference pose can be queued after its offset by a different mesh.
             // Resolve the differences after all shared samples have been evaluated.
-            if (view) for (const key of view.keys) {
+            if (view && !rebase) for (const key of view.keys) {
               enqueue([[view.parameter.runtime_id, key]], frame => {
                 references.set(key, sampleWarp(toParent(geometry(frame))));
               });
@@ -548,7 +603,13 @@ export function prepareRigPoses(source: StepSnapshot, diagnostics: Diagnostic[],
                 form.positions = sampleWarp(toParent(geometry(frame)));
               });
             }
-            if (view) finishCorrections.push(() => {
+            if (view && rebase && grid !== outer) finishCorrections.push(() => {
+              for (const form of forms) {
+                const surface = surfaceByKey.get(form.keys[1])!;
+                form.positions = form.positions.map((p, i) => localUV(surface, columns, rows, p, i));
+              }
+            });
+            if (view && !rebase) finishCorrections.push(() => {
               for (const form of forms) {
                 const reference = references.get(form.keys[1])!;
                 form.positions = form.positions.map(([x, y], i) => [
@@ -557,11 +618,10 @@ export function prepareRigPoses(source: StepSnapshot, diagnostics: Diagnostic[],
               }
             });
             deformers.push({ id: warpId, runtimeId: 'Warp_' + warpId.replaceAll('-', ''), name: mesh.name + ' · ' + grid.map(a => a.parameter.name).join(' / '),
-              kind: 'warp', columns: warpCols, rows: warpRows, partId: mesh.partId, parentId: mesh.parentId, forms,
+              kind: 'warp', columns: warpCols, rows: warpRows, quad: true, partId: mesh.partId, parentId: mesh.parentId, forms,
               axes: grid.map(({ parameter, keys }, index) => ({ parameter: parameter.id, keys, native: keys, index })) });
             mesh.parentId = warpId;
-            project = drawable => Array.from({ length: drawable.positions.length / 2 }, (_, i): Vec2 =>
-              [(drawable.positions[2 * i] - px) / pw, (drawable.positions[2 * i + 1] - py) / ph]);
+            project = normalized;
           }
           mesh.vertices = project(neutral);
         }
@@ -572,6 +632,10 @@ export function prepareRigPoses(source: StepSnapshot, diagnostics: Diagnostic[],
         const minChars = primary.reduce((n, axis) => n * axis.keys.length, mesh.vertices.length * 5);
         if (minChars > constants.MAX_STRING_LENGTH) throw Error(`${mesh.name} 的关键形超过 Node.js 单个 JSON 字符串容量`);
         mesh.forms = Array.from(samples(primary), keys => ({ keys, positions: [] }));
+        if (localize) {
+          const apply = localize;
+          finishCorrections.push(() => apply(mesh.forms));
+        }
         for (const form of mesh.forms) {
           enqueue(primary.map((axis, index) => [axis.parameter.runtime_id, form.keys[index]]), frame => {
             if (rest) Object.assign(form, appearance(frame.get(id)!));

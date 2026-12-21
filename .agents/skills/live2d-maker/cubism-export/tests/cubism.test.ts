@@ -147,6 +147,35 @@ test('receiver gates respect positive-only and negative-only parameter domains t
   }
 });
 
+test('a shadow switch preserves interior knots of its curved parent', () => {
+  const ids = ['caster', 'receiver', 'shadow'];
+  const { layers } = parseRigCatalog('<DOC><IMAGE width="512" height="512"><layers>' + ids.map(uuid =>
+    `<layer name="part" uuid="{${uuid}}" nodetype="paintlayer" visible="1" opacity="255"/>`).join('') +
+    '</layers></IMAGE></DOC>');
+  const { model, diagnostics } = atlasTestIr([], ids.map(id => ({ runtimeId: 'ArtMesh_' + id })), new Map());
+  const [caster, receiver, shade] = model.meshes;
+  const parameter = randomUUID();
+  model.parameters.push({ id: parameter, runtime_id: 'switch', name: 'switch', minimum: 0, maximum: 1, default_value: 0 });
+  caster.axes = [{ parameter, keys: [0, 1] }];
+  caster.forms = [0, 1].map(k => ({ keys: [k], positions: caster.vertices, opacity: 1 - k }));
+  const surface = randomUUID();
+  model.deformers.push({ id: surface, runtimeId: 'Warp_surface', name: 'Surface', partId: '', parentId: '',
+    kind: 'warp', columns: 2, rows: 2, quad: true, axes: [],
+    forms: [{ keys: [], positions: [[0, 0], [5, 0], [10, 0], [0, 5], [7, 4], [10, 5], [0, 10], [5, 10], [10, 10]] }] });
+  shade.parentId = surface;
+  shade.vertices = [[.2, .1], [.8, .1], [.5, .5]];
+  const before = structuredClone(shade.vertices);
+  shade.clipBy = [receiver.id];
+  lowerShadowMasks(model, layers, [{ shadowLayerUuid: 'shadow', casterLayerUuids: ['caster'],
+    receiverLayerUuids: ['receiver'] }], diagnostics);
+  const gate = model.deformers.find(d => d.id === shade.parentId);
+  assert.ok(gate?.kind === 'warp' && gate.parentId === surface);
+  assert.deepEqual([gate.columns, gate.rows], [2, 2]);
+  assert.deepEqual(gate.forms.map(f => f.opacity), [1, 0]);
+  for (const form of gate.forms) assert.deepEqual(form.positions[4], [.5, .5]);
+  assert.deepEqual(shade.vertices, before);
+});
+
 test('an authored shadow fade is not multiplied again by the same caster and receiver switch', () => {
   const ids = ['caster', 'receiver', 'shadow'];
   const { layers } = parseRigCatalog('<DOC><IMAGE width="512" height="512"><layers>' + ids.map(uuid =>
