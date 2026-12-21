@@ -3,7 +3,7 @@
   "format": "live2d-export",
   "name": "black-pink-doll-v75-facial-body06-r2",
   "status": "completed",
-  "exportedAt": "2026-12-21T16:12:55.627Z",
+  "exportedAt": "2026-12-21T17:27:00.429Z",
   "files": {
     "animations/ACT_HammerBonk.motion3.json": {
       "bytes": 9463,
@@ -22,16 +22,16 @@
       "sha256": "52fa79014ec54fe5d8b3498963f398eef6d04bddcd67f989b750c1b238518174"
     },
     "character.kra": {
-      "bytes": 26393972,
-      "sha256": "86ccd3129569d21f75937d4d4fd074887cf09526c12ed5fc80e17ffbde30824f"
+      "bytes": 36494442,
+      "sha256": "ce135ce48a6d9bd923575789a12f9e4965f0dbc2d0d4e620c8ac7e0259524bc1"
     },
     "character.png": {
       "bytes": 4374203,
       "sha256": "54ab261b5710777d1e89ee5d4e45dc161893c795d22de0967a16f4aa457456f3"
     },
     "deformers.json": {
-      "bytes": 62342,
-      "sha256": "1a4a677d27392dc65fcd92dc224619e417ccd2bfdaa1f444c16c54dab1e62372"
+      "bytes": 63151,
+      "sha256": "b0e20decfa8ac8c54bb4a3201b92f3058e19e6d6e6051529fce4bd3dc155f9b7"
     },
     "expressions.json": {
       "bytes": 2610,
@@ -122,8 +122,8 @@
       "sha256": "5b78eef32bbaa2ee2737de2f248b50ca7e517c894f82f234caea9a0fc0d3bde6"
     },
     "forms/accessories-xy.json": {
-      "bytes": 47957,
-      "sha256": "8fc2388f412065287109f8e150851e45b0f3f2b960ed3e459a820bc778929c6a"
+      "bytes": 451289,
+      "sha256": "52906a4fa71952a4f4eff96c04f2c61a70498e460752c2795603667f811afc0f"
     },
     "forms/armL.json": {
       "bytes": 69469,
@@ -222,24 +222,20 @@
       "sha256": "59acc5d1736aa80c2ae4272413cc982769365feed6176c8c1f3d5f49d3953326"
     },
     "forms/hair-xy.json": {
-      "bytes": 2659524,
-      "sha256": "af2877c51ebb4593f00704d064a21177492f1c95a0e6aa65540e86f7708bd73c"
+      "bytes": 2395913,
+      "sha256": "0cb5bd0552bae811ebeb8a5388a071a8b4754d9811aa0fa9810e6b00c31171a4"
     },
     "forms/head-xy.json": {
-      "bytes": 315803,
-      "sha256": "0964142c0a2b043e36311436eab7c1624c05b0ae50cb7bf40a25462e7c7e6d2b"
+      "bytes": 996462,
+      "sha256": "4c6786e0050a168afa4e12e00e66db25e0c3eb973b90b9b6c48069e18a1fcd47"
     },
     "forms/head-z.json": {
       "bytes": 293,
       "sha256": "1615b5c7360e18f3a6e084c3030693b2c373189841a38fa4a84ddfcd7db7d3a2"
     },
     "forms/jaw-contact.json": {
-      "bytes": 436749,
-      "sha256": "4ea6cdf7c55697579ccc84928663e98f6fcdb077c18d0d08e5a2adf57ef85ef5"
-    },
-    "forms/jaw-plane.json": {
-      "bytes": 496472,
-      "sha256": "6f0a7a01c82a722720917e0999842e39917d8d073d91929ff36d37c1e7169f5d"
+      "bytes": 893085,
+      "sha256": "b7c31828d92973bc3ad03068e439ee5456606ad57cd890b47bdc4a885c1b9cb0"
     },
     "forms/outerL.json": {
       "bytes": 2955,
@@ -278,12 +274,12 @@
       "sha256": "d6f5120b117ba0cf0b3868b47eafede448be28b246bff9dbe63b650036c217b6"
     },
     "forms/phys-CenterBend.json": {
-      "bytes": 5055,
-      "sha256": "ba4cdd35b0e8162c2379e7abcdea625a5449b40c5ffb8c392f85af9095da5400"
+      "bytes": 149399,
+      "sha256": "621f6a5e1cb66fdbf3358c671fa8fa3cd9f1eb4a1671fcaf492c2cda2250c97e"
     },
     "forms/phys-CenterEnd.json": {
-      "bytes": 4876,
-      "sha256": "6440d19de73582c7e23a6d721ebd85b489bd991f5c8b68b595768c6071dcb8ba"
+      "bytes": 151140,
+      "sha256": "6e9e2816bae9f81c7614bdd8219caa1b6d6718e4b9c0ce3a0fc898813db57173"
     },
     "forms/phys-CurlBody.json": {
       "bytes": 12743,
@@ -306,12 +302,12 @@
       "sha256": "cb0fb0b09e39b927515356a526ced781837979fd6ca87be2289a94059608d44d"
     },
     "forms/phys-FanLBody.json": {
-      "bytes": 56935,
-      "sha256": "bd2f8e34fb32f21ff89e98c65323371d358066ba36ca1fef78b26c5cf5197f8b"
+      "bytes": 328730,
+      "sha256": "7bc1417576b2ad70a96c076d9e8f7b5f4169ba19f39a52f06954891741bcc257"
     },
     "forms/phys-FanLRoot.json": {
-      "bytes": 58743,
-      "sha256": "4ee477ac81e5e3e5318fa5dc21eeb68f121c69efffdc2a9110a5cdf2ed311232"
+      "bytes": 330512,
+      "sha256": "fba7d57a9a94e67a95b89a035c8dd14b897a6bc74c9dbb345b8d971ab085ab46"
     },
     "forms/phys-FanLTip.json": {
       "bytes": 56919,
@@ -334,12 +330,12 @@
       "sha256": "39d27ec013d16839da2246dd1b7ef2fa48b37dcc6bf0be86dde983827ed1a3ba"
     },
     "forms/phys-FanRBody.json": {
-      "bytes": 55512,
-      "sha256": "3c128bf09593aa99ddaa529eff0f2186cabe521ddff001b7383d9eb4c89e9b4c"
+      "bytes": 325453,
+      "sha256": "302bf5760807222f678b56e227f46f6bedc02fef6b090c729876a6b01e06d908"
     },
     "forms/phys-FanRRoot.json": {
-      "bytes": 57468,
-      "sha256": "277f327297eaa32fc09e514dab8b3fd0ed050eee19776a02b8190371a0259c3b"
+      "bytes": 327396,
+      "sha256": "890489295b6ae6d53b763606fc97dfefb13c6b2798650fccd4a23217b5f239e1"
     },
     "forms/phys-FanRTip.json": {
       "bytes": 55464,
@@ -358,36 +354,36 @@
       "sha256": "fab66c5f4a3f627a7fc87502d74aecce597f8b52a9230089005c7542903e77b7"
     },
     "forms/phys-FringeLBend.json": {
-      "bytes": 12944,
-      "sha256": "755a4e7ce5ab68bb99efabd96c92842f476c9a766c57cfa56716bccfc0e00c35"
+      "bytes": 271378,
+      "sha256": "0f34455289761b1c2d18b81761bd548310247c850cd7dd59cbd9eb2543f15345"
     },
     "forms/phys-FringeLEnd.json": {
-      "bytes": 12687,
-      "sha256": "5255b391808b925dfec7bc29457db8c06bec2a79231d3761ed2403c8b9644821"
+      "bytes": 206261,
+      "sha256": "adcdfb4428c0ae37158884221eacd3d68f820740a5fcb85768e08a418086ae38"
     },
     "forms/phys-FringeRBend.json": {
-      "bytes": 9248,
-      "sha256": "fd00ec7779c0c7d0e6ae3535eee53fb9c6428403ff9b64d61f7b84e1021d675d"
+      "bytes": 244874,
+      "sha256": "c39065473aa19f194106e6d196a480b3885a58c39e6bf745dad921d76726c3cd"
     },
     "forms/phys-FringeREnd.json": {
-      "bytes": 8451,
-      "sha256": "d066f54448dc5cbf98fe3938d99fbd64e83b3916335bb2a2e47b40b394f4eee4"
+      "bytes": 244249,
+      "sha256": "a8f8093fb25ddde55597cab00891223b11cd55473a42b331c21baf3d8134bd8e"
     },
     "forms/phys-LiftArcArc.json": {
       "bytes": 2025,
       "sha256": "c8aacbc0847d4ba4d00f8e047939a18634725a7b4b78af146e7176992d87d1de"
     },
     "forms/phys-LiftCenterArc.json": {
-      "bytes": 2297,
-      "sha256": "a2b78244b7a3ae07f7459f70b7a9a2b4bbec1f978a0372de7deee1b054319b6c"
+      "bytes": 75160,
+      "sha256": "e29790b6d2a2cecafa44c0e5206d48eb8b5b48fc3b0eaab5329c8ee631db7af7"
     },
     "forms/phys-LiftFringeLArc.json": {
-      "bytes": 5885,
-      "sha256": "a191cfe399adefdb29c7a955a850e4085b84ed885dab63c4e9090146f2309003"
+      "bytes": 136747,
+      "sha256": "a2cf838321f9596777132eff5b011f42a00a9d1c190f5cba8c652b9bab8d898d"
     },
     "forms/phys-LiftFringeRArc.json": {
-      "bytes": 4349,
-      "sha256": "e9477f41199b1b678307bde273aed493e18e34bfa4239deab3ee65d614de252c"
+      "bytes": 122238,
+      "sha256": "fa11d71d3a753dcf4f24ffd92c60d6b5f295c745727111c5a1c5e051f304a1d6"
     },
     "forms/phys-LiftNapeArc.json": {
       "bytes": 5627,
@@ -402,12 +398,12 @@
       "sha256": "0aeb130bb650a05022cc258b87f2c1a228ce656948de9c429245f46ba3d13ff9"
     },
     "forms/phys-LiftTempleLArc.json": {
-      "bytes": 4253,
-      "sha256": "a3507c91d3c7b0cb2e1edd0685b833c8ee5b42eaa80c54a0a02d36fe68771130"
+      "bytes": 116555,
+      "sha256": "6f8e2cc48d2d092ff585fa1ad71e339ff7c5a6d1bcb6d0a7408141fd06ec9f75"
     },
     "forms/phys-LiftTempleRArc.json": {
-      "bytes": 3697,
-      "sha256": "16a922aa10204c73b0410c97127b5427777ef2848553ed588509b244941516c5"
+      "bytes": 103883,
+      "sha256": "63dc3dffed6cab858ae7b749208a5c79b8e187efda5034a1b57438131bb6ffea"
     },
     "forms/phys-NapeBend.json": {
       "bytes": 12163,
@@ -482,24 +478,24 @@
       "sha256": "7855839d87d31444973ce58a461108ca53c9d5ac9ff43bfaf9e131d195b1f925"
     },
     "forms/phys-TempleLBend.json": {
-      "bytes": 8413,
-      "sha256": "2dd2f9ca96bbccb99a8c284ee12af7ea541139691742df98d3e601b3ed0182ea"
+      "bytes": 233714,
+      "sha256": "8bf440b5dd5b1387220d76b4a24e6571d9e5c5f4bd77d2aea5842d6b8d26d870"
     },
     "forms/phys-TempleLEnd.json": {
-      "bytes": 7996,
-      "sha256": "a81119c3e5a73c7b18a629fc3e1bc765280d2dbc9f819a9e074d61212bce69d8"
+      "bytes": 233546,
+      "sha256": "b2b0ec2ab7ce21ad7ab228417b6a0f05fe58e9a1cd48f12f2b488ebc1103bcee"
     },
     "forms/phys-TempleRBend.json": {
-      "bytes": 7343,
-      "sha256": "87af17a9ad66759ad659bbad5c27360f5b3b6356335ad6a4bc17528bf24b8509"
+      "bytes": 207861,
+      "sha256": "3d15c6f14d9b7ad4ae76a64ed69beefd8a4438219c40da8a3fe6115d0d9fa336"
     },
     "forms/phys-TempleREnd.json": {
-      "bytes": 6882,
-      "sha256": "ed417c19cee6eae1bc2a8e75ab71930c6733922f5630da48df2584802a6e6c0c"
+      "bytes": 207527,
+      "sha256": "b17b9398fc79fcbeac9a094ad2675b36cdf53132ce8f0d1715506e3f3baefa96"
     },
     "forms/shadow-light-z.json": {
-      "bytes": 661901,
-      "sha256": "e21733f6c786e14ff1ffe46dcf912904061c3cc42f50891d8de1f4d0de76076a"
+      "bytes": 579557,
+      "sha256": "09c765bc56418375977d897f63d2cb2b7e0351275031207f02f4848888c68176"
     },
     "forms/showAimBody.json": {
       "bytes": 1653,
@@ -710,8 +706,8 @@
       "sha256": "9a7e5c4f21fb251ef99631408e975b2af7753c7ac79fa167862ead369793efd3"
     },
     "parameters.json": {
-      "bytes": 151625,
-      "sha256": "ddac502268d2118a1637ba2666d50f9ad103c1f539192444e366aab4dd97e588"
+      "bytes": 148189,
+      "sha256": "29cb56e3cf2abc756f47df176fcd3dcfd4a922c954c9dd4e1bff286893535698"
     },
     "parts/character/face.svg": {
       "bytes": 5286,
@@ -734,8 +730,8 @@
       "sha256": "727facaf818a5df3ad73d1d4ff16c813971316491fa62ad2c9dd728f4cb187fb"
     },
     "shadows.json": {
-      "bytes": 13341,
-      "sha256": "7c4ad6339bd599d7cf293763b50da8e61a19e1a47ffeb58bd58a894bdcea2f11"
+      "bytes": 13389,
+      "sha256": "de1027ffc83bf5c5a4c181dd197771474bc4b9c06663fd5618bd8e71a401e9ca"
     },
     "vtube.json": {
       "bytes": 16904,
