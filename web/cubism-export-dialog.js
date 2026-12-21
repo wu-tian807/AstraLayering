@@ -1,22 +1,28 @@
+import { t, tHtml } from './i18n.js';
+
 export function openCubismExport(task, name, notify) {
   const dialog = document.querySelector('#cubism-export-dialog');
-  dialog.innerHTML = `<div class="modal-heading"><div><h1 id="cubism-export-title">导出 Cubism</h1>
-    <p>可编辑工程适用于 Cubism 5.3 及以上版本，运行时包使用 MOC3 v5。</p></div></div>
+  dialog.innerHTML = `<div class="modal-heading"><div><h1 id="cubism-export-title">${tHtml('task.cubism')}</h1>
+    <p>${tHtml('modelExport.hint')}</p></div></div>
     <form method="dialog">
       <div class="cubism-export-fields">
-        <label class="field-label">格式
-          <select name="format" autofocus><option value="cmo3">可编辑工程（.cmo3）</option><option value="moc3">运行时包（.moc3，ZIP 下载）</option></select>
+        <label class="field-label">${tHtml('modelExport.format')}
+          <select name="format" autofocus>
+            <option value="cmo3">${tHtml('modelExport.cmo3')}</option>
+            <option value="moc3">${tHtml('modelExport.moc3')}</option>
+            <option value="zipzi">${tHtml('modelExport.zipzi')}</option>
+          </select>
         </label>
-        <label class="field-label">变形器
-          <select name="mode"><option value="hybrid">混合</option><option value="bake">顶点烘焙</option><option value="fit">拟合 Warp</option></select>
+        <label class="field-label">${tHtml('modelExport.deformers')}
+          <select name="mode"><option value="hybrid">${tHtml('modelExport.hybrid')}</option><option value="bake">${tHtml('modelExport.bake')}</option><option value="fit">${tHtml('modelExport.fit')}</option></select>
         </label>
-        <label><input type="checkbox" name="nativeRanges"> 保留 AstraLayering 参数范围</label>
+        <label><input type="checkbox" name="nativeRanges"> ${tHtml('modelExport.keepRanges')}</label>
         <p class="cubism-export-status" role="status"></p>
         <ul class="cubism-export-issues" hidden></ul>
       </div>
       <div class="modal-footer">
-        <button type="submit" value="cancel" class="button">关闭</button>
-        <button type="button" data-check class="primary">预检</button>
+        <button type="submit" value="cancel" class="button">${tHtml('modelExport.close')}</button>
+        <button type="button" data-check class="primary">${tHtml('modelExport.check')}</button>
       </div>
     </form>`;
   const form = dialog.querySelector('form');
@@ -36,15 +42,15 @@ export function openCubismExport(task, name, notify) {
       return row;
     }));
     issues.hidden = !issues.childElementCount;
-    status.textContent = value.hasBlocker ? '存在阻塞项' : '预检通过';
-    action.textContent = value.hasBlocker ? '重新预检' : '下载';
+    status.textContent = value.hasBlocker ? t('modelExport.blocked') : t('modelExport.ok');
+    action.textContent = value.hasBlocker ? t('modelExport.retry') : t('modelExport.download');
   }
 
   form.addEventListener('change', () => {
     report = undefined;
     issues.hidden = true;
     status.textContent = '';
-    action.textContent = '预检';
+    action.textContent = t('modelExport.check');
   });
 
   action.onclick = async () => {
@@ -55,28 +61,28 @@ export function openCubismExport(task, name, notify) {
     if (nativeRanges.checked) query.set('keepNativeRanges', '1');
     const controls = [action, format, mode, nativeRanges];
     controls.forEach(control => { control.disabled = true; });
-    status.textContent = downloading ? '正在导出…' : '正在预检…';
+    status.textContent = downloading ? t('modelExport.exporting') : t('modelExport.checking');
     try {
       const urlPath = `./api/export/cmo3${downloading ? '' : '/inspect'}?${query}`;
       const response = await fetch(urlPath, { signal: controller.signal, cache: 'no-store' });
       if (!downloading || !response.ok) {
         const value = await response.json().catch(() => ({}));
         if (response.ok || response.status === 422 && value.report) showReport(value.report ?? value);
-        else throw Error(value.error ?? 'Cubism 导出请求失败');
+        else throw Error(value.error ?? t('modelExport.error'));
         return;
       }
       const url = URL.createObjectURL(await response.blob());
       const link = document.createElement('a');
       link.href = url;
-      link.download = name + (query.get('format') === 'cmo3' ? '.cmo3' : '-moc3.zip');
+      link.download = name + (format.value === 'moc3' ? '-moc3.zip' : '.' + format.value);
       link.click();
       setTimeout(() => URL.revokeObjectURL(url), 30_000);
       dialog.close();
-      const notes = ['Cubism 导出完成'];
-      if (response.headers.get('X-Astra-Icon') === 'skipped') notes.push('已跳过半身图标');
+      const notes = [t('modelExport.complete')];
+      if (response.headers.get('X-Astra-Icon') === 'skipped') notes.push(t('modelExport.skipped'));
       const shadows = Number(response.headers.get('X-Astra-Shadow-Review'));
-      if (shadows) notes.push(shadows + ' 层投影的显隐组合需要在 MOC3 对照中核对');
-      notify(notes.join('，'));
+      if (shadows) notes.push(t('modelExport.shadows', { count: shadows }));
+      notify(notes.join(' '));
     } catch (error) {
       if (!controller.signal.aborted) status.textContent = error.message;
     } finally {

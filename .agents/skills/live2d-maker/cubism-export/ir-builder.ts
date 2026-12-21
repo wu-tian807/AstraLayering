@@ -11,7 +11,7 @@ import { savedLayerVisible } from '../nine-axis/materials.ts';
 import { loadWorkflowEnvironment } from '../shared/harness/environment.ts';
 import { trimMesh, type Bounds, type Triangle } from './mesh-trim.ts';
 import { bakePhysics, type Morph } from './physics-bake.ts';
-import { preparePoses, type Axis, type Form, type Mode, type Motion } from './poses.ts';
+import { preparePoses, type Axis, type Deformer, type Form, type Mode, type Motion } from './poses.ts';
 import { inheritsAlpha, supportedPaint, uuidKey, type Diagnostic, type Sources } from './sources.ts';
 import { prepareRigPoses, type BakeTarget } from './rig-poses.ts';
 
@@ -37,6 +37,25 @@ const DRAWABLE_FLAG_DOUBLE_SIDED = 1 << 2;
 const runtimeId = (prefix: string, id: string) => prefix + id.replaceAll('-', '');
 const colorMode = (blend?: string) => blend === 'multiply' ? 2 : blend === 'add' || blend === 'linear_dodge' ? 1 : 0;
 const layerOpacity = (layer: Record<string, string>) => Number(layer.opacity ?? 255) / 255;
+
+// File each transform in the deepest Part shared by all its drawables.
+// Never move the drawables themselves: their Parts also define compositing.
+export function assignDeformerParts(parts: Part[], meshes: Mesh[], deformers: Deformer[]) {
+  const parents = new Map(parts.map(part => [part.id, part.parent_id]));
+  const nodes = new Map(deformers.map(node => [node.id, node]));
+  const used = new Set<Deformer>();
+  for (const mesh of meshes) {
+    const ancestors = new Set<string>();
+    for (let id = mesh.partId; id; id = parents.get(id) ?? '') ancestors.add(id);
+    for (let node = nodes.get(mesh.parentId); node; node = nodes.get(node.parentId)) {
+      if (!used.has(node)) node.partId = mesh.partId;
+      while (node.partId && !ancestors.has(node.partId)) node.partId = parents.get(node.partId) ?? '';
+      used.add(node);
+    }
+  }
+  // A branch baked through a joint may have left its source Warp unused.
+  deformers.splice(0, deformers.length, ...deformers.filter(node => used.has(node)));
+}
 
 /** Normalize Part, ArtMesh, and form draw orders into Cubism's [0, 1000] integer range. */
 export function normalizeDrawOrders(
@@ -404,7 +423,9 @@ export async function buildCubismIR(
     for (const form of item.keyforms) form.opacity = 0;
   });
   if (!meshes.length) diagnostics.push({ severity: 'blocker', code: 'NO_PAINT', message: 'KRA 没有可导出的有效绘制图层' });
-  return { model: { id: randomUUID(), width: sources.width, height: sources.height, parameters: rig?.parameters ?? poses.params, parts, offscreens,
+  if (rig) assignDeformerParts(parts, meshes, rig.deformers);
+  return { model: { id: randomUUID(), width: sources.width, height: sources.height, parameters: rig?.parameters ?? poses.params,
+    ...(rig && { parameterGroups: rig.parameterGroups }), parts, offscreens,
     assets, meshes, deformers: rig?.deformers ?? poses.deformers, physics: (rig?.physics ?? physics)?.persistent },
   pngs, ...(exports && { materials: exports }), physics: (rig?.physics ?? physics)?.wire, vtube: sources.rig?.vtube, diagnostics,
   ...(sources.rig?.motions?.motions.length && { motions: sources.rig.motions.motions.map(ref => ({

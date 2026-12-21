@@ -1,8 +1,16 @@
-# Live2D Cubism 导出说明
+# Cubism 和 Zipzi 2D 模型导出
 
 Cubism 导出面向 **Cubism 5.3+ 编辑器和 MOC3 v5 运行时**，以只读方式读取已完成任务的保存态 `.kra` 与正式 JSON 产物（阴影、头身九轴、物理、面捕、表情和动画），通过 `pnpm export --format cmo3` 或 `pnpm export --format moc3` 分别生成可编辑工程（`.cmo3`）与运行时包（`.moc3`、`.model3.json`、`.physics3.json`、`.cdi3.json` 与纹理图集）。原画图层与绑定关系仍以任务内 `.kra` 为真相源。
 
-CLI 与工作台用法见[工作流说明](../.agents/skills/live2d-maker/workflow/README.md#导出-cubism)。
+CLI 与工作台用法见[工作流说明](../.agents/skills/live2d-maker/workflow/README.md#导出模型)。
+
+## Zipzi 2D 工程
+
+`pnpm export --format zipzi` 输出单个可编辑的 `.zipzi` 文件。导出器将同一份模型状态直接写入 [Zipzi 原生工程](https://github.com/getzipzi/zipzi-2d/tree/8267274a27c6252003020725f4c828246af04103/crates/zipzi-project#native-project-container)（容器 v1、文档 v47）。`format.json` 记录 `project.json` 的 SHA-256，`assets/` 按 PNG 内容摘要存储图集。直接在支持 v47 的 Zipzi 2D 中打开文件。
+
+工程沿用下文的变形器采样规则，保留离屏组、组蒙版、BlendShape 约束和 Y 向物理输入。每个待机动作、触发动作和表情分别写入工程，保留各自的名称和淡入淡出设置。VTube Studio 面捕、热键和合并待机播放使用 MOC3 运行时包。修改原始画稿仍使用 KRA。
+
+大工程打开时需要内存来解压和解析关键形数据。若 Zipzi 编辑器提示 `BUDGET_EXCEEDED: Transfer workspace exceeds host memory budget`，可等其他占用内存的任务结束后重新打开同一个文件。
 
 ## 纹理防漏色
 
@@ -12,7 +20,9 @@ CLI 与工作台用法见[工作流说明](../.agents/skills/live2d-maker/workfl
 
 导出器与 Studio 共用快照发现规则、KRA 图层目录和 Rig 求值器。任务已完成时，导出优先读取正式 v3 快照及其配套 KRA。快照由 `deformers.json`、`parameters.json`、被引用的 `forms/*.json` 以及可选的 `physics.json`、`vtube.json`、`motions.json`（及 `animations/*.motion3.json`）、`expressions.json`（及 `expressions/*.exp3.json`）组成。旧版任务继续使用旧九轴交付文件。
 
-v3 导出保留参数 ID、范围与默认值。默认 `hybrid` 模式保留符合条件的父子旋转变形器链，以及由普通参数与 BlendShape 共同驱动、控制点网格兼容的顶层四边形 Warp。普通关键形与叠加位移绑定在同一个父级，子网格和随动蒙版在父级的局部坐标中采样。这样多个参数同时变化时，共享的旋转和位移只应用一次。其余变形树按原求值器采样成网格关键形。
+v3 导出保留参数 ID、范围与默认值。Zipzi 和 CMO3 工程以及 MOC3 的 `.cdi3.json` 共用工作台参数分类，五官按眼部、视线、眉毛和嘴部分组。自定义参数区分面捕映射、其他控制和物理输出。变形器优先使用作者填写的名称，归入所有受控图层共有的最深部件，图层本身的归属和合成顺序不变。
+
+默认 `hybrid` 模式保留符合条件的父子旋转链、旋转下的四边形 Warp，以及顶层共享或带 BlendShape 的四边形 Warp。不同密度的控制网格按各轴最小公倍数对齐，新增细分最多使用 1024 个控制点。普通关键形与叠加位移绑定在同一个父级，子网格和随动蒙版在父级的局部坐标中采样。曲面下的旋转关节保留原求值器的支点与角度计算。无法保留的层级仍按原求值器采样为网格关键形。
 
 旋转链从父到子处理。子关节的原点在父关节静止坐标系中表示，角度、缩放和位移由当前关节独立采样。仅含叠加轨道的关节也保留一个静止关键形。旋转专用的约束驱动在同一关节已有控制轴时，直接在局部网格内采样约束。遇到无法独立表达的祖先时，其下级一起烘焙，避免重复施加上游变形。
 
@@ -69,4 +79,6 @@ node tools/cubism-wasm/build.mjs
 pnpm --dir .agents/skills/live2d-maker test:cubism
 ```
 
-内嵌编码器依赖的 `zipzi-2d`（commit `8267274a27c6252003020725f4c828246af04103`：`zipzi-core`、`zipzi-contract`、`zipzi-cmo3`、`zipzi-moc3`）MIT 许可文本同时保存在源码目录与 `.wasm` 同级的 [THIRD-PARTY-LICENSES.md](../.agents/skills/live2d-maker/cubism-export/wasm/THIRD-PARTY-LICENSES.md) 中，随发布包一并分发。
+内嵌编码器依赖的 `zipzi-2d`（commit `8267274a27c6252003020725f4c828246af04103`：`zipzi-core`、`zipzi-contract`、`zipzi-cmo3`、`zipzi-moc3`、`zipzi-animation`、`zipzi-live2d` 和 `zipzi-project` 的文档及动画转换模块）MIT 许可文本同时保存在源码目录与 `.wasm` 同级的 [THIRD-PARTY-LICENSES.md](../.agents/skills/live2d-maker/cubism-export/wasm/THIRD-PARTY-LICENSES.md) 中，随发布包一并分发。
+
+构建时 [build.rs](../tools/cubism-wasm/build.rs) 从 Cargo 锁定的同一份 Zipzi 源码编译内存编码模块。更新依赖时需核对工程文档版本、动作和表情导入接口及容器清单，并用 Zipzi 的 `ProjectIo.load` 回读样例。

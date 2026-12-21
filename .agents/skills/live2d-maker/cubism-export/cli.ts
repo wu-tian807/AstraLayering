@@ -11,8 +11,8 @@ export async function main(args = process.argv.slice(2)) {
   } });
   if (values.help) {
     console.log([
-      'pnpm export:cmo3 --name <任务名> [--dir <运行根目录>] [--output <.cmo3、.zip 或目录>]',
-      '  [--format cmo3|moc3] [--deformer-mode hybrid|bake|fit] [--keep-native-ranges]',
+      'pnpm export --name <任务名> [--dir <运行根目录>] [--output <.cmo3、.zipzi、.zip 或目录>]',
+      '  [--format cmo3|moc3|zipzi] [--deformer-mode hybrid|bake|fit] [--keep-native-ranges]',
       '  [--inspect-only] [--krita <可执行路径>] [--json]',
     ].join('\n'));
     return;
@@ -21,7 +21,7 @@ export async function main(args = process.argv.slice(2)) {
   const options = { name: values.name, dir: values.dir, krita: values.krita,
     ...cubismChoices(values.format, values['deformer-mode']),
     keepNativeRanges: values['keep-native-ranges'] };
-  const output = resolve(values.output ?? values.name + (options.format === 'cmo3' ? '.cmo3' : '.zip'));
+  const output = resolve(values.output ?? values.name + (options.format === 'moc3' ? '.zip' : '.' + options.format));
   try {
     const result = values['inspect-only'] ? await inspectCubism(options) : await exportCubism({ ...options, output });
     const report = 'report' in result ? result.report : result;

@@ -1,6 +1,6 @@
 import { seedModel } from '../../shared/tests/managed-task.ts';
 import assert from 'node:assert/strict';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -15,8 +15,8 @@ import { initialAngleSnapshot } from '../../nine-axis/tests/head-fixture.ts';
 import { kraTaskPaths } from '../../shared/kra-paths.ts';
 import { saveStepSnapshot } from '../../shared/deformer/snapshot.js';
 import type { Motion3Document, NodePoseForm, StepSnapshot } from '../../shared/deformer/types.js';
-import { buildCubismIR, normalizeDrawOrders } from '../ir-builder.ts';
-import { lowerModelForMoc3V5, packageRuntime, runtimeVtube } from '../export-cubism.ts';
+import { assignDeformerParts, buildCubismIR, normalizeDrawOrders } from '../ir-builder.ts';
+import { lowerModelForMoc3V5, packageRuntime, packageZipzi, processModel, runtimeVtube } from '../export-cubism.ts';
 import { prepareRigPoses } from '../rig-poses.ts';
 import { runtimeIcon } from '../runtime-icon.ts';
 import { readCubismSources, type Diagnostic } from '../sources.ts';
@@ -166,6 +166,47 @@ test('completed v3 KRA, group masking, native parameters and physics reach the C
   for (const asset of ir.model.assets) asset.bytes = png.length;
   const textures = ir.model.assets.map(() => png);
   const request = { name: 'physics', model: ir.model };
+  await t.test('Zipzi project keeps Y physics, masks, independent clips and content-addressed textures', async () => {
+    const options = { format: 'zipzi', name: 'physics' } as const;
+    const draft = structuredClone(ir.model);
+    for (const asset of draft.assets) asset.bytes = 0;
+    const preflight = await processModel('inspect', options, { ...ir, model: draft });
+    assert.deepEqual(preflight.diagnostics, []);
+    const pngs = new Map(ir.model.assets.map(asset => [asset.id, png]));
+    const encoded = await processModel('encode', options, { ...ir, pngs });
+    assert.deepEqual(encoded.diagnostics, []);
+    const files = unzipSync(packageZipzi(pngs, encoded));
+    const hash = (data: Uint8Array) => createHash('sha256').update(data).digest('hex');
+    const image = 'assets/' + hash(png) + '.png';
+    assert.deepEqual(Object.keys(files).sort(), [image, 'format.json', 'project.json']);
+    assert.ok(png.equals(files[image]));
+    const json = (path: string) => JSON.parse(Buffer.from(files[path]).toString());
+    assert.deepEqual(json('format.json'), { format: 'zipzi-project-package', container_version: 1,
+      document: 'project.json', document_sha256: hash(files['project.json']), required_features: [] });
+    const project = json('project.json'), doc = project.document;
+    assert.equal(project.format, 'zipzi-project');
+    assert.equal(project.format_version, 47);
+    const palette = doc.display_info;
+    const head = palette.parameter_groups.find((group: { runtime_id: string }) => group.runtime_id === 'Group_head');
+    const angle = palette.parameters.find((entry: { parameter_id: string }) => entry.parameter_id === poses.parameters[0].id);
+    assert.equal(angle.group_id, head.id);
+    assert.equal(palette.parameters.length, ir.model.parameters.length);
+    assert.equal(doc.assets.length, ir.model.assets.length);
+    for (const asset of doc.assets) {
+      assert.equal(asset.content.source, image);
+      assert.equal(asset.content.sha256, hash(png));
+    }
+    assert.equal(doc.meshes.length, ir.model.meshes.length);
+    assert.deepEqual(doc.offscreens[0].masks, [maskMesh.id]);
+    assert.equal(doc.blend_constraints.length, 2);
+    assert.ok(doc.physics.data.settings.find((g: { external_id: string }) => g.external_id === 'fringe')
+      .inputs.some((input: { kind: string }) => input.kind === 'Y'));
+    assert.deepEqual(doc.motions.map((clip: { name: string }) => clip.name), ['breath', 'glance', 'Wave']);
+    assert.equal(doc.motion_roots.length, 3);
+    assert.equal(doc.motions[2].looping, false);
+    assert.equal(doc.expressions[0].name, 'Angry');
+    assert.equal(doc.expressions[0].fade_in, 0.8);
+  });
   await t.test('cmo3 physics channels', async () => {
     const blocked = await runCubismWasm({ ...request, format: 'cmo3', operation: 'encode' }, textures);
     assert.ok(blocked.diagnostics?.some(item => item.code === 'PHYSICS_Y'));
@@ -194,6 +235,10 @@ test('completed v3 KRA, group masking, native parameters and physics reach the C
   for (const asset of ir.model.assets) ir.pngs.set(asset.id, png);
   const zip = unzipSync(packageRuntime('physics', ir, moc, png).bytes);
   const json = (path: string) => JSON.parse(Buffer.from(zip[path]).toString());
+  const cdi = json('physics.cdi3.json');
+  assert.ok(cdi.ParameterGroups.some((g: { Id: string }) => g.Id === 'Group_head'));
+  assert.equal(cdi.Parameters.find((p: { Id: string }) => p.Id === 'ParamAngleX').GroupId, 'Group_head');
+  assert.equal(cdi.Parameters.find((p: { Id: string }) => p.Id === 'ParamHairSway').GroupId, 'Group_physics');
   const idleFile = 'animations/idle.motion3.json', waveFile = 'animations/wave.motion3.json';
   assert.equal(json(idleFile).Meta.Duration, 4);
   assert.equal(json(idleFile).Meta.TotalSegmentCount, 6);
@@ -274,6 +319,7 @@ test('completed v3 KRA, group masking, native parameters and physics reach the C
   // A pendulum on a turning head must swing in the rotating local frame.
   const rotated = structuredClone(driven);
   rotated.deformers.deformers[0].parent = 'Roll';
+  rotated.deformers.deformers[0].name = '头部整体';
   rotated.deformers.deformers.push({ id: 'Roll', kind: 'rotation', parent: null, pivot: [28, 45] });
   rotated.parameters.bindings.push({ id: 'headZ', mode: 'primary', source: 'motion',
     axes: [{ parameterId: 'ParamAngleZ', keys: [-10, 0, 10] }],
@@ -290,12 +336,25 @@ test('completed v3 KRA, group masking, native parameters and physics reach the C
   ]), true);
   const roll = hybrid.deformers[0];
   assert.ok(roll.kind === 'rotation');
-  assert.equal(localHair.parentId, roll.id);
-  assert.equal(localMask.parentId, roll.id);
+  const head = hybrid.deformers[1];
+  assert.ok(head.kind === 'warp');
+  assert.equal(head.name, '头部整体');
+  assert.equal(head.parentId, roll.id);
+  assert.equal(localHair.parentId, head.id);
+  assert.equal(localMask.parentId, head.id);
+  assert.deepEqual(head.forms[1].positions[0], [-28, 45]);
+  assert.deepEqual(head.forms[2].positions[0], [-24, 45]);
+  assert.equal(head.axes[0].parameter, hybrid.parameters[0].id);
+  assert.ok([localMask, localHair].every(mesh => mesh.axes.every(a => a.parameter !== head.axes[0].parameter)));
+  assignDeformerParts(ir.model.parts, [localHair, localMask], hybrid.deformers);
+  assert.ok(localHair.partId);
+  assert.equal(roll.partId, localHair.partId);
+  assert.equal(head.partId, localHair.partId);
   assert.deepEqual(roll.forms[1].origin, [-4, -13]);
   assert.ok(Math.abs(roll.forms[2].angle + 15) < 1e-6);
-  assert.deepEqual(localHair.vertices[0], [-28, 45]);
-  assert.deepEqual(localHair.morphs[0].positions, hairMesh.morphs[0].positions);
+  assert.deepEqual(localHair.vertices[0], [0, 0]);
+  assert.deepEqual(localHair.morphs[0].positions, hairMesh.morphs[0].positions.map(
+    points => points.map(([x, y]) => [x / 64, -y / 64 || 0])));
   assert.ok(localHair.axes.every(axis => axis.parameter !== roll.axes[0].parameter));
   const hybridModel = { ...request.model, meshes: [localHair, localMask], parameters: hybrid.parameters,
     deformers: hybrid.deformers, physics: hybrid.physics?.persistent };
@@ -319,11 +378,15 @@ test('completed v3 KRA, group masking, native parameters and physics reach the C
   const [shoulder, wrist] = chain.deformers;
   assert.ok(shoulder.kind === 'rotation' && wrist.kind === 'rotation');
   assert.equal(wrist.parentId, shoulder.id);
-  assert.equal(tip.parentId, wrist.id);
+  const tipWarp = chain.deformers[2];
+  assert.ok(tipWarp.kind === 'warp');
+  assert.equal(tipWarp.parentId, wrist.id);
+  assert.equal(tip.parentId, tipWarp.id);
   assert.deepEqual(wrist.forms[0].origin, [8, 12]);
   assert.deepEqual(wrist.morphs![0].deltas[1].origin, [7, -5]);
   assert.ok(Math.abs(wrist.morphs![0].deltas[1].angle - 30) < 1e-6);
-  assert.deepEqual(tip.vertices[0], [-36, 33]);
+  assert.deepEqual(tipWarp.forms[1].positions[0], [-36, 33]);
+  assert.deepEqual(tip.vertices[0], [0, 0]);
   const encodedChain = await runCubismWasm({ ...request, format: 'moc3', operation: 'encode',
     model: { ...hybridModel, meshes: [tip], parameters: chain.parameters, deformers: chain.deformers,
       physics: chain.physics?.persistent } }, textures);
@@ -352,8 +415,10 @@ test('completed v3 KRA, group masking, native parameters and physics reach the C
     ]), true);
     const parent = plan.deformers[0];
     assert.equal(parent.kind, kind);
-    assert.equal(panel.parentId, parent.id);
-    assert.equal(aperture.parentId, parent.id);
+    const shared = parent.kind === 'rotation' ? plan.deformers[1] : parent;
+    if (parent.kind === 'rotation') assert.equal(shared.parentId, parent.id);
+    assert.equal(panel.parentId, shared.id);
+    assert.equal(aperture.parentId, shared.id);
     assert.equal(parent.forms.length, 3);
     const parameter = plan.parameters.find(p => p.runtime_id === 'Offset')!.id;
     assert.equal(parent.morphs?.[0].parameter, parameter);

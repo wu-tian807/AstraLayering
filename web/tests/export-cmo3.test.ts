@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { strToU8, zipSync } from 'fflate';
 import { exportFixture } from '../../.agents/skills/live2d-maker/workflow/tests/export-fixture.ts';
+import { openPage } from './browser-page.ts';
 import { startWorkbench } from './workbench-server.ts';
 
 test('Cubism HTTP preflight reads KRA metadata and refuses lossy export before needing Krita', async t => {
@@ -32,4 +33,31 @@ test('Cubism HTTP preflight reads KRA metadata and refuses lossy export before n
   assert.equal(badMode.status, 400);
   assert.ok((await badMode.json()).error);
   assert.equal((await fetch(`${url}/cubism-export-dialog.js`)).status, 200);
+});
+
+test('Zipzi uses the task preflight and downloads a single editable file', async t => {
+  const xml = `<DOC><IMAGE width="8" height="8"><layers><layer uuid="${randomUUID()}"
+    name="Sample" nodetype="paintlayer" visible="1" opacity="255" compositeop="normal"/></layers></IMAGE></DOC>`;
+  const fixture = await exportFixture(t, zipSync({ 'maindoc.xml': strToU8(xml) }));
+  const { url } = await startWorkbench(t, { defaultDir: fixture.dir, settingsPath: join(fixture.base, 'settings.json') });
+  const page = await openPage(t, { locale: 'en' });
+  if (!page) return;
+  await page.goto(`${url}/?name=${fixture.name}&page=preview`);
+  await page.locator('.flow-toolbar [data-cubism-export]').click();
+  const dialog = page.locator('#cubism-export-dialog');
+  const format = dialog.locator('select[name=format]');
+  assert.deepEqual(await format.locator('option').evaluateAll(items => items.map(item => item.getAttribute('value'))),
+    ['cmo3', 'moc3', 'zipzi']);
+  await format.selectOption('zipzi');
+  const action = dialog.locator('[data-check]');
+  const inspected = page.waitForResponse('**/api/export/cmo3/inspect?*');
+  await action.click();
+  const response = await inspected;
+  assert.equal(new URL(response.url()).searchParams.get('format'), 'zipzi');
+  assert.equal((await response.json()).ok, true);
+  // Only the material pass needs Krita. Stub it to exercise the browser download.
+  await page.route('**/api/export/cmo3?*', route => route.fulfill({ body: Buffer.from('fixture') }));
+  const download = page.waitForEvent('download');
+  await action.click();
+  assert.equal((await download).suggestedFilename(), fixture.name + '.zipzi');
 });

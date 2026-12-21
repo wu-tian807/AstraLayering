@@ -1,6 +1,7 @@
 use serde::Deserialize;
 use zipzi_contract::physics_document::PhysicsAsset;
 use zipzi_core::{
+    document::{CdiParameterEntry, CdiParameterGroup, DisplayInfo},
     state::{AssetContent, AssetRecord, DocumentState, ResourceKey},
     types::*,
 };
@@ -12,12 +13,21 @@ pub struct Model {
     pub width: f32,
     pub height: f32,
     pub parameters: Vec<Parameter>,
+    #[serde(default)]
+    pub parameter_groups: Vec<ParameterGroup>,
     pub assets: Vec<Asset>,
     pub parts: Vec<Part>,
     pub offscreens: Vec<Offscreen>,
     pub deformers: Vec<Deformer>,
     pub meshes: Vec<Drawable>,
     pub physics: Option<PhysicsAsset>,
+}
+
+#[derive(Deserialize)]
+pub struct ParameterGroup {
+    id: String,
+    name: String,
+    members: Vec<String>,
 }
 
 #[derive(Deserialize)]
@@ -198,6 +208,26 @@ fn build(model: Model) -> Result<DocumentState, Status> {
     }
     let defaults: std::collections::HashMap<_, _> = model.parameters.iter()
         .map(|p| (p.id.clone(), p.default_value)).collect();
+    if !model.parameter_groups.is_empty() {
+        let mut membership = std::collections::HashMap::new();
+        let groups = model.parameter_groups.into_iter().map(|group| {
+            let uuid = id();
+            for key in group.members {
+                membership.insert(key, uuid.clone());
+            }
+            CdiParameterGroup {
+                id: uuid, runtime_id: group.id, name: group.name,
+                parent_id: None, extensions: Default::default(),
+            }
+        }).collect();
+        let entries = model.parameters.iter().map(|p| CdiParameterEntry::Resolved {
+            parameter_id: p.id.clone(), group_id: membership.get(&p.runtime_id).cloned(),
+            extensions: Default::default(),
+        }).collect();
+        builder.set_display_info(DisplayInfo {
+            parameters: Some(entries), parameter_groups: Some(groups), ..Default::default()
+        })?;
+    }
     for parameter in model.parameters {
         builder.create_parameter(parameter)?;
     }
