@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Loaded inside Krita and calls Krita / PyQt5 APIs; licensed under GNU GPL v3 or later (see COPYING).
 """Script bridge for a section's private Krita: runs any Python file an agent
 drops into <bridge>/jobs and writes the outcome next to it.
 

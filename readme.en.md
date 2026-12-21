@@ -83,7 +83,7 @@ Large labs can use their best tools to test and improve methods that independent
 
 We’ll prioritize Codex and Gemini in AstraLayering’s official demos, tutorials, and support for new features. Creators who want to switch can use [either preset](.agents/skills/live2d-maker/references/model-presets.md#两套订阅预设).
 
-We believe researchers should choose their own tools. We owe creators the same freedom. AstraLayering will keep its Claude Code CLI integration and its LGPL-3.0-only license.
+We believe researchers should choose their own tools. We owe creators the same freedom. AstraLayering will keep its Claude Code CLI integration.
 
 ## Special thanks
 
@@ -96,3 +96,5 @@ We also thank [Krita](https://krita.org/) for layered artwork and compositing, [
 ---
 
 [Sample projects and credits](demos/readme.md#历史案例与署名) · [LGPL-3.0-only](LICENSE) · [Accompanying GPL text](COPYING)
+
+<sub>AstraLayering is licensed under [LGPL-3.0-only](LICENSE). The two in-process Krita Python bridge plugins ([`web/krita/astra_layers.py`](web/krita/astra_layers.py) and [`.agents/skills/live2d-maker/shared/krita/bridge/astra_bridge.py`](.agents/skills/live2d-maker/shared/krita/bridge/astra_bridge.py)) call Krita and PyQt5 APIs and are separately licensed under [GPL-3.0-or-later](COPYING). Krita itself is installed by the user and is not redistributed with AstraLayering.</sub>

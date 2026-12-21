@@ -157,6 +157,7 @@ function populatePosixRuntime(dataRoot, platform, { includeUpscayl = true, neste
   writeFileWithMode(join(dataRoot, 'ffmpeg', platform, 'LICENSES.txt'), 'FFmpeg license\n', 0o644);
   if (includeUpscayl) {
     writeFileWithMode(join(dataRoot, 'upscayl', platform, 'upscayl-bin'), '#!/bin/sh\necho upscayl\n', 0o755);
+    writeFileWithMode(join(dataRoot, 'upscayl', platform, 'LICENSE'), 'AGPL-3.0\n', 0o644);
     writeFileWithMode(join(dataRoot, 'upscayl', platform, 'ready.json'), '{"version":"20251207-174704"}\n', 0o644);
   }
 }
@@ -175,6 +176,7 @@ function populateWindowsRuntime(dataRoot) {
   writeFileWithMode(join(dataRoot, 'ffmpeg', 'win32-x64', 'LICENSES.txt'), 'FFmpeg license\n', 0o644);
   writeFileWithMode(join(dataRoot, 'upscayl', 'win32-x64', 'upscayl-bin.exe'), 'MZ-upscayl', 0o644);
   writeFileWithMode(join(dataRoot, 'upscayl', 'win32-x64', 'vcomp140.dll'), 'MZ-vcomp140', 0o644);
+  writeFileWithMode(join(dataRoot, 'upscayl', 'win32-x64', 'LICENSE'), 'AGPL-3.0\n', 0o644);
   writeFileWithMode(join(dataRoot, 'upscayl', 'win32-x64', 'ready.json'), '{"version":"20251207-174704"}\n', 0o644);
 }
 
@@ -352,6 +354,7 @@ test('full release for linux-x64 skips upscayl when absent and includes it when 
 
   // Adding upscayl/linux-x64 includes it automatically.
   writeFileWithMode(join(dataRoot, 'upscayl', 'linux-x64', 'upscayl-bin'), '#!/bin/sh\n', 0o755);
+  writeFileWithMode(join(dataRoot, 'upscayl', 'linux-x64', 'LICENSE'), 'AGPL-3.0\n', 0o644);
   writeFileWithMode(join(dataRoot, 'upscayl', 'linux-x64', 'ready.json'), '{"version":"20251207-174704"}\n', 0o644);
   const withUpscayl = packRelease({ root, tag: 'v0.1.0', variant: 'full', platform: 'linux-x64', dataRoot });
   const files2 = unzipSync(readFileSync(withUpscayl.output));
@@ -413,13 +416,15 @@ test('full release refuses when any required runtime binary is missing', t => {
   rmSync(join(missingDll, 'upscayl', 'win32-x64', 'vcomp140.dll'));
   assert.throws(() => packRelease({ root, tag: 'v0.1.0', variant: 'full', platform: 'win32-x64', dataRoot: missingDll }), /vcomp140\.dll/);
 
-  // Missing upscayl directory on darwin-arm64
+  // Missing upscayl directory on darwin-arm64 (and missing FFmpeg LICENSES.txt rejected first)
   const missingUpscayl = mkdtempSync(join(tmpdir(), 'astra-miss-upscayl-'));
   t.after(() => rmSync(missingUpscayl, { recursive: true, force: true }));
   writeFileWithMode(join(missingUpscayl, 'codex', 'darwin-arm64', 'codex'), 'c', 0o755);
   writeFileWithMode(join(missingUpscayl, 'python', 'darwin-arm64', 'bin', 'python3'), 'p', 0o755);
   writeFileWithMode(join(missingUpscayl, 'python', 'darwin-arm64', 'bin', 'python'), 'p', 0o755);
   writeFileWithMode(join(missingUpscayl, 'ffmpeg', 'darwin-arm64', 'ffmpeg'), 'f', 0o755);
+  assert.throws(() => packRelease({ root, tag: 'v0.1.0', variant: 'full', platform: 'darwin-arm64', dataRoot: missingUpscayl }), /LICENSES\.txt/);
+  writeFileWithMode(join(missingUpscayl, 'ffmpeg', 'darwin-arm64', 'LICENSES.txt'), 'FFmpeg license\n', 0o644);
   assert.throws(() => packRelease({ root, tag: 'v0.1.0', variant: 'full', platform: 'darwin-arm64', dataRoot: missingUpscayl }), /upscayl/);
 
   // Invalid variant & platform
