@@ -248,3 +248,23 @@ export class PhysicsRuntime {
 export function createPhysicsRuntime(physicsDoc, parameterDoc) {
   return new PhysicsRuntime(physicsDoc, parameterDoc);
 }
+
+// Compare complete physics write histories, since several groups can
+// contribute to one output. Never step a second physics simulation.
+export function physicsCopies(physics, known) {
+  const writes = new Map();
+  for (const [i, group] of (physics?.PhysicsSettings ?? []).entries()) {
+    for (const output of group.Output) {
+      const id = output.Destination.Id;
+      if (!writes.has(id)) writes.set(id, []);
+      writes.get(id).push([i, output.VertexIndex, output.Type, output.Weight, output.Scale, output.Reflect]);
+    }
+  }
+  const result = [];
+  for (const [id, rows] of writes) {
+    if (known.has(id) || !/^ParamBlendLink\d+$/.test(id)) continue;
+    const matches = [...writes].filter(([key, other]) => known.has(key) && JSON.stringify(other) === JSON.stringify(rows));
+    if (matches.length === 1) result.push([id, matches[0][0]]);
+  }
+  return result;
+}
