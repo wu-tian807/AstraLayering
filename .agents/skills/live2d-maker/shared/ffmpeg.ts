@@ -239,9 +239,12 @@ const managedAsset = ffmpegReleases[hostPlatform];
 export const managedFFmpegExecutable = join(managedDirectory, managedAsset?.binary ?? (process.platform === 'win32' ? 'ffmpeg.exe' : 'ffmpeg'));
 
 // Tool calls only resolve installed binaries. The project copy takes precedence.
+export async function installedManagedFFmpeg(): Promise<string | undefined> {
+  return (managedAsset && await probeInstalledFFmpeg(managedDirectory, managedAsset.binary, checkFFmpeg, managedAsset)) || undefined;
+}
+
 export async function installedFFmpeg(env: NodeJS.ProcessEnv = process.env) {
-  const local = managedAsset && await probeInstalledFFmpeg(managedDirectory, managedAsset.binary, checkFFmpeg, managedAsset);
-  return local ?? ffmpegPath(env);
+  return (await installedManagedFFmpeg()) ?? ffmpegPath(env);
 }
 
 export async function ffmpegPath(env: NodeJS.ProcessEnv = process.env): Promise<string> {

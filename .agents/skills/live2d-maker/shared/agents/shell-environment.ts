@@ -1,4 +1,5 @@
 import { isAbsolute } from 'node:path';
+import { ffmpegEnvironment, installedManagedFFmpeg } from '../ffmpeg.ts';
 import { ensureGit, type GitInstallation } from '../git.ts';
 import { installedManagedPython, managedPythonEnvironment } from '../python.ts';
 import { prependExecutable } from '../process-environment.ts';
@@ -15,11 +16,22 @@ export function managedGitEnvironment(git: GitInstallation, base: NodeJS.Process
   return isAbsolute(git.executable) ? prependExecutable(env, git.executable) : env;
 }
 
+type ShellEnvironmentServices = {
+  python?: () => Promise<string | undefined>;
+  git?: () => Promise<GitInstallation | undefined>;
+  ffmpeg?: () => Promise<string | undefined>;
+};
+
 // Preparation owns downloads. Standalone CLI calls can run outside a workflow.
-export async function agentShellEnvironment(base: NodeJS.ProcessEnv) {
-  const [python, git] = await Promise.all([
-    installedManagedPython(), ensureGit({ installedOnly: true }).catch(() => undefined),
+export async function agentShellEnvironment(base: NodeJS.ProcessEnv, services: ShellEnvironmentServices = {}) {
+  const [python, git, ffmpeg] = await Promise.all([
+    (services.python ?? installedManagedPython)(),
+    (services.git ?? (() => ensureGit({ installedOnly: true }).catch(() => undefined)))(),
+    (services.ffmpeg ?? installedManagedFFmpeg)(),
   ]);
-  const env = git ? managedGitEnvironment(git, base) : { ...base };
-  return python ? managedPythonEnvironment(python, env) : env;
+  let env: Record<string, string> = git ? managedGitEnvironment(git, base)
+    : Object.fromEntries(Object.entries(base).filter((pair): pair is [string, string] => pair[1] !== undefined));
+  if (ffmpeg) env = ffmpegEnvironment(ffmpeg, env);
+  if (python) env = managedPythonEnvironment(python, env);
+  return env;
 }
