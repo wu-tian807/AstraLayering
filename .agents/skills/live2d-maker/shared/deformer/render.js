@@ -115,7 +115,7 @@ function screenPass() {
 
 // Extend the anchor's UV lattice to the full KRA mask, carrying boundary
 // displacement outside the artwork. The eyes and mouth move with the group.
-function groupMaskDrawable(mask, anchor, mesh, cache = null) {
+export function groupMaskDrawable(mask, anchor, mesh, cache = null) {
   const b = mask.bbox, a = anchor?.bbox;
   const firstRowEnd = mesh?.uvs.indexOf(1) ?? 2;
   const cols = firstRowEnd / 2;

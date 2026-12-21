@@ -79,7 +79,8 @@ function wrap(model: Model, mesh: Mesh, alternatives: Gate[][], maskOnly = false
   const parameters = [...groups.keys()].map(id => model.parameters.find(p => p.id === id)!);
   if (parameters.length > 1 && parameters.some(p => p.kind === 'blend_shape')) return false;
   const id = randomUUID();
-  const normalized = model.deformers.some(d => d.id === mesh.parentId && d.kind === 'warp');
+  const parent = model.deformers.find(d => d.id === mesh.parentId);
+  const surface = parent?.kind === 'warp' ? parent : undefined;
   let x0 = Infinity, x1 = -Infinity, top = Infinity, bottom = -Infinity;
   for (const [x, y] of mesh.vertices) {
     x0 = Math.min(x0, x);
@@ -87,20 +88,25 @@ function wrap(model: Model, mesh: Mesh, alternatives: Gate[][], maskOnly = false
     top = Math.min(top, y);
     bottom = Math.max(bottom, y);
   }
-  const y0 = normalized ? top : bottom;
-  const dx = Math.max(1e-6, x1 - x0);
-  const dy = Math.max(1e-6, bottom - top) * (normalized ? 1 : -1);
-  const corners: Vec2[] = [[x0, y0], [x0 + dx, y0], [x0, y0 + dy], [x0 + dx, y0 + dy]];
-  const collapsed = corners.map(() => corners[0]);
+  // Core transforms a child Warp's controls through its parent. A unit
+  // quad would interpolate only the four corners of a curved receiver.
+  const columns = surface?.columns ?? 1, rows = surface?.rows ?? 1;
+  if (surface) x0 = 0;
+  const y0 = surface ? 0 : bottom;
+  const dx = surface ? 1 : Math.max(1e-6, x1 - x0);
+  const dy = surface ? 1 : -Math.max(1e-6, bottom - top);
+  const lattice = Array.from({ length: (columns + 1) * (rows + 1) }, (_, i): Vec2 =>
+    [x0 + dx * (i % (columns + 1)) / columns, y0 + dy * Math.floor(i / (columns + 1)) / rows]);
+  const collapsed = lattice.map(() => lattice[0]);
   const axes = [...groups].map(([parameter, gates], index) => {
     const p = parameters[index];
     const keys = [...new Set([p.minimum, p.default_value, p.maximum, ...gates.flatMap(g => maskOnly ? switchKeys(g) : g.keys)])].sort((a, b) => a - b);
     return { parameter, keys, native: keys, index };
   });
   if (axes.reduce((n, a) => n * a.keys.length, 1) > 4096) return false;
-  let grid: { keys: number[]; positions: Vec2[]; opacity?: number }[] = [{ keys: [], positions: corners }];
+  let grid: { keys: number[]; positions: Vec2[]; opacity?: number }[] = [{ keys: [], positions: lattice }];
   for (const axis of axes) grid = axis.keys.flatMap(key => grid.map(form => ({
-    keys: [...form.keys, key], positions: corners,
+    keys: [...form.keys, key], positions: lattice,
   })));
   const index = new Map(axes.map((axis, i) => [axis.parameter, i]));
   for (const form of grid) {
@@ -111,12 +117,12 @@ function wrap(model: Model, mesh: Mesh, alternatives: Gate[][], maskOnly = false
       form.opacity = Math.max(...alternatives.map(list => list.reduce((w, g) => w * weight(g, value(g)), 1)));
     }
   }
-  if (grid.every(f => f.positions === corners && (f.opacity ?? 1) === 1)) return true;
+  if (grid.every(f => f.positions === lattice && (f.opacity ?? 1) === 1)) return true;
   const parameter = parameters[0];
   const keys = axes[0].keys;
   const warp: Extract<Deformer, { kind: 'warp' }> = {
     id, runtimeId: 'Warp_' + id.replaceAll('-', ''), partId: mesh.partId, parentId: mesh.parentId,
-    name: mesh.name + ' · ' + parameter.runtime_id, kind: 'warp', columns: 1, rows: 1, quad: true,
+    name: mesh.name + ' · ' + parameter.runtime_id, kind: 'warp', columns, rows, quad: surface ? surface.quad : true,
     axes, forms: grid,
   };
   if (parameter.kind === 'blend_shape') {

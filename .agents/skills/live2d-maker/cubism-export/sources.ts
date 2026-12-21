@@ -11,7 +11,7 @@ import { savedLayerVisible } from '../nine-axis/materials.ts';
 import { parseXml } from '../shared/xml.ts';
 import { parseRigCatalog } from '../shared/deformer/kra-catalog.ts';
 import { loadStepSnapshot } from '../shared/deformer/snapshot.js';
-export type Diagnostic = { severity: 'info' | 'loss' | 'blocker'; code: string; message: string; objectId?: string };
+export type Diagnostic = { severity: 'info' | 'warning' | 'loss' | 'blocker'; code: string; message: string; objectId?: string };
 export type Shadow = { id?: string; shadowLayerUuid: string; clipBaseLayerUuid?: string;
   casterLayerUuids: string[]; receiverLayerUuids: string[]; follow?: string; blendMode?: string };
 export const uuidKey = (value?: string) => value?.replace(/[{}]/g, '').toLowerCase() ?? '';

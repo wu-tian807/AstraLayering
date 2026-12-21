@@ -15,6 +15,7 @@ import { runtimeIcon } from './runtime-icon.ts';
 import { hotkeyFile, mergeIdleMotions, standardParameterGroups, triggerFile } from '../shared/deformer/motion.js';
 import { resolveExpressionFade } from '../shared/deformer/expression.js';
 import type { VTubeDocument, MotionRef, Motion3Document } from '../shared/deformer/types.js';
+import { vtsExpression, vtsPhysicsFPS, triggerFade } from './vts-runtime.ts';
 import type { Mode } from './poses.ts';
 
 export type CubismOptions = { name: string; dir?: string; format: Format; deformerMode: Mode;
@@ -73,6 +74,8 @@ async function inspect(root: string, run: TaskRun, options: CubismOptions) {
   const sources = await readCubismSources(root, run);
   const draft = await buildCubismIR(sources, options.deformerMode, Boolean(options.keepNativeRanges));
   lowerRuntime(draft, sources, options.format);
+  // Inspect the actual runtime sidecars too. The binary codec never sees these.
+  if (options.format === 'moc3') runtimeSidecars(options.name, draft, {}, draft.diagnostics);
   const result = draft.diagnostics.some(item => item.severity === 'blocker') ? undefined : await processModel('inspect', options, draft);
   return { sources, report: reportFor(mergeDiagnostics(draft.diagnostics, result?.diagnostics), draft.model) };
 }
@@ -144,8 +147,8 @@ export function lowerModelForMoc3V5(model: Awaited<ReturnType<typeof buildCubism
 }
 
 type RuntimeIR = Awaited<ReturnType<typeof buildCubismIR>>;
-type RuntimeMotions = { idle?: string; triggers: { file: string; name: string; ref?: MotionRef }[] };
-type RuntimeExpressions = { file: string; name: string }[];
+type RuntimeMotions = { idle?: string; triggers: { file: string; name: string; fade?: number; fadeOut?: number; ref?: MotionRef }[] };
+type RuntimeExpressions = { file: string; name: string; fade?: number; fadeOut?: number }[];
 const iconFile = 'icon.png';
 
 // Keep the source clips immutable. A manifest may alias a single document
@@ -175,7 +178,7 @@ export function processModel(operation: 'inspect' | 'encode', { format, name }: 
   return runCubismWasm({ operation, format, name, model: ir.model, sidecars }, textures);
 }
 
-function packageMotions(ir: RuntimeIR, files: Record<string, Uint8Array>): RuntimeMotions {
+function packageMotions(ir: RuntimeIR, files: Record<string, Uint8Array>, warnings: Diagnostic[]): RuntimeMotions {
   const entries = ir.motions ?? [];
   const idle = entries.filter(e => e.ref.role === 'idle');
   const result: RuntimeMotions = { triggers: [] };
@@ -194,59 +197,86 @@ function packageMotions(ir: RuntimeIR, files: Record<string, Uint8Array>): Runti
     used.add(file.toLowerCase());
     const packaged = motionDocument(ref, doc);
     files[file] = Buffer.from(JSON.stringify(packaged, null, 2));
-    result.triggers.push({ file, ref, name: ref.name || ref.id });
+    if (ref.loop || ref.blend === 'add') warnings.push({ severity: 'warning', code: 'VTS_TRIGGER_MODE',
+      objectId: ref.id, message: `动作 ${ref.id} 使用了循环或加算。VTube Studio 的触发热键按单次覆盖动作播放。` });
+    result.triggers.push({ file, ref, name: ref.name || ref.id, fade: triggerFade(ref, doc), fadeOut: packaged.Meta.FadeOutTime });
   }
   return result;
 }
 
-function packageExpressions(ir: RuntimeIR, files: Record<string, Uint8Array>): RuntimeExpressions {
+function packageExpressions(ir: RuntimeIR, files: Record<string, Uint8Array>, warnings: Diagnostic[]): RuntimeExpressions {
   const entries = ir.expressions ?? [];
   const result: RuntimeExpressions = [];
+  const params = new Map(ir.model.parameters.map(p => [p.runtime_id, p]));
   const used = new Set<string>();
   for (const { ref, doc } of entries) {
     const file = 'expressions/' + ref.id + '.exp3.json';
     if (used.has(file.toLowerCase())) throw Error('导出表情文件名冲突：' + file);
     used.add(file.toLowerCase());
-    const packaged = expressionDocument({ ref, doc });
+    const clip = expressionDocument({ ref, doc });
+    const packaged = vtsExpression(clip, params, ref.id, warnings);
     files[file] = Buffer.from(JSON.stringify(packaged, null, 2));
-    result.push({ file, name: ref.name || ref.id });
+    result.push({ file, name: ref.name || ref.id, fade: clip.FadeInTime, fadeOut: clip.FadeOutTime });
   }
   return result;
 }
 
 // Package references belong to the export. Tracking and host movement belong to the final snapshot.
 export function runtimeVtube(name: string, vtube: VTubeDocument, hasPhysics: boolean,
-  motions: RuntimeMotions = { triggers: [] }, expressions: RuntimeExpressions = []) {
+  motions: RuntimeMotions = { triggers: [] }, expressions: RuntimeExpressions = [], fps?: number) {
   // Restore the actual on-disk spelling, including on case-sensitive hosts.
-  const packaged = new Map([...motions.triggers, ...expressions].map(({ file }) =>
-    [hotkeyFile(file).toLowerCase(), hotkeyFile(file)]));
+  const targets = [
+    ...motions.triggers.map(clip => ({ ...clip, action: 'TriggerAnimation' })),
+    ...expressions.map(clip => ({ ...clip, action: 'ToggleExpression' })),
+  ];
+  const packaged = new Map(targets.map(clip => [hotkeyFile(clip.file).toLowerCase(), clip]));
   const hotkeys = Array.isArray(vtube.Hotkeys) ? vtube.Hotkeys.map(key => {
-    if ((key?.Action !== 'TriggerAnimation' && key?.Action !== 'ToggleExpression') || typeof key.File !== 'string') return key;
+    if (typeof key?.File !== 'string') return key;
     const file = hotkeyFile(key.File);
-    return { ...key, File: packaged.get(file.toLowerCase()) ?? file };
+    if (key.Action === 'ChangeIdleAnimation' && motions.idle && file.toLowerCase() === hotkeyFile(motions.idle).toLowerCase()) {
+      return { ...key, File: hotkeyFile(motions.idle) };
+    }
+    if (key.Action !== 'TriggerAnimation' && key.Action !== 'ToggleExpression') return key;
+    const clip = packaged.get(file.toLowerCase());
+    if (!clip || key.Action !== clip.action) return { ...key, File: file };
+    return { ...key, File: hotkeyFile(clip.file),
+      ...(key.FadeSecondsAmount == null && clip.fade !== undefined && { FadeSecondsAmount: clip.fade }) };
   }) : [];
-  for (const trigger of motions.triggers) {
-    const file = hotkeyFile(trigger.file);
-    if (hotkeys.some(key => key?.Action === 'TriggerAnimation' && key.File === file)) continue;
-    hotkeys.push({ HotkeyID: createHash('md5').update(name + '/' + trigger.file).digest('hex'),
-      Name: trigger.name, Action: 'TriggerAnimation', File: file, Folder: '', AutoCreated: true, IsActive: true });
+  for (const clip of targets) {
+    const file = hotkeyFile(clip.file);
+    if (hotkeys.some(key => key?.Action === clip.action && key.File === file)) continue;
+    hotkeys.push({ HotkeyID: createHash('md5').update(name + '/' + clip.file).digest('hex'),
+      Name: clip.name, Action: clip.action, File: file, Folder: '', AutoCreated: true, IsActive: true,
+      ...(clip.fade !== undefined && { FadeSecondsAmount: clip.fade }) });
   }
-  for (const expression of expressions) {
-    const file = hotkeyFile(expression.file);
-    if (hotkeys.some(key => key?.Action === 'ToggleExpression' && key.File === file)) continue;
-    hotkeys.push({ HotkeyID: createHash('md5').update(name + '/' + expression.file).digest('hex'),
-      Name: expression.name, Action: 'ToggleExpression', File: file, Folder: '', AutoCreated: true, IsActive: true });
-  }
+  const physics = vtube.PhysicsSettings;
   return {
     Version: 1, ModelID: createHash('md5').update(name).digest('hex'),
-    PhysicsSettings: { Use: hasPhysics, UseLegacyPhysics: false, Live2DPhysicsFPS: 3, PhysicsStrength: 50,
-      WindStrength: 0, DraggingPhysicsStrength: 10 },
     ...vtube,
+    PhysicsSettings: { Use: hasPhysics, UseLegacyPhysics: false, Live2DPhysicsFPS: vtsPhysicsFPS(fps), PhysicsStrength: 50,
+      WindStrength: 0, DraggingPhysicsStrength: 10, ...(physics && typeof physics === 'object' ? physics : {}) },
     Hotkeys: hotkeys,
     Name: vtube.Name || name,
     FileReferences: { Icon: '', Model: name + '.model3.json', IdleAnimation: basename(motions.idle ?? ''), IdleAnimationWhenTrackingLost: '' },
   };
 }
+function runtimeSidecars(name: string, ir: RuntimeIR, files: Record<string, Uint8Array>, warnings: Diagnostic[]) {
+  const motions = packageMotions(ir, files, warnings);
+  const expressions = packageExpressions(ir, files, warnings);
+  const fps = ir.physics?.Meta.Fps;
+  const vts = runtimeVtube(name, ir.vtube ?? { ParameterSettings: [] }, Boolean(ir.physics), motions, expressions, fps);
+  const asymmetric = [...expressions, ...motions.triggers].filter(({ fade, fadeOut }) =>
+    fadeOut !== undefined && fadeOut >= 0 && fadeOut !== fade);
+  if (asymmetric.length) warnings.push({ severity: 'warning', code: 'VTS_HOTKEY_FADE',
+    message: 'VTube Studio 热键只有一个过渡时间。已保留已有设置，缺省时采用淡入时间。请复核淡出效果：' +
+      asymmetric.map(clip => hotkeyFile(clip.file)).join('、') });
+  if (fps && vtsPhysicsFPS(fps) === 3 && vts.PhysicsSettings.Live2DPhysicsFPS === 3) {
+    warnings.push({ severity: 'warning', code: 'VTS_PHYSICS_FPS',
+      message: `VTube Studio 不提供固定 ${fps} FPS 物理档位，将跟随客户端帧率。` });
+  }
+  return { motions, expressions, vts };
+}
+
 async function encode(root: string, run: TaskRun, options: CubismOptions): Promise<Package> {
   const { sources, report } = await inspect(root, run, options);
   if (!report.ok) throw new CubismPolicyError(report);
@@ -316,8 +346,7 @@ export function packageRuntime(name: string, ir: RuntimeIR, result: Awaited<Retu
     Parts: ir.model.parts.map(item => ({ Id: item.runtime_id, Name: item.name })) };
   files[references.DisplayInfo] = Buffer.from(JSON.stringify(cdi, null, 2));
   if (ir.physics) files[references.Physics] = Buffer.from(JSON.stringify(ir.physics, null, 2));
-  const motions = packageMotions(ir, files);
-  const expressions = packageExpressions(ir, files);
+  const { motions, expressions, vts } = runtimeSidecars(name, ir, files, report.diagnostics);
   if (ir.motions?.length) {
     references.Motions = {
       ...references.Motions,
@@ -330,7 +359,6 @@ export function packageRuntime(name: string, ir: RuntimeIR, result: Awaited<Retu
   if (expressions.length) {
     references.Expressions = expressions.map(({ name: expName, file }) => ({ Name: expName, File: file }));
   }
-  const vts = runtimeVtube(name, ir.vtube ?? { ParameterSettings: [] }, Boolean(ir.physics), motions, expressions);
   if (icon?.length) {
     files[iconFile] = icon;
     vts.FileReferences.Icon = iconFile;

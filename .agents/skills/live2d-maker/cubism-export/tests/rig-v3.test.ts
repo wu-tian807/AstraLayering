@@ -206,6 +206,8 @@ test('completed v3 KRA, group masking, native parameters and physics reach the C
     assert.equal(doc.motions[2].looping, false);
     assert.equal(doc.expressions[0].name, 'Angry');
     assert.equal(doc.expressions[0].fade_in, 0.8);
+    assert.equal(doc.expressions[0].entries[0].blend, 'add');
+    assert.equal(doc.expressions[0].entries[0].value, -5);
   });
   await t.test('cmo3 physics channels', async () => {
     const blocked = await runCubismWasm({ ...request, format: 'cmo3', operation: 'encode' }, textures);
@@ -233,7 +235,9 @@ test('completed v3 KRA, group masking, native parameters and physics reach the C
   );
   assert.equal(mocRead.blendConstraints, 2);
   for (const asset of ir.model.assets) ir.pngs.set(asset.id, png);
-  const zip = unzipSync(packageRuntime('physics', ir, moc, png).bytes);
+  const runtime = packageRuntime('physics', ir, moc, png);
+  assert.ok(runtime.report.diagnostics.some(d => d.code === 'VTS_HOTKEY_FADE'));
+  const zip = unzipSync(runtime.bytes);
   const json = (path: string) => JSON.parse(Buffer.from(zip[path]).toString());
   const cdi = json('physics.cdi3.json');
   assert.ok(cdi.ParameterGroups.some((g: { Id: string }) => g.Id === 'Group_head'));
@@ -262,7 +266,7 @@ test('completed v3 KRA, group masking, native parameters and physics reach the C
   assert.deepEqual(action.UserData, [{ Time: .25, Value: '击' }]);
   assert.equal(action.Meta.UserDataCount, 1);
   assert.equal(action.Meta.TotalUserDataSize, 3);
-  assert.deepEqual(read('poses.vtube.json').Hotkeys.slice(0, 2), withTriggers.vtube.Hotkeys);
+  assert.deepEqual(read('poses.vtube.json').Hotkeys.slice(0, 2), withTriggers.vtube.Hotkeys.map((key, i) => ({ ...key, FadeSecondsAmount: i ? .1 : 1 })));
   assert.equal(read('animations/pose.motion3.json').UserData, undefined);
   assert.deepEqual(read('poses.model3.json').FileReferences.Motions.Tap[1],
     { File: 'animations/hit.motion3.json', FadeInTime: .1, FadeOutTime: .2 });
@@ -273,7 +277,9 @@ test('completed v3 KRA, group masking, native parameters and physics reach the C
     Idle: [{ File: idleFile }], Tap: [{ File: waveFile }],
   });
   const angryFile = 'expressions/angry.exp3.json';
-  assert.deepEqual(json(angryFile), { ...angryExp, FadeInTime: 0.8, FadeOutTime: 0.6 });
+  assert.deepEqual(json(angryFile), { ...angryExp, FadeInTime: 0.8, FadeOutTime: 0.6,
+    Parameters: [{ Id: 'ParamAngleX', Value: -5, Blend: 'VTS_Add' }] });
+  assert.equal(angryExp.Parameters[0].Blend, 'Add');
   assert.deepEqual(json('physics.model3.json').FileReferences.Expressions, [
     { Name: 'Angry', File: angryFile },
   ]);
@@ -305,6 +311,8 @@ test('completed v3 KRA, group masking, native parameters and physics reach the C
   assert.equal(vts.Hotkeys[2].Action, 'ToggleExpression');
   assert.equal(vts.Hotkeys[2].File, 'angry.exp3.json');
   assert.equal(vts.Hotkeys[2].Name, 'Angry');
+  assert.equal(vts.Hotkeys[2].FadeSecondsAmount, 0.8);
+  assert.equal(vts.PhysicsSettings.Live2DPhysicsFPS, 1);
   const previous = { ...vts.Hotkeys[1], File: 'Folder\\WAVE.Motion3.JSON', Name: 'Existing shortcut', IsActive: false, FadeSecondsAmount: .3 };
   const updated = runtimeVtube('physics', { ...ir.vtube!, Hotkeys: [existing, previous] }, true,
     { triggers: [{ file: waveFile, name: 'Wave' }] });
@@ -508,6 +516,24 @@ test('completed v3 KRA, group masking, native parameters and physics reach the C
     assert.equal(dx(0), warp.parentId ? 0 : -32);
     assert.equal((dx(6) - dx(0)) * scale, 5);
   }
+  // A translated view belongs to the outer surface exactly once. The
+  // nested driver and dense ArtMesh must still sample it at their rest UVs.
+  const dense = structuredClone(conditioned);
+  dense.deformers.layerOverrides = { [hair]: { mesh: [2, 2] } };
+  const rebased = prepareRigPoses(dense, [], 'hybrid');
+  const panel = { ...hairMesh, parentId: '', morphs: [] };
+  rebased.bake(new Map([[hair, { bounds: [...target.bounds], paintBounds: [...target.paintBounds], hidden: false, groupMask: false, mesh: panel }]]), true);
+  const [outside, inside] = rebased.deformers;
+  assert.ok(outside.kind === 'warp' && inside.kind === 'warp');
+  assert.equal(inside.parentId, outside.id);
+  assert.equal(panel.parentId, inside.id);
+  const posed = (k: number) => outside.forms.find(f => f.keys[0] === k && f.keys[1] === 25)!;
+  assert.equal(posed(0).positions[4][0], 4);
+  assert.equal(posed(6).positions[4][0], 9);
+  const nested = inside.forms.find(f => f.keys[0] === 6 && f.keys[1] === 25)!;
+  assert.ok(Math.abs(nested.positions[4][0] - (32 + 5) / 64) < 1e-6);
+  assert.deepEqual(panel.forms.at(-1)!.positions[4], [.5, .5]);
+
   const grouped = prepareRigPoses(layered, [], 'hybrid');
   const child = { ...hairMesh, parentId: '', morphs: [] };
   grouped.bake(new Map([[hair, { mesh: child, bounds: [0, 0, 64, 64], paintBounds: [0, 0, 64, 64],
