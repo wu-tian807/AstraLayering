@@ -1524,9 +1524,6 @@
     "681a928c-12f7-43a4-abae-7b1a09977132": "FaceEyeLeft",
     "9938e5f7-b1e1-42ee-909a-fb1c44c6159d": "HairFrontRight",
     "e94488e5-ec90-4f58-a034-3494d1a75dc2": "HairFrontLeft",
-    "bc92f3a4-b920-4ff1-a4b4-9b8d1f6297f5": "NeckMount",
-    "4246859b-47ef-4e59-b746-58149f964d57": "FaceSurface",
-    "24e4ef66-63f7-4de2-90bb-a7dac49b7d4b": "FaceSurface",
     "95630232-9bd4-4547-a85e-39137bad3c26": "FaceEyeRight",
     "fad69e16-8064-48ce-8b01-a1f5c624543b": "FaceEyeRight",
     "77093845-f515-404e-93bb-537e06aa80bb": "FaceEyeRight",
@@ -1552,7 +1549,10 @@
     "9894ca54-87a0-5fc7-829c-ed5bf2573348": "LowJoin",
     "37cbe3bb-80a2-5af0-a9e2-53d13bde4af4": "TempleUpper",
     "9e70d671-7dc0-549b-a392-a718f035125e": "LowWrist",
-    "660025d0-3faa-5398-a322-a1455282022a": "LowWrist"
+    "660025d0-3faa-5398-a322-a1455282022a": "LowWrist",
+    "9d7d2f30-a185-4610-9959-494614d10390": "NeckMount",
+    "21ed9f46-bf75-41e6-a9e1-c77c8b7fb44f": "FaceSurface",
+    "1593d6d8-42df-4394-a0ec-f74ecf7e1fe5": "FaceSurface"
   },
   "layerOverrides": {
     "6602669b-f0ef-4fa4-9927-8af912b80032": {
@@ -2705,36 +2705,6 @@
         ]
       }
     },
-    "4246859b-47ef-4e59-b746-58149f964d57": {
-      "mesh": [
-        28,
-        30
-      ],
-      "clip": {
-        "by": [
-          "bc92f3a4-b920-4ff1-a4b4-9b8d1f6297f5"
-        ],
-        "invert": true
-      }
-    },
-    "24e4ef66-63f7-4de2-90bb-a7dac49b7d4b": {
-      "mesh": [
-        48,
-        20
-      ],
-      "blendMode": "multiply",
-      "clip": {
-        "by": [
-          "bc92f3a4-b920-4ff1-a4b4-9b8d1f6297f5"
-        ]
-      }
-    },
-    "bc92f3a4-b920-4ff1-a4b4-9b8d1f6297f5": {
-      "mesh": [
-        48,
-        4
-      ]
-    },
     "95630232-9bd4-4547-a85e-39137bad3c26": {
       "mesh": [
         8,
@@ -2940,6 +2910,35 @@
         15
       ],
       "blendMode": "normal"
+    },
+    "9d7d2f30-a185-4610-9959-494614d10390": {
+      "mesh": [
+        12,
+        12
+      ]
+    },
+    "21ed9f46-bf75-41e6-a9e1-c77c8b7fb44f": {
+      "mesh": [
+        38,
+        40
+      ],
+      "clip": {
+        "by": [
+          "9d7d2f30-a185-4610-9959-494614d10390"
+        ],
+        "invert": true
+      }
+    },
+    "1593d6d8-42df-4394-a0ec-f74ecf7e1fe5": {
+      "mesh": [
+        32,
+        12
+      ],
+      "clip": {
+        "by": [
+          "9d7d2f30-a185-4610-9959-494614d10390"
+        ]
+      }
     }
   }
 }
