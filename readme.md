@@ -6,7 +6,7 @@
 
 ![安魂曲在角色工作台里的近景与全身同步演示](showcase/requiem/hero.gif)
 
-[**下载工作台**](https://github.com/wu-tian807/AstraLayering/releases/latest)　·　[**在线试玩安魂曲**](https://wu-tian807.github.io/requiem-live2d/)　·　[**下载安魂曲模型**](https://github.com/wu-tian807/requiem-live2d)　·　[**制作自己的角色**](web/README.md#制作与续跑)　·　[**导出到 VTube Studio**](demos/readme.md#导出到-vtube-studio)
+[**下载工作台**](https://github.com/wu-tian807/AstraLayering/releases/latest)　·　[**在线试玩安魂曲**](https://wu-tian807.github.io/requiem-live2d/)　·　[**下载安魂曲模型**](https://github.com/wu-tian807/requiem-live2d)　·　[**制作自己的角色**](web/README.md#制作与续跑)　·　[**导出与支持**](#导出与支持)
 
 AstraLayering 用 AI 拆分立绘、补全遮挡、绑定角色。以下动图均为**安魂曲**在角色工作台 Studio 中的实录。
 
@@ -42,6 +42,19 @@ AstraLayering 用 AI 拆分立绘、补全遮挡、绑定角色。以下动图�
 
 一呼一吸，是动画的开始。
 
+## 导出与支持
+
+在[制作工作台](web/README.md#导出模型)选中已完成的任务，点击 **导出模型**，选好格式后依次点击 **预检 → 下载**。
+
+| <img src="docs/icons/zipzi.svg" width="40" alt=""><br>[Zipzi 2D](https://github.com/getzipzi/zipzi-2d/releases/tag/v0.9.0-alpha.2) | <img src="docs/icons/live2d-cubism.png" width="40" alt=""><br>[Live2D Cubism](https://www.live2d.com/zh-CHS/cubism/) | <img src="docs/icons/vtube-studio.png" width="40" alt=""><br>[VTube Studio](demos/readme.md#导出到-vtube-studio) |
+| :---: | :---: | :---: |
+| `.zipzi` · v0.9.0-alpha.2 | `.cmo3` · Editor 5.3+ | MOC3 v5 · ZIP |
+| 在一个工程里编辑变形器、物理、动作和表情 | 精修网格、变形器和参数 | 解压到 `Live2DModels` 下的角色文件夹，开启面捕 |
+
+想拿到分层画稿？点击 [**导出成果**](web/README.md#导出成果)，用 Krita 打开包里的 `.kra`。
+
+从 v1.0.4 起，工作台可直接导出 [Zipzi 原生工程](docs/cubism-export.md#zipzi-2d-工程)。[用安魂曲试一次](demos/readme.md#从工作台导出安魂曲)。
+
 ---
 
 [本地试玩安魂曲](demos/readme.md#试玩安魂曲)　·　[工作台指南](web/README.md)　·　[模型与服务](.agents/skills/live2d-maker/references/model-presets.md)　·　[示例工程与署名](demos/readme.md)　·　[LGPL-3.0-only](LICENSE) / [配套条款](COPYING)
@@ -75,3 +88,11 @@ Anthropic 在 [2026 年 12 月 18 日的公告](https://www.anthropic.com/news/e
 AstraLayering 的官方演示、教程和新功能适配将优先支持 Codex 和 Gemini。想换工具的创作者可以直接使用[这两套预设](.agents/skills/live2d-maker/references/model-presets.md#两套订阅预设)。
 
 我们反对厂商替研究者做选择，也不会替创作者做选择。项目保留 Claude Code 的 CLI 适配，继续采用 [LGPL-3.0-only](LICENSE)。
+
+## 特别感谢
+
+感谢 [Zipzi 2D](https://github.com/getzipzi/zipzi-2d) 团队开源工程读写和模型编码模块。AstraLayering 将其中的编码器编译为 WebAssembly，用于导出 `.zipzi`、`.cmo3` 和 `.moc3`。
+
+感谢 [Live2D](https://www.live2d.com/) 和 [VTube Studio](https://denchisoft.com/)。角色工作台的「[MOC3 对照](web/README.md#对照实际导出包)」可调用本机 VTube Studio 附带的 Live2D Cubism Core，逐帧对比导出模型与工作台预览。AstraLayering 不随包分发 Cubism Core。
+
+也感谢 [Krita](https://krita.org/) 提供分层绘制与合成能力，[Three.js](https://threejs.org/) 支持实时预览，[Upscayl](https://github.com/upscayl/upscayl-ncnn) 提供图像超分，[FFmpeg](https://ffmpeg.org/) 和 [Playwright](https://playwright.dev/) 帮助我们制作和检查动态预览。

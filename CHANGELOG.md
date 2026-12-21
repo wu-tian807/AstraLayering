@@ -1,5 +1,13 @@
 # 更新记录
 
+## v1.0.4
+
+**可以从工作台直接导出 Zipzi 2D 可编辑工程了。** 在制作工作台选中已完成的任务或只读成果，点击「导出模型」，选择「Zipzi 2D 可编辑工程」，再依次点击「预检」和「下载」。也可以[用随包附带的安魂曲试一次](https://github.com/wu-tian807/AstraLayering/blob/v1.0.4/demos/readme.md#从工作台导出安魂曲)。
+
+- **Zipzi 2D 工程**　用 [Zipzi 2D v0.9.0-alpha.2](https://github.com/getzipzi/zipzi-2d/releases/tag/v0.9.0-alpha.2) 直接打开单个 `.zipzi` 文件，继续编辑模型、物理、动作和表情。工程内含贴图，保留 Y 向物理输入。命令行可用 `pnpm export --format zipzi --name <任务名>`。[#589](https://github.com/wu-tian807/AstraLayering/pull/589)
+- **变形器与参数分组**　默认的「混合」模式会保留能直接表达的共享 Warp 和父子旋转链。Zipzi、Cubism 工程和 MOC3 运行时包沿用工作台的参数分组和原始参数 ID，方便查找和调整。[#589](https://github.com/wu-tian807/AstraLayering/pull/589)
+- **导出指南**　中英文首页新增「导出与支持」和「特别感谢」。[工作台指南](https://github.com/wu-tian807/AstraLayering/blob/v1.0.4/web/README.md#导出模型) 按用途介绍三种格式、预检和下载步骤，以及如何单独获取分层画稿。
+
 ## v1.0.3
 
 **原地升级时，请先停止旧版工作台服务。** 更新后重新运行 `start-workbench`，启动器会安装新增的语言组件。直接从源码启动的用户请先在仓库根目录运行 `pnpm install --frozen-lockfile`。

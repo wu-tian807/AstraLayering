@@ -6,7 +6,7 @@ Bring a still illustration to life.
 
 ![A close-up and a full-body view of Requiem moving in sync in Studio](showcase/requiem/hero.gif)
 
-[**Download the workbench**](https://github.com/wu-tian807/AstraLayering/releases/latest) · [**Try Requiem online**](https://wu-tian807.github.io/requiem-live2d/) · [**Download Requiem**](https://github.com/wu-tian807/requiem-live2d) · [**Make your own character**](web/README.md#制作与续跑) · [**Export to VTube Studio**](demos/readme.md#导出到-vtube-studio)
+[**Download the workbench**](https://github.com/wu-tian807/AstraLayering/releases/latest) · [**Try Requiem online**](https://wu-tian807.github.io/requiem-live2d/) · [**Download Requiem**](https://github.com/wu-tian807/requiem-live2d) · [**Make your own character**](web/README.md#制作与续跑) · [**Export and support**](#export-and-support)
 
 AstraLayering uses AI to separate an illustration into layers, paint in the hidden parts, and rig the character. Every GIF below was recorded in Studio with **Requiem** (安魂曲).
 
@@ -42,6 +42,19 @@ Go beyond the 12 presets by combining eyebrow shapes, gaze direction, mouth shap
 
 It starts with a breath.
 
+## Export and support
+
+Select a completed task in the [workbench](web/README.md#导出模型). Click **Export model**, choose a format, then click **Preflight → Download**.
+
+| <img src="docs/icons/zipzi.svg" width="40" alt=""><br>[Zipzi 2D](https://github.com/getzipzi/zipzi-2d/releases/tag/v0.9.0-alpha.2) | <img src="docs/icons/live2d-cubism.png" width="40" alt=""><br>[Live2D Cubism](https://www.live2d.com/en/cubism/) | <img src="docs/icons/vtube-studio.png" width="40" alt=""><br>[VTube Studio](demos/readme.md#导出到-vtube-studio) |
+| :---: | :---: | :---: |
+| `.zipzi` · v0.9.0-alpha.2 | `.cmo3` · Editor 5.3+ | MOC3 v5 · ZIP |
+| Edit deformers, physics, motions, and expressions in a single project. | Refine meshes, deformers, and parameters. | Extract the ZIP into a character folder under `Live2DModels` to start tracking. |
+
+Want to edit the artwork? Click [**Export**](web/README.md#导出成果) and open the layered `.kra` file in Krita.
+
+Starting with v1.0.4, the workbench exports [native Zipzi projects](docs/cubism-export.md#zipzi-2d-工程). [Try it with Requiem](demos/readme.md#从工作台导出安魂曲).
+
 ---
 
 [Try Requiem locally](demos/readme.md#试玩安魂曲) · [Workbench guide](web/README.md) · [Models and services](.agents/skills/live2d-maker/references/model-presets.md) · [Sample projects and credits](demos/readme.md) · [LGPL-3.0-only](LICENSE) / [Accompanying GPL text](COPYING)
@@ -75,3 +88,11 @@ Large labs can use their best tools to test and improve methods that independent
 We’ll prioritize Codex and Gemini in AstraLayering’s official demos, tutorials, and support for new features. Creators who want to switch can use [either preset](.agents/skills/live2d-maker/references/model-presets.md#两套订阅预设).
 
 We believe researchers should choose their own tools. We owe creators the same freedom. AstraLayering will keep its Claude Code CLI integration and its [LGPL-3.0-only](LICENSE) license.
+
+## Special thanks
+
+Thank you to the [Zipzi 2D](https://github.com/getzipzi/zipzi-2d) team for open-sourcing their project and model codecs. AstraLayering compiles the encoders to WebAssembly to export `.zipzi`, `.cmo3`, and `.moc3` files.
+
+Thank you to [Live2D](https://www.live2d.com/) and [VTube Studio](https://denchisoft.com/). Studio’s [MOC3 comparison](web/README.md#对照实际导出包) can load Live2D Cubism Core from a local VTube Studio installation to compare the exported model with the preview frame by frame. AstraLayering does not redistribute Cubism Core.
+
+We also thank [Krita](https://krita.org/) for layered artwork and compositing, [Three.js](https://threejs.org/) for real-time rendering, [Upscayl](https://github.com/upscayl/upscayl-ncnn) for image upscaling, and [FFmpeg](https://ffmpeg.org/) and [Playwright](https://playwright.dev/) for recording and checking motion previews.

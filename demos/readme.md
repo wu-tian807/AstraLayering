@@ -42,16 +42,34 @@
 
 示例不含任务执行历史。要继续制作，请回到原任务。要自行编辑画稿，请先另存 KRA，避免改变只读归档的校验结果。
 
+## 从工作台导出安魂曲
+
+1. 回到**制作工作台**，打开「全局设置」，选好带 Python 插件的 Krita。将「默认运行目录」设为源码仓库的 `demos/` 或安装包的 `.run/`，点击「保存设置」。
+2. 在任务列表中选中 `black-pink-doll`。打开这份只读示例后，页面显示「交付成果」。点击 **导出模型**。
+3. 选择下表中的格式，点击 **预检**，通过后点击 **下载**。如果 Cubism 工程因 Y 向物理无法导出，可[改用 Zipzi 工程](../docs/cubism-export.md#从制作工作台导出)继续编辑。
+
+| 目标 | 选择格式 | 预检通过后的下载文件 |
+| --- | --- | --- |
+| <img src="../docs/icons/zipzi.svg" width="22" align="middle" alt=""> [Zipzi 2D v0.9.0-alpha.2](../docs/cubism-export.md#zipzi-2d-工程) | Zipzi 2D 可编辑工程 | `black-pink-doll.zipzi` |
+| <img src="../docs/icons/live2d-cubism.png" width="22" align="middle" alt=""> Live2D Cubism Editor | Cubism 5.3+ 工程 | `black-pink-doll.cmo3` |
+| <img src="../docs/icons/vtube-studio.png" width="22" align="middle" alt=""> [VTube Studio](#导出到-vtube-studio) | MOC3 v5 运行时包 | `black-pink-doll-moc3.zip` |
+
+「默认运行目录」也决定新任务的创建位置。用源码示例导出后，记得切回自己的运行目录。
+
 ## 导出到 VTube Studio
 
-在源码仓库根目录安装依赖后，使用尚不存在的 ZIP 路径执行以下命令。工作台也可从「导出模型」选择运行时包。
+1. 按[上面的步骤](#从工作台导出安魂曲)选择 **MOC3 v5 运行时包**，下载 `black-pink-doll-moc3.zip`。
+2. 在 VTube Studio 的 `Live2DModels` 下新建一个角色文件夹，把 ZIP 内容完整解压到里面。确认 `.model3.json` 和 `.vtube.json` 直接位于该文件夹中，保留贴图、动作和表情的目录结构。
+3. 在 VTube Studio 中加载角色，试试[安魂曲快捷键](#安魂曲快捷键)。
+
+**命令行导出**　使用源码时，在仓库根目录安装依赖后运行以下命令。输出 ZIP 路径须尚不存在。
 
 ```sh
 cd .agents/skills/live2d-maker
 pnpm export --format moc3 --dir ../../../demos --name black-pink-doll --output ../../../black-pink-doll-VTS.zip
 ```
 
-解压运行时包，将包含 `.model3.json` 和 `.vtube.json` 的角色文件夹放入 VTube Studio 的 `Live2DModels` 目录。详见 [Cubism 导出说明](../docs/cubism-export.md)。
+将生成的 `black-pink-doll-VTS.zip` 按第 2 步解压即可。详见[模型导出说明](../docs/cubism-export.md)。
 
 ## 历史案例与署名
 
