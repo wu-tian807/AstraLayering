@@ -1,4 +1,4 @@
-# AstraLayering
+# <img src="web/swallow.svg" width="40" height="40" align="middle" alt=""> AstraLayering
 
 **简体中文** · [EN](readme.en.md)
 
