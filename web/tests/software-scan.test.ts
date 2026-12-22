@@ -206,7 +206,10 @@ test('Windows discovery skips AppData/Roaming and deduplicates registry aliases'
       {
         platform: 'win32',
         home: base,
-        env: {},
+        env: {
+          ProgramFiles: join(base, 'ProgramFiles'),
+          'ProgramFiles(x86)': join(base, 'ProgramFiles(x86)'),
+        },
         probes: {
           windowsRegistry: async () => [regInstall, aliasPath],
           probeVersion: async (_software, p) => extractVersionFromPath(p),
