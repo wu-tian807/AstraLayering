@@ -100,6 +100,9 @@ class IncompleteVideo extends Error {}
 const connectionFailures = new Set(['ENOTFOUND','EAI_AGAIN','ECONNREFUSED','ENETUNREACH','EHOSTUNREACH','UND_ERR_CONNECT_TIMEOUT']);
 const readFailures = new Set(['ECONNRESET','ETIMEDOUT','EPIPE','UND_ERR_HEADERS_TIMEOUT','UND_ERR_BODY_TIMEOUT','UND_ERR_SOCKET']);
 const videoRetries = 5;
+function missingVideoReceipt(reason: string, cause?: unknown) {
+  return new Error(`${reason}。服务端可能已受理，程序未自动重发。继续时会复用成片或接续匹配的任务 ID，两者都没有时会重新提交该视频。`, { cause });
+}
 function videoRetryReason(error: unknown, submitting: boolean): string | undefined {
   if (error instanceof VideoHTTPError) {
     if (!submitting && [408,429,500,502,503,504].includes(error.status)) return `HTTP ${error.status}`;
@@ -123,7 +126,7 @@ async function retryVideoRequest<T>(request: () => Promise<T>, stage: '提交' |
       const reason = videoRetryReason(error, stage === '提交');
       if (!reason) {
         if (stage === '提交' && !(error instanceof VideoHTTPError)) {
-          throw new Error('生视频提交结果未知，未收到任务 ID。为避免重复计费，未自动重发。请先核对服务商任务记录再继续。', { cause: error });
+          throw missingVideoReceipt('生视频提交结果未知，未收到任务 ID', error);
         }
         throw error;
       }
@@ -220,10 +223,10 @@ export async function generateVideo(api: VideoApi, prompt: string, image: Buffer
     try { status = await receipt.json() as Record<string,unknown>; }
     catch (error) {
       signal.throwIfAborted();
-      throw new Error('生视频提交回执读取失败，任务可能已创建。请先核对服务商任务记录再继续。', { cause: error });
+      throw missingVideoReceipt('生视频提交回执读取失败', error);
     }
     id=String((minimax?status?.task_id:status?.id)??'').trim();
-    if(!id)throw new Error(`生视频没有返回任务 id：${redact(JSON.stringify(status),api)}`);
+    if (!id) throw missingVideoReceipt(`生视频回执缺少任务 ID：${redact(JSON.stringify(status), api)}`);
     await checkpoint?.write({version:1,id,requestHash});
     progress?.(`已提交生视频 ${id}（${api.model}）`);
   }
