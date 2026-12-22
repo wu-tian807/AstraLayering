@@ -5,6 +5,7 @@ import { nineAxisAngleRounds } from '../shared/nine-axis.ts';
 import { setTimeout as delay } from 'node:timers/promises';
 import { basename, dirname, join, relative, resolve, sep } from 'node:path';
 import sharp from 'sharp';
+import { getGlobalDispatcher } from 'undici';
 import { headOutlines, portraitCrop, type HeadOutlines, type Box } from '../shared/portrait.ts';
 import { kraContents } from '../shadow/delivery.ts';
 import { readStep, type ChainStep } from '../shared/step-chain.ts';
@@ -137,13 +138,20 @@ async function retryVideoRequest<T>(request: () => Promise<T>, stage: '提交' |
     }
   }
 }
-async function call(api: VideoApi, method: string, path: string, signal: AbortSignal | undefined, body?: unknown) {
+// Slow video gateways may take longer than Undici's five-minute header timer.
+// Only the submission uses the video's existing deadline and cancellation signal instead.
+function submissionDispatcher() {
+  return getGlobalDispatcher().compose(dispatch => (options, handler) =>
+    dispatch({ ...options, headersTimeout: 0 }, handler));
+}
+
+async function call(api: VideoApi, method: string, path: string, signal: AbortSignal, body?: unknown) {
   const response = await fetch(api.baseUrl.replace(/\/+$/, '') + path, { method, signal,
     // Keep job receipts readable through gateways that truncate gzip bodies.
     // A POST receipt must be read once so its job ID can be checkpointed.
     headers: { authorization: `Bearer ${api.apiKey}`, 'accept-encoding': 'identity', ...(body ? { 'content-type': 'application/json' } : {}) },
     // A connection failure on a redirect says nothing about the original POST.
-    ...(body ? { body: JSON.stringify(body), redirect: 'error' } : {}) });
+    ...(body ? { body: JSON.stringify(body), redirect: 'error', dispatcher: submissionDispatcher() } : {}) });
   if (!response.ok) {
     const detail = await response.text().catch(() => '');
     const field = method === 'POST' && [400, 422].includes(response.status) ? rejectedVideoField(detail) : undefined;
@@ -164,8 +172,9 @@ function checkVideoJob(value: unknown): VideoJob | undefined {
 }
 // Business inputs are stable; provider adapters own the wire format.
 export async function generateVideo(api: VideoApi, prompt: string, image: Buffer,
-  { signal, progress, poll = 10_000, timeout = 30 * 60_000, retryDelay = 1000, checkpoint }: VideoGenerationOptions = {}): Promise<VideoResult> {
-  signal = AbortSignal.any([AbortSignal.timeout(timeout), ...signal ? [signal] : []]);
+  { signal: parentSignal, progress, poll = 10_000, timeout = 30 * 60_000, retryDelay = 1000, checkpoint }: VideoGenerationOptions = {}): Promise<VideoResult> {
+  const deadline = AbortSignal.timeout(timeout);
+  const signal = parentSignal ? AbortSignal.any([deadline, parentSignal]) : deadline;
   signal.throwIfAborted();
   const dataUrl='data:image/png;base64,'+image.toString('base64');
   const volc=api.provider==='volcengine', router=api.provider==='openrouter', minimax=api.provider==='minimax';
@@ -198,7 +207,7 @@ export async function generateVideo(api: VideoApi, prompt: string, image: Buffer
     const task = response?.task as Record<string,unknown> | undefined;
     if (typeof task?.status !== 'string') throw new Error(`生视频查询没有返回任务状态：${redact(JSON.stringify(response),api)}`);
     return task;
-  },'查询',signal!,progress,retryDelay);
+  },'查询',signal,progress,retryDelay);
   let id: string, status: Record<string,unknown>;
   if(reuse){
     id=job.id;progress?.(`续接生视频 ${id}（${api.model}）`);status=await query(id);
