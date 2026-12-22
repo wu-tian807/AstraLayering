@@ -23,8 +23,8 @@ export async function withArtwork(
   },
   run: (instance: SectionKrita, exporter: RigLayerExporter) => Promise<void>,
 ) {
-  const executable = injected ? options.krita ?? '' : (await checkKrita(options.krita ?? '', environment.env)).executable;
   if (!injected) await preflightAgentSteps(environment, [role], { runsRoot: root, progress, env: environment.env });
+  const executable = injected ? options.krita ?? '' : (await checkKrita(options.krita ?? '', environment.env)).executable;
   const instance = new SectionKrita({ section: directory, krita: executable, env: environment.env,
     record: join(directory, kritaRecordFile) });
   try {
