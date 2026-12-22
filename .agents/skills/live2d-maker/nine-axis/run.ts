@@ -144,7 +144,7 @@ export async function runWorkflow(options: NineAxisOptions, dependencies: NineAx
     const stage = headModels.stage(step.id);
     const editable = finishingSteps.some(id => id === step.id);
     const references = videoReferenceSteps.has(step.id);
-    const extra = editable || step.id === headHairStep ? ['character.kra'] : [];
+    const extra = editable || step.id === headHairStep || step.id === angleModelStep ? ['character.kra'] : [];
     if (step.id === headJawStep) extra.push('shadows.json');
     return { ...step, optionalOutputs: [...modelOutputs(stage), ...extra],
       outputs: async () => [...new Set([
@@ -206,32 +206,34 @@ export async function runWorkflow(options: NineAxisOptions, dependencies: NineAx
   const runAngleModel = async () => {
     const prompts = anglePrompts(), completed = completedRounds(prompts.map(round => round.id));
     const angleModel = await modelWorkspace(join(directory, angleModelStep));
-    const context: RigToolContext = { taskRoot: task, stepDir: task, previewDir: angleModel, kraPath: await angleArtwork(task),
-      krita: options.krita, signal: options.signal, assertEdit: checkHeadParameters, ...dependencies.angleRig };
     if (completed.length < prompts.length) {
-      if (!dependencies.angleAgent) await preflightAgentSteps(environment, ['nine_axis_head'], { runsRoot: root, progress, env: environment.env });
-      const snapshot = completed.length ? (await readRig(context)).snapshot : await seedAngleModel(context, join(videos, 'crop.json'));
-      const observationDirectory = join(angleModel, 'observations');
-      const formTools = (scope: RigToolContext) => [
-        createInspectRigTool(scope), createEditParameterTool(scope), createEditFormTool(scope), createFitFormTool(scope), createInspectParametersTool(scope), createViewRigTool(scope),
-      ];
-      const runner = dependencies.angleAgent ?? agents();
-      await runContinuation({
-        rounds: prompts, completed, signal: options.signal,
-        async run(round) {
-          const id = round.id;
-          const turn = { step: 'nine_axis_head' as const, knowledge: angleModelStep, name: round.title,
-            unit: id, prompt: angleKnowledge().render('main', {}, { taskRoot: task, round }) };
-          const scope = context;
-          await requireStepInputs(angleModelStep, videos, ['crop.json', 'upper-body.png', ...(id === 'xy' ? turnViews : [id]).map(view => view + '.mp4')]);
-          const { tools: contours, onImageSaved } = await contourTools(scope, 'nine_axis_head', snapshot.canvas);
-          const tools = [...formTools(scope), createBitmapTool(directory, observationDirectory), createEditDeformerTool(scope), ...contours];
-          await runAgentTurn(runner, directory, angleModel, {
-            ...turn, tools, onImageSaved,
-            verify: () => verifyAngleRound(context, id),
-          }, options.signal);
-        },
-        commit: async () => {},
+      const kraPath = await angleArtwork(task);
+      await withArtwork({ ...artwork, role: 'nine_axis_head', injected: !!dependencies.angleAgent }, async (instance, exporter) => {
+        const context: RigToolContext = { taskRoot: task, stepDir: task, previewDir: angleModel, kraPath,
+          krita: options.krita, signal: options.signal, assertEdit: checkHeadParameters, exporter, ...dependencies.angleRig };
+        const snapshot = completed.length ? (await readRig(context)).snapshot : await seedAngleModel(context, join(videos, 'crop.json'));
+        const observationDirectory = join(angleModel, 'observations');
+        const formTools = (scope: RigToolContext) => [
+          createInspectRigTool(scope), createEditParameterTool(scope), createEditFormTool(scope), createFitFormTool(scope), createInspectParametersTool(scope), createViewRigTool(scope),
+        ];
+        const runner = dependencies.angleAgent ?? agents();
+        await runContinuation({
+          rounds: prompts, completed, signal: options.signal,
+          async run(round) {
+            const id = round.id;
+            const turn = { step: 'nine_axis_head' as const, knowledge: angleModelStep, name: round.title,
+              unit: id, prompt: angleKnowledge().render('main', {}, { taskRoot: task, round }) };
+            const scope = context;
+            await requireStepInputs(angleModelStep, videos, ['crop.json', 'upper-body.png', ...(id === 'xy' ? turnViews : [id]).map(view => view + '.mp4')]);
+            const { tools: contours, onImageSaved } = await contourTools(scope, 'nine_axis_head', snapshot.canvas);
+            const tools = [createKritaTool(instance, task), ...formTools(scope), createBitmapTool(directory, observationDirectory), createEditDeformerTool(scope), ...contours];
+            await runAgentTurn(runner, directory, angleModel, {
+              ...turn, tools, onImageSaved,
+              verify: () => verifyAngleRound(context, id),
+            }, options.signal);
+          },
+          commit: async () => {},
+        });
       });
     }
     await readAngleSnapshot(task);

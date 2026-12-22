@@ -24,6 +24,7 @@
       }
     ],
     "tools": [
+      "krita",
       "inspect_rig",
       "edit_deformer",
       "edit_parameter",

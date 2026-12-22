@@ -108,7 +108,7 @@ test('Step 03 uses one agent session to author and repair the full headXY table'
               rig = await call(inspect, { include: ['layers', 'deformers', 'parameters'] });
             }
             assert.deepEqual(task.tools?.map(tool => tool.name), [
-              'inspect_rig', 'edit_deformer', 'edit_parameter', 'edit_form', 'fit_form', 'inspect_paramaters', 'view_rig',
+              'krita', 'inspect_rig', 'edit_deformer', 'edit_parameter', 'edit_form', 'fit_form', 'inspect_paramaters', 'view_rig',
               'extract_video_frame', 'trace_alpha_contour', 'edit_contour_svg', 'view_bitmap', 'preview_svg',
             ]);
             if (state.next === 'xy') {
