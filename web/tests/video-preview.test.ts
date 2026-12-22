@@ -18,7 +18,7 @@ function assertPattern(pixels: number[]) {
     assert.equal(pixels[i + 3], 255);
     colours.add(pixels.slice(i, i + 3).map(value => Math.floor(value / 32)).join(','));
   }
-  assert.ok(colours.size > 8, 'decoded frames contain a varied test pattern');
+  assert.ok(colours.size > 8, `decoded frame has only ${colours.size} quantized colours, expected more than 8`);
 }
 
 test('video covers decode real frames, and unscaled output playback survives zoom and progress polling', { timeout: 30_000 }, async t => {
@@ -42,14 +42,29 @@ test('video covers decode real frames, and unscaled output playback survives zoo
     return images.length === 3 && images.every(image => image.complete && image.naturalWidth > 0);
   });
   assert.equal(await page.locator('.flow-world video').count(), 0);
-  const cover = page.locator('[data-node="6:step01_video"] [data-video-cover]').first();
-  const coverPixels = await cover.evaluate(image => {
+  const covers = page.locator('[data-node="6:step01_video"] img[data-video-cover]');
+  const frames = await covers.evaluateAll(async images => Promise.all(images.map(async node => {
+    const image = node as HTMLImageElement;
+    await image.decode();
     const canvas = document.createElement('canvas'); canvas.width = canvas.height = 8;
     const context = canvas.getContext('2d')!;
-    context.drawImage(image as HTMLImageElement, 0, 0, 8, 8);
-    return [...context.getImageData(0, 0, 8, 8).data];
-  });
-  assertPattern(coverPixels);
+    context.drawImage(image, 0, 0, 8, 8);
+    return { jpeg: image.currentSrc, pixels: [...context.getImageData(0, 0, 8, 8).data] };
+  })));
+  assert.equal(frames.length, files.length);
+  for (const [index, frame] of frames.entries()) {
+    try {
+      assertPattern(frame.pixels);
+    } catch (error) {
+      t.diagnostic(`Cover ${index}: 8×8 RGBA ${Buffer.from(frame.pixels).toString('hex')}`);
+      // Keep the actual generated JPEG, independent of the browser's 8×8 readback.
+      const temp = process.env.RUNNER_TEMP;
+      if (temp && frame.jpeg.startsWith('data:image/jpeg;base64,')) {
+        await writeFile(join(temp, 'video-preview-failure.jpg'), Buffer.from(frame.jpeg.split(',')[1], 'base64'));
+      }
+      throw error;
+    }
+  }
   await page.locator('.video-cover[data-asset$="videos/left.mp4"]').click();
   const player = page.locator('.output-inspector video');
   await player.evaluate(async video => {
@@ -114,6 +129,8 @@ test('folded process videos decode on demand, failed revisions stay cached and c
   const { url } = await startWorkbench(t, { defaultDir: root, settingsPath: join(root, 'settings.json') });
   const page = await openPage(t);
   if (!page) return;
+  // Exercise the loadeddata path on browsers without video frame callbacks.
+  await page.addInitScript(() => { Reflect.deleteProperty(HTMLVideoElement.prototype, 'requestVideoFrameCallback'); });
   page.setDefaultTimeout(8000);
   await page.route('**/api/version', route => route.fulfill({ json: { label: 'test' } }));
   await page.route('**/api/studio/project?*', route => route.fulfill({ json: { rigSteps: [] } }));

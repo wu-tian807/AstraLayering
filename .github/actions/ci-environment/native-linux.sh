@@ -2,8 +2,7 @@
 set -euo pipefail
 shopt -s nullglob
 
-packages=(ffmpeg krita python3-pyqt5 xauth xvfb)
-if [[ "$ASTRA_CI_NATIVE_HIT" == 'true' ]]; then
+if [[ "${1:-}" != --chromium-only && "${ASTRA_CI_NATIVE_HIT:-}" == 'true' ]]; then
   test -f "$ASTRA_CI_NATIVE/ready"
   # The cache key includes the runner image. These archives are the packages
   # missing from that image, including Playwright's Linux libraries.
@@ -15,13 +14,27 @@ if [[ "$ASTRA_CI_NATIVE_HIT" == 'true' ]]; then
       install --no-install-recommends -y "${archives[@]}"
   fi
 else
-  downloads=$(mktemp -d "$RUNNER_TEMP/astra-apt.XXXXXXXX")
-  chmod 755 "$downloads"
+  # Playwright runs its own sudo apt-get update. Scope both updates to
+  # Ubuntu so an unrelated runner repository outage cannot break this job.
+  apt_dir=$(mktemp -d "$RUNNER_TEMP/astra-apt.XXXXXXXX")
   apt_config=/etc/apt/apt.conf.d/99astra-ci-archives
-  trap 'sudo rm -f "$apt_config"; sudo rm -rf "$downloads"' EXIT
-  printf 'Dir::Cache::Archives "%s";\nBinary::apt-get::APT::Keep-Downloaded-Packages "true";\n' "$downloads" \
-    | sudo tee "$apt_config" >/dev/null
+  trap 'sudo rm -f "$apt_config"; sudo rm -rf "$apt_dir"' EXIT
+  downloads="$apt_dir/archives"
+  mkdir "$downloads"
+  chmod 755 "$apt_dir" "$downloads"
+  cp /etc/apt/sources.list.d/ubuntu.sources "$apt_dir/ubuntu.sources"
+  sudo tee "$apt_config" >/dev/null <<EOF
+Dir::Etc::sourcelist "$apt_dir/ubuntu.sources";
+Dir::Etc::sourceparts "-";
+Dir::Cache::Archives "$downloads";
+Binary::apt-get::APT::Keep-Downloaded-Packages "true";
+EOF
+  if [[ "${1:-}" == --chromium-only ]]; then
+    pnpm exec playwright install-deps chromium
+    exit 0
+  fi
 
+  packages=(ffmpeg krita python3-pyqt5 xauth xvfb)
   download_packages() {
     sudo timeout --kill-after=10s "$1" bash -e -c '
       apt-get -o APT::Update::Error-Mode=any update
@@ -32,7 +45,7 @@ else
   if ! download_packages 5m; then
     echo "::warning::Downloading Linux test packages failed on the runner mirror. Retrying with archive.ubuntu.com."
     sudo sed -Ei 's#https?://[[:alnum:].-]+\.archive\.ubuntu\.com/ubuntu/?([[:space:]]|$)#https://archive.ubuntu.com/ubuntu\1#g' \
-      /etc/apt/sources.list.d/ubuntu.sources
+      "$apt_dir/ubuntu.sources"
     if ! download_packages 15m; then
       echo "::error::Unable to download Linux test packages after switching to archive.ubuntu.com."
       exit 1

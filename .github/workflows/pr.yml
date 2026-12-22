@@ -106,6 +106,13 @@ jobs:
         if: matrix.suite == 'workbench'
         timeout-minutes: 10
         run: node .github/ci-tests.mjs . test:web
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: failure() && matrix.suite == 'workbench'
+        with:
+          name: video-cover-quick-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/video-preview-failure.jpg
+          if-no-files-found: ignore
+          retention-days: 3
       - name: Test launcher and packaging fixtures
         if: matrix.suite == 'workbench'
         run: node --test scripts/start-workbench.test.mjs scripts/tests/*.test.mjs

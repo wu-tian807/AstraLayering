@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { chromium, type LaunchOptions } from 'playwright';
-import { chromiumBinary, ensureChromium, launchPreviewBrowser, preparePreviewBrowser, playwrightVersion } from '../chromium.ts';
+import { chromiumBinary, ensureChromium, launchChromium, launchPreviewBrowser, preparePreviewBrowser, playwrightVersion } from '../chromium.ts';
 
 async function fixture(t: TestContext) {
   const root = await mkdtemp(join(tmpdir(), 'astra chromium '));
@@ -19,6 +19,46 @@ async function install(staging: string) {
   await writeFile(join(payload, 'icudtl.dat'), 'data');
   await writeFile(join(staging, '.links'), 'builder');
 }
+
+test('Linux Actions retries a libdbus launch crash once with the same browser options', async t => {
+  const env = process.env;
+  t.after(() => { process.env = env; });
+  process.env = { ...env, GITHUB_ACTIONS: 'true', RUNNER_OS: 'Linux' };
+  const crash = new Error('browserType.launch: Target closed\n[pid=42][err] Received signal 11 SI_KERNEL\n' +
+    '[pid=42][err] #3 0x7f4acdfd4a5c (/usr/lib/x86_64-linux-gnu/libdbus-1.so.3.32.4+0x16a5b)');
+  const options = { executablePath: '/fixture/chromium', args: ['--preview'] };
+  const warn = t.mock.method(console, 'warn', () => {});
+  const browser = { close: async () => {} };
+  const launch = t.mock.method(chromium, 'launch', async () => browser);
+  launch.mock.mockImplementationOnce(async () => { throw crash; });
+  assert.equal(await launchChromium(options), browser);
+  assert.deepEqual(launch.mock.calls.map(call => call.arguments), [[options], [options]]);
+  assert.ok(warn.mock.calls.some(call => call.arguments[0] === crash));
+
+  launch.mock.resetCalls();
+  launch.mock.mockImplementation(async () => { throw crash; });
+  await assert.rejects(launchChromium(), crash);
+  assert.equal(launch.mock.callCount(), 2);
+
+  launch.mock.resetCalls();
+  const controller = new AbortController();
+  launch.mock.mockImplementationOnce(async () => { controller.abort(); throw crash; });
+  await assert.rejects(launchChromium({}, controller.signal), { name: 'AbortError' });
+  assert.equal(launch.mock.callCount(), 1);
+
+  for (const [actions, os, error] of [
+    ['false', 'Linux', crash], ['true', 'macOS', crash],
+    ['true', 'Linux', new Error('Received signal 11 SI_KERNEL\n#3 0x00 (libother.so)')],
+    ['true', 'Linux', new Error('missing library libdbus-1.so.3')],
+  ] as const) {
+    process.env.GITHUB_ACTIONS = actions;
+    process.env.RUNNER_OS = os;
+    launch.mock.resetCalls();
+    launch.mock.mockImplementation(async () => { throw error; });
+    await assert.rejects(launchChromium(), error);
+    assert.equal(launch.mock.callCount(), 1);
+  }
+});
 
 test('Full keeps only shell resources and refuses to substitute a cache hit for a missing bundle', async t => {
   const root = await fixture(t);
