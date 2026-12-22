@@ -139,7 +139,9 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          if [[ "$RUNNER_OS" == Linux ]]; then pnpm exec playwright install-deps chromium; fi
+          if [[ "$RUNNER_OS" == Linux ]]; then
+            bash .github/actions/ci-environment/native-linux.sh --chromium-only
+          fi
           node scripts/prepare-full-runtime.mjs
       - name: Pack full release ZIP
         if: steps.tag.outputs.skip != 'true'

@@ -5,6 +5,7 @@ import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { promisify } from 'node:util';
+import type { LaunchOptions } from 'playwright';
 import type { ReportPreparation } from './preparation-progress.ts';
 import { workflowsDirectory } from './paths.ts';
 
@@ -70,17 +71,34 @@ export async function ensureChromium({ root = chromiumRoot, install = installChr
   }
 }
 
+// Linux Actions has seen the headless shell crash in libdbus before Playwright
+// connects. Only the launch is repeatable. Never replay a page or test.
+export async function launchChromium(options: LaunchOptions = {}, signal?: AbortSignal) {
+  const { chromium } = await import('playwright');
+  signal?.throwIfAborted();
+  try {
+    return await chromium.launch(options);
+  } catch (error) {
+    if (process.env.GITHUB_ACTIONS !== 'true' || process.env.RUNNER_OS !== 'Linux' ||
+        !(error instanceof Error) || !/Received signal 11\b/.test(error.message) ||
+        !/#\d+ .*\blibdbus-1\.so\b/.test(error.message)) throw error;
+    signal?.throwIfAborted();
+    console.warn('::warning::Chromium crashed in libdbus during startup. Retrying launch once.');
+    console.warn(error);
+    return chromium.launch(options);
+  }
+}
+
 export async function launchPreviewBrowser({ signal, args, bundledOnly = false }: {
   signal?: AbortSignal; args?: string[]; bundledOnly?: boolean;
 } = {}, services: Services = {}) {
   signal?.throwIfAborted();
-  const { chromium } = await import('playwright');
   const target = directory(services.root ?? chromiumRoot);
-  if (complete(target)) return chromium.launch({ args, executablePath: join(target, chromiumBinary()) });
+  if (complete(target)) return launchChromium({ args, executablePath: join(target, chromiumBinary()) }, signal);
   if (bundledOnly) throw new Error(`缺少随包 Chromium：${target}`);
   // The installed Playwright version resolves its matching shell, including
   // PLAYWRIGHT_BROWSERS_PATH. Tool calls must never install or repair anything.
-  return chromium.launch({ args });
+  return launchChromium({ args }, signal);
 }
 
 export async function preparePreviewBrowser({ signal, preparing, report }: {

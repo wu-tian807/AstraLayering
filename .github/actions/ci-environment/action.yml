@@ -125,10 +125,10 @@ runs:
     - name: Prepare Chromium system libraries on Linux
       if: inputs.chromium == 'true' && runner.os == 'Linux' && inputs.full != 'true'
       shell: bash
-      run: pnpm exec playwright install-deps chromium
+      run: bash "$GITHUB_ACTION_PATH/native-linux.sh" --chromium-only
 
     - name: Check Chromium startup
       if: inputs.chromium == 'true'
       shell: bash
       run: |
-        node --input-type=module -e 'import { chromium } from "playwright"; const browser = await chromium.launch(); await browser.close();'
+        node --input-type=module -e 'import { launchChromium } from "./.agents/skills/live2d-maker/shared/chromium.ts"; const browser = await launchChromium(); await browser.close();'

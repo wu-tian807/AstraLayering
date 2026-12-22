@@ -11,8 +11,10 @@ function start(url, entry) {
   active++;
   const video = document.createElement('video');
   video.preload = 'auto'; video.muted = true; video.playsInline = true;
+  let frameRequest;
   const finish = (image, retryable = false) => {
     clearTimeout(timeout);
+    if (frameRequest !== undefined) video.cancelVideoFrameCallback(frameRequest);
     video.onloadeddata = video.onerror = null;
     video.removeAttribute('src'); video.load();
     entry.image = image;
@@ -27,7 +29,7 @@ function start(url, entry) {
     active--;
     drain();
   };
-  video.onloadeddata = () => {
+  const capture = () => {
     try {
       const canvas = document.createElement('canvas');
       const scale = Math.min(1, 400 / Math.max(video.videoWidth, video.videoHeight));
@@ -43,6 +45,10 @@ function start(url, entry) {
   };
   const timeout = setTimeout(() => finish(undefined, true), 15_000);
   video.src = url;
+  // Subscribe before the first frame is presented. Waiting until loadeddata
+  // to subscribe can miss the only frame of a paused video.
+  if (video.requestVideoFrameCallback) frameRequest = video.requestVideoFrameCallback(capture);
+  else video.onloadeddata = capture;
 }
 
 function drain() {
