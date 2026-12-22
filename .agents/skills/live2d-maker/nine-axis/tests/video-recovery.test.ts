@@ -11,6 +11,26 @@ const api = { provider: 'openai' as const, baseUrl: 'https://video.test/v1', api
 const dnsFailure = () => new TypeError('fetch failed', { cause: Object.assign(new Error('DNS failed'), { code: 'ENOTFOUND' }) });
 const options = { poll: 1, retryDelay: 1 };
 
+test('a pending submission respects the video deadline and caller cancellation without replay', async t => {
+  const controller = new AbortController();
+  let submissions = 0;
+  t.mock.method(globalThis, 'fetch', async (_url: string, init: RequestInit) => {
+    const signal = init.signal!;
+    return new Promise<Response>((_, reject) => {
+      signal.addEventListener('abort', () => reject(signal.reason), { once: true });
+      if (++submissions === 2) controller.abort();
+    });
+  });
+  // AbortSignal.timeout uses an unref'ed timer. Keep this fixture alive until it fires.
+  const guard = setTimeout(() => controller.abort(), 2000);
+  t.after(() => clearTimeout(guard));
+  await assert.rejects(generateVideo(api, 'turn', Buffer.from('png'), { timeout: 20, signal: controller.signal }),
+    { name: 'TimeoutError' });
+  await assert.rejects(generateVideo(api, 'turn', Buffer.from('png'), { signal: controller.signal }),
+    { name: 'AbortError' });
+  assert.equal(submissions, 2);
+});
+
 for (const target of ['left', 'up', 'down', 'left-up', 'left-down']) test(`${target} resumes the persisted job after DNS retries exhaust, preserving completed siblings`, async t => {
   const root = await mkdtemp(join(tmpdir(), 'video-recovery-'));
   t.after(() => rm(root, { recursive: true, force: true }));

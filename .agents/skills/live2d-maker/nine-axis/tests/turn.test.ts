@@ -11,6 +11,7 @@ import { createServer } from 'node:http';
 import { delimiter, dirname, join } from 'node:path';
 import { tmpdir } from 'node:os';
 import sharp from 'sharp';
+import { getGlobalDispatcher } from 'undici';
 import { zipSync, strToU8 } from 'fflate';
 import { cropUpperBody, ffmpegPath, generateVideo, produceCornerVideos, producePitchVideos, resolveTurnInput, frameOverlay, upperBodyBox } from '../turn.ts';
 import { createFrameTool } from '../../shared/tools/extract_video_frame/index.ts';
@@ -124,9 +125,15 @@ test('生视频提交、轮询并下载，错误中不含密钥', async t => {
   t.after(() => server.close());
   const base = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
   const api = { provider:'openai' as const, baseUrl: base, apiKey: 'secret-key', model: 'seedance-test' };
+  const dispatched = t.mock.method(getGlobalDispatcher(), 'dispatch');
   const video = await generateVideo(api, 'turn', Buffer.from('png'), { poll: 1 });
   assert.equal(video.bytes.toString(), 'mp4');
   assert.equal(requests[0], 'POST /videos Bearer secret-key');
+  const operations = dispatched.mock.calls.map(call => call.arguments[0]);
+  assert.equal(operations[0].method, 'POST');
+  assert.equal(operations[0].headersTimeout, 0);
+  assert.ok(operations.some(op => op.method === 'GET'));
+  for (const op of operations.slice(1)) assert.notEqual(op.headersTimeout, 0);
   await assert.rejects(generateVideo({ ...api, baseUrl: base + '/x' }, 'turn', Buffer.from('png'), { poll: 1, retryDelay: 1 }),
     (error: Error) => !error.message.includes('secret-key') && error.message.includes('[redacted]'));
 });
