@@ -600,7 +600,7 @@ for (const [section, index] of [['part-layering', 0], ['clothing-part-layering',
     await page.route('**/api/version', route => route.fulfill({ json: { label: 'test' } }));
     await page.goto(`${f.url}/?name=case&page=preview&stage=${index}`);
     const cycle = page.locator(`[data-cycle="${index}"]`);
-    await page.locator(`[data-section="${index}"] .thread-id`).getByText(`thread · thread-${section}`, { exact: true }).waitFor();
+    await page.locator(`[data-section="${index}"] .thread-id`).getByText(`会话 · thread-${section}`, { exact: true }).waitFor();
     assert.deepEqual(await cycle.locator('[data-phase]').evaluateAll(nodes => nodes.map(node => node.getAttribute('data-phase'))),
       [`${index}:outline`, `${index}:children`]);
     const panel = cycle.locator(`[data-svg-preview="${index}:outline"]`);
