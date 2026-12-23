@@ -7,11 +7,10 @@ import { strToU8, zipSync } from 'fflate';
 import { chromium } from 'playwright';
 import sharp from 'sharp';
 import {
-createEditParameterTool, createEditMotionTool, createEditExpressionTool, createEditVTubeTool, createEditDeformerTool, createEditFormTool, createFitFormTool, createInspectParametersTool, createInspectPhysicsTool, createInspectRigTool, createViewRigTool,
+createEditParameterTool, createEditMotionTool, createEditExpressionTool, createEditVTubeTool, createEditDeformerTool, createEditFormTool, createFitFormTool, createInspectParametersTool, createInspectPhysicsTool, createInspectRigTool, createInspectVTubeTool, createViewRigTool,
 type RigToolContext
 } from '../tools/rig.ts';
 import { prepareRigPoses, type BakeTarget } from '../../cubism-export/rig-poses.ts';
-import { seedBodyDrives } from '../../body-nine-axis/body-drives.ts';
 import { fixtureTracking } from './tracking-fixture.ts';
 import { editRig, readRig } from '../tools/rig-context.ts';
 import { createPhysicsRuntime } from '../deformer/physics.js';
@@ -107,7 +106,8 @@ test('parameter registry is visible before use and custom IDs require explicit c
   assert.equal(first.head, undefined);
   assert.deepEqual((await call(inspect, { include: ['parameters'] })).standard, first.standard);
   assert.deepEqual((await readSnapshot(context)).parameters.parameters, []);
-  assert.ok(first.suggestions.find((p: { id: string }) => p.id === 'ParamAngleY')?.description);
+  assert.equal(first.suggestions, undefined);
+  assert.equal(first.vtube, undefined);
   const custom = 'ParamFringe', create = { op: 'create_parameter', parameter: { ...param(custom), description: 'fringe offset' } };
   const bind = (id: string) => ({ op: 'set_binding', binding: { id, source, mode: 'blend',
     axes: [axis(id, [-10, 0, 10])], keyforms: { 0: id + 'Left', 1: 'rest', 2: id + 'Right' } } });
@@ -185,34 +185,69 @@ test('inspect_paramaters reads current files after edits and distinguishes direc
     axes: [{ parameterId: id, keys: [-30, 0, 30] }], keyforms: { '0': 'rest', '1': 'rest', '2': 'rest' },
   }));
   const inspect = createInspectParametersTool(context);
+  const inspectVTube = createInspectVTubeTool(context);
   await saveStepSnapshot(taskRoot, step, snapshot);
   const first = await call(inspect, {});
-  assert.deepEqual(first.vtube, {});
+  assert.equal(first.vtube, undefined);
   assert.equal(first.position.length, 1);
+  assert.equal((await call(inspectVTube, {})).present, false);
   const locked = createInspectParametersTool(context, ['ParamAngleY']);
   assert.equal((await call(locked, { group: 'head' })).head.length, 2);
   assert.equal((await call(locked, { group: 'head', includeReadOnly: true })).head[1].readOnly, '本轮锁定');
   assert.equal((await readRig(context)).revision, first.revision);
 
   assert.equal(first.head[0].id, 'ParamAngleX');
-  const driven = seedBodyDrives(snapshot);
-  await saveStepSnapshot(taskRoot, step, driven);
+  snapshot.parameters.parameters.push(param('ParamHairSway'));
+  snapshot.physics = {
+    version: 2, kind: 'physics3', fps: 60,
+    groups: [{
+      id: 'HairSway',
+      normalization: { position: { minimum: -1, default: 0, maximum: 1 }, angle: { minimum: -30, default: 0, maximum: 30 } },
+      inputs: [{ param: 'ParamAngleX', type: 'x', weight: 100 }],
+      outputs: [{ param: 'ParamHairSway', type: 'angle', vertexIndex: 1, scale: 10, weight: 100 }],
+      vertices: [
+        { position: [0, 0], mobility: 1, delay: 1, acceleration: 1, radius: 0 },
+        { position: [0, 6], mobility: 0.8, delay: 1, acceleration: 1, radius: 6 },
+      ],
+    }],
+  };
+  await saveStepSnapshot(taskRoot, step, snapshot);
   const pending = await call(inspect, {});
   assert.notEqual(pending.revision, first.revision);
-  assert.deepEqual(pending.vtube, {});
+  assert.equal(pending.vtube, undefined);
   assert.equal(pending.inactive, undefined);
-  assert.equal(pending.head[0].id, 'ParamHeadInputX');
+  assert.equal(pending.head[0].id, 'ParamAngleX');
   assert.equal(pending.head[0].physicsInput, true);
   assert.equal(pending.head.length, 3);
-  driven.vtube = fixtureTracking(driven.parameters, { reverseX: true, reverseZ: false, movement: 'model' });
-  await saveStepSnapshot(taskRoot, step, driven);
+  assert.equal(pending.other, undefined);
+
+  // edit_physics forbids hijacking built-in standard parameters as physics outputs.
+  const editPhysics = createEditPhysicsTool({ ...context, base: snapshot, drivers: {} });
+  await assert.rejects(
+    editPhysics.execute({
+      revision: pending.revision,
+      groups: [{
+        id: 'BadHijack',
+        inputs: [{ param: 'ParamBodyPosX', type: 'angle', weight: 100 }],
+        pendulum: [{ length: 6, mobility: 0.8, delay: 1, acceleration: 1 }],
+        outputs: [{ param: 'ParamAngleX', vertexIndex: 1, scale: 10, weight: 100 }],
+      }],
+    }, new AbortController().signal),
+    /内置标准参数 ParamAngleX 不能作为物理输出/,
+  );
+
+  snapshot.vtube = fixtureTracking(snapshot.parameters, { reverseX: true, reverseZ: false, movement: 'model' });
+  await saveStepSnapshot(taskRoot, step, snapshot);
   const final = await call(inspect, {});
-  assert.deepEqual(final.vtube.FaceAngleX, ['ParamHeadInputX', 'ParamBodyInputX']);
-  assert.deepEqual(final.position[0].vtube, ['FacePositionX']);
-  const routes = await call(inspect, { group: 'vtube' });
-  assert.equal(routes.head, undefined);
-  assert.deepEqual(routes.vtube.FaceAngleX[1].output, [30, -30]);
-  assert.equal(routes.vtube.FaceAngleX[1].smoothing, driven.vtube.ParameterSettings[1].Smoothing);
+  assert.equal(final.vtube, undefined);
+  assert.equal(final.position[0].vtube, undefined);
+  const routes = await call(inspectVTube, {});
+  assert.equal(routes.present, true);
+  assert.deepEqual(routes.signals.FaceAngleX.map((m: { target: string }) => m.target), ['ParamAngleX', 'ParamBodyAngleX']);
+  assert.deepEqual(routes.signals.FaceAngleX[1].output, [30, -30]);
+  assert.equal(routes.signals.FaceAngleX[1].smoothing, snapshot.vtube.ParameterSettings[1].Smoothing);
+  const filtered = await call(inspectVTube, { signals: ['FacePositionX'] });
+  assert.deepEqual(Object.keys(filtered.signals), ['FacePositionX']);
 });
 
 test('a shared cast follows both physics groups without double motion, even with a scoped edit', async t => {
@@ -1360,8 +1395,8 @@ test('edit_vtube lists, upserts, removes mappings with scope/physics checks and 
   assert.ok(timedPos.frames.length > 6);
   assert.ok(timedPos.positionMovement && timedPos.positionMovement.maxAbsX > 0);
 
-  const inspect = createInspectParametersTool(context);
-  const inspected = await call(inspect, { group: 'vtube' });
+  const inspectVTube = createInspectVTubeTool(context);
+  const inspected = await call(inspectVTube, {});
   assert.deepEqual(inspected.positionMovement, { Use: true, X: 2, Y: 0, Z: 0, SmoothingX: 20, SmoothingY: 0, SmoothingZ: 0 });
 
   const removed = await call(tool, { action: 'remove_mappings', revision: updated.revision, targets: ['ParamMouthOpenY'] });

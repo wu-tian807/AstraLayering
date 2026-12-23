@@ -24,11 +24,17 @@ export function fixtureTracking(parameters: ParameterDocument, body: BodyDirecti
       ClampOutput: true, Smoothing });
   }
   for (const axis of ['X', 'Y', 'Z'] as const) {
-    map('FaceAngle' + axis, POSE_AXES.head[axis].driver, angles[axis], axis === 'Z' ? 30 : 15);
-    map('FaceAngle' + axis, POSE_AXES.body[axis].driver, axis === 'Y' ? [-30, 30] : angles[axis], 20,
+    map('FaceAngle' + axis, POSE_AXES.head[axis].id, angles[axis], axis === 'Z' ? 30 : 15);
+    map('FaceAngle' + axis, POSE_AXES.body[axis].id, axis === 'Y' ? [-30, 30] : angles[axis], 20,
       axis === 'X' ? body.reverseX : axis === 'Z' && body.reverseZ);
   }
-  if (body.movement === 'model') map('FacePositionX', POSE_AXES.position.PosX.driver, [-3.5, 3.5], 18);
+  if (body.movement === 'model') {
+    const posX = POSE_AXES.position.PosX.id;
+    if (!parameters.bindings.some(b => b.axes.some(a => a.parameterId === posX))) {
+      throw Error('面捕映射缺少横移绑定 ' + posX);
+    }
+    map('FacePositionX', posX, [-3.5, 3.5], 18);
+  }
   const depth = POSE_AXES.position.PosZ.id;
   if (parameters.parameters.some(p => p.id === depth)) map('FacePositionZ', depth, [-2, 8], 20);
   const host = body.movement === 'host';

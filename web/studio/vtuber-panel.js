@@ -20,7 +20,7 @@ export function reversedMapping(setting) {
 }
 
 // Settings here belong to the preview copy. Keep incomplete number edits out of both mappers.
-function routeEditor(setting, onEdit, shortcuts) {
+function routeEditor(setting, onEdit, shortcuts, byId) {
   const row = element('div', undefined, 'vtuber-route');
   const target = setting.OutputLive2D;
   row.dataset.target = target;
@@ -63,8 +63,11 @@ function routeEditor(setting, onEdit, shortcuts) {
     apply();
   };
   const reverse = button('反向', reverseOutput);
-  const axis = ['X', 'Z'].find(key => setting.Input === 'FaceAngle' + key
-    && [POSE_AXES.body[key].driver, POSE_AXES.body[key].id].includes(target));
+  const axis = ['X', 'Z'].find(key => {
+    if (setting.Input !== 'FaceAngle' + key) return false;
+    const id = POSE_AXES.body[key].id;
+    return target === id || target === byId?.get(id)?.driver;
+  });
   const shortcut = axis && button('', reverseOutput);
   function syncDirection() {
     if (!shortcut) return;
@@ -161,7 +164,7 @@ function positionMovementEditor(positionMovement, vtubeDoc, openSignals, onPosit
   return section;
 }
 
-export function vtuberEditor({ signals, inactive, positionMovement }, openSignals, onEdit, vtubeDoc = null, onPositionEdit = null) {
+export function vtuberEditor({ byId, signals, inactive, positionMovement }, openSignals, onEdit, vtubeDoc = null, onPositionEdit = null) {
   const panel = element('section', undefined, 'vtuber-editor');
   if (signals.size || positionMovement?.Use) {
     panel.append(element('p', '在「模型参数 → 面捕信号」中调试这些映射。九轴预设和模型参数直绑独立生效。刷新或换快照后还原。', 'muted'));
@@ -179,7 +182,7 @@ export function vtuberEditor({ signals, inactive, positionMovement }, openSignal
       else openSignals.delete(input);
     });
     signal.append(element('summary', `${input}（${settings.length}）`));
-    for (const setting of settings) signal.append(routeEditor(setting, () => onEdit(input), shortcuts));
+    for (const setting of settings) signal.append(routeEditor(setting, () => onEdit(input), shortcuts, byId));
     panel.append(signal);
   }
   if (vtubeDoc && onPositionEdit && (signals.size || positionMovement?.Use)) {

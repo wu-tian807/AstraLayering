@@ -1,6 +1,6 @@
 {
   "main": {
     "initial": ["prompts/头身面捕.md"],
-    "tools": ["inspect_paramaters", "inspect_physics", "edit_vtube", "view_rig"]
+    "tools": ["inspect_paramaters", "inspect_physics", "inspect_vtube", "edit_vtube", "view_rig"]
   }
 }

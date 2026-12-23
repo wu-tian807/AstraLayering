@@ -16,7 +16,7 @@ import { runContinuation } from '../shared/step-continuation.ts';
 import { createEditShadowsTool } from '../shared/tools/edit_shadows/index.ts';
 import { createKritaTool } from '../shared/krita/tool.ts';
 import type { FunctionTool } from '../shared/harness/function-tools.ts';
-import { createFitFormTool, createInspectPhysicsTool, type RigToolContext } from '../shared/tools/rig.ts';
+import { createFitFormTool, createInspectPhysicsTool, createInspectVTubeTool, type RigToolContext } from '../shared/tools/rig.ts';
 import { prepareFinishingStep, withArtwork } from '../nine-axis/finishing-step.ts';
 import { createBitmapTool } from '../shared/tools/view_bitmap/index.ts';
 import {
@@ -145,7 +145,7 @@ export async function runWorkflow(options: BodyNineAxisOptions, dependencies: Bo
         : id === bodyXposStep ? [createStepGuideTool(context)] : [];
       const tools = knowledge.tools('main', [...specific, ...guides, createInspectRigTool(context),
         createInspectParametersTool(context), createViewRigTool(context),
-        ...(id === bodyVtubeStep ? [createEditVTubeTool(context), createInspectPhysicsTool(context)]
+        ...(id === bodyVtubeStep ? [createInspectVTubeTool(context), createEditVTubeTool(context), createInspectPhysicsTool(context)]
           : [createEditParameterTool(context), createEditFormTool(context), createEditDeformerTool(context)]),
         ...(knowledge.toolNames('main').includes('view_bitmap') ? [createBitmapTool(directory, join(output, 'observations'))] : [])]);
       const runner = agents();

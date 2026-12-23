@@ -734,7 +734,7 @@ test('native hair continues the same seven-round snapshot after interruption wit
         assert.deepEqual(drivers, { x: 'ParamBodyAngleX', y: 'ParamBodyAngleY', angle: 'ParamBodyAngleZ' });
         if (unit === 'initial' && !retrying) {
           const source = 'cloth-sway';
-          assert.deepEqual(groups.slice(7).map((g: {id: string}) => g.id), dynamic.physics!.groups.map(g => g.id));
+          assert.deepEqual(groups.map((g: {id: string}) => g.id), dynamic.physics!.groups.map(g => g.id));
           const param = 'ParamCloth';
           const defined = await call({ revision, operations: [
             { op: 'create_parameter', parameter: { id: param, min: -16, max: 16, default: 0 } },
@@ -763,8 +763,8 @@ test('native hair continues the same seven-round snapshot after interruption wit
           assert.equal(revision, softRevision);
           if (!retrying) throw Error('interrupt combined');
         }
-        await view(task, ['ParamHeadInputX', 'ParamHeadInputZ', 'ParamBodyInputY', 'ParamBodyInputX',
-          'ParamBodyInputZ', 'ParamBodyPosInputX'], unit === 'initial');
+        await view(task, ['ParamAngleX', 'ParamAngleZ', 'ParamBodyAngleY', 'ParamBodyAngleX',
+          'ParamBodyAngleZ', 'ParamBodyPosX'], unit === 'initial');
         const text = '制作完成';
         return { text, threadId: task.step, images: [], harness: 'codex' as const };
       } };
@@ -831,7 +831,7 @@ test('native hair continues the same seven-round snapshot after interruption wit
         assert.deepEqual(JSON.parse(await readFile(shadows, 'utf8')), { version: 3, shadows: [
           { shadowLayerUuid: shadowId, casterLayerUuids: [ids[5]], receiverLayerUuids: [ids[6]] },
         ] });
-        await view(task, ['ParamBodyInputY', 'ParamBodyInputX', 'ParamBodyInputZ', 'ParamBodyPosInputX']);
+        await view(task, ['ParamBodyAngleY', 'ParamBodyAngleX', 'ParamBodyAngleZ', 'ParamBodyPosX']);
         return { text: '制作完成', threadId: task.step, images: [], harness: 'codex' as const };
       } } };
       const shadeInput = { ...input, step: bodyShadingStep };
@@ -859,7 +859,7 @@ test('native hair continues the same seven-round snapshot after interruption wit
       assert.equal(await discoverFacialUpstream(taskRoot), 'body-nine-axis/' + bodyShadingStep);
       assert.ok(rig.snapshot.forms.has('head-physics'));
       assert.ok(rig.snapshot.forms.has('cloth-sway'));
-      const { frames: motion } = planPreview(rig.snapshot, [{ time: 0, params: {} }, { time: .15, params: { ParamBodyInputX: 10 } }]);
+      const { frames: motion } = planPreview(rig.snapshot, [{ time: 0, params: {} }, { time: .15, params: { ParamBodyAngleX: 10 } }]);
       assert.ok(Math.abs(motion[Math.round(.15 * fps)].params.ParamCloth) > .01);
       assert.notEqual((await readRig({ taskRoot, stepDir, exporter: bodyExporter })).revision, before.revision);
       for (const file of nativeBodyFiles[bodyPhysicsStep]) assert.ok(archive.entries.has(file));
@@ -879,7 +879,7 @@ test('native hair continues the same seven-round snapshot after interruption wit
         const mappings = ['X', 'Y', 'Z'].flatMap(axis => ['Head', 'Body'].map(part => {
           const angle = part === 'Head' ? 18 : 28;
           const extent = part === 'Head' ? 10 : axis === 'Z' ? -5 : 6;
-          return { Input: 'FaceAngle' + axis, OutputLive2D: 'Param' + part + 'Input' + axis,
+          return { Input: 'FaceAngle' + axis, OutputLive2D: part === 'Head' ? 'ParamAngle' + axis : 'ParamBodyAngle' + axis,
             InputRangeLower: -angle, InputRangeUpper: angle, OutputRangeLower: -extent, OutputRangeUpper: extent, Smoothing: 12 };
         }));
         const interrupted = interruptMapping;

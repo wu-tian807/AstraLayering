@@ -25,41 +25,42 @@ const chain = (param: string, output: string): PhysicsGroupDef => ({
   ],
 });
 
-test('every registered ID has a default for first use and drivers take the authored range', () => {
+test('every registered ID has a default for first use and excludes synthetic pose drivers', () => {
   const ids = Object.values(standardParameterIds()).flat();
   assert.deepEqual(new Set(ids), STANDARD_PARAM_IDS);
-  assert.deepEqual(standardParameterIds('position').position, ['ParamBodyPosX', 'ParamBodyPosZ', 'ParamBodyPosInputX']);
+  assert.deepEqual(standardParameterIds('position').position, ['ParamBodyPosX', 'ParamBodyPosZ']);
   for (const id of ids) assert.equal(standardParameter(id, [])?.id, id);
-  const target = params('ParamAngleX').parameters[0];
-  assert.deepEqual(standardParameter('ParamHeadInputX', [target]), { ...target, id: 'ParamHeadInputX' });
+  assert.equal(standardParameter('ParamHeadInputX', []), undefined);
+  assert.equal(standardParameter('ParamBodyInputX', []), undefined);
+  assert.equal(standardParameter('ParamBodyPosInputX', []), undefined);
   assert.equal(standardParameter('ParamEyeLOpen', [])?.default, 1);
   assert.equal(standardParameter('ParamMadeUp', []), undefined);
 });
 
 test('only present standard IDs have fixed groups, ranges come from the snapshot', () => {
   const parameters = params('ParamBodyCustom', 'ParamBodyPosZ', 'ParamBodyPosX', 'ParamAngleZ',
-    'ParamAngleX', 'ParamBodyInputY', 'ParamEyeLOpen', 'ParamBodyPosInputX', 'ParamSwing_Test_0');
+    'ParamAngleX', 'ParamBodyAngleY', 'ParamEyeLOpen', 'ParamSwing_Test_0');
   const catalog = buildParameterCatalog({ parameters });
   assert.deepEqual(catalog.groups.map(g => [g.key, g.items.map(p => p.spec.id)]), [
-    ['face', ['ParamEyeLOpen']], ['head', ['ParamAngleX', 'ParamAngleZ']], ['body', ['ParamBodyInputY']],
-    ['position', ['ParamBodyPosX', 'ParamBodyPosZ', 'ParamBodyPosInputX']],
+    ['face', ['ParamEyeLOpen']], ['head', ['ParamAngleX', 'ParamAngleZ']], ['body', ['ParamBodyAngleY']],
+    ['position', ['ParamBodyPosX', 'ParamBodyPosZ']],
     ['other', ['ParamBodyCustom', 'ParamSwing_Test_0']],
   ]);
   assert.deepEqual(catalog.inputs[0].spec, { id: 'ParamEyeLOpen', min: -4, max: 17, default: 2 });
   assert.equal(catalog.inputs.length, parameters.parameters.length);
   assert.equal(catalog.signals.size, 0);
   const schema = new ToolCatalog().get('inspect_paramaters').inputSchema as { properties: { group: { enum: string[] } } };
-  assert.deepEqual(schema.properties.group.enum, Object.keys(PARAMETER_GROUPS));
+  assert.deepEqual(schema.properties.group.enum, Object.keys(PARAMETER_GROUPS).filter(k => k !== 'vtube'));
 });
 
-test('physics outputs and locks are dynamic, including intermediate channels feeding other groups', () => {
-  const parameters = params('ParamAngleX', 'ParamHeadInputX', 'ParamBodyInputX', 'custom', 'locked');
-  const vtube = { ParameterSettings: ['ParamAngleX', 'locked', 'missing', 'ParamHeadInputX', 'ParamBodyInputX'].map(setting) };
+test('physics outputs and locks are dynamic, and legacy pose-drive graphs resolve drivers from physics groups', () => {
+  const parameters = params('ParamAngleX', 'ParamHeadInputX', 'ParamBodyAngleX', 'custom', 'locked');
+  const vtube = { ParameterSettings: ['ParamAngleX', 'locked', 'missing', 'ParamHeadInputX', 'ParamBodyAngleX'].map(setting) };
   const physics: PhysicsDocument = { version: 2, kind: 'physics3', groups: [
     chain('ParamHeadInputX', 'ParamAngleX'), chain('ParamAngleX', 'custom'),
   ] };
   const catalog = buildParameterCatalog({ parameters, physics, vtube }, ['locked']);
-  assert.deepEqual(catalog.inputs.map(p => p.spec.id), ['ParamHeadInputX', 'ParamBodyInputX']);
+  assert.deepEqual(catalog.inputs.map(p => p.spec.id), ['ParamBodyAngleX', 'ParamHeadInputX']);
   assert.deepEqual(catalog.inputs.filter(p => p.physicsInput).map(p => p.spec.id), ['ParamHeadInputX']);
   assert.deepEqual([...catalog.outputs], ['ParamAngleX', 'custom']);
   assert.deepEqual(catalog.views.outputs.groups.map(g => [g.key, g.items.map(e => e.spec.id)]),
@@ -68,6 +69,7 @@ test('physics outputs and locks are dynamic, including intermediate channels fee
   assert.equal(catalog.views.outputs.count, 2);
   assert.equal(catalog.views.all.count, 5);
   assert.equal(catalog.byId.get('ParamAngleX')?.group, 'head');
+  assert.equal(catalog.byId.get('ParamAngleX')?.driver, 'ParamHeadInputX');
   assert.equal(catalog.byId.get('ParamAngleX')?.physicsInput, undefined);
   assert.equal(catalog.byId.get('ParamAngleX')?.mappings.length, 0);
   assert.deepEqual(catalog.signals.get('FaceAngleX'), vtube.ParameterSettings.slice(3));
@@ -75,6 +77,7 @@ test('physics outputs and locks are dynamic, including intermediate channels fee
   const unlocked = buildParameterCatalog({ parameters, vtube });
   assert.equal(unlocked.inputs.length, 5);
   assert.equal(unlocked.views.outputs.count, 0);
+  assert.equal(unlocked.byId.get('ParamAngleX')?.driver, undefined);
   assert.ok(unlocked.views.inputs.groups.some(g => g.items.some(e => e.spec.id === 'custom')));
   assert.equal(unlocked.signals.get('FaceAngleX')?.length, 4);
 });

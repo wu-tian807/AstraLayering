@@ -1,3 +1,4 @@
+import { STANDARD_PARAM_IDS } from '../../deformer/parameter-catalog.js';
 import type { PhysicsDocument, PhysicsGroupDef, PhysicsVertexDef } from '../../deformer/types.js';
 import { editRig, rigTool } from '../rig-context.ts';
 import type { PhysicsContext } from './author.ts';
@@ -33,6 +34,12 @@ function update(group: GroupEdit, previous?: PhysicsGroupDef): PhysicsGroupDef {
   const outputs = group.outputs?.map(out => ({ ...out, type: 'angle' as const })) ?? previous?.outputs;
   if (!inputs?.length || !nodes || nodes.length < 2 || !outputs?.length) {
     throw Error(id + ': supply inputs, pendulum and outputs for a new group');
+  }
+  const existingOutputs = new Set(previous?.outputs.map(out => out.param));
+  for (const out of outputs) {
+    if (STANDARD_PARAM_IDS.has(out.param) && !existingOutputs.has(out.param)) {
+      throw Error(`${id}: 内置标准参数 ${out.param} 不能作为物理输出，请新建自定义物理参数`);
+    }
   }
   const range = { minimum: -10, default: 0, maximum: 10 };
   const normalization = group.normalization ?? previous?.normalization ?? { position: range, angle: range };

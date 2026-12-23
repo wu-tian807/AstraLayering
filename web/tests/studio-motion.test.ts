@@ -17,9 +17,9 @@ test('workflow half-body framing includes hair through the waist without changin
   assert.equal(preview.y + preview.height, studio.y + studio.height);
 });
 
-test('progress previews restrict mouse input to authored body axes or eyes, including physics drivers', () => {
+test('progress previews restrict mouse input to authored body axes or eyes, including legacy physics-driven axes', () => {
   const ids = ['ParamAngleX', 'ParamAngleY', 'ParamBodyAngleX', 'ParamBodyPosX', 'ParamEyeBallX', 'ParamEyeLOpen', 'ParamEyeROpen'];
-  const byId = new Map<string, {bindings: string[]; reason?: string; physicsInput?: string}>();
+  const byId = new Map<string, {bindings: string[]; reason?: string; physicsInput?: string; driver?: string}>();
   for (const id of ids) byId.set(id, {bindings: [id]});
   byId.set('ParamBodyAngleY', {bindings: []});
   byId.set('ParamBodyInputX', {bindings: []});
@@ -27,7 +27,7 @@ test('progress previews restrict mouse input to authored body axes or eyes, incl
   const body = () => previewInputs('body-nine-axis', {byId});
   assert.deepEqual([...body().keys()], ['ParamBodyAngleX']);
   byId.set('ParamBodyAngleY', {bindings: ['body-y']});
-  byId.set('ParamBodyAngleZ', {bindings: ['body-z'], reason:'物理输出'});
+  byId.set('ParamBodyAngleZ', {bindings: ['body-z'], reason:'物理输出', driver:'ParamBodyInputZ'});
   byId.set('ParamBodyInputZ', {bindings: [], physicsInput:'angle'});
   assert.deepEqual([...body()], [
     ['ParamBodyAngleX', {control:'X',axis:'x'}],
@@ -134,14 +134,14 @@ function followFixture(t: TestContext) {
     apply: (params: Record<string, number>) => { applied++; lastParams = params; },
   });
   t.after(() => input.dispose());
-  const configure = (ids: string[], outputs: string[] = [], locked: string[] = []) => {
+  const configure = (ids: string[], outputs: string[] = [], locked: string[] = [], groups?: { inputs: { param: string; type?: string }[]; outputs: { param: string }[] }[]) => {
     const parameters = ids.map(id => ({
       id, min: -30, max: 30, default: 0,
       ...(id === 'ParamAngleY' ? { min: -15, max: 25, default: 5 } : {}),
     }));
     input.configure(buildParameterCatalog({
       parameters: { parameters },
-      physics: { groups: [{ inputs: [], outputs: outputs.map(param => ({ param })) }] },
+      physics: { groups: groups ?? [{ inputs: [], outputs: outputs.map(param => ({ param })) }] },
     }, locked));
   };
   const settle = () => {
@@ -168,14 +168,23 @@ test('flow preview follows actual model ranges without a tracking file and leave
   assert.deepEqual(f.settle(), { ParamAngleX: 0, ParamAngleY: 5 });
 });
 
-test('changing snapshots routes through drivers and excludes locked inputs and solver outputs', t => {
+test('changing snapshots routes through physics-derived drivers when present and excludes locked inputs and solver outputs', t => {
   const f = followFixture(t);
   f.configure(['ParamAngleX', 'ParamAngleY']);
   f.move(968, 32);
   f.input.tick(10);
-  f.configure(['ParamAngleX', 'ParamAngleY', 'ParamHeadInputX', 'ParamBodyInputX',
-    'ParamBodyAngleX', 'ParamBodyPosInputX', 'ParamEyeBallX', 'ParamEyeBallY'],
-    ['ParamAngleX', 'ParamBodyAngleX', 'ParamEyeBallX'], ['ParamAngleY']);
+  f.configure(
+    ['ParamAngleX', 'ParamAngleY', 'ParamHeadInputX', 'ParamBodyInputX',
+      'ParamBodyAngleX', 'ParamBodyPosX', 'ParamBodyPosInputX', 'ParamEyeBallX', 'ParamEyeBallY'],
+    [],
+    ['ParamAngleY'],
+    [
+      { inputs: [{ param: 'ParamHeadInputX', type: 'angle' }], outputs: [{ param: 'ParamAngleX' }] },
+      { inputs: [{ param: 'ParamBodyInputX', type: 'angle' }], outputs: [{ param: 'ParamBodyAngleX' }] },
+      { inputs: [{ param: 'ParamBodyPosInputX', type: 'angle' }], outputs: [{ param: 'ParamBodyPosX' }] },
+      { inputs: [], outputs: [{ param: 'ParamEyeBallX' }] },
+    ],
+  );
   assert.equal(f.input.pending, false, 'discard the previous target on a snapshot change');
   f.move(32, 32);
   assert.deepEqual(f.settle(), {

@@ -5,6 +5,7 @@
       "inspect_rig",
       "inspect_paramaters",
       "inspect_physics",
+      "inspect_vtube",
       "view_rig",
       "view_bitmap",
       "submit_default_motion_plan"

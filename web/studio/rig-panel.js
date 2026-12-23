@@ -43,7 +43,7 @@ function axisMetadata(entry) {
   return { modes, outOfRange, keys };
 }
 
-const HEAD_ANGLE_PARAM_IDS = Object.values(POSE_AXES.head).flatMap(axis => [axis.id, axis.driver]);
+const HEAD_ANGLE_PARAM_IDS = Object.values(POSE_AXES.head).map(axis => axis.id);
 
 const LINKED_PAIRS_STORAGE_KEY = 'astra-studio-linked-param-pairs';
 
@@ -165,11 +165,21 @@ export class RigPanel {
     return this.snapshot.parameters.parameters.some(p => Math.abs((active[p.id] ?? p.default) - p.default) > 1e-4);
   }
 
+  headControlIds() {
+    const ids = new Set(HEAD_ANGLE_PARAM_IDS);
+    for (const id of HEAD_ANGLE_PARAM_IDS) {
+      const driver = this.catalog?.byId.get(id)?.driver;
+      if (driver) ids.add(driver);
+    }
+    return ids;
+  }
+
   get hasHeadPose() {
     if (!this.snapshot || !this.xyPair) return false;
     const active = this.effectiveParams();
+    const headIds = this.headControlIds();
     return this.snapshot.parameters.parameters.some(
-      p => HEAD_ANGLE_PARAM_IDS.includes(p.id) && Math.abs((active[p.id] ?? p.default) - p.default) > 1e-4,
+      p => headIds.has(p.id) && Math.abs((active[p.id] ?? p.default) - p.default) > 1e-4,
     );
   }
 
@@ -682,48 +692,89 @@ export class RigPanel {
 
     // Project actual slots, never the Cartesian product of unrelated one-axis keys.
     const tracks = this.catalog.byId.get(px.id).bindings.filter(b => b.axes.some(a => a.parameterId === py.id));
+    const TRACK_COLORS = ['#62dcff', '#ffcb73', '#abf89a', '#eea9ff', '#ff8da1', '#8ab4ff'];
+    const multiTrack = tracks.length > 1;
+    const tooltip = document.createElement('div');
+    tooltip.className = 'rig-pad-tooltip';
+    tooltip.hidden = true;
+    pad.append(tooltip);
+    const hideTooltip = () => { tooltip.hidden = true; };
+    const showTooltip = (leftPct, topPct, coord, items) => {
+      tooltip.replaceChildren();
+      const headEl = document.createElement('div');
+      headEl.className = 'rig-pad-tooltip-coord';
+      headEl.textContent = coord;
+      tooltip.append(headEl);
+      for (const { label, color } of items) {
+        const row = document.createElement('div');
+        row.className = 'rig-pad-tooltip-row';
+        if (color) {
+          const swatch = document.createElement('span');
+          swatch.className = 'rig-pad-tooltip-swatch';
+          swatch.style.background = color;
+          row.append(swatch);
+        }
+        const text = document.createElement('span');
+        text.textContent = label;
+        row.append(text);
+        tooltip.append(row);
+      }
+      tooltip.dataset.v = topPct < 45 ? 'below' : 'above';
+      tooltip.dataset.h = leftPct < 30 ? 'left' : leftPct > 70 ? 'right' : 'center';
+      tooltip.style.left = leftPct + '%';
+      tooltip.style.top = topPct + '%';
+      tooltip.hidden = false;
+    };
     const keyButtons = [];
-    const drawKeys = selected => {
-      for (const { btn } of keyButtons) btn.remove();
-      keyButtons.length = 0;
-      const positions = new Map();
-      for (const b of tracks) {
-        if (selected && selected !== b.id) continue;
-        const ix = b.axes.findIndex(a => a.parameterId === px.id);
-        const iy = b.axes.findIndex(a => a.parameterId === py.id);
-        for (const [slot, pose] of Object.entries(b.keyforms)) {
-          const indices = slot.split(',').map(Number);
-          const x = b.axes[ix].keys[indices[ix]], y = b.axes[iy].keys[indices[iy]];
-          const key = x + ',' + y;
-          if (!positions.has(key)) positions.set(key, { x, y, labels: new Set() });
-          positions.get(key).labels.add(b.id + ' · ' + pose);
+    const positions = new Map();
+    for (const [trackIndex, b] of tracks.entries()) {
+      const color = multiTrack ? TRACK_COLORS[trackIndex % TRACK_COLORS.length] : null;
+      const ix = b.axes.findIndex(a => a.parameterId === px.id);
+      const iy = b.axes.findIndex(a => a.parameterId === py.id);
+      for (const [slot, pose] of Object.entries(b.keyforms)) {
+        const indices = slot.split(',').map(Number);
+        const x = b.axes[ix].keys[indices[ix]], y = b.axes[iy].keys[indices[iy]];
+        const key = x + ',' + y;
+        if (!positions.has(key)) positions.set(key, { x, y, items: [], seen: new Set() });
+        const entry = positions.get(key);
+        const label = b.id + ' · ' + pose;
+        if (!entry.seen.has(label)) {
+          entry.seen.add(label);
+          entry.items.push({ label, color });
         }
       }
-      for (const [key, { x, y, labels }] of positions) {
-        const btn = document.createElement('button');
-        btn.type = 'button';
-        btn.dataset.key = key;
-        btn.className = 'rig-pad-key';
-        btn.style.left = keyPosition(px, x) + '%';
-        btn.style.top = (100 - keyPosition(py, y)) + '%';
-        btn.title = key + ' · ' + [...labels].join('、');
-        btn.setAttribute('aria-label', btn.title);
-        btn.addEventListener('pointerdown', event => event.stopPropagation());
-        btn.addEventListener('dblclick', event => event.stopPropagation());
-        btn.addEventListener('click', () => this.selectKey({ [px.id]: x, [py.id]: y }));
-        keyButtons.push({ btn, x, y });
-        pad.append(btn);
-      }
-    };
-    if (tracks.length > 1) {
-      const select = document.createElement('select');
-      select.setAttribute('aria-label', '查看二维绑定');
-      select.add(new Option('全部联合键位', ''));
-      for (const b of tracks) select.add(new Option(b.id, b.id));
-      select.addEventListener('change', () => { drawKeys(select.value); this.syncControlValues(); });
-      card.append(select);
     }
-    drawKeys('');
+    for (const [key, { x, y, items }] of positions) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.dataset.key = key;
+      btn.className = 'rig-pad-key';
+      const leftPct = keyPosition(px, x);
+      const topPct = 100 - keyPosition(py, y);
+      btn.style.left = leftPct + '%';
+      btn.style.top = topPct + '%';
+      if (multiTrack) {
+        btn.dataset.multiTrack = '1';
+        const colors = [...new Set(items.map(item => item.color).filter(Boolean))];
+        if (colors.length === 1) {
+          btn.style.background = colors[0];
+        } else if (colors.length > 1) {
+          const step = 100 / colors.length;
+          btn.style.background = `conic-gradient(${colors.map((c, i) => `${c} ${i * step}% ${(i + 1) * step}%`).join(', ')})`;
+        }
+      }
+      btn.title = key + ' · ' + items.map(item => item.label).join('、');
+      btn.setAttribute('aria-label', btn.title);
+      btn.addEventListener('pointerdown', event => event.stopPropagation());
+      btn.addEventListener('dblclick', event => event.stopPropagation());
+      btn.addEventListener('pointerenter', () => showTooltip(leftPct, topPct, key, items));
+      btn.addEventListener('pointerleave', hideTooltip);
+      btn.addEventListener('focus', () => showTooltip(leftPct, topPct, key, items));
+      btn.addEventListener('blur', hideTooltip);
+      btn.addEventListener('click', () => this.selectKey({ [px.id]: x, [py.id]: y }));
+      keyButtons.push({ btn, x, y });
+      pad.append(btn);
+    }
 
     const readout = document.createElement('output');
     readout.className = 'muted rig-linked-readout';
@@ -1282,8 +1333,9 @@ export class RigPanel {
   resetHeadPose() {
     if (!this.snapshot) return;
     const patch = {};
+    const headIds = this.headControlIds();
     for (const spec of this.snapshot.parameters.parameters) {
-      if (HEAD_ANGLE_PARAM_IDS.includes(spec.id)) patch[spec.id] = spec.default;
+      if (headIds.has(spec.id)) patch[spec.id] = spec.default;
     }
     if (Object.keys(patch).length) this.setManualParams(patch);
   }

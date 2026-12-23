@@ -7,14 +7,13 @@ import type { ParameterSpec } from './types.js';
 export const HEAD_Z_PARAMETER_LIMIT = 30;
 
 // A first binding uses the same defaults as the corresponding pose stage.
-// A driver follows its target's actual range when that pose already exists.
 export function standardParameter(id: string, current: readonly ParameterSpec[]): ParameterSpec | undefined {
   if (id === BREATH_PARAM_SPEC.id) return { ...BREATH_PARAM_SPEC };
   const face = facialParameterSpecs.find(p => p.id === id);
   if (face) return { ...face };
   for (const axes of Object.values(POSE_AXES)) {
     for (const axis of Object.values(axes)) {
-      if (id !== axis.id && id !== axis.driver) continue;
+      if (id !== axis.id) continue;
       const target = current.find(p => p.id === axis.id);
       if (target) return { id, min: target.min, max: target.max, default: target.default };
       if (axis === POSE_AXES.head.X || axis === POSE_AXES.head.Y) {
