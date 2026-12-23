@@ -78,6 +78,12 @@ test('completed v3 KRA, group masking, native parameters and physics reach the C
     'ParamBodyPosX', 'ParamBodyPosZ', 'ParamBreath']) {
     snapshot.parameters.parameters.push({ id, min: -10, max: 10, default: 0 });
   }
+  for (const id of ['ParamBodyAngleX', 'ParamBodyAngleY', 'ParamBodyAngleZ', 'ParamBodyPosX']) {
+    snapshot.parameters.bindings.push({
+      id: 'bind_' + id, mode: 'blend', source: 'motion',
+      axes: [{ parameterId: id, keys: [-10, 0, 10] }], baseKeyIndex: 1, keyforms: { '0': 'rest', '1': 'rest', '2': 'rest' },
+    });
+  }
   const driven = seedBodyDrives(snapshot);
   driven.vtube = fixtureTracking(driven.parameters, { reverseX: false, reverseZ: true, movement: 'model' });
   const lift = driven.parameters.bindings.find(b => b.id === 'lift')!;
