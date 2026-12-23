@@ -45,13 +45,22 @@
               </button>
             </div>
             <p id="document-meta" class="muted"></p>
-            <button
-              id="refresh-project"
-              data-i18n="studio.update"
-              class="text-button"
-              data-i18n-title="studio.hintUpdate"
-              hidden
-            ></button>
+            <div class="document-actions">
+              <button
+                id="refresh-project"
+                data-i18n="studio.update"
+                class="text-button"
+                data-i18n-title="studio.hintUpdate"
+                hidden
+              ></button>
+              <button
+                id="export-project"
+                data-i18n="task.export"
+                class="text-button"
+                data-i18n-title="task.exportHint"
+                hidden
+              ></button>
+            </div>
             <p id="artifact-status" class="muted" hidden></p>
           </div>
         </section>
@@ -526,6 +535,7 @@
       <p id="project-status" class="muted" role="status"></p>
     </dialog>
     <dialog id="settings-dialog"></dialog>
+    <dialog id="cubism-export-dialog" aria-labelledby="cubism-export-title"></dialog>
     <dialog id="picker-dialog"></dialog>
     <dialog id="project-name-dialog">
       <form id="project-name-form">

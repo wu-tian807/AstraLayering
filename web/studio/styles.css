@@ -220,6 +220,12 @@ p {
 #document-meta {
   margin: 4px 0;
 }
+.document-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 2px;
+}
 .text-button {
   padding: 0;
   border: 0;
@@ -744,6 +750,61 @@ dialog select {
   border: 0;
   background: none;
   font-size: 20px;
+}
+#cubism-export-dialog {
+  width: min(480px, 92vw);
+}
+#cubism-export-dialog:modal {
+  overscroll-behavior: contain;
+}
+#cubism-export-dialog form {
+  display: block;
+}
+#cubism-export-dialog .modal-heading p {
+  margin: 6px 0 18px;
+  font-size: 12px;
+  color: var(--muted);
+}
+#cubism-export-title {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 600;
+}
+#cubism-export-dialog .cubism-export-fields {
+  display: grid;
+  gap: 12px;
+  padding: 0 0 18px;
+}
+#cubism-export-dialog .cubism-export-fields > label {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  font-size: 12px;
+}
+#cubism-export-dialog .cubism-export-status {
+  min-height: 1.5em;
+  margin: 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+#cubism-export-dialog .cubism-export-issues {
+  margin: 0;
+  padding-left: 1.25rem;
+  font-size: 12px;
+  line-height: 1.65;
+  color: #f4a4a4;
+}
+#cubism-export-dialog .modal-footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+#cubism-export-dialog .modal-footer .primary {
+  background: #414d6a;
+  border-color: #6b7da8;
+  color: #f3f6ff;
 }
 @media (max-width: 1150px) {
   main {

@@ -454,41 +454,12 @@ export async function createWorkbench({ settingsPath = join(root, '.web/settings
         }
         json({ directory: requestDir, tasks, sections: sectionIds, modelSections: modelSectionViews }); return;
       }
-      const taskSnapshot = path === '/api/task' || path === '/api/snapshot';
-      const cubismExport = path === '/api/export/cmo3' || path === '/api/export/cmo3/inspect';
-      if (taskSnapshot || cubismExport || path === '/artifact' || path === '/api/export') {
-        if (url.searchParams.get('dir') !== requestDir) { json({ error: '追踪目录已改变' }, 409); return; }
-        const name = url.searchParams.get('name') ?? '', directory = await task(name, requestDir);
-        if (taskSnapshot) { json(await snapshot(directory, name, requestDir, settings.knowledge)); return; }
-        if (cubismExport) {
-          const query = url.searchParams;
-          const options = { name, dir: requestDir, krita: settings.krita,
-            ...cubismChoices(query.get('format') ?? undefined, query.get('deformerMode') ?? undefined),
-            keepNativeRanges: query.get('keepNativeRanges') === '1' };
-          try {
-            if (path.endsWith('/inspect')) { json(await inspectCubism(options)); return; }
-            const result = await buildCubism(options);
-            const editor = options.format !== 'moc3', filename = name + (editor ? '.' + options.format : '-moc3.zip');
-            const shadows = new Set(result.report.diagnostics.filter(item => item.code === 'SHADOW_INDEPENDENT_SOURCES')
-              .map(item => item.objectId));
-            if (!editor && shadows.size) response.setHeader('X-Astra-Shadow-Review', String(shadows.size));
-            if (result.report.diagnostics.some(item => item.code === 'ICON_SKIPPED')) response.setHeader('X-Astra-Icon', 'skipped');
-            response.writeHead(200, {
-              'Content-Type': editor ? 'application/octet-stream' : 'application/zip', 'Content-Length': result.bytes.length,
-              'Cache-Control': 'no-store', 'Content-Disposition': "attachment; filename*=UTF-8''" + encodeURIComponent(filename),
-            });
-            response.end(result.bytes);
-          } catch (error) {
-            if (!(error instanceof CubismPolicyError)) throw error;
-            json({ error: error.message, report: error.report }, 422);
-          }
-          return;
-        }
-        if (path === '/api/export') {
+      const serveExport = async (kind: 'archive' | 'cmo3' | 'inspect', name: string, dir: string, query: URLSearchParams) => {
+        if (kind === 'archive') {
           const temporary = await mkdtemp(join(tmpdir(), 'live2d-download-'));
           const archive = join(temporary, name + '.zip');
           try {
-            await exportCompletedRun({ name, dir: requestDir, output: archive });
+            await exportCompletedRun({ name, dir, output: archive });
             response.writeHead(200, { 'Content-Type': 'application/zip', 'Content-Length': (await lstat(archive)).size,
               'Content-Disposition': "attachment; filename*=UTF-8''" + encodeURIComponent(name + '.zip') });
             await streamFile(archive, response);
@@ -497,6 +468,35 @@ export async function createWorkbench({ settingsPath = join(root, '.web/settings
           }
           return;
         }
+        const options = { name, dir, krita: settings.krita,
+          ...cubismChoices(query.get('format') ?? undefined, query.get('deformerMode') ?? undefined),
+          keepNativeRanges: query.get('keepNativeRanges') === '1' };
+        try {
+          if (kind === 'inspect') { json(await inspectCubism(options)); return; }
+          const result = await buildCubism(options);
+          const editor = options.format !== 'moc3', filename = name + (editor ? '.' + options.format : '-moc3.zip');
+          const shadows = new Set(result.report.diagnostics.filter(item => item.code === 'SHADOW_INDEPENDENT_SOURCES')
+            .map(item => item.objectId));
+          if (!editor && shadows.size) response.setHeader('X-Astra-Shadow-Review', String(shadows.size));
+          if (result.report.diagnostics.some(item => item.code === 'ICON_SKIPPED')) response.setHeader('X-Astra-Icon', 'skipped');
+          response.writeHead(200, {
+            'Content-Type': editor ? 'application/octet-stream' : 'application/zip', 'Content-Length': result.bytes.length,
+            'Cache-Control': 'no-store', 'Content-Disposition': "attachment; filename*=UTF-8''" + encodeURIComponent(filename),
+          });
+          response.end(result.bytes);
+        } catch (error) {
+          if (!(error instanceof CubismPolicyError)) throw error;
+          json({ error: error.message, report: error.report }, 422);
+        }
+      };
+      const taskSnapshot = path === '/api/task' || path === '/api/snapshot';
+      const cubismExport = path === '/api/export/cmo3' || path === '/api/export/cmo3/inspect';
+      if (taskSnapshot || cubismExport || path === '/artifact' || path === '/api/export') {
+        if (url.searchParams.get('dir') !== requestDir) { json({ error: '追踪目录已改变' }, 409); return; }
+        const name = url.searchParams.get('name') ?? '', directory = await task(name, requestDir);
+        if (taskSnapshot) { json(await snapshot(directory, name, requestDir, settings.knowledge)); return; }
+        if (cubismExport) { await serveExport(path.endsWith('/inspect') ? 'inspect' : 'cmo3', name, requestDir, url.searchParams); return; }
+        if (path === '/api/export') { await serveExport('archive', name, requestDir, url.searchParams); return; }
         const selected = url.searchParams.get('path') ?? '';
         if (!artifactExtensions.test(selected) || !visibleTaskFile(selected)) throw new Error('不支持该产物类型');
         const execution = url.searchParams.get('execution');
@@ -587,6 +587,12 @@ export async function createWorkbench({ settingsPath = join(root, '.web/settings
         const file = rigMaterials.texture(directory, url.searchParams.get('key') ?? '', url.searchParams.get('uuid') ?? '');
         response.writeHead(200, { 'Content-Type': 'image/png' });
         await streamFile(file, response);
+        return;
+      }
+      if (path === '/api/studio/export' || path === '/api/studio/export/cmo3' || path === '/api/studio/export/cmo3/inspect') {
+        const { name, dir } = await studioFolder(url.searchParams.get('folder') ?? '');
+        const kind = path === '/api/studio/export' ? 'archive' : path.endsWith('/inspect') ? 'inspect' : 'cmo3';
+        await serveExport(kind, name, dir, url.searchParams);
         return;
       }
       if (path === '/api/studio/project' || path === '/studio-artifact') {
