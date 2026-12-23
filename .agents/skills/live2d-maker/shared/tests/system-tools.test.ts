@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { AgentBlocked, blockerSink, readDecision, systemTurn } from '../agents/system-tools.ts';
 import { renderKnowledge } from '../knowledge.ts';
-import { renderImageTool, traceStep } from '../prompt-bindings.ts';
+import { traceStep } from '../prompt-bindings.ts';
 import { checkedTurn } from '../harness/checked-turn.ts';
 import { retryableAgentError } from '../agents/runtime.ts';
 import { createMcpBridge } from '../agents/mcp.ts';
@@ -150,17 +150,17 @@ console.log(JSON.stringify(${harness === 'claude'
     }
     const result = await traceStep({ executionId: 'e1', step: 'sample/step01', dir: 'sample/step01',
       state: 'running', baseCommit: 'a'.repeat(40), inputs: ['drawing.kra'], units: [] }, () => {
-      const template = '{uri:drawing.kra} {review_round} {image_generation_tool_name}';
-      input.prompt = renderImageTool(renderKnowledge(template, { review_round: '2' }, {
+      const template = '{uri:drawing.kra} {review_round}';
+      input.prompt = renderKnowledge(template, { review_round: '2' }, {
         source: join(root, 'phase.md'), knowledge: root, taskRoot: root,
         versions: { 'drawing.kra': { path: join(root, '.cache/source/drawing.kra'), commit: 'b'.repeat(40) } },
-      }), 'sample-tool');
+      });
       return run();
     });
     const metadata = JSON.parse(await readFile(join(result.logDirectory!, 'request.json'), 'utf8'));
     assert.equal(await readFile(join(result.logDirectory!, 'prompt.md'), 'utf8'), metadata.prompt);
     const entries = metadata.promptBindings.filter((b: any) => b.source === 'phase.md');
-    assert.deepEqual(entries.map((entry: any) => entry.value), [join(root, '.cache/source/drawing.kra'), '2', 'sample-tool']);
+    assert.deepEqual(entries.map((entry: any) => entry.value), [join(root, '.cache/source/drawing.kra'), '2']);
     assert.equal(entries[0].inputRevision, 'b'.repeat(40));
     assert.equal(entries[0].taskPath, 'drawing.kra');
     assert.equal(entries[0].access, 'read');

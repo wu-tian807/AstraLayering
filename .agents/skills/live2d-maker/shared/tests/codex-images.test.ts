@@ -250,7 +250,7 @@ test('Codex native image starts only after the effective app server confirms Cha
     const agent = new AgentDispatcher({ environment, codexPathOverride: server.executable, cwd: root });
     const session = agent.createSession();
     try {
-      const run = session.run({ step: 'clothing_preparation', name: 'image routed fixture', prompt: '工具：{image_generation_tool_name}' });
+      const run = session.run({ step: 'clothing_preparation', name: 'image routed fixture', prompt: '使用生图工具生成透明图' });
       if (allowed) await run;
       else await assert.rejects(run, /ChatGPT 账号登录/);
     } finally { await session.close(); }
@@ -258,10 +258,6 @@ test('Codex native image starts only after the effective app server confirms Cha
     assert.ok(calls.some(call => call.method === 'account/read'));
     const turn = calls.find(call => call.method === 'turn/start');
     assert.equal(!!turn, allowed);
-    if (turn) {
-      assert.match(turn.params.input[0].text, /image_gen\.imagegen/);
-      assert.doesNotMatch(turn.params.input[0].text, /\{image_generation_tool_name\}/);
-    }
   }
 });
 

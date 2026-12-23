@@ -8,7 +8,7 @@ import { agyImageDelivery, validatedNativePng } from '../agents/agy-images.ts';
 import { verifyAgySubscriptionLogin } from '../agents/cli.ts';
 import { preflightAgentSteps } from '../agents/preflight.ts';
 import { AgentDispatcher } from '../agents/dispatcher.ts';
-import { imageGenerationTool, imageGenerationToolName, validateImageSelection } from '../agents/images.ts';
+import { imageGenerationTool, validateImageSelection } from '../agents/images.ts';
 import { loadWorkflowEnvironment } from '../harness/environment.ts';
 
 async function fixture(t: TestContext) {
@@ -41,11 +41,8 @@ test('AGY subscription native image route requires matching harness and no paid 
   for (const step of ['part_outline', 'clothing_outline'] as const) {
     validateImageSelection(settings, step);
     assert.equal(imageGenerationTool(settings, step, root), undefined);
-    assert.match(imageGenerationToolName(settings, step), /invoke_subagent.*image-generator/);
   }
   const codex = loadWorkflowEnvironment({ part_outline_image_model: 'codex-native' }, root);
-  assert.equal(imageGenerationToolName(codex, 'part_outline'), '`image_gen.imagegen`');
-  assert.equal(imageGenerationToolName(loadWorkflowEnvironment({ part_outline_image_model: 'gemini-nano-banana-3' }, root), 'part_outline'), '`imagegen`');
   assert.throws(() => validateImageSelection(loadWorkflowEnvironment({ part_outline_image_model: 'agy-native' }, root), 'part_outline'), /Antigravity harness/);
   const invalidProvider = [
     { AGY_ADC_AUTH: 'true' },
@@ -107,7 +104,7 @@ test('native image handoff rejects outside, stale and mislabeled files, and is i
   assert.deepEqual(await readFile(saved[0]), png);
 });
 
-test('dispatcher resolves the tool-name variable and records the native AGY image through the CLI bridge', async t => {
+test('dispatcher records the native AGY image through the CLI bridge', async t => {
   const root = await fixture(t);
   const png = await sharp(Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="5" height="4"><rect width="3" height="2"/></svg>')).png().toBuffer();
   const executable = await executableFixture(root, 'agy', `const fs = require('node:fs');
@@ -117,7 +114,7 @@ if (process.argv.includes('login') && process.argv.includes('--status')) process
   let line = '';
   for await (const chunk of process.stdin) line += chunk;
   const text = JSON.parse(line).message.content[0].text;
-  if (!text.includes('invoke_subagent') || !text.includes('image-generator') || text.includes('{image_generation_tool_name}')) throw Error(text);
+  if (!text.includes('生图工具')) throw Error(text);
   const req = async (method, params) => (await (await fetch(process.env.LAYERING_MCP_URL, {
     method: 'POST', headers: { authorization: 'Bearer ' + process.env.LAYERING_MCP_TOKEN },
     body: JSON.stringify({ id: 1, method, params }),
@@ -140,7 +137,7 @@ if (process.argv.includes('login') && process.argv.includes('--status')) process
   const received: string[] = [];
   const agents = new AgentDispatcher({ cwd: root, environment: settings });
   const result = await agents.run({ step: 'part_outline', name: 'native fixture',
-    prompt: '工具：{image_generation_tool_name}',
+    prompt: '使用生图工具生成透明图',
     onImageSaved: async ({ savedPath }) => { received.push(savedPath); } });
   assert.equal(result.threadId, 'parent-id');
   assert.deepEqual(result.images.map(image => image.savedPath), received);

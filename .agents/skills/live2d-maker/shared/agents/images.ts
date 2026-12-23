@@ -20,14 +20,6 @@ function imageApi(settings: WorkflowEnvironment, step: AgentStep, provider: 'ope
     ? settings.vertexImageApi : settings.imageApis[provider];
 }
 
-export function imageGenerationToolName(settings: WorkflowEnvironment, step: AgentStep, harness = settings.stepModels[step].harness): string {
-  if (settings.stepImages[step] === 'agy-native') return '`invoke_subagent`（`image-generator`）';
-  if (harness === 'codex' && settings.stepImages[step] === 'codex-native') {
-    return '`image_gen.imagegen`';
-  }
-  return '`imagegen`';
-}
-
 export function validateImageSelection(settings: WorkflowEnvironment, step: AgentStep,
   agent: Pick<AgentModel, 'harness' | 'model'> = settings.stepModels[step], login?: NativeAuthKind): void {
   const { harness } = agent;

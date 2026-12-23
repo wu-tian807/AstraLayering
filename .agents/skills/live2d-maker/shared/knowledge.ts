@@ -44,8 +44,7 @@ export function renderKnowledge(template: string, values: KnowledgeValues, optio
     bindings.push({ token, value, ...extra });
     return value;
   };
-  const known = (match: string, name: string) => Object.hasOwn(values, name) ? bind(match, values[name])
-    : name === 'image_generation_tool_name' ? bind(match, match) : match;
+  const known = (match: string, name: string) => Object.hasOwn(values, name) ? bind(match, values[name]) : match;
   const rendered = template.replace(token, (match, prefix: string | undefined, path: string, name: string | undefined) => {
     if (name) return known(match, name);
     const relative = path.replace(variable, known);
