@@ -7,6 +7,7 @@
     <link rel="icon" type="image/svg+xml" href="./swallow.svg" />
     <link rel="stylesheet" href="./studio/styles.css" />
     <link rel="stylesheet" href="./language-menu.css" />
+    <link rel="stylesheet" href="./cubism-export-dialog.css" />
     <script type="importmap">
       {
         "imports": {
@@ -24,7 +25,10 @@
         <a href="./" data-i18n="studio.back"></a>
       </nav>
       <span class="workspace-name" data-i18n="studio.title"></span>
-      <span id="language-control"></span>
+      <div class="header-actions">
+        <button id="export-project" type="button" class="header-export" data-i18n="task.export" data-i18n-title="task.exportHint" hidden></button>
+        <span id="language-control"></span>
+      </div>
     </header>
     <main>
       <aside class="sources">
