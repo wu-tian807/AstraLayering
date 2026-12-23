@@ -7,11 +7,11 @@ import type { Bbox, KraLayerSnapshot, StepSnapshot } from '../shared/deformer/ty
 import { layerSemanticSegments } from '../shared/layer-names.ts';
 import { HEAD_ROLL_LIMIT } from '../shared/nine-axis-model.js';
 import { headModels, headRollStep } from '../shared/nine-axis.ts';
-import { headAngleDrivenTargets, isNeckSegments, isUpperNeckSegments, layerPaths } from '../shared/tools/rig-context.ts';
+import { headAngleDrivenTargets, isNeckSegments, layerPaths } from '../shared/tools/rig-context.ts';
 
-const HEAD_SEGMENTS = new Set(['face', 'head', 'hair', 'head_accessories', '头部', '脸', '脸部', '头发', '头饰']);
-const FACE_SEGMENTS = new Set(['face', 'head', '头部', '脸', '脸部']);
-const FACE_BASE_SEGMENTS = new Set(['face_base', 'head_base', 'face', '脸底']);
+const HEAD_SEGMENTS = new Set(['face', 'head', 'hair', 'head_accessories']);
+const FACE_SEGMENTS = new Set(['face', 'head']);
+const FACE_BASE_SEGMENTS = new Set(['face_base', 'head_base', 'face']);
 const HEAD_XY_PARAMS = new Set<string>([POSE_AXES.head.X.id, POSE_AXES.head.Y.id]);
 
 function unionBox(layers: readonly KraLayerSnapshot[]): Bbox | undefined {
@@ -30,7 +30,6 @@ export function withHeadRoll(base: StepSnapshot): StepSnapshot {
   const paths = layerPaths(base);
   const paint = base.layers.filter(layer => layer.nodeType === 'paintlayer' && layer.bbox);
   const segmentsByUuid = new Map(paint.map(layer => [layer.uuid, layerSemanticSegments(paths.get(layer.uuid)!, { characterOnly: true })]));
-  const upperLayers = paint.filter(layer => isUpperNeckSegments(segmentsByUuid.get(layer.uuid)!));
   const neckLayers = paint.filter(layer => isNeckSegments(segmentsByUuid.get(layer.uuid)!));
 
   const id = 'HeadRoll', source = 'head-z', parameterId = POSE_AXES.head.Z.id;
@@ -56,11 +55,9 @@ export function withHeadRoll(base: StepSnapshot): StepSnapshot {
   if (!roots.size && !Object.values(parents).includes(id)) throw Error('头部 Z 轴缺少可旋转的头部图层');
 
   let pivot: [number, number];
-  const upperBox = unionBox(upperLayers);
-  const neckBox = unionBox(neckLayers);
-  if (upperBox) {
-    pivot = [(upperBox[0] + upperBox[2]) / 2, upperBox[3]];
-  } else if (neckBox) {
+  const neckBaseLayers = neckLayers.filter(layer => segmentsByUuid.get(layer.uuid)!.at(-1) === 'neck_base');
+  const neckBox = unionBox(neckBaseLayers) ?? unionBox(neckLayers);
+  if (neckBox) {
     pivot = [(neckBox[0] + neckBox[2]) / 2, neckBox[1]];
   } else {
     // Neckless characters (e.g. chibi, plushie, penguin, slime): pivot at the

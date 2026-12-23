@@ -152,19 +152,20 @@ test('withHeadRoll supports neckless characters and custom non-standard head lay
   assert.deepEqual(readCrop(rolled, 'head'), [308, 108, 692, 592]);
 });
 
-test('withHeadRoll pivots at bottom of neck/upper when upper neck exists', () => {
-  const upperNeck = uuid(1), lowerNeck = uuid(2), face = uuid(3);
+test('withHeadRoll prefers neck_base top-center pivot and keeps neck accessories off HeadRoll', () => {
+  const neckBase = uuid(1), necklace = uuid(2), face = uuid(3);
   const layers: KraLayerSnapshot[] = [
-    layer(0, upperNeck, '09 neck/upper', 'paintlayer', null, [460, 580, 540, 650]),
-    layer(1, lowerNeck, '08 neck/lower', 'paintlayer', null, [450, 640, 550, 740]),
+    layer(0, neckBase, '08 neck/neck_base', 'paintlayer', null, [460, 600, 540, 720]),
+    layer(1, necklace, '09 neck/necklace', 'paintlayer', null, [430, 640, 570, 800]),
     layer(2, face, '21 face/face_base', 'paintlayer', null, [300, 200, 700, 600]),
   ];
   const rolled = withHeadRoll(baseSnapshot(layers));
   const headRoll = rolled.deformers.deformers.find(d => d.id === 'HeadRoll');
   assert.ok(headRoll && headRoll.kind === 'rotation');
-  assert.deepEqual(headRoll.pivot, [500, 650]);
+  assert.deepEqual(headRoll.pivot, [500, 600]);
   assert.equal(rolled.deformers.parents?.[face], 'HeadRoll');
-  assert.equal(rolled.deformers.parents?.[upperNeck], undefined);
+  assert.equal(rolled.deformers.parents?.[neckBase], undefined);
+  assert.equal(rolled.deformers.parents?.[necklace], undefined);
 });
 
 test('withHeadRoll throws when no rotatable head layers exist', () => {

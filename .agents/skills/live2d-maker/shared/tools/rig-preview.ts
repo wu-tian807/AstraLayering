@@ -113,14 +113,14 @@ export function readCrop(snapshot: StepSnapshot, crop: Crop = 'full'): Bbox {
   if (crop === 'half') return [0, 0, width, height / 2];
   if (crop !== 'head') throw Error('Unknown crop: ' + crop);
   const paths = layerPaths(snapshot);
-  const headPaths = [...paths.values()].filter(path => /(?:^|\/)(?:head|face|头部|脸部)$/i.test(path));
+  const headPaths = [...paths.values()].filter(path => /(?:^|\/)(?:head|face)$/i.test(path));
   let head = snapshot.layers.filter(l => {
     if (l.nodeType !== 'paintlayer' || !l.bbox) return false;
     const path = paths.get(l.uuid)!;
     const segs = layerSemanticSegments(path, { characterOnly: true });
     if (isNeckSegments(segs)) return false;
     if (headPaths.some(prefix => matchesPath(path, prefix))) return true;
-    return segs.some(seg => seg === 'head' || seg === 'face' || seg === '头部' || seg === '脸' || seg === '脸部');
+    return segs.some(seg => seg === 'head' || seg === 'face');
   });
   if (!head.length) {
     const driven = headAngleDrivenTargets(snapshot);

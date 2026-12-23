@@ -137,21 +137,10 @@ export function matchesPath(path: string, prefix: string) {
   return path === base || path.startsWith(base + '/');
 }
 
-const NECK_SEGMENTS = new Set(['neck', '脖子', '颈', '颈部']);
 const HEAD_ANGLE_PARAMS = new Set<string>([POSE_AXES.head.X.id, POSE_AXES.head.Y.id, POSE_AXES.head.Z.id]);
 
-export function isUpperNeckSegments(segments: readonly string[]): boolean {
-  const last = segments.at(-1);
-  if (!last) return false;
-  if (last === 'neck_upper' || last === 'upper_neck') return true;
-  return last === 'upper' && segments.length >= 2 && NECK_SEGMENTS.has(segments[segments.length - 2]);
-}
-
 export function isNeckSegments(segments: readonly string[]): boolean {
-  if (isUpperNeckSegments(segments)) return true;
-  if (segments.some(seg => NECK_SEGMENTS.has(seg))) return true;
-  const last = segments.at(-1) ?? '';
-  return last.startsWith('neck_') || last.endsWith('_neck');
+  return segments.includes('neck') || segments.at(-1) === 'neck_base';
 }
 
 export function headAngleDrivenTargets(snapshot: StepSnapshot, parameterIds: ReadonlySet<string> = HEAD_ANGLE_PARAMS) {
