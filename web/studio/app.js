@@ -18,6 +18,7 @@ import { buildDriveGraph } from './drive-graph.js';
 import { CameraFocus, artworkFullBodyRect, artworkHalfBodyRect } from './camera-focus.js';
 import { validateVTube } from './deformer/index.js';
 import { createSettings } from '../settings-dialog.js';
+import { openCubismExport } from '../cubism-export-dialog.js';
 import { pickServerPath } from '../server-picker.js';
 import {
   defaults,
@@ -463,7 +464,7 @@ function sync(labelsOnly = false) {
     el.setAttribute('aria-pressed', String(view === state.view));
   }
   cameraFocus.syncButtons();
-  $("#refresh-project").disabled = $("#retry-project").disabled =
+  $("#refresh-project").disabled = $("#export-project").disabled = $("#retry-project").disabled =
     state.busy || state.layerBusy;
   for (const el of document.querySelectorAll('#open-task, [data-open-task], #project-base-choose, #project-base-reset'))
     el.disabled = state.busy || state.layerBusy;
@@ -964,6 +965,8 @@ function showSource(labelsOnly = false) {
     : t('controls.noFile');
   $("#refresh-project").hidden = !source?.project;
   $("#refresh-project").disabled = state.busy || state.layerBusy;
+  $("#export-project").hidden = !source?.project?.canExport;
+  $("#export-project").disabled = state.busy || state.layerBusy;
   for (const k of ["normal", "depth"]) {
     const artifact = source?.docId && discovery.session?.docId === source.docId && discovery.session.artifacts.get(k);
     $("#" + k + "-status").textContent = ['error', 'stale'].includes(artifact?.status)
@@ -1410,6 +1413,16 @@ for (const el of document.querySelectorAll('#open-task, [data-open-task]')) el.o
 $('#project-base-choose').onclick = () => void chooseProjectBase();
 $('#project-base-reset').onclick = () => { setProjectBase(''); void chooseProject(); };
 $("#retry-project").onclick = $("#refresh-project").onclick = () => void discovery.refresh();
+$("#export-project").onclick = () => {
+  const project = state.source?.project;
+  if (!project?.canExport) return;
+  openCubismExport(
+    new URLSearchParams({ folder: project.folder }),
+    project.name,
+    toast,
+    { archive: './api/studio/export', cmo3: './api/studio/export/cmo3', inspect: './api/studio/export/cmo3/inspect' },
+  );
+};
 for (const button of document.querySelectorAll('[data-workspace]')) button.onclick = () => {
   const workspace = button.dataset.workspace;
   if (workspace === state.workspace || state.busy || state.layerBusy) return;

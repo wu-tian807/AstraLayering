@@ -308,7 +308,7 @@ const recoverySteps=(targets,action)=>targets.filter(target=>stepNeedsRecovery(t
 const stepLabel=target=>`${stages[target.index].name} ${target.id}`;
 function stepToolbar() {
  if(!state.name)return '';
- const exportButton=data.canExport?`<a class="button" data-export href="./api/export?${taskParams()}" title="${tHtml('task.exportHint')}">${tHtml('task.export')}</a><button type="button" class="button" data-cubism-export>${tHtml('task.cubism')}</button>`:'';
+ const exportButton=data.canExport?`<button type="button" class="button" data-cubism-export title="${tHtml('task.exportHint')}">${tHtml('task.export')}</button>`:'';
  if(data.run?.archive)return `<div class="step-toolbar" role="group" aria-label="${tHtml('task.export')}">${exportButton}</div>`;
  const targets=stepTargets(),busy=data.runnerAlive||data.lockHeld;
  if(busy)return `<div class="step-toolbar" role="group" aria-label="${tHtml('task.controls')}"><button class="button" data-action="stop" title="${data.canStop?tHtml('task.stopHint'):tHtml('task.cannotStop')}" ${data.canStop?'':'disabled'}>${icon('stop')}${tHtml('task.stop')}</button></div>`;

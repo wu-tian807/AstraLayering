@@ -6,6 +6,8 @@ import { cacheFileRevisions } from '../.agents/skills/live2d-maker/shadow/previe
 import { studioArtifacts } from '../.agents/skills/live2d-maker/shared/studio-artifacts.ts';
 import { requireCurrentLayout } from '../.agents/skills/live2d-maker/workflow/layout.ts';
 import { readExecution } from '../.agents/skills/live2d-maker/workflow/executions.ts';
+import { exportableRun } from '../.agents/skills/live2d-maker/workflow/export.ts';
+import { observeRun } from '../.agents/skills/live2d-maker/workflow/state.ts';
 import { normalDepthDirectory, shadowArtifacts } from '../.agents/skills/live2d-maker/shared/shadow.ts';
 import { inspectDraftPreview } from '../.agents/skills/live2d-maker/shadow/preview.ts';
 import { STEP_FILES } from '../.agents/skills/live2d-maker/shared/deformer/snapshot.js';
@@ -117,6 +119,8 @@ export async function studioProject(
     return execution;
   };
   const [mask, maps] = await Promise.all([version('shadow/step01_mask'), version(normalDepthDirectory)]);
+  const activity = run ? await observeRun(directory, run) : undefined;
+  const canExport = !!run && !activity?.runnerAlive && !activity?.lockHeld && !!await exportableRun(directory, run);
   const maskStale = !!mask && mask.sources?.[assembly] !== source;
   const mapsStale = !!maps && maps.sources?.[assembly] !== source;
   const paths = {
@@ -242,6 +246,7 @@ export async function studioProject(
   return {
     name,
     dir,
+    canExport,
     files: describeFiles(files),
     baseFiles: describeFiles(baseFiles),
     rig: describe(rig),

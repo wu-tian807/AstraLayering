@@ -1,8 +1,20 @@
 import { t, setText, translateElements } from './i18n.js';
 
-export function openCubismExport(task, name, notify) {
-  const dialog = document.querySelector('#cubism-export-dialog');
-  dialog.innerHTML = `<div class="modal-heading"><div><h1 id="cubism-export-title" data-i18n="task.cubism"></h1>
+const defaultEndpoints = {
+  archive: './api/export',
+  cmo3: './api/export/cmo3',
+  inspect: './api/export/cmo3/inspect',
+};
+
+export function openCubismExport(task, name, notify, endpoints = defaultEndpoints) {
+  let dialog = document.querySelector('#cubism-export-dialog');
+  if (!dialog) {
+    dialog = document.createElement('dialog');
+    dialog.id = 'cubism-export-dialog';
+    dialog.setAttribute('aria-labelledby', 'cubism-export-title');
+    document.body.append(dialog);
+  }
+  dialog.innerHTML = `<div class="modal-heading"><div><h1 id="cubism-export-title" data-i18n="task.export"></h1>
     <p data-i18n="modelExport.hint"></p></div></div>
     <form method="dialog">
       <div class="cubism-export-fields">
@@ -11,18 +23,18 @@ export function openCubismExport(task, name, notify) {
             <option value="cmo3" data-i18n="modelExport.cmo3"></option>
             <option value="moc3" data-i18n="modelExport.moc3"></option>
             <option value="zipzi" data-i18n="modelExport.zipzi"></option>
+            <option value="archive" data-i18n="modelExport.archive"></option>
           </select>
         </label>
-        <label class="field-label"><b data-i18n="modelExport.deformers"></b>
+        <label class="field-label" data-deformer-field><b data-i18n="modelExport.deformers"></b>
           <select name="mode"><option value="hybrid" data-i18n="modelExport.hybrid"></option><option value="bake" data-i18n="modelExport.bake"></option><option value="fit" data-i18n="modelExport.fit"></option></select>
         </label>
-        <label><input type="checkbox" name="nativeRanges"> <b data-i18n="modelExport.keepRanges"></b></label>
         <p class="cubism-export-status" role="status"></p>
         <ul class="cubism-export-issues" hidden></ul>
       </div>
       <div class="modal-footer">
         <button type="submit" value="cancel" class="button" data-i18n="modelExport.close"></button>
-        <button type="button" data-check class="primary" data-i18n="modelExport.check"></button>
+        <button type="button" data-check class="primary" data-i18n="modelExport.export"></button>
       </div>
     </form>`;
   translateElements(dialog);
@@ -30,62 +42,79 @@ export function openCubismExport(task, name, notify) {
   const action = form.querySelector('[data-check]');
   const status = form.querySelector('[role=status]');
   const issues = form.querySelector('ul');
-  const { format, mode, nativeRanges } = form.elements;
-  let report;
+  const modeField = form.querySelector('[data-deformer-field]');
+  const { format, mode } = form.elements;
   const controller = new AbortController();
   dialog.addEventListener('close', () => controller.abort(), { once: true });
 
-  function showReport(value) {
-    report = value;
-    issues.replaceChildren(...value.diagnostics.filter(issue => issue.severity !== 'info').map(issue => {
+  const syncFields = () => {
+    modeField.hidden = format.value === 'archive';
+  };
+  syncFields();
+
+  function showBlocked(value) {
+    const blockers = value.diagnostics.filter(issue => issue.severity === 'blocker');
+    const items = blockers.length ? blockers : value.diagnostics.filter(issue => issue.severity !== 'info');
+    issues.replaceChildren(...items.map(issue => {
       const row = document.createElement('li');
       row.textContent = issue.message;
       return row;
     }));
     issues.hidden = !issues.childElementCount;
-    setText(status, value.hasBlocker ? 'modelExport.blocked' : 'modelExport.ok');
-    setText(action, value.hasBlocker ? 'modelExport.retry' : 'modelExport.download');
+    setText(status, 'modelExport.blocked');
+    setText(action, 'modelExport.retry');
   }
 
   form.addEventListener('change', () => {
-    report = undefined;
+    syncFields();
     issues.hidden = true;
     setText(status, null);
-    setText(action, 'modelExport.check');
+    setText(action, 'modelExport.export');
   });
 
   action.onclick = async () => {
-    const downloading = report && !report.hasBlocker;
     const query = new URLSearchParams(task);
-    query.set('format', format.value);
-    query.set('deformerMode', mode.value);
-    if (nativeRanges.checked) query.set('keepNativeRanges', '1');
-    const controls = [action, format, mode, nativeRanges];
+    const isArchive = format.value === 'archive';
+    if (!isArchive) {
+      query.set('format', format.value);
+      query.set('deformerMode', mode.value);
+    }
+    const controls = [action, format, mode];
     controls.forEach(control => { control.disabled = true; });
-    setText(status, downloading ? 'modelExport.exporting' : 'modelExport.checking');
+    issues.hidden = true;
     try {
-      const urlPath = `./api/export/cmo3${downloading ? '' : '/inspect'}?${query}`;
-      const response = await fetch(urlPath, { signal: controller.signal, cache: 'no-store' });
-      if (!downloading || !response.ok) {
+      if (!isArchive) {
+        setText(status, 'modelExport.checking');
+        const inspectResponse = await fetch(`${endpoints.inspect}?${query}`, { signal: controller.signal, cache: 'no-store' });
+        const inspectValue = await inspectResponse.json().catch(() => ({}));
+        if (!inspectResponse.ok) {
+          if (inspectResponse.status === 422 && inspectValue.report) { showBlocked(inspectValue.report); return; }
+          throw Error(inspectValue.error ?? t('modelExport.error'));
+        }
+        if (inspectValue.hasBlocker) { showBlocked(inspectValue); return; }
+      }
+
+      setText(status, 'modelExport.exporting');
+      const target = isArchive ? endpoints.archive : endpoints.cmo3;
+      const response = await fetch(`${target}?${query}`, { signal: controller.signal, cache: 'no-store' });
+      if (!response.ok) {
         const value = await response.json().catch(() => ({}));
-        if (response.ok || response.status === 422 && value.report) showReport(value.report ?? value);
-        else throw Error(value.error ?? t('modelExport.error'));
-        return;
+        if (response.status === 422 && value.report) { showBlocked(value.report); return; }
+        throw Error(value.error ?? t('modelExport.error'));
       }
       const url = URL.createObjectURL(await response.blob());
       const link = document.createElement('a');
       link.href = url;
-      link.download = name + (format.value === 'moc3' ? '-moc3.zip' : '.' + format.value);
+      link.download = name + (isArchive ? '.zip' : format.value === 'moc3' ? '-moc3.zip' : '.' + format.value);
       link.click();
       setTimeout(() => URL.revokeObjectURL(url), 30_000);
       dialog.close();
-      const notes = [t('modelExport.complete')];
-      if (response.headers.get('X-Astra-Icon') === 'skipped') notes.push(t('modelExport.skipped'));
-      const shadows = Number(response.headers.get('X-Astra-Shadow-Review'));
-      if (shadows) notes.push(t('modelExport.shadows', { count: shadows }));
-      notify(notes.join(' '));
+      notify(t('modelExport.complete'));
     } catch (error) {
-      if (!controller.signal.aborted) setText(status, null, error.message);
+      if (!controller.signal.aborted) {
+        setText(status, null, error.message);
+        setText(action, 'modelExport.retry');
+      }
     } finally {
       controls.forEach(control => { control.disabled = false; });
     }

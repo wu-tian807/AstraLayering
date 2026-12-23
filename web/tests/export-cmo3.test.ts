@@ -47,17 +47,35 @@ test('Zipzi uses the task preflight and downloads a single editable file', async
   const dialog = page.locator('#cubism-export-dialog');
   const format = dialog.locator('select[name=format]');
   assert.deepEqual(await format.locator('option').evaluateAll(items => items.map(item => item.getAttribute('value'))),
-    ['cmo3', 'moc3', 'zipzi']);
+    ['cmo3', 'moc3', 'zipzi', 'archive']);
+  await format.selectOption('archive');
+  assert.equal(await dialog.locator('[data-deformer-field]').isHidden(), true);
   await format.selectOption('zipzi');
+  assert.equal(await dialog.locator('[data-deformer-field]').isHidden(), false);
   const action = dialog.locator('[data-check]');
+  // Only the material pass needs Krita. Stub it to exercise the single-click preflight + download.
+  await page.route('**/api/export/cmo3?*', route => route.fulfill({ body: Buffer.from('fixture') }));
   const inspected = page.waitForResponse('**/api/export/cmo3/inspect?*');
+  const download = page.waitForEvent('download');
   await action.click();
   const response = await inspected;
   assert.equal(new URL(response.url()).searchParams.get('format'), 'zipzi');
   assert.equal((await response.json()).ok, true);
-  // Only the material pass needs Krita. Stub it to exercise the browser download.
-  await page.route('**/api/export/cmo3?*', route => route.fulfill({ body: Buffer.from('fixture') }));
-  const download = page.waitForEvent('download');
-  await action.click();
   assert.equal((await download).suggestedFilename(), fixture.name + '.zipzi');
+});
+
+test('Studio export endpoints serve deliverables archive and preflight by folder', async t => {
+  const xml = `<DOC><IMAGE width="8" height="8"><layers><layer uuid="${randomUUID()}"
+    name="Sample" nodetype="paintlayer" visible="1" opacity="255" compositeop="normal"/></layers></IMAGE></DOC>`;
+  const fixture = await exportFixture(t, zipSync({ 'maindoc.xml': strToU8(xml) }));
+  const { url } = await startWorkbench(t, { defaultDir: fixture.dir, settingsPath: join(fixture.base, 'settings.json') });
+  const folder = join(fixture.dir, fixture.name);
+  const project = await (await fetch(`${url}/api/studio/project?${new URLSearchParams({ folder })}`)).json();
+  assert.equal(project.canExport, true);
+  const inspect = await fetch(`${url}/api/studio/export/cmo3/inspect?${new URLSearchParams({ folder, format: 'zipzi' })}`);
+  assert.equal(inspect.status, 200);
+  assert.equal((await inspect.json()).ok, true);
+  const archive = await fetch(`${url}/api/studio/export?${new URLSearchParams({ folder })}`);
+  assert.equal(archive.status, 200);
+  assert.equal(archive.headers.get('content-type'), 'application/zip');
 });
