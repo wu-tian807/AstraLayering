@@ -1,9 +1,15 @@
+import { t, bindLabel, setText, parameterName } from '../i18n.js';
 import { POSE_AXES } from '../parameter-catalog.js';
 import { validateVTube } from './deformer/index.js';
 
 function element(tag, text, className) {
   const node = document.createElement(tag);
-  if (text !== undefined) node.textContent = text;
+  if (typeof text === 'function') {
+    // Keep the text node separate from any input nested in this label.
+    const caption = document.createTextNode('');
+    node.append(caption);
+    bindLabel(node, () => { caption.data = text(); });
+  } else if (text !== undefined) node.textContent = text;
   if (className) node.className = className;
   return node;
 }
@@ -31,7 +37,7 @@ function routeEditor(setting, onEdit, shortcuts, byId) {
     const input = element('input');
     input.dataset.field = key;
     input.type = type;
-    input.setAttribute('aria-label', `${target} ${label}`);
+    bindLabel(input, () => input.setAttribute('aria-label', `${target} ${label()}`));
     if (type === 'checkbox') input.checked = !!setting[key];
     else {
       input.step = 'any';
@@ -49,10 +55,10 @@ function routeEditor(setting, onEdit, shortcuts, byId) {
     try {
       validateVTube({ ParameterSettings: [candidate] });
     } catch {
-      error.textContent = '请填有效数值，输入端点需不同，平滑度需非负。';
+      setText(error, 'vtuberPanel.invalid');
       return;
     }
-    error.textContent = '';
+    setText(error, null);
     Object.assign(setting, candidate);
     syncDirection();
     onEdit();
@@ -62,7 +68,7 @@ function routeEditor(setting, onEdit, shortcuts, byId) {
     [a.value, b.value] = [b.value, a.value];
     apply();
   };
-  const reverse = button('反向', reverseOutput);
+  const reverse = button(() => t('vtuberPanel.reverse'), reverseOutput);
   const axis = ['X', 'Z'].find(key => {
     if (setting.Input !== 'FaceAngle' + key) return false;
     const id = POSE_AXES.body[key].id;
@@ -73,28 +79,33 @@ function routeEditor(setting, onEdit, shortcuts, byId) {
     if (!shortcut) return;
     const reversed = reversedMapping(setting);
     shortcut.disabled = setting.OutputRangeLower === setting.OutputRangeUpper;
-    shortcut.textContent = '身体 ' + axis + (shortcut.disabled ? ' 固定' : reversed ? ' 反绑' : ' 正绑');
+    shortcut.textContent = t('vtuberPanel.body') + axis + (shortcut.disabled ? t('vtuberPanel.fixed') : reversed ? t('vtuberPanel.reversed') : t('vtuberPanel.direct'));
     shortcut.setAttribute('aria-pressed', String(reversed));
   }
   if (shortcut) {
     shortcut.id = 'rig-body-' + axis.toLowerCase() + '-flip';
-    shortcut.title = setting.Input + ' → ' + target + '，点击交换输出端点';
+    bindLabel(shortcut, () => {
+      shortcut.title = setting.Input + ' → ' + target + t('vtuberPanel.swapHint');
+      syncDirection();
+    });
     shortcuts.append(shortcut);
-    syncDirection();
   }
-  reverse.title = '交换输出区间的两个端点';
+  reverse.dataset.i18nTitle = 'vtuberPanel.swap';
+  reverse.title = t(reverse.dataset.i18nTitle);
   const heading = element('div', undefined, 'panel-heading');
-  heading.append(element('strong', target), reverse);
+  const name = element('strong', () => parameterName(byId.get(target)?.spec ?? { id: target }));
+  name.title = target;
+  heading.append(name, reverse);
   row.append(heading);
-  for (const [prefix, title] of [['Input', '输入'], ['Output', '输出']]) {
+  for (const [prefix, title] of [['Input', () => t('vtuberPanel.input')], ['Output', () => t('vtuberPanel.output')]]) {
     const line = element('div', undefined, 'vtuber-values');
-    line.append(element('span', title), field(prefix + 'RangeLower', title + '起点'), field(prefix + 'RangeUpper', title + '终点'));
+    line.append(element('span', title), field(prefix + 'RangeLower', () => title() + t('vtuberPanel.start')), field(prefix + 'RangeUpper', () => title() + t('vtuberPanel.end')));
     row.append(line);
   }
-  const smoothing = element('label', '平滑', 'vtuber-values');
-  smoothing.append(field('Smoothing', '平滑度'));
+  const smoothing = element('label', () => t('vtuberPanel.smooth'), 'vtuber-values');
+  smoothing.append(field('Smoothing', () => t('vtuberPanel.smoothing')));
   const flags = element('div', undefined, 'vtuber-flags');
-  for (const [key, label] of [['ClampInput', '输入限幅'], ['ClampOutput', '输出限幅']]) {
+  for (const [key, label] of [['ClampInput', () => t('vtuberPanel.clampInput')], ['ClampOutput', () => t('vtuberPanel.clampOutput')]]) {
     const flag = element('label', label, 'toggle');
     flag.prepend(field(key, label, 'checkbox'));
     flags.append(flag);
@@ -113,7 +124,7 @@ function positionMovementEditor(positionMovement, vtubeDoc, openSignals, onPosit
     if (section.open) openSignals.add('ModelPositionMovement');
     else openSignals.delete('ModelPositionMovement');
   });
-  section.append(element('summary', '宿主位置移动（ModelPositionMovement）'));
+  section.append(element('summary', () => t('vtuberPanel.movement')));
   const row = element('div', undefined, 'vtuber-route');
   row.dataset.target = 'ModelPositionMovement';
   const fields = {};
@@ -123,7 +134,7 @@ function positionMovementEditor(positionMovement, vtubeDoc, openSignals, onPosit
     const input = element('input');
     input.dataset.field = key;
     input.type = type;
-    input.setAttribute('aria-label', `宿主位置移动 ${label}`);
+    bindLabel(input, () => input.setAttribute('aria-label', t('vtuberPanel.movementLabel', { label: label() })));
     if (type === 'checkbox') input.checked = !!positionMovement[key];
     else {
       input.step = 'any';
@@ -141,21 +152,21 @@ function positionMovementEditor(positionMovement, vtubeDoc, openSignals, onPosit
     const invalidNum = ['X', 'Y', 'Z'].some(k => !Number.isFinite(candidate[k]));
     const invalidSmooth = ['SmoothingX', 'SmoothingY', 'SmoothingZ'].some(k => !Number.isFinite(candidate[k]) || candidate[k] < 0);
     if (invalidNum || invalidSmooth) {
-      error.textContent = '请填有效数值，平滑度需非负。';
+      setText(error, 'vtuberPanel.numbers');
       return;
     }
-    error.textContent = '';
+    setText(error, null);
     vtubeDoc.ModelPositionMovement = candidate;
     onPositionEdit();
   };
-  const enable = element('label', '启用整模位置移动', 'toggle');
-  enable.prepend(field('Use', '启用', 'checkbox'));
+  const enable = element('label', () => t('vtuberPanel.enable'), 'toggle');
+  enable.prepend(field('Use', () => t('vtuberPanel.on'), 'checkbox'));
   const flags = element('div', undefined, 'vtuber-flags');
   flags.append(enable);
   row.append(flags);
   for (const axis of ['X', 'Y', 'Z']) {
     const line = element('div', undefined, 'vtuber-values');
-    line.append(element('span', axis), field(axis, `${axis} 灵敏度`), field('Smoothing' + axis, `${axis} 平滑`));
+    line.append(element('span', axis), field(axis, () => t('vtuberPanel.sensitivity', { axis })), field('Smoothing' + axis, () => t('vtuberPanel.axisSmooth', { axis })));
     row.append(line);
   }
   row.append(error);
@@ -164,10 +175,10 @@ function positionMovementEditor(positionMovement, vtubeDoc, openSignals, onPosit
   return section;
 }
 
-export function vtuberEditor({ byId, signals, inactive, positionMovement }, openSignals, onEdit, vtubeDoc = null, onPositionEdit = null) {
+export function vtuberEditor({ byId, outputs, signals, inactive, positionMovement }, openSignals, onEdit, vtubeDoc = null, onPositionEdit = null) {
   const panel = element('section', undefined, 'vtuber-editor');
   if (signals.size || positionMovement?.Use) {
-    panel.append(element('p', '在「模型参数 → 面捕信号」中调试这些映射。九轴预设和模型参数直绑独立生效。刷新或换快照后还原。', 'muted'));
+    panel.append(element('p', () => t('vtuberPanel.hint'), 'muted'));
   }
   const shortcuts = element('div', undefined, 'rig-mouse-actions');
   shortcuts.id = 'rig-body-flips';
@@ -181,7 +192,7 @@ export function vtuberEditor({ byId, signals, inactive, positionMovement }, open
       if (signal.open) openSignals.add(input);
       else openSignals.delete(input);
     });
-    signal.append(element('summary', `${input}（${settings.length}）`));
+    signal.append(element('summary', () => t('catalog.group', { label: input, size: settings.length })));
     for (const setting of settings) signal.append(routeEditor(setting, () => onEdit(input), shortcuts, byId));
     panel.append(signal);
   }
@@ -191,9 +202,10 @@ export function vtuberEditor({ byId, signals, inactive, positionMovement }, open
   if (shortcuts.childElementCount) panel.prepend(shortcuts);
   if (inactive.length) {
     const list = element('details', undefined, 'rig-category');
-    list.append(element('summary', `失效映射（${inactive.length}）`));
-    for (const { input, target, reason } of inactive) {
-      list.append(element('div', `${input} → ${target}（${reason}）`, 'rig-mapping inactive'));
+    list.append(element('summary', () => t('vtuberPanel.inactive', { inactive: inactive.length })));
+    for (const { input, target } of inactive) {
+      const reason = !byId.has(target) ? 'missing' : outputs.has(target) ? 'outputs' : 'locked';
+      list.append(element('div', () => `${input} → ${target} (${t('catalog.' + reason)})`, 'rig-mapping inactive'));
     }
     panel.append(list);
   }

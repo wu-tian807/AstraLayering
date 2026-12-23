@@ -3,7 +3,7 @@
 importScripts("../vendor/fflate.js", "../vendor/ag-psd.js");
 agPsd.initializeCanvas(
   () => {
-    throw Error("此 PSD 需要兼容模式合成图");
+    throw Error('documentWorker.compatibility');
   },
   (width, height) => ({
     width,
@@ -14,7 +14,7 @@ agPsd.initializeCanvas(
 const text = new TextDecoder();
 function dimensions(width, height) {
   if (!width || !height || width * height > 64_000_000)
-    throw Error("画布超过 6400 万像素，未缩小原图");
+    throw Error('documentWorker.canvas');
 }
 function iccProfile(bytes) {
   // PSD image resource 1039. Preserve it in PNG iCCP so the browser performs
@@ -30,7 +30,7 @@ function iccProfile(bytes) {
     p += 6 + Math.ceil((n + 1) / 2) * 2;
     const length = v.getUint32(p);
     p += 4;
-    if (p + length > end) throw Error("PSD 色彩资源损坏");
+    if (p + length > end) throw Error('documentWorker.color');
     if (id === 1039) return bytes.slice(p, p + length);
     p += length + (length % 2);
   }
@@ -95,12 +95,12 @@ self.onmessage = ({ data: { bytes: buffer, name } }) => {
             selected &&
             f.originalSize > (f.name.endsWith(".xml") ? 4_000_000 : 280_000_000)
           )
-            throw Error("KRA 合成图或目录过大");
+            throw Error('documentWorker.large');
           return selected;
         },
       });
       if (!files["mergedimage.png"] || !files["maindoc.xml"])
-        throw Error("KRA 缺少已保存的合成图或图层目录");
+        throw Error('documentWorker.missing');
       const merged = files["mergedimage.png"],
         m = new DataView(merged.buffer, merged.byteOffset, merged.byteLength);
       dimensions(m.getUint32(16), m.getUint32(20));
@@ -112,10 +112,10 @@ self.onmessage = ({ data: { bytes: buffer, name } }) => {
       });
     } else if (/\.psd$/i.test(name)) {
       if (text.decode(bytes.subarray(0, 4)) !== "8BPS" || v.getUint16(4) !== 1)
-        throw Error("请选择有效的 PSD 文件");
+        throw Error('documentWorker.invalid');
       dimensions(v.getUint32(18), v.getUint32(14));
       if (v.getUint16(22) !== 8 || ![1, 3].includes(v.getUint16(24)))
-        throw Error("当前支持 8 位 RGB／灰度 PSD；请先在绘图软件中转换后另存");
+        throw Error('documentWorker.mode');
       const doc = agPsd.readPsd(bytes, {
         skipLayerImageData: true,
         skipThumbnail: true,
@@ -123,13 +123,13 @@ self.onmessage = ({ data: { bytes: buffer, name } }) => {
         useImageData: true,
       });
       if (!doc.imageData)
-        throw Error("PSD 缺少合成图，请开启“最大兼容性”后保存");
+        throw Error('documentWorker.composite');
       const layers = [];
       function walk(items, depth = 0, parentVisible = true) {
         for (const item of [...(items || [])].reverse()) {
           const visible = !item.hidden;
           layers.push({
-            name: item.name || "未命名",
+            name: item.name || null,
             depth,
             visible,
             effectiveVisible: parentVisible && visible,
@@ -146,7 +146,7 @@ self.onmessage = ({ data: { bytes: buffer, name } }) => {
         width: doc.width,
         height: doc.height,
       });
-    } else throw Error("请选择 KRA 或 PSD");
+    } else throw Error('documentWorker.format');
   } catch (error) {
     self.postMessage({ error: error.message });
   }

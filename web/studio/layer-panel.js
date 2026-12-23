@@ -1,3 +1,4 @@
+import { t, tHtml } from '../i18n.js';
 import {
   layerState,
   stateKey,
@@ -189,7 +190,7 @@ export class LayerPanel {
     this.session = this.ackFrame = null;
     const epoch = this.epoch;
     this.loading = true;
-    this.message = "正在读取图层与蒙版…";
+    this.message = () => t('layerPanel.loading');
     this.callbacks.graphReady?.();
     this.render();
     try {
@@ -198,7 +199,7 @@ export class LayerPanel {
       );
       if (epoch !== this.epoch) return;
       if (!availability.available)
-        throw Error("图层只读 · 请在全局设置中选择 Krita");
+        throw Error(t('layerPanel.readonly'));
       const r = await fetch(
         "./api/studio/layers/open?format=" +
           owner.name.split(".").at(-1).toLowerCase(),
@@ -263,7 +264,7 @@ export class LayerPanel {
         null;
       this.callbacks.changed(owner, data.layers);
       this.callbacks.graphReady?.();
-      this.message = "Krita 合成 · 原尺寸";
+      this.message = () => t('layerPanel.krita');
       this.syncStaticComposite();
     } catch (e) {
       if (epoch === this.epoch) {
@@ -298,13 +299,13 @@ export class LayerPanel {
     const shown = !!(state?.enabled && state.visible && (!layer.visible || layer.inheritedHidden));
     const opacity = state?.enabled && state.visible && state.drivenOpacity
       ? `${Math.round(state.opacity * 100)}%` : "";
-    const base = layer.type === "selectionmask" ? "选区，不参与合成"
-      : !layer.visible ? (layer.mask ? "已停用" : "已隐藏")
-      : layer.inheritedHidden ? "自身可见，父级已隐藏" : layer.mask ? "已启用" : "可见";
-    const reason = disabled ? "当前参数范围外隐藏" : hidden ? "参数驱动隐藏"
-      : shown ? "参数驱动显示" : opacity ? "参数驱动不透明度 " + opacity : "";
-    const text = disabled ? "范围外" : hidden ? "参数隐" : shown ? "参数显"
-      : opacity || (layer.mask ? "M" : layer.group ? "组" : layer.inheritAlpha ? "α" : "");
+    const base = layer.type === "selectionmask" ? t('layerPanel.selection')
+      : !layer.visible ? (layer.mask ? t('layerPanel.disabled') : t('layerPanel.hidden'))
+      : layer.inheritedHidden ? t('layerPanel.parentHidden') : layer.mask ? t('layerPanel.enabled') : t('layerPanel.visible');
+    const reason = disabled ? t('layerPanel.outside') : hidden ? t('layerPanel.hiddenByParam')
+      : shown ? t('layerPanel.shownByParam') : opacity ? t('layerPanel.opacity') + opacity : "";
+    const text = disabled ? t('layerPanel.outOfRange') : hidden ? t('layerPanel.hide') : shown ? t('layerPanel.show')
+      : opacity || (layer.mask ? "M" : layer.group ? t('layerModel.group') : layer.inheritAlpha ? "α" : "");
     const title = `${layer.name} · ${layerTypes[layer.type] || layer.type} · ${base}${reason ? " · " + reason : ""}`;
     if (row.title === title) return;
     row.title = title;
@@ -460,7 +461,7 @@ export class LayerPanel {
       return;
     }
     this.retryAction = null;
-    this.message = "正在合成…";
+    this.message = () => t('layerPanel.rendering');
     this.callbacks.busy(true);
     this.render();
     clearTimeout(this.timer);
@@ -471,7 +472,7 @@ export class LayerPanel {
     let color = null;
     if (!frame.baseline) {
       const r = await fetch(this.assetURL(), { signal });
-      if (!r.ok) throw Error("合成图读取失败，请重试");
+      if (!r.ok) throw Error(t('layerPanel.failed'));
       color = await r.blob();
     }
     if (signal.aborted || epoch !== this.epoch || this.hasLayerChanges || this.isLivePreview) return;
@@ -519,7 +520,7 @@ export class LayerPanel {
           if (this.frameRead === read) this.frameRead = null;
         }
       }
-      if (epoch === this.epoch) this.message = "Krita 合成 · 原尺寸";
+      if (epoch === this.epoch) this.message = () => t('layerPanel.krita');
     } catch (e) {
       if (epoch === this.epoch) {
         this.message = e.message;
@@ -553,9 +554,9 @@ export class LayerPanel {
         (this.hasLayerChanges || this.framePending))
     );
   }
-  render() {
+  render(labelsOnly = false) {
     if (this.paused) return;
-    this.callbacks.rendered?.();
+    if (!labelsOnly) this.callbacks.rendered?.();
     const editable = this.editable;
     const live = this.isLivePreview;
     const rows = layerTree(
@@ -566,7 +567,7 @@ export class LayerPanel {
       selected = this.layers.find((l) => l.id === this.selected);
     const masks = this.layers.filter((l) => l.mask).length;
     $("#layer-count").textContent = this.layers.length
-      ? `${this.layers.length - masks} 层${masks ? " · " + masks + " 蒙版" : ""}`
+      ? t('layerPanel.count', { value: this.layers.length - masks, total: masks ? " · " + masks + t('layerPanel.masks') : "" })
       : "0";
     const list = $("#layers"),
       scroll = list.scrollTop;
@@ -574,9 +575,9 @@ export class LayerPanel {
     list.innerHTML = shown
       .map(l => {
         return `<div class="layer-row ${l.id === this.selected ? "selected" : ""} ${!l.visible ? "hidden-layer" : ""} ${l.inheritedHidden ? "inherited-hidden" : ""} ${l.mask ? "mask-layer" : ""}" data-layer="${esc(l.id)}" role="listitem" style="--depth:${Math.min(l.depth, 12)}">
-        <button class="layer-eye" data-eye aria-label="${esc((l.mask ? "启用蒙版 " : "显示图层 ") + l.name)}" aria-pressed="${l.visible}" ${!this.canToggleEye(l) ? "disabled" : ""}>${eye}${!l.visible ? "<i></i>" : ""}</button>
-        <button class="layer-fold" data-fold aria-label="${this.collapsed.has(l.id) ? "展开" : "收起"} ${esc(l.name)}" ${l.hasChildren ? "" : "disabled"}>${l.hasChildren ? (this.collapsed.has(l.id) ? "▸" : "▾") : ""}</button>
-        <button class="layer-select" aria-label="选择 ${esc(l.name)}" aria-pressed="${l.id === this.selected}">${l.thumbnail ? `<img src="${l.thumbnail}" alt="" loading="lazy">` : `<span class="layer-thumb">${l.group ? "▱" : "▧"}</span>`}<span class="layer-name">${esc(l.name)}</span><span class="layer-badge"></span></button></div>`;
+        <button class="layer-eye" data-eye aria-label="${esc((l.mask ? t('layerPanel.enableMask') : t('layerPanel.showLayer')) + l.name)}" aria-pressed="${l.visible}" ${!this.canToggleEye(l) ? "disabled" : ""}>${eye}${!l.visible ? "<i></i>" : ""}</button>
+        <button class="layer-fold" data-fold aria-label="${this.collapsed.has(l.id) ? tHtml('layerPanel.expand') : tHtml('layerPanel.collapse')} ${esc(l.name)}" ${l.hasChildren ? "" : "disabled"}>${l.hasChildren ? (this.collapsed.has(l.id) ? "▸" : "▾") : ""}</button>
+        <button class="layer-select" aria-label="${tHtml('layerPanel.select', { value: l.name })}" aria-pressed="${l.id === this.selected}">${l.thumbnail ? `<img src="${l.thumbnail}" alt="" loading="lazy">` : `<span class="layer-thumb">${l.group ? "▱" : "▧"}</span>`}<span class="layer-name">${esc(l.name)}</span><span class="layer-badge"></span></button></div>`;
       })
       .join("");
     this.rigRows = new Map();
@@ -590,10 +591,10 @@ export class LayerPanel {
     list.scrollTop = scroll;
     const awaiting = !live && stateKey(this.layers) !== stateKey(this.renderedLayers ?? []);
     $("#layer-note").textContent = live && this.layers.length
-      ? "实时图层预览 · GPU 合成"
-      : (awaiting ? "画布显示上次合成 · 图层更改待同步。 " : "") + (this.message ||
-        (this.owner ? "合成图，无图层" : "打开项目以编辑图层"));
-    $("#layer-retry").textContent = this.retryAction === "frame" ? "重试合成图" : "重新读取图层";
+      ? t('layerPanel.gpu')
+      : (awaiting ? t('layerPanel.pending') : "") + (typeof this.message === 'function' ? this.message() : this.message ||
+        (this.owner ? t('layerPanel.flat') : t('controls.edit')));
+    $("#layer-retry").textContent = this.retryAction === "frame" ? t('layerPanel.retry') : t('controls.retry');
     $("#layer-retry").hidden = live || this.loading || this.working || !this.retryAction;
     $("#layer-undo").disabled =
       !editable || !this.undo.length;
@@ -609,10 +610,10 @@ export class LayerPanel {
     $("#layer-mask-hint").hidden = !selected.mask;
     $("#layer-mask-hint").textContent =
       selected.type === "selectionmask"
-        ? "选区蒙版不参与合成"
-        : "眼睛开关启用／停用蒙版";
+        ? t('layerPanel.selectionHint')
+        : t('layerPanel.eyeHint');
     $("#layer-paint-properties").hidden = !!selected.mask;
-    $("#layer-opacity").value = $("#layer-opacity-number").value = Math.round(
+    if (!labelsOnly) $("#layer-opacity").value = $("#layer-opacity-number").value = Math.round(
       selected.opacity / 2.55,
     );
     $("#layer-opacity").disabled = $("#layer-opacity-number").disabled =
@@ -621,7 +622,7 @@ export class LayerPanel {
       ? Object.fromEntries(this.gpu.supportedBlends.map(id => [id, blends[id]]))
       : { ...blends };
     if (!modes[selected.blend])
-      modes[selected.blend] = "原模式 · " + selected.blend;
+      modes[selected.blend] = t('layerPanel.original') + selected.blend;
     $("#layer-blend").innerHTML = Object.entries(modes)
       .map(([v, n]) => `<option value="${esc(v)}">${esc(n)}</option>`)
       .join("");

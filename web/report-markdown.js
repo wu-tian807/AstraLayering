@@ -4,7 +4,7 @@ export { reportReferences };
 
 export function reportSummary(text) {
   const lines = text.split('\n').map(line => line.replace(/[#*`]/g, '').trim()).filter(Boolean);
-  return (lines.find(line => /^结论\s*[：:]|^-?\s*状态\s*[：:]/.test(line)) ?? lines[0] ?? '').slice(0, 160);
+  return (lines.find(line => /^-?\s*(?:结论|状态|conclusion|status)\s*[：:]/i.test(line)) ?? lines[0] ?? '').slice(0, 160);
 }
 
 export const reportInline = value => escape(value).replace(/`([^`]+)`/g, '<code>$1</code>').replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');

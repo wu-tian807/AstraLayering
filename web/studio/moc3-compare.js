@@ -1,3 +1,4 @@
+import { bindLabel, setText, t } from '../i18n.js';
 import { physicsCopies } from './deformer/physics.js';
 export { physicsCopies };
 import { RigRenderer, createRigBitmap } from './rig-renderer.js';
@@ -11,7 +12,7 @@ async function post(action, data) {
     headers: { 'Content-Type': file ? 'application/octet-stream' : 'application/json' },
     body: file ? data : JSON.stringify(data),
   });
-  if (!response.ok) throw Error((await response.json()).error || 'MOC3 对照失败');
+  if (!response.ok) throw Error((await response.json()).error || t('moc3Compare.failed'));
   return action === 'frame' ? response.arrayBuffer() : response.json();
 }
 
@@ -20,15 +21,15 @@ const release = session => { if (session) void post('close', { session }).catch(
 async function readPackage(files) {
   const entries = new Map([...files].map(f => [f.webkitRelativePath || f.name, f]));
   const manifests = [...entries.keys()].filter(path => path.endsWith('.model3.json') && !path.includes('/._'));
-  if (manifests.length !== 1) throw Error('请选择只含一个 .model3.json 的模型文件夹');
+  if (manifests.length !== 1) throw Error(t('moc3Compare.choose'));
   const name = manifests[0], dir = name.slice(0, name.lastIndexOf('/') + 1);
   const file = path => {
     const result = entries.get(dir + String(path).replaceAll('\\', '/').replace(/^\.\//, ''));
-    if (!result) throw Error('模型文件夹缺少 ' + path);
+    if (!result) throw Error(t('moc3Compare.missing') + path);
     return result;
   };
   const refs = JSON.parse(await entries.get(name).text()).FileReferences;
-  if (!refs?.Moc || !refs.Textures?.length) throw Error('缺少 MOC3 或贴图引用');
+  if (!refs?.Moc || !refs.Textures?.length) throw Error(t('moc3Compare.references'));
   return { name: refs.Moc, moc: file(refs.Moc), textures: refs.Textures.map(file),
     physics: refs.Physics && JSON.parse(await file(refs.Physics).text()) };
 }
@@ -51,7 +52,7 @@ export function nativeFrame(model, buffer) {
       clip: mesh.masks.length ? { by: mesh.masks, invert: !!(mesh.flags & 8) } : null,
       multiplyColor: values.subarray(multiply, multiply + 3), screenColor: values.subarray(screen, screen + 3) };
   });
-  if (offset !== values.length) throw Error('Core 帧长度与网格不一致');
+  if (offset !== values.length) throw Error(t('moc3Compare.mismatch'));
   return { drawables };
 }
 
@@ -84,7 +85,7 @@ function composite(canvas, before, after, mode, opacity) {
     ctx.font = Math.max(12, w / 65) + 'px sans-serif';
     ctx.textAlign = 'center';
     ctx.fillStyle = '#e9ecf3';
-    ctx.fillText('工作台', w / 4, h / 5);
+    ctx.fillText(t('moc3Compare.workbench'), w / 4, h / 5);
     ctx.fillText('MOC3 · Cubism Core', 3 * w / 4, h / 5);
   } else {
     ctx.drawImage(before, 0, 0);
@@ -110,14 +111,14 @@ export class Moc3Compare {
         if (epoch !== this.epoch || signal.aborted) return;
         if (navigator.userActivation?.isActive === false) {
           $('status').hidden = false;
-          $('status').textContent = '运行库已就绪，请再点一次「MOC3 对照」选择文件夹';
+          setText($('status'), 'moc3Compare.ready');
           return;
         }
         $('files').click();
       } catch (error) {
         if (epoch === this.epoch) {
           $('status').hidden = false;
-          $('status').textContent = error.message;
+          setText($('status'), null, error.message);
         }
       } finally {
         if (epoch === this.epoch) $('open').disabled = false;
@@ -143,7 +144,7 @@ export class Moc3Compare {
     this.current?.renderer.dispose();
     this.current = null;
     $('output').hidden = $('controls').hidden = true;
-    $('status').textContent = error?.message ?? '';
+    setText($('status'), null, error?.message ?? '');
     $('status').hidden = !error;
     $('open').disabled = false;
   }
@@ -154,7 +155,7 @@ export class Moc3Compare {
     const textures = new Map();
     let session, renderer;
     $('status').hidden = false;
-    $('status').textContent = '正在载入本机 Cubism Core…';
+    setText($('status'), 'moc3Compare.loading');
     $('open').disabled = true;
     try {
       const pack = await readPackage(files);
@@ -163,26 +164,26 @@ export class Moc3Compare {
       session = response.session;
       if (epoch !== this.epoch) return;
       const model = response.model, snapshot = this.panel.snapshot;
-      if (model.canvas.some((v, i) => Math.abs(v - snapshot.canvas[i]) > .5)) throw Error('模型画布尺寸与当前项目不同');
+      if (model.canvas.some((v, i) => Math.abs(v - snapshot.canvas[i]) > .5)) throw Error(t('moc3Compare.size'));
       const params = new Set(snapshot.parameters.parameters.map(p => p.id));
       const links = physicsCopies(pack.physics, params);
       const missing = [...params].filter(id => !model.params.includes(id));
       const extra = model.params.filter(id => !params.has(id) && !links.some(([to]) => to === id));
-      if (params.size && missing.length === params.size) throw Error('MOC3 与当前项目没有同名参数');
+      if (params.size && missing.length === params.size) throw Error(t('moc3Compare.noMatch'));
       for (const [id, file] of pack.textures.entries()) {
         textures.set(String(id), await createRigBitmap(file));
         if (epoch !== this.epoch) return;
       }
       for (const mesh of model.drawables) {
         mesh.textureId = String(mesh.textureId);
-        if (!textures.has(mesh.textureId)) throw Error('MOC3 使用了清单外的贴图');
+        if (!textures.has(mesh.textureId)) throw Error(t('moc3Compare.texture'));
         mesh.uvs = Float32Array.from(mesh.uvs, (v, i) => i % 2 ? 1 - v : v);
         mesh.indices = Uint32Array.from(mesh.indices);
       }
       renderer = new RigRenderer(document.createElement('canvas'));
       renderer.setTextures(model.canvas, textures);
       this.current = { renderer, session, model, links, before: document.createElement('canvas'), after: document.createElement('canvas') };
-      $('status').textContent = pack.name + (missing.length || extra.length ? ' · 未匹配参数 ' + [...missing, ...extra].join('、') : '');
+      bindLabel($('status'), () => { $('status').textContent = pack.name + (missing.length || extra.length ? t('moc3Compare.params') + [...missing, ...extra].join(t('common.separator')) : ''); });
       $('controls').hidden = $('open').disabled = false;
       this.panel.requestDraw();
     } catch (error) {
@@ -211,7 +212,7 @@ export class Moc3Compare {
       for (const [to, from] of links) if (Number.isFinite(params[from])) params[to] = params[from];
       const parts = Object.fromEntries(appearance?.parts ?? []);
       const missing = Object.keys(parts).filter(id => !model.parts?.includes(id));
-      if (missing.length) $('status').textContent = 'MOC3 未匹配部件 ' + missing.join('、');
+      if (missing.length) bindLabel($('status'), () => { $('status').textContent = t('moc3Compare.parts') + missing.join(t('common.separator')); });
       const data = await post('frame', { session, params, parts });
       if (current !== this.current) return;
       const canvas = renderer.renderer.domElement;

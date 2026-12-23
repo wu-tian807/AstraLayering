@@ -1,13 +1,14 @@
+import { t } from '../i18n.js';
 export function parseKraLayers(xml, width, height) {
   const doc = new DOMParser().parseFromString(xml, "application/xml");
   const image = doc.querySelector("IMAGE");
   if (doc.querySelector("parsererror") || !image)
-    throw Error("KRA 图层目录损坏");
+    throw Error(t('documentLoader.invalidKra'));
   if (
     Number(image.getAttribute("width")) !== width ||
     Number(image.getAttribute("height")) !== height
   )
-    throw Error("KRA 合成图尺寸与画布不一致，请重新保存");
+    throw Error(t('documentLoader.sizeMismatch'));
   const result = [];
   function walk(parent, depth = 0, parentVisible = true) {
     for (const layer of parent?.children || []) {
@@ -17,7 +18,7 @@ export function parseKraLayers(xml, width, height) {
       const group = type === "grouplayer";
       result.push({
         uuid: layer.getAttribute("uuid") || null,
-        name: layer.getAttribute("name") || "未命名",
+        name: layer.getAttribute("name") || t('documentLoader.unnamed'),
         depth,
         visible,
         effectiveVisible: parentVisible && visible,
@@ -47,7 +48,7 @@ export function parseKraLayers(xml, width, height) {
 }
 export async function openDocument(file, lifetime) {
   if (file.size > 512 * 1024 * 1024)
-    throw Error("当前浏览器预览支持 512 MB 以内的文件");
+    throw Error(t('documentLoader.tooLarge'));
   const bytes = await file.arrayBuffer();
   // The decoding deadline uses active time, including across BFCache restores.
   const deadline = AbortSignal.timeout(120_000);
@@ -61,11 +62,11 @@ export async function openDocument(file, lifetime) {
       fn(value);
     };
     const abort = () => finish(reject, deadline.aborted
-      ? Error("文件解析超时，请检查文件或在绘图软件中重新保存") : signal.reason);
+      ? Error(t('documentLoader.timeout')) : signal.reason);
     signal.addEventListener('abort', abort, { once: true });
     worker.onmessage = ({ data }) =>
-      data.error ? finish(reject, Error(data.error)) : finish(resolve, data);
-    worker.onerror = (e) => finish(reject, Error(e.message || "文件解析失败"));
+      data.error ? finish(reject, Error(data.error.startsWith('documentWorker.') ? t(data.error) : data.error)) : finish(resolve, data);
+    worker.onerror = (e) => finish(reject, Error(e.message || t('documentLoader.failed')));
     worker.postMessage({ bytes, name: file.name }, [bytes]);
   });
   return {
@@ -74,6 +75,6 @@ export async function openDocument(file, lifetime) {
     file,
     layers: result.xml
       ? parseKraLayers(result.xml, result.width, result.height)
-      : result.layers,
+      : result.layers.map(layer => ({ ...layer, name: layer.name || t('documentLoader.unnamed') })),
   };
 }

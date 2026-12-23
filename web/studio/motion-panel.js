@@ -1,3 +1,4 @@
+import { t, parameterName } from '../i18n.js';
 // Dedicated Studio panel for the 「动画」 workspace.
 // Renders static motion descriptors once on snapshot/graph change, and syncs live
 // playback/enabled state incrementally without rebuilding DOM cards every frame.
@@ -34,16 +35,16 @@ function bindingsFor(rig) {
     if (!key || key.IsActive === false) continue;
     const file = typeof key.File === 'string' ? hotkeyFile(key.File) : '';
     const target = key.Action === 'RemoveAllExpressions'
-      ? { name: '清除表情', action: key.Action } : targets.get(file.toLowerCase());
+      ? { name: t('rigControls.clearExpressions'), action: key.Action } : targets.get(file.toLowerCase());
     if (!target || target.action !== key.Action) {
-      notes.push('未匹配 · ' + (file || key.Name || key.Action));
+      notes.push(t('motionPanel.unmatched') + (file || key.Name || key.Action));
       continue;
     }
     const buttons = [key.Triggers?.Trigger1, key.Triggers?.Trigger2, key.Triggers?.Trigger3]
       .filter(k => typeof k === 'string' && k && k !== 'None');
     if (!buttons.length) continue;
     if (buttons.some(k => !/^(?:[A-Z]|N\d|LeftShift|RightShift|Space|F\d{1,2}|Enter|Arrow(?:Up|Down|Left|Right))$/.test(k))) {
-      notes.push('未模拟 · ' + buttons.join(' + '));
+      notes.push(t('motionPanel.skipped') + buttons.join(' + '));
       continue;
     }
     const signature = [...buttons].sort().join('+');
@@ -51,7 +52,7 @@ function bindingsFor(rig) {
     const { actions } = chords.get(signature);
     if (actions.some(a => a.action === target.action && a.id === target.id)) continue;
     if (target.action === 'TriggerAnimation' && actions.some(a => a.action === target.action)) {
-      notes.push(buttons.join(' + ') + ' · 多个动画共用播放位，后触发的会打断前一个');
+      notes.push(buttons.join(' + ') + t('motionPanel.overlap'));
     }
     actions.push({ ...target, key });
   }
@@ -84,10 +85,14 @@ class PreviewKeys {
   load(snapshot) {
     this.pressed.clear();
     this.releases.clear();
+    this.refreshLanguage(snapshot);
+  }
+
+  refreshLanguage(snapshot) {
     const { chords, notes } = snapshot ? bindingsFor(this.rig) : { chords: [], notes: [] };
     this.chords = chords;
     $('#playback-keys').textContent = chords.map(c =>
-      c.buttons.map(displayKey).join(' + ') + '　' + c.actions.map(a => a.name).join('、')).join('\n');
+      c.buttons.map(displayKey).join(' + ') + '　' + c.actions.map(a => a.name).join(t('common.separator'))).join('\n');
     $('#playback-notes').hidden = !notes.length;
     $('#playback-notes').textContent = notes.join('\n');
   }
@@ -181,8 +186,7 @@ class PlaybackDebug {
     if (changed) {
       this.snapshot = snapshot;
       this.keys.load(snapshot);
-      this.param.replaceChildren(...(snapshot?.parameters.parameters ?? [])
-        .map(p => new Option(p.name ? p.name + ' · ' + p.id : p.id, p.id)));
+      this.renderOptions();
     }
     enabled = !!(enabled && snapshot && this.rig.active);
     if (!changed && enabled === this.enabled) return;
@@ -198,8 +202,24 @@ class PlaybackDebug {
     this.refresh();
   }
 
+  renderOptions() {
+    this.param.replaceChildren(...(this.snapshot?.parameters.parameters ?? []).map(p => {
+      const name = parameterName(p);
+      return new Option(name === p.id ? name : name + ' · ' + p.id, p.id);
+    }));
+  }
+
+  refreshLanguage() {
+    const selected = this.param.value;
+    this.renderOptions();
+    this.param.value = selected;
+    this.keys.refreshLanguage(this.snapshot);
+    this.refresh();
+    this.inspect();
+  }
+
   refresh() {
-    this.pause.textContent = this.paused ? '继续' : '暂停';
+    this.pause.textContent = this.paused ? t('motionPanel.resume') : t('controls.pause');
     this.previous.disabled = this.back + 1 >= this.frames.length;
     this.rig.requestDraw();
   }
@@ -225,8 +245,8 @@ class PlaybackDebug {
       if (role === 'expression') {
         const expression = this.rig.expressionButtons.get('model:' + name)?.name ?? name;
         label = expression + ' · ' + blend + ' ' + Math.round(weight * 100) + '%';
-      } else if (role === 'tracking') label = '跟踪输入';
-      else label = (role === 'idle' ? '待机 · ' : '动作 · ') + (name ?? '淡出');
+      } else if (role === 'tracking') label = () => t('motionPanel.tracking');
+      else label = () => (role === 'idle' ? t('motionPanel.idle') : t('motionPanel.trigger')) + (name ?? t('motionPanel.fade'));
       if (!writes.has(id)) writes.set(id, []);
       writes.get(id).push([label, value]);
     };
@@ -263,12 +283,12 @@ class PlaybackDebug {
       const states = this.rig.motionState().filter(s => s.playing);
       const active = states.filter(s => s.role === 'trigger').map(s => {
         const d = this.rig.motionDescriptors().find(d => d.id === s.id);
-        return d.name + (s.held ? '（保持）' : ' ' + formatDuration(s.time));
+        return () => d.name + (s.held ? t('motionPanel.held') : ' ' + formatDuration(s.time));
       });
       const expressions = this.rig.expressionPlayer?.activeIds ?? [];
-      if (expressions.length) active.push((expressions.length > 1 ? '表情叠加 · ' : '') + expressions.map(id =>
-        this.rig.expressionButtons.get('model:' + id)?.name ?? id).join('、'));
-      this.frames.push({ ...frame, time: this.time, active: active.join(' · '), event: this.event });
+      if (expressions.length) active.push(() => (expressions.length > 1 ? t('motionPanel.stack') : '') + expressions.map(id =>
+        this.rig.expressionButtons.get('model:' + id)?.name ?? id).join(t('common.separator')));
+      this.frames.push({ ...frame, time: this.time, active: () => active.map(label => label()).join(' · '), event: this.event });
       if (this.frames.length > 300) this.frames.shift();
       this.dirty = false;
     }
@@ -280,16 +300,16 @@ class PlaybackDebug {
     if (!frame || !this.enabled) return;
     this.previous.disabled = this.back + 1 >= this.frames.length;
     const status = $('#playback-state');
-    const label = [this.back ? '回看 −' + formatDuration(this.time - frame.time) : '', frame.active].filter(Boolean).join(' · ');
+    const label = [this.back ? t('motionPanel.rewind') + formatDuration(this.time - frame.time) : '', frame.active()].filter(Boolean).join(' · ');
     if (status.textContent !== label) status.textContent = label;
     status.hidden = !label;
     if (!$('#playback-details').open) return;
     const id = this.param.value;
-    const rows = [['基线', frame.base[id]], ...(frame.writes.get(id) ?? [])];
-    if (frame.params[id] !== rows.at(-1)[1]) rows.push(['约束后', frame.params[id]]);
-    if (frame.physics && this.rig.catalog?.outputs.has(id)) rows.push(['物理', frame.solved[id]]);
+    const rows = [[t('motionPanel.baseline'), frame.base[id]], ...(frame.writes.get(id) ?? [])];
+    if (frame.params[id] !== rows.at(-1)[1]) rows.push([t('motionPanel.clamped'), frame.params[id]]);
+    if (frame.physics && this.rig.catalog?.outputs.has(id)) rows.push([t('studioView.physics'), frame.solved[id]]);
     const trace = id ? rows.filter(([, value]) => Number.isFinite(value))
-      .map(([stage, value]) => stage + '　' + (+value.toFixed(4))).join('\n') : '';
+      .map(([stage, value]) => (typeof stage === 'function' ? stage() : stage) + '　' + (+value.toFixed(4))).join('\n') : '';
     const output = $('#playback-trace');
     if (output.textContent !== trace) output.textContent = trace;
     const event = $('#playback-event');
@@ -347,12 +367,14 @@ export class MotionPanel {
     if (!controls || !status) return;
 
     this.idleCards.clear();
+    const expanded = new Set([...this.triggerCards].filter(([, entry]) =>
+      entry.card.querySelector('details')?.open).map(([id]) => id));
     this.triggerCards.clear();
 
     const idleToggle = $('#effect-idle');
     if (!this.runtime.hasSnapshot) {
       controls.hidden = true;
-      status.textContent = '打开含模型数据的项目后可查看待机与触发动画';
+      status.textContent = t('rigControls.motionsEmpty');
       if (resetBtn) resetBtn.disabled = true;
       if (idleToggle) {
         idleToggle.checked = false;
@@ -377,20 +399,20 @@ export class MotionPanel {
     if (resetBtn) resetBtn.disabled = idleDescs.length === 0;
 
     const summary = [];
-    if (idleDescs.length) summary.push(`待机循环 (idle) ${idleDescs.length} 条`);
+    if (idleDescs.length) summary.push(t('motionPanel.loops', { idleDescs: idleDescs.length }));
     const poses = triggerDescs.filter(d => d.hold).length;
-    if (poses) summary.push(`持续姿势 ${poses} 条`);
-    if (triggerDescs.length > poses) summary.push(`触发动作 ${triggerDescs.length - poses} 条`);
-    if (dropped) summary.push('临时试播 1 条');
-    status.textContent = summary.length ? summary.join(' · ') : '当前模型尚未配置动画轨（motions.json）';
+    if (poses) summary.push(t('motionPanel.poses', { poses }));
+    if (triggerDescs.length > poses) summary.push(t('motionPanel.actions', { value: triggerDescs.length - poses }));
+    if (dropped) summary.push(t('motionPanel.preview'));
+    status.textContent = summary.length ? summary.join(' · ') : t('motionPanel.empty');
 
     const appendPhysicsChip = (meta, linked, isTrigger = false) => {
       if (!linked?.all?.length) return;
-      const names = linked.all.slice(0, 2).map(g => g.name).join('、');
-      const extra = linked.all.length > 2 ? ` 等 ${linked.all.length} 组` : '';
-      const prefix = isTrigger ? '触发联动物理：' : '驱动物理：';
+      const names = linked.all.slice(0, 2).map(g => g.name).join(t('common.separator'));
+      const extra = linked.all.length > 2 ? t('motionPanel.groups', { all: linked.all.length }) : '';
+      const prefix = isTrigger ? t('motionPanel.triggerPhysics') : t('motionPanel.drives');
       const detail = linked.downstream.length
-        ? `${prefix}${names}${extra}（含级联）`
+        ? t('motionPanel.cascade', { prefix, names, extra })
         : `${prefix}${names}${extra}`;
       meta.append(makeChip(detail, isTrigger ? 'chip-trigger' : 'chip-active'));
     };
@@ -409,7 +431,7 @@ export class MotionPanel {
       label.className = 'motion-card-title';
       const box = document.createElement('input');
       box.type = 'checkbox';
-      box.setAttribute('aria-label', `启用待机动画 ${desc.name}`);
+      box.setAttribute('aria-label', t('motionPanel.enable', { value: desc.name }));
       box.onchange = () => {
         this.runtime.setIdleTrackEnabled(desc.id, box.checked);
         this.sync();
@@ -417,16 +439,16 @@ export class MotionPanel {
       const titleSpan = document.createElement('span');
       titleSpan.textContent = desc.name;
       label.append(box, titleSpan);
-      head.append(label, makeChip('idle · 待机循环', 'chip-idle'));
+      head.append(label, makeChip(t('motionPanel.idleLoop'), 'chip-idle'));
 
       const meta = document.createElement('div');
       meta.className = 'motion-card-meta';
       meta.append(
-        makeChip(`周期 ${formatDuration(desc.duration)}`),
-        makeChip(desc.blend === 'add' ? '叠加 (add)' : '覆盖 (override)'),
+        makeChip(t('motionPanel.period', { value: formatDuration(desc.duration) })),
+        makeChip(desc.blend === 'add' ? t('motionPanel.add') : t('motionPanel.override')),
       );
       for (const paramId of desc.params.slice(0, 6)) meta.append(makeChip(paramId));
-      if (desc.params.length > 6) meta.append(makeChip(`+${desc.params.length - 6} 参`));
+      if (desc.params.length > 6) meta.append(makeChip(t('motionPanel.more', { value: desc.params.length - 6 })));
       appendPhysicsChip(meta, this.graph?.groupsOfMotion(desc.id), false);
 
       card.append(head, meta);
@@ -436,7 +458,7 @@ export class MotionPanel {
 
     triggerList.replaceChildren();
     triggerPanel.hidden = triggerDescs.length === 0;
-    if (triggerCount) triggerCount.textContent = `${triggerDescs.length} 条`;
+    if (triggerCount) triggerCount.textContent = t('motionPanel.count', { triggerDescs: triggerDescs.length });
     for (const desc of triggerDescs) {
       const card = document.createElement('div');
       card.className = 'motion-card';
@@ -449,10 +471,10 @@ export class MotionPanel {
       playBtn.setAttribute('aria-label', desc.name);
       const title = document.createElement('strong');
       title.textContent = desc.name;
-      const mode = desc.hold ? '持续姿势' : desc.loop ? '循环播放' : '单次播放';
+      const mode = desc.hold ? t('motionPanel.hold') : desc.loop ? t('motionPanel.loop') : t('motionPanel.once');
       const badge = makeChip(mode, 'chip-trigger');
       playBtn.append(title, badge);
-      playBtn.title = desc.hold ? '点击保持，再点取消' : desc.loop ? '点击循环，再点停止' : '点击播放，再点重播';
+      playBtn.title = desc.hold ? t('motionPanel.holdHint') : desc.loop ? t('motionPanel.loopHint') : t('motionPanel.playHint');
       playBtn.onclick = () => {
         if (desc.loop && playBtn.getAttribute('aria-pressed') === 'true') this.runtime.stopMotion(desc.id);
         else this.runtime.triggerMotion(desc.id);
@@ -460,12 +482,13 @@ export class MotionPanel {
       };
 
       const detail = document.createElement('details');
+      detail.open = expanded.has(desc.id);
       const summary = document.createElement('summary');
-      summary.textContent = `淡入 ${formatDuration(desc.fadeIn)} · 淡出 ${formatDuration(desc.fadeOut)}`;
-      summary.title = '按最长参数过渡显示，展开查看时长与参数';
+      summary.textContent = t('motionPanel.transition', { value: formatDuration(desc.fadeIn), total: formatDuration(desc.fadeOut) });
+      summary.title = t('motionPanel.transitionHint');
       const meta = document.createElement('div');
       meta.className = 'motion-card-meta';
-      meta.append(makeChip('时长 ' + formatDuration(desc.duration)));
+      meta.append(makeChip(t('motionPanel.duration') + formatDuration(desc.duration)));
       for (const paramId of [...desc.params, ...desc.parts]) meta.append(makeChip(paramId));
       appendPhysicsChip(meta, this.graph?.groupsOfMotion(desc.id), true);
       detail.append(summary, meta);
@@ -483,11 +506,11 @@ export class MotionPanel {
       head.className = 'motion-card-head';
       const title = document.createElement('strong');
       title.textContent = dropped.name;
-      head.append(title, makeChip('外部试播', 'chip-trigger'));
+      head.append(title, makeChip(t('motionPanel.external'), 'chip-trigger'));
       const meta = document.createElement('div');
       meta.className = 'motion-card-meta';
-      meta.append(makeChip(`时长 ${formatDuration(dropped.duration)}`), makeChip(`匹配 ${dropped.params.length} 参`));
-      if (dropped.unmatched?.length) meta.append(makeChip('未匹配部件 ' + dropped.unmatched.join('、'), 'chip-trigger'));
+      meta.append(makeChip(t('motionPanel.length', { value: formatDuration(dropped.duration) })), makeChip(t('motionPanel.matched', { params: dropped.params.length })));
+      if (dropped.unmatched?.length) meta.append(makeChip(t('motionPanel.parts') + dropped.unmatched.join(t('common.separator')), 'chip-trigger'));
       appendPhysicsChip(meta, this.graph?.groupsForParams(dropped.params), true);
       const actions = document.createElement('div');
       actions.className = 'motion-card-actions';
@@ -534,13 +557,13 @@ export class MotionPanel {
         if (entry) {
           if (entry.toggle) entry.playBtn.setAttribute('aria-pressed', String(s.playing));
           entry.card.classList.toggle('is-playing', s.playing);
-          const label = s.held ? '保持中' : s.playing ? (entry.toggle ? '播放中' : '点击重播') : entry.mode;
+          const label = s.held ? t('motionPanel.holding') : s.playing ? (entry.toggle ? t('motionPanel.playing') : t('motionPanel.replay')) : entry.mode;
           if (entry.badge.textContent !== label) entry.badge.textContent = label;
         }
       }
     }
     const idleCount = $('#motions-idle-count');
-    if (idleCount) idleCount.textContent = `${activeIdle}/${totalIdle} 启用`;
+    if (idleCount) idleCount.textContent = t('motionPanel.enabled', { activeIdle, totalIdle });
   }
 
   dispose() {

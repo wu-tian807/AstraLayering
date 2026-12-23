@@ -1,10 +1,11 @@
+import { t, tHtml, bindLabel, setText, translateElements } from './i18n.js';
 import { pickServerPath } from './server-picker.js';
 
 // Software fields share their picker, scan UI, and polling logic.
 const software = [
- { name: 'krita', label: 'Krita', scan: 'krita-scan', kind: 'file', note: '绘制、组装、阴影与九轴需要', placeholder: '例如 /usr/bin/krita' },
+ { name: 'krita', label: 'Krita', scan: 'krita-scan', kind: 'file', note: 'settingsDialog.krita', placeholder: 'settingsDialog.example' },
  { name: 'cubismCore', label: 'Cubism Core', scan: 'cubism-core-scan', kind: 'dir',
-   note: '仅用于本机 MOC3 同帧对照，留空自动查找', placeholder: '选择 VTubeStudio.app、VTS、Cubism Editor 或 Native SDK 目录' },
+   note: 'settingsDialog.core', placeholder: 'settingsDialog.choose' },
 ];
 
 export function normalizeScanCandidates(scan) {
@@ -39,26 +40,27 @@ export function createSettings({ get, post, esc, icon, onSaved }) {
    try { await load(); } catch (failure) { error = failure.message; }
    const defaults = settings?.defaults ?? {};
    const tools = coreOnly ? software.filter(tool => tool.name === 'cubismCore') : software;
-   dialog.innerHTML = `<div class="modal-heading"><div><span class="eyebrow">SETTINGS</span><h2>全局设置</h2><p>${coreOnly ? '选择可信的本机安装目录。保存后即可选择模型文件夹。' : '任务默认值用于新任务。Cubism Core 保存后立即用于下一次对照。'}</p></div><button class="icon-button" data-close>${icon('close')}</button></div>
+   dialog.innerHTML = `<div class="modal-heading"><div><span class="eyebrow" data-i18n="nav.settings"></span><h2 data-i18n="settingsDialog.title"></h2><p data-i18n="${coreOnly ? 'settingsDialog.trusted' : 'settingsDialog.hint'}"></p></div><button class="icon-button" data-i18n-aria="studio.close" data-close>${icon('close')}</button></div>
    <form class="settings-form">${error ? `<p class="form-error settings-reason">${esc(error)}</p>` : ''}
-    ${tools.map(({ name, label, kind, note, placeholder }) => `<label class="field-label" for="settings-${name}">${label} ${kind === 'file' ? '可执行文件' : '运行库'} <span>${note}</span></label>
-    <div class="path-field"><input id="settings-${name}" name="${name}" value="${esc(settings?.[name] ?? '')}" placeholder="${placeholder}" ${coreOnly ? 'required' : ''}><button type="button" class="button" data-pick="${name}">浏览</button><button type="button" class="button" data-scan="${name}">${icon('search')}自动扫描</button></div>
+    ${tools.map(({ name, label, kind, note, placeholder }) => `<label class="field-label" for="settings-${name}">${label} <b data-i18n="${kind === 'file' ? 'settingsDialog.executable' : 'settingsDialog.runtime'}"></b> <span data-i18n="${note}"></span></label>
+    <div class="path-field"><input id="settings-${name}" name="${name}" value="${esc(settings?.[name] ?? '')}" data-i18n-placeholder="${placeholder}" ${coreOnly ? 'required' : ''}><button type="button" class="button" data-pick="${name}" data-i18n="taskDialog.browse"></button><button type="button" class="button" data-scan="${name}">${icon('search')}<b data-i18n="settingsDialog.scan"></b></button></div>
     <div class="scan-status" data-scan-status="${name}" aria-live="polite">
      <small class="scan-progress" data-scan-progress hidden></small>
      <small class="status-error" data-scan-error hidden></small>
      <div class="found-dropdown" data-found-dropdown hidden>
       <small class="found-summary" data-found-summary></small>
-      <select class="found-select" data-found-select="${name}" aria-label="${label} 扫描结果"><option value="">请选择扫描到的 ${label} 版本…</option></select>
+      <select class="found-select" data-found-select="${name}"><option value=""></option></select>
      </div>
      <small class="scan-empty" data-scan-empty hidden></small>
     </div>`).join('')}
-    ${coreOnly ? '' : `<label class="field-label" for="settings-directory">默认运行目录 <span>新任务创建在这里，并追踪其中的任务</span></label>
-    <div class="path-field"><input id="settings-directory" name="directory" value="${esc(settings?.directory ?? '')}" required><button type="button" class="button" data-pick="directory">浏览</button></div>
-    <label class="field-label" for="settings-knowledge">默认先验知识目录 <span>新任务记录它；已有任务沿用创建时的目录</span></label>
-    <div class="path-field"><input id="settings-knowledge" name="knowledge" value="${esc(settings?.knowledge ?? '')}" placeholder="${esc(defaults.knowledge ?? '')}"><button type="button" class="button" data-pick="knowledge">浏览</button></div>
-    <p class="dialog-note">运行目录默认是仓库下的 .run/；demos/ 用于导出与展示成果。九轴所需 FFmpeg 由管线自动准备。先验知识目录留空时使用 skill 自带的 knowledge/。</p>`}
+    ${coreOnly ? '' : `<label class="field-label" for="settings-directory"><b data-i18n="settingsDialog.directory"></b> <span data-i18n="settingsDialog.directoryHint"></span></label>
+    <div class="path-field"><input id="settings-directory" name="directory" value="${esc(settings?.directory ?? '')}" required><button type="button" class="button" data-pick="directory" data-i18n="taskDialog.browse"></button></div>
+    <label class="field-label" for="settings-knowledge"><b data-i18n="settingsDialog.knowledge"></b> <span data-i18n="settingsDialog.knowledgeHint"></span></label>
+    <div class="path-field"><input id="settings-knowledge" name="knowledge" value="${esc(settings?.knowledge ?? '')}" placeholder="${esc(defaults.knowledge ?? '')}"><button type="button" class="button" data-pick="knowledge" data-i18n="taskDialog.browse"></button></div>
+    <p class="dialog-note" data-i18n="settingsDialog.paths"></p>`}
     <p class="form-error" role="alert"></p>
-    <div class="modal-footer"><span></span><button type="button" class="button" data-close>取消</button><button class="primary">保存设置</button></div></form>`;
+    <div class="modal-footer"><span></span><button type="button" class="button" data-close data-i18n="taskDialog.cancel"></button><button class="primary" data-i18n="settingsDialog.save"></button></div></form>`;
+   translateElements(dialog);
    const form = dialog.querySelector('form');
    const syncSelectByField = new Map();
    const scanFields = tools.map(({ name, label, scan: endpoint }) => {
@@ -69,6 +71,10 @@ export function createSettings({ get, post, esc, icon, onSaved }) {
     const dropdownEl = status.querySelector('[data-found-dropdown]');
     const summaryEl = status.querySelector('[data-found-summary]');
     const selectEl = status.querySelector(`[data-found-select="${name}"]`);
+    bindLabel(selectEl, () => {
+     selectEl.setAttribute('aria-label', t('settingsDialog.results', { label }));
+     selectEl.options[0].textContent = t('settingsDialog.chooseVersion', { label });
+    });
     const emptyEl = status.querySelector('[data-scan-empty]');
     const optionByPath = new Map();
     let running = false, revision = 0;
@@ -89,16 +95,18 @@ export function createSettings({ get, post, esc, icon, onSaved }) {
     const draw = scan => {
      if (!active) return;
      running = Boolean(scan.running);
-     const buttonHtml = running ? icon('stop') + '停止扫描' : icon('search') + '自动扫描';
-     if (button.innerHTML !== buttonHtml) button.innerHTML = buttonHtml;
+     bindLabel(progressEl, () => {
+      const buttonHtml = running ? icon('stop') + tHtml('settingsDialog.stop') : icon('search') + tHtml('settingsDialog.scan');
+      if (button.innerHTML !== buttonHtml) button.innerHTML = buttonHtml;
 
-     const progressText = running
-      ? `正在扫描 ${scan.current || '…'} · 已检查 ${scan.scanned} 项`
-      : scan.finishedAt
-       ? `${scan.stopped ? '扫描已停止，结果尚不完整' : scan.error ? '扫描失败' : '扫描结束'} · 共检查 ${scan.scanned} 项`
-       : '';
-     progressEl.textContent = progressText;
-     progressEl.hidden = !progressText;
+      const progressText = running
+       ? t('settingsDialog.scanning', { value: scan.current || '…', scanned: scan.scanned })
+       : scan.finishedAt
+        ? t('settingsDialog.checked', { value: scan.stopped ? t('settingsDialog.stopped') : scan.error ? t('settingsDialog.failed') : t('settingsDialog.done'), scanned: scan.scanned })
+        : '';
+      progressEl.textContent = progressText;
+      progressEl.hidden = !progressText;
+     });
 
      errorEl.textContent = scan.error ?? '';
      errorEl.hidden = !scan.error;
@@ -126,16 +134,16 @@ export function createSettings({ get, post, esc, icon, onSaved }) {
      }
      if (candidates.length) {
       dropdownEl.hidden = false;
-      summaryEl.textContent = `已找到 ${candidates.length} 个版本，可下拉选择`;
+      setText(summaryEl, 'settingsDialog.found', { candidates: candidates.length });
       syncSelect();
      } else {
       dropdownEl.hidden = true;
-      summaryEl.textContent = '';
+      setText(summaryEl, null);
       if (selectEl.value !== '') selectEl.value = '';
      }
 
      const showEmpty = !running && Boolean(scan.finishedAt) && !scan.stopped && !scan.error && !candidates.length;
-     emptyEl.textContent = showEmpty ? `没有找到 ${label}，请手动选择。` : '';
+     setText(emptyEl, 'settingsDialog.missing', { label });
      emptyEl.hidden = !showEmpty;
 
      clearTimeout(polling.get(name));
@@ -162,10 +170,10 @@ export function createSettings({ get, post, esc, icon, onSaved }) {
     };
     return loadScan;
    });
-   const titles = { cubismCore: '选择 VTube Studio、Cubism Editor 或 Native SDK 目录', krita: '选择 Krita 可执行文件', directory: '选择默认运行目录', knowledge: '选择先验知识目录' };
+   const titles = { cubismCore: 'settingsDialog.corePath', krita: 'settingsDialog.kritaPath', directory: 'settingsDialog.taskPath', knowledge: 'settingsDialog.knowledgePath' };
    dialog.querySelectorAll('[data-pick]').forEach(button => button.onclick = async () => {
     const field = form.elements[button.dataset.pick];
-    const path = await pick({ kind: tools.find(tool => tool.name === field.name)?.kind ?? 'dir', path: field.value.trim() || (field.name === 'knowledge' ? defaults.knowledge : ''), title: titles[field.name] });
+    const path = await pick({ kind: tools.find(tool => tool.name === field.name)?.kind ?? 'dir', path: field.value.trim() || (field.name === 'knowledge' ? defaults.knowledge : ''), titleKey: titles[field.name] });
     if (path) {
      field.value = path;
      syncSelectByField.get(field.name)?.();

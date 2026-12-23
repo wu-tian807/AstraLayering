@@ -1,3 +1,4 @@
+import { t } from './i18n.js';
 import {
   createPhysicsRuntime,
   createMotionPlayer, applyMotionAppearance,
@@ -103,7 +104,7 @@ export class RigPreview {
     if (this.available && this.inView) this.draw(performance.now());
   }
 
-  clear(status = '等待模型保存') {
+  clear(status = t('workbench.waiting')) {
     this.epoch++;
     this.controller?.abort();
     this.controller = null;
@@ -158,7 +159,8 @@ export class RigPreview {
     if (!panel || !folder) return;
     this.syncPreviewControls();
     const note = panel.querySelector('[data-rig-status]');
-    if (note && !this.available) note.textContent = '正在读取模型与画稿…';
+    if (note) note.textContent = this.available
+      ? t('rigPreview.ready', { matchingStep: this.stepDir }) : t('rigPreview.loading');
     const slot = panel.querySelector('canvas');
     if (slot) {
       if (this.canvas && this.renderer && slot !== this.canvas) {
@@ -187,7 +189,7 @@ export class RigPreview {
     };
     try {
       const projRes = await fetch('./api/studio/project?' + new URLSearchParams({ folder }), { signal: controller.signal });
-      if (!projRes.ok) throw Error((await projRes.json()).error || '无法读取项目');
+      if (!projRes.ok) throw Error((await projRes.json()).error || t('rigPreview.project'));
       let project = await projRes.json();
       if (epoch !== this.epoch) return;
       const matchingStep = this.sectionPrefix
@@ -195,12 +197,12 @@ export class RigPreview {
         : project.rig?.stepDir;
       if (!matchingStep) {
         this.folder = folder;
-        this.clear('等待模型保存');
+        this.clear(t('workbench.waiting'));
         return;
       }
       if (matchingStep !== project.rig?.stepDir) {
         const selected = await fetch('./api/studio/project?' + new URLSearchParams({ folder, rigStep: matchingStep }), { signal: controller.signal });
-        if (!selected.ok) throw Error((await selected.json()).error || '无法读取阶段模型');
+        if (!selected.ok) throw Error((await selected.json()).error || t('rigPreview.model'));
         project = await selected.json();
         if (epoch !== this.epoch) return;
       }
@@ -223,7 +225,7 @@ export class RigPreview {
       if (sameModel) {
         if (shadowsChanged) this.applyHeadVisibility();
         panel.dataset.model = 'available';
-        if (note) note.textContent = `预览就绪 · ${matchingStep}`;
+        if (note) note.textContent = t('rigPreview.ready', { matchingStep });
         this.syncPreviewControls();
         this.wake();
         return;
@@ -234,7 +236,7 @@ export class RigPreview {
         { signal: controller.signal },
       );
       const data = await snapRes.json();
-      if (!snapRes.ok) throw Error(data.error || '无法读取模型快照');
+      if (!snapRes.ok) throw Error(data.error || t('rigPreview.snapshot'));
       if (epoch !== this.epoch) return;
 
       const deformers = validateDeformerTree(data.deformers, { layers: data.layers });
@@ -243,7 +245,7 @@ export class RigPreview {
 
       const decoded = await Promise.all(Object.entries(data.textures ?? {}).map(async ([uuid, url]) => {
         const r = await fetch(url, { signal: controller.signal });
-        if (!r.ok) throw Error('贴图读取失败');
+        if (!r.ok) throw Error(t('rigPreview.texture'));
         const bmp = trackBitmap(await createRigBitmap(await r.blob()));
         return [uuid, bmp];
       }));
@@ -289,12 +291,12 @@ export class RigPreview {
       this.version = data.version;
       this.available = true;
       panel.dataset.model = 'available';
-      if (note) note.textContent = `预览就绪 · ${matchingStep}`;
+      if (note) note.textContent = t('rigPreview.ready', { matchingStep });
       this.syncPreviewControls();
       this.wake();
     } catch (error) {
       if (controller.signal.aborted || epoch !== this.epoch) return;
-      this.clear(error.message || '预览读取失败');
+      this.clear(error.message || t('rigPreview.failed'));
     } finally {
       if (this.controller === controller) this.controller = null;
       if (!handedOff) {

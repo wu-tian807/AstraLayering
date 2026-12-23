@@ -1,19 +1,20 @@
+import { t, escapeHtml } from '../i18n.js';
 import { normalizeLayerUuid } from './layer-model.js';
 
 export const HEAD_VISIBILITY_COMPONENTS = ['face', 'hair', 'head_accessories'];
 
 export const HEAD_COMPONENT_LABELS = {
-  face: '脸 (face)',
-  hair: '头发 (hair)',
-  head_accessories: '头饰 (head_accessories)',
+  get face() { return t('headVisibility.face'); },
+  get hair() { return t('headVisibility.hair'); },
+  get head_accessories() { return t('headVisibility.accessories'); },
 };
 
 export const HEAD_VISIBILITY_PRESETS = [
-  { id: 'face', label: '只显示脸', components: ['face'] },
-  { id: 'face-hair', label: '只显示脸 + 头发', components: ['face', 'hair'] },
+  { id: 'face', get label() { return t('headVisibility.faceOnly'); }, components: ['face'] },
+  { id: 'face-hair', get label() { return t('headVisibility.withHair'); }, components: ['face', 'hair'] },
   {
     id: 'face-hair-accessories',
-    label: '只显示脸 + 头发 + 头饰',
+    get label() { return t('headVisibility.withAccessories'); },
     components: ['face', 'hair', 'head_accessories'],
   },
 ];
@@ -46,9 +47,9 @@ function authoredHair(snapshot) {
 }
 
 export function headVisibilityButtons(compact = false) {
-  const labels = ['脸 + 五官', '+ 头发', '+ 头饰'];
+  const labels = [t('headVisibility.features'), t('headVisibility.addHair'), t('headVisibility.addAccessories')];
   return HEAD_VISIBILITY_PRESETS.map(({ id, label }, index) =>
-    `<button type="button" class="head-visibility-btn" data-head-visibility="${id}" aria-pressed="false" disabled>${compact ? labels[index] : label}</button>`).join('');
+    `<button type="button" class="head-visibility-btn" data-head-visibility="${id}" aria-pressed="false" disabled>${escapeHtml(compact ? labels[index] : label)}</button>`).join('');
 }
 
 // Both previews apply the same selection. The saved model step supplies the
@@ -127,8 +128,8 @@ export class HeadVisibility {
       button.classList.toggle('active', active);
       button.setAttribute('aria-pressed', String(active));
       button.title = !preset ? '' : preset.available
-        ? active ? '再次点击恢复原图层显隐' : preset.label
-        : `缺少图层组件：${preset.missing.map(c => HEAD_COMPONENT_LABELS[c]).join('、')}`;
+        ? active ? t('headVisibility.restore') : HEAD_VISIBILITY_PRESETS[presetIndex(preset.id)].label
+        : t('headVisibility.missing', { value: preset.missing.map(c => HEAD_COMPONENT_LABELS[c]).join(t('common.separator')) });
       button.onclick = () => toggle(button.dataset.headVisibility);
     }
   }

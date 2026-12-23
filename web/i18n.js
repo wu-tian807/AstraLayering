@@ -57,6 +57,7 @@ export function bindLanguage(refresh) {
   const apply = () => {
     if (menu.matches(':popover-open')) menu.hidePopover();
     document.documentElement.lang = i18n.resolvedLanguage;
+    translateElements();
     refresh();
     menu.setAttribute('aria-label', t('language.label'));
     const options = [['auto', tHtml('language.auto')], ['zh-CN', '简体中文'], ['en', 'English']];
@@ -77,7 +78,7 @@ export function bindLanguage(refresh) {
     menu.style.right = Math.max(8, document.documentElement.clientWidth - rect.right) + 'px';
   };
   menu.addEventListener('beforetoggle', event => {
-    if (CSS.supports('top: anchor(bottom)')) return;
+    if (CSS.supports('(anchor-name: --language-picker) and (top: anchor(bottom))')) return;
     if (event.newState === 'open') {
       positionMenu();
       window.addEventListener('resize', positionMenu);
@@ -113,4 +114,46 @@ export function bindLanguage(refresh) {
   window.addEventListener('languagechange', () => { if (preference === 'auto') void change(preference); });
   window.addEventListener('pageshow', event => { if (event.persisted) void change(readPreference()); });
   apply();
+}
+
+// Only registered Live2D IDs have built-in display names. Never rewrite the snapshot.
+export function parameterName(spec, lng) {
+  return Object.hasOwn(zh.parameter, spec.id)
+    ? t('parameter.' + spec.id, { lng: lng ?? i18n.resolvedLanguage })
+    : spec.name || spec.id;
+}
+
+export function parameterHint(spec, lng) {
+  return Object.hasOwn(zh.parameterHint, spec.id)
+    ? t('parameterHint.' + spec.id, { lng: lng ?? i18n.resolvedLanguage })
+    : spec.description;
+}
+
+// A live label belongs to its element. Detached panels and closed dialogs need
+// no subscription cleanup, and language changes never replace form controls.
+const labels = new WeakMap();
+export function bindLabel(node, paint) {
+  labels.set(node, paint);
+  node.setAttribute('data-localized', '');
+  paint();
+}
+
+export function setText(node, key, options) {
+  delete node.dataset.i18n;
+  if (!key) {
+    labels.delete(node);
+    node.removeAttribute('data-localized');
+    node.textContent = options ?? '';
+    return;
+  }
+  bindLabel(node, () => { node.textContent = t(key, options); });
+}
+
+export function translateElements(root = document) {
+  for (const node of root.querySelectorAll('[data-i18n]')) node.textContent = t(node.dataset.i18n);
+  for (const attr of ['title', 'aria-label', 'placeholder', 'alt']) {
+    const key = 'data-i18n-' + (attr === 'aria-label' ? 'aria' : attr);
+    for (const node of root.querySelectorAll('[' + key + ']')) node.setAttribute(attr, t(node.getAttribute(key)));
+  }
+  for (const node of root.querySelectorAll('[data-localized]')) labels.get(node)?.();
 }

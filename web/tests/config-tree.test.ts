@@ -1,3 +1,4 @@
+import { t as translate, tHtml } from '../i18n.js';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
@@ -24,6 +25,7 @@ const files = [
 ];
 function render(file: string, configFilter = '', configFolders = new Map<string, boolean>()): string {
   return runInNewContext(tree + '\nconfigTree();', {
+    t: translate, tHtml,
     configFiles: files,
     state: { file, configFilter, configFolders },
     icon: () => '',

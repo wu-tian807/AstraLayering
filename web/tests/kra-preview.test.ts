@@ -1,3 +1,4 @@
+import { t as translate, tHtml } from '../i18n.js';
 import { recordStep } from './execution-fixture.ts';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -23,7 +24,7 @@ test('当前画稿仅取三个根目录文件，不跟随步骤提交或工作�
     data: { sections: ids.map(() => ({ versions: { step01: { 'character.kra': 'previous' } } })) },
     artifacts: (items: {path:string}[]) => items[0].path,
   };
-  const run = (expr: string) => runInNewContext(helpers + renderer + '\n' + expr, { ...context });
+  const run = (expr: string) => runInNewContext(helpers + renderer + '\n' + expr, { t: translate, tHtml, ...context });
   for (const [index, id] of ids.entries()) {
     const html = run('kraPreviewPanel(' + index + ')');
     if (index < 3) assert.ok(html.includes(files[index]), id);

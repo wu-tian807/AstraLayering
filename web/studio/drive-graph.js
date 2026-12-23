@@ -1,17 +1,18 @@
+import { t } from '../i18n.js';
 // Pure structural drive graph connecting motion tracks, parameters, and cascading physics3 groups.
 // Follows Live2D Cubism / VTube Studio runtime semantics:
 // - Standing active drivers = ParamBreath + idle motion curves (propagated through physics cascades).
 // - Trigger clips are tracked separately for impact lookup without misclassifying passive physics as active.
 
 export const PHYSICS_KIND_META = Object.freeze({
-  passive: Object.freeze({ short: '无源', label: '无源物理（头身/五官驱动）', chip: 'chip-passive' }),
-  active: Object.freeze({ short: '有源', label: '有源物理（呼吸/待机驱动）', chip: 'chip-active' }),
-  mixed: Object.freeze({ short: '混合', label: '无源 + 有源混合', chip: 'chip-mixed' }),
+  passive: Object.freeze({ get short() { return t('driveGraph.passive'); }, get label() { return t('driveGraph.passiveLabel'); }, chip: 'chip-passive' }),
+  active: Object.freeze({ get short() { return t('driveGraph.active'); }, get label() { return t('driveGraph.activeLabel'); }, chip: 'chip-active' }),
+  mixed: Object.freeze({ get short() { return t('catalog.mixed'); }, get label() { return t('driveGraph.mixedLabel'); }, chip: 'chip-mixed' }),
 });
 
 function collectMotionCurves(motions, animations, descriptors) {
   const byMotion = new Map();
-  const idleParamSources = new Map([['ParamBreath', ['呼吸']]]);
+  const idleParamSources = new Map([['ParamBreath', [t('catalog.breath')]]]);
   const triggerParamSources = new Map();
   const refs = motions?.motions ?? [];
   for (const ref of refs) {
@@ -27,7 +28,7 @@ function collectMotionCurves(motions, animations, descriptors) {
       }
     }
     byMotion.set(ref.id, { ref, params });
-    const label = `${ref.name || ref.id}(${ref.role === 'idle' ? 'idle' : 'trigger'})`;
+    const label = `${ref.name || ref.id}(${t(ref.role === 'idle' ? 'driveGraph.idle' : 'driveGraph.trigger')})`;
     const bucket = ref.role === 'idle' ? idleParamSources : triggerParamSources;
     for (const id of params) {
       const list = bucket.get(id) ?? [];
@@ -74,7 +75,7 @@ export function buildDriveGraph({ descriptors = null, motions = null, animations
       let kind = sources.length ? 'active' : undefined;
       for (const upstream of writers.get(param) ?? []) {
         downstreamEdges.get(upstream.id).add(g.id);
-        sources.push(`上游 ${upstream.name || upstream.id}`);
+        sources.push(t('driveGraph.upstream', { value: upstream.name || upstream.id }));
         kind = mergeKind(kind, groupKinds.get(upstream.id));
       }
       kind ??= 'passive';
