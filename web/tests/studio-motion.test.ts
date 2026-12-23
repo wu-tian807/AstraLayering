@@ -39,6 +39,15 @@ test('progress previews restrict mouse input to authored body axes or eyes, incl
     ['ParamEyeLOpen', {control:'blink',axis:null}],
     ['ParamEyeROpen', {control:'blink',axis:null}],
   ]);
+  const hostCatalog = buildParameterCatalog({
+    parameters: { parameters: [{ id: 'ParamAngleX', min: -30, max: 30, default: 0 }], bindings: [] },
+    vtube: {
+      ParameterSettings: [],
+      ModelPositionMovement: { Use: true, X: -2, Y: 0, Z: 0, SmoothingX: 20, SmoothingY: 0, SmoothingZ: 0 },
+    },
+  });
+  assert.ok(hostCatalog.signals.has('FacePositionX'));
+  assert.equal(pointerSignal([], 'x', { x: 0.5, y: 0 }, false, 'FacePositionX'), 5);
 });
 
 test('shared framing eases for 260 ms across free, half and full presets, switches back to free on interrupt, and gates fit to free mode', () => {

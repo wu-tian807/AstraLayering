@@ -140,6 +140,22 @@ export function buildParameterCatalog({ parameters, physics, vtube }, lockedIds 
     signals.get(setting.Input).push(setting);
     entry.mappings.push(setting);
   }
+  const rawPos = vtube?.ModelPositionMovement;
+  const num = v => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
+  const positionMovement = {
+    Use: rawPos?.Use === true,
+    X: num(rawPos?.X),
+    Y: num(rawPos?.Y),
+    Z: num(rawPos?.Z),
+    SmoothingX: Math.max(0, num(rawPos?.SmoothingX)),
+    SmoothingY: Math.max(0, num(rawPos?.SmoothingY)),
+    SmoothingZ: Math.max(0, num(rawPos?.SmoothingZ)),
+  };
+  if (positionMovement.Use) {
+    for (const [axis, signal] of [['X', 'FacePositionX'], ['Y', 'FacePositionY'], ['Z', 'FacePositionZ']]) {
+      if (positionMovement[axis] !== 0 && !signals.has(signal)) signals.set(signal, []);
+    }
+  }
   const view = (label, include) => {
     const selected = groups.map(group => ({ ...group, items: group.items.filter(include) }))
       .filter(group => group.items.length);
@@ -151,5 +167,5 @@ export function buildParameterCatalog({ parameters, physics, vtube }, lockedIds 
     all: { label: '全部', groups, count: entries.length },
   };
   const inputs = views.inputs.groups.flatMap(group => group.items);
-  return { groups, views, byId, inputs, outputs, settings, signals, inactive };
+  return { groups, views, byId, inputs, outputs, settings, signals, inactive, positionMovement };
 }

@@ -170,10 +170,30 @@ export interface VTubeParameterSetting {
   Smoothing?: number;
   Minimized?: boolean;
 }
+export interface VTubeModelPositionMovement {
+  Use: boolean;
+  X: number;
+  Y: number;
+  Z: number;
+  SmoothingX: number;
+  SmoothingY: number;
+  SmoothingZ: number;
+}
+
+export interface HostTransform {
+  /** Normalized canvas-width shift (+x moves model screen-right, -x moves model screen-left). */
+  x: number;
+  /** Normalized canvas-height shift (+y moves model screen-up, -y moves model screen-down). */
+  y: number;
+  /** Uniform model scale around canvas center (1 = rest). */
+  scale: number;
+}
+
 export interface VTubeDocument {
   [key: string]: unknown;
   Version?: string;
   Name?: string;
+  ModelPositionMovement?: VTubeModelPositionMovement;
   ParameterSettings: VTubeParameterSetting[];
 }
 

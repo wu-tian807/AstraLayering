@@ -115,9 +115,9 @@ const signalScale = new Map([
   ['Horizontal', 1], ['Vertical', 1],
 ]);
 
-export function pointerSignal(settings, axis, point, reverse = false) {
+export function pointerSignal(settings, axis, point, reverse = false, signalName = undefined) {
   const sign = reverse ? -1 : 1;
-  const scale = signalScale.get(settings[0].Input);
+  const scale = signalScale.get(settings[0]?.Input ?? signalName);
   if (scale) return point[axis] * scale * sign;
   const endpoints = settings.flatMap(s => [s.InputRangeLower, s.InputRangeUpper]);
   const min = Math.min(...endpoints), max = Math.max(...endpoints);

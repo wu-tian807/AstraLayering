@@ -7,7 +7,7 @@ import { hardwarePreviewArgs, launchPreviewBrowser, previewArgs } from '../chrom
 import sharp from 'sharp';
 import { fromTaskPath, toTaskPathReal } from '../task-paths.ts';
 import { shadowLayerIds, shadowUuid } from '../deformer/shadow-visibility.js';
-import type { Bbox, StepSnapshot, Vec2 } from '../deformer/types.js';
+import type { Bbox, HostTransform, StepSnapshot, Vec2 } from '../deformer/types.js';
 import { layerSemanticSegments } from '../layer-names.ts';
 import { headAngleDrivenTargets, isNeckSegments, layerPaths, matchesPath, stepPath, type readRig, type RigToolContext } from './rig-context.ts';
 export { labeledSheet, svgOverlay } from '../preview-layout.ts';
@@ -15,14 +15,14 @@ export { labeledSheet, svgOverlay } from '../preview-layout.ts';
 export type Crop = 'head' | 'half' | 'full' | Bbox;
 export type Reference = string | { path: string; bounds?: Bbox };
 type FrameAppearance = { opacity: number; parts: [string, number][] };
-export type RenderFrame = { label?: string; params: Record<string, number>; appearance?: FrameAppearance };
+export type RenderFrame = { label?: string; params: Record<string, number>; appearance?: FrameAppearance; hostTransform?: HostTransform };
 export type RenderOptions = { background?: string; format?: 'png' | 'jpeg'; jpegQuality?: number };
 export type Rig = Awaited<ReturnType<typeof readRig>>;
 type RenderRig = Pick<Rig, 'snapshot' | 'textures'>;
 
 const origin = 'http://rig-preview.local';
 const modules = new Map([
-  ...['render.js', 'paint.js', 'evaluate.js', 'uv-grid.js', 'validate.js', 'glue.js', 'physics.js', 'motion.js', 'shadow-visibility.js'].map(name =>
+  ...['render.js', 'paint.js', 'evaluate.js', 'uv-grid.js', 'validate.js', 'glue.js', 'physics.js', 'motion.js', 'vtube.js', 'shadow-visibility.js'].map(name =>
     ['/' + name, new URL('../deformer/' + name, import.meta.url)] as const),
   ...['three.module.js', 'three.core.js'].map(name =>
     ['/' + name, new URL(name, import.meta.resolve('three'))] as const),
@@ -34,6 +34,7 @@ const html = `<!doctype html><meta charset="utf-8">
 import { RigRenderer, createRigBitmap } from '/render.js';
 import { createPaintEvaluator } from '/evaluate.js';
 import { applyMotionAppearance } from '/motion.js';
+import { applyPositionMovementRect } from '/vtube.js';
 import { createShadowVisibility } from '/shadow-visibility.js';
 try {
   const { snapshot, forms, baseline, ids, selection, crop, size, shadows } = await (await fetch('/rig.json')).json();
@@ -67,7 +68,7 @@ try {
   };
   applyConfig({ snapshot, forms, baseline, selection, crop, size, shadows });
   window.configureRig = applyConfig;
-  window.drawRig = (params, useBaseline, effects, outputOptions) => {
+  window.drawRig = (params, useBaseline, effects, outputOptions, hostTransform) => {
     // Single-frame evaluation matches Studio at equilibrium and keeps each
     // contact-sheet cell independent of the order of the sampled parameters.
     const { snapshot: snap, baseline: base, size: dim, rect, shown, projections, evaluator, baselineEvaluator } = state;
@@ -76,7 +77,8 @@ try {
     const painted = applyMotionAppearance(evaluated, snap.layers, effects && { opacity: effects.opacity, parts: new Map(effects.parts) });
     const frame = projections.apply(painted, { selected: shown });
     const appearance = useBaseline ? base.snapshot.deformers : snap.deformers;
-    view.renderFrame(frame, rect, snap.layers, appearance.layerOverrides);
+    const viewRect = useBaseline ? rect : applyPositionMovementRect(rect, hostTransform, snap.canvas);
+    view.renderFrame(frame, viewRect, snap.layers, appearance.layerOverrides);
     const bg = outputOptions?.background;
     let outCanvas = canvas;
     if (bg) {
@@ -171,7 +173,7 @@ export function selectedLayers(snapshot: StepSnapshot, only?: string[], hidden?:
 type BrowserRig = {
   rigLoaded?: boolean; rigError?: string;
   configureRig(config: unknown): void;
-  drawRig(params: Record<string, number>, useBaseline: boolean, appearance?: FrameAppearance, outputOptions?: RenderOptions): {
+  drawRig(params: Record<string, number>, useBaseline: boolean, appearance?: FrameAppearance, outputOptions?: RenderOptions, hostTransform?: HostTransform): {
     png: string; parameters: Record<string, number>; drawnLayers: string[]; blendWarnings: string[]; webglVersion: string;
   };
 };
@@ -323,12 +325,12 @@ export async function* renderSequence(rig: RenderRig, frames: RenderFrame[], sel
         ownsCachedSlot = true;
       }
     }
-    const draws = frames.map(({ params, appearance }) => ({ params, appearance, useBaseline: false }));
-    if (baseline) draws.push({ params: {}, appearance: undefined, useBaseline: true });
+    const draws = frames.map(({ params, appearance, hostTransform }) => ({ params, appearance, hostTransform, useBaseline: false }));
+    if (baseline) draws.push({ params: {}, appearance: undefined, hostTransform: undefined, useBaseline: true });
     for (const draw of draws) {
       signal.throwIfAborted();
       const { png, ...metadata } = await page.evaluate(({ draw: current, opts }) =>
-        (globalThis as unknown as BrowserRig).drawRig(current.params, current.useBaseline, current.appearance, opts),
+        (globalThis as unknown as BrowserRig).drawRig(current.params, current.useBaseline, current.appearance, opts, current.hostTransform),
         { draw, opts: outputOptions });
       yield { png: Buffer.from(png, 'base64'), ...metadata };
     }

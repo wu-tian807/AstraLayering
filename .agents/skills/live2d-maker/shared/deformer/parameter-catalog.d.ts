@@ -1,4 +1,4 @@
-import type { ParameterSpec, PhysicsDocument, PhysicsInputDef, StepSnapshot, VTubeParameterSetting } from './types.js';
+import type { ParameterSpec, PhysicsDocument, PhysicsInputDef, StepSnapshot, VTubeModelPositionMovement, VTubeParameterSetting } from './types.js';
 
 export const facialParameterSpecs: readonly (ParameterSpec & { name: string })[];
 export const BREATH_PARAM_SPEC: ParameterSpec & { name: string };
@@ -41,4 +41,5 @@ export function buildParameterCatalog(snapshot: Pick<StepSnapshot, 'parameters' 
   settings: VTubeParameterSetting[];
   signals: Map<string, VTubeParameterSetting[]>;
   inactive: { input: string; target: string; reason: string }[];
+  positionMovement: VTubeModelPositionMovement;
 };

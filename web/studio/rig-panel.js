@@ -4,7 +4,7 @@ import {
   nineAxisPresetEntries, pointerSignal, smoothMouseValue,
 } from './nine-axis-follow.js';
 import { reversedMapping, vtuberEditor } from './vtuber-panel.js';
-import { partIdForLayer, applyMotionAppearance, standardParameterGroups, createExpressionPlayer, createMotionPlayer, validateExpression3Document, validateMotion3Document, createVTubeMapper, evaluateVTubeMapping, createPaintEvaluator, validateDeformerTree, validateFormGroup, validateParameters } from './deformer/index.js';
+import { partIdForLayer, applyMotionAppearance, standardParameterGroups, createExpressionPlayer, createMotionPlayer, validateExpression3Document, validateMotion3Document, createVTubeMapper, evaluateVTubeMapping, createPositionMovementMapper, applyPositionMovementRect, createPaintEvaluator, validateDeformerTree, validateFormGroup, validateParameters } from './deformer/index.js';
 import { createShadowVisibility } from './deformer/shadow-visibility.js';
 import { Moc3Compare } from './moc3-compare.js';
 import { RigRenderer, createRigBitmap } from './rig-renderer.js';
@@ -516,8 +516,19 @@ export class RigPanel {
   }
 
   signalSpec(id) {
-    const endpoints = this.catalog.signals.get(id).flatMap(s => [s.InputRangeLower, s.InputRangeUpper]);
+    const settings = this.catalog.signals.get(id) ?? [];
+    if (!settings.length) return { id, min: -10, max: 10, default: 0 };
+    const endpoints = settings.flatMap(s => [s.InputRangeLower, s.InputRangeUpper]);
     return { id, min: Math.min(0, ...endpoints), max: Math.max(0, ...endpoints), default: 0 };
+  }
+
+  syncTrialHostTransform() {
+    if (!this.positionMapper?.active || !this.trialSignals.size) {
+      this.hostTransform = { x: 0, y: 0, scale: 1 };
+      return;
+    }
+    this.positionMapper.reset();
+    this.hostTransform = this.positionMapper.map(Object.fromEntries(this.trialSignals));
   }
 
   previewSignal(id, value) {
@@ -525,8 +536,9 @@ export class RigPanel {
     value = Math.max(min, Math.min(max, value));
     this.liveSignals.delete(id);
     this.trialSignals.set(id, value);
+    this.syncTrialHostTransform();
     const settings = this.catalog.signals.get(id).filter(s => !this.customMouseFollow || !this.paramBindings.has(s.OutputLive2D));
-    const pose = evaluateVTubeMapping({ ParameterSettings: settings }, { [id]: value });
+    const pose = settings.length ? evaluateVTubeMapping({ ParameterSettings: settings }, { [id]: value }) : {};
     this.setManualParams(pose);
   }
 
@@ -773,6 +785,8 @@ export class RigPanel {
     this.trialSignals = new Map();
     this.liveSignals = new Map();
     this.openSignals = new Set();
+    this.positionMapper = createPositionMovementMapper(this.vtubeDoc);
+    this.hostTransform = { x: 0, y: 0, scale: 1 };
   }
 
   restoreVTube() {
@@ -780,6 +794,16 @@ export class RigPanel {
     this.vtubeEdited = false;
     this.buildControls();
     for (const [id, value] of this.trialSignals) this.previewSignal(id, value);
+    this.syncTrialHostTransform();
+    this.requestDraw?.();
+  }
+
+  applyPositionMovementEdit() {
+    this.vtubeEdited = true;
+    $('#vtube-restore').disabled = false;
+    this.positionMapper = createPositionMovementMapper(this.vtubeDoc);
+    this.buildControls();
+    this.syncTrialHostTransform();
     this.requestDraw?.();
   }
 
@@ -808,6 +832,8 @@ export class RigPanel {
       mapper.map({ [setting.Input]: 0 });
       this.mouseMappers.set(setting, mapper);
     }
+    this.positionMapper = createPositionMovementMapper(this.vtubeDoc);
+    if (this.positionMapper.active) this.positionMapper.map({});
   }
 
   parameterCatalog() {
@@ -835,9 +861,11 @@ export class RigPanel {
     }
     this.rebuildMouseMap();
     this.buildSignalControls();
-    $('#vtube-controls').replaceChildren(vtuberEditor(catalog, this.openSignals, input => this.applyVTubeEdit(input)));
+    $('#vtube-controls').replaceChildren(vtuberEditor(
+      catalog, this.openSignals, input => this.applyVTubeEdit(input), this.vtubeDoc, () => this.applyPositionMovementEdit(),
+    ));
     $('#vtube-restore').disabled = !this.vtubeEdited;
-    $('#vtube-status').hidden = catalog.settings.length > 0;
+    $('#vtube-status').hidden = catalog.settings.length > 0 || !!catalog.positionMovement?.Use;
     $('#vtube-status').textContent = '当前快照没有可用的面捕信号。可到「模型参数」单独绑定鼠标。';
     const filterBar = $('#rig-param-filter');
     filterBar.replaceChildren();
@@ -1005,6 +1033,18 @@ export class RigPanel {
     return result;
   }
 
+  hasPositionSignalBinding() {
+    if (!this.positionMapper?.active) return false;
+    for (const input of this.signalBindings.keys()) {
+      if (input === 'FacePositionX' || input === 'FacePositionY' || input === 'FacePositionZ') return true;
+    }
+    return false;
+  }
+
+  get hasMouseBindings() {
+    return this.mouseMap.size > 0 || this.hasPositionSignalBinding();
+  }
+
   rebuildMouseMap() {
     for (const id of this.paramBindings.keys()) if (!this.isInput(id)) this.paramBindings.delete(id);
     for (const input of this.signalBindings.keys()) {
@@ -1017,7 +1057,7 @@ export class RigPanel {
       }
     }
     this.mouseMap = this.resolveMouseMap(this.signalBindings, this.paramBindings);
-    if (!this.mouseMap.size) return this.pauseMouseFollow();
+    if (!this.hasMouseBindings) return this.pauseMouseFollow();
     this.liveSignals.clear();
     this.customMouseTarget = null;
     this.customMouseLastTime = undefined;
@@ -1061,10 +1101,11 @@ export class RigPanel {
     this.customMouseParams = null;
     this.customMouseTarget = null;
     this.customMouseLastTime = undefined;
+    this.syncTrialHostTransform();
   }
 
   setCustomMouseFollow(enabled) {
-    if (enabled && !this.mouseMap.size) return this.applyNineAxisMousePreset();
+    if (enabled && !this.hasMouseBindings) return this.applyNineAxisMousePreset();
     const next = !!(enabled && this.snapshot);
     if (this.customMouseFollow === next) return;
     if (next) this.customMouseFollow = true;
@@ -1126,11 +1167,11 @@ export class RigPanel {
     const preset = $('#rig-mouse-preset-nine-axis');
     if (preset) preset.disabled = !this.hasNineAxisPreset;
     const clear = $('#rig-mouse-clear');
-    if (clear) clear.disabled = !this.mouseMap.size;
+    if (clear) clear.disabled = !this.hasMouseBindings;
     const summary = $('#rig-mouse-summary');
     if (summary) {
       const mode = this.customMouseFollow ? '随动中' : '已暂停';
-      summary.textContent = !this.mouseMap.size ? '未绑定' : `${mode} · X ${xCount} / Y ${yCount}`;
+      summary.textContent = !this.hasMouseBindings ? '未绑定' : `${mode} · X ${xCount} / Y ${yCount}`;
     }
   }
 
@@ -1139,7 +1180,7 @@ export class RigPanel {
   }
 
   handleCustomMouseMove(event) {
-    if (!this.customMouseFollow || !this.snapshot || !this.mouseMap.size) return;
+    if (!this.customMouseFollow || !this.snapshot || !this.hasMouseBindings) return;
     if (this.physics?.inspecting) return;
     if (!isTrackingPointer(event) || event.buttons || headRollInputBlocked(event.target)) return;
     const width = window.innerWidth, height = window.innerHeight;
@@ -1154,7 +1195,7 @@ export class RigPanel {
     const target = {};
     for (const [input, binding] of this.signalBindings) {
       const settings = this.catalog.signals.get(input);
-      this.liveSignals.set(input, pointerSignal(settings, binding.axis, point, binding.reverse));
+      this.liveSignals.set(input, pointerSignal(settings, binding.axis, point, binding.reverse, input));
     }
     for (const [id, binding] of this.mouseMap) {
       const { axis, signal } = binding;
@@ -1198,6 +1239,14 @@ export class RigPanel {
       next[id] = value;
       if (Math.abs(value - current) > 1e-6) moved = true;
     }
+    if (this.positionMapper?.active && this.hasPositionSignalBinding()) {
+      const prevHost = this.hostTransform ?? { x: 0, y: 0, scale: 1 };
+      const nextHost = this.positionMapper.map(Object.fromEntries(this.liveSignals), { dt });
+      this.hostTransform = nextHost;
+      if (Math.abs(nextHost.x - prevHost.x) > 1e-5 || Math.abs(nextHost.y - prevHost.y) > 1e-5 || Math.abs(nextHost.scale - prevHost.scale) > 1e-5) {
+        moved = true;
+      }
+    }
     this.customMouseParams = next;
     if (!moved) {
       this.customMouseTarget = null;
@@ -1212,6 +1261,7 @@ export class RigPanel {
     if (!this.snapshot) return;
     this.pauseMouseFollow();
     this.trialSignals.clear();
+    this.hostTransform = { x: 0, y: 0, scale: 1 };
     this.baseParams = { ...this.initialParams };
     this.syncDefaultMarkers();
     this.syncControlValues();
@@ -1793,7 +1843,8 @@ export class RigPanel {
       this.lastEvalParams = { ...solved };
       this.syncLayerPanelState(built.baseLayers, painted);
     }
-    const rect = this.stage.canvasFrame();
+    const baseRect = this.stage.canvasFrame();
+    const rect = applyPositionMovementRect(baseRect, this.hostTransform, this.snapshot.canvas);
     if (appearance.opacity !== 1) frame = { ...frame, modelOpacity: appearance.opacity };
     this.renderer.renderFrame(frame, rect, built.baseLayers, this.snapshot.deformers.layerOverrides);
     if (this.compare?.current) void this.compare.draw(solved, rect, appearance);
