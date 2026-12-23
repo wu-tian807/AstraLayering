@@ -178,6 +178,11 @@ test('inspect_paramaters reads current files after edits and distinguishes direc
   const snapshot = await readSnapshot(context);
   snapshot.parameters.parameters = ['ParamAngleX', 'ParamAngleY', 'ParamAngleZ', 'ParamBodyAngleX',
     'ParamBodyAngleY', 'ParamBodyAngleZ', 'ParamBodyPosX'].map(param);
+  snapshot.forms.set('body-fixture', createFormGroup('body-fixture', {}));
+  snapshot.parameters.bindings = ['ParamBodyAngleX', 'ParamBodyAngleY', 'ParamBodyAngleZ', 'ParamBodyPosX'].map(id => ({
+    id: 'bind_' + id, mode: 'primary' as const, source: 'body-fixture',
+    axes: [{ parameterId: id, keys: [-30, 0, 30] }], keyforms: { '0': 'rest', '1': 'rest', '2': 'rest' },
+  }));
   const inspect = createInspectParametersTool(context);
   await saveStepSnapshot(taskRoot, step, snapshot);
   const first = await call(inspect, {});

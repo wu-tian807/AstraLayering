@@ -240,7 +240,7 @@ test('native hair continues the same seven-round snapshot after interruption wit
         assert.ok(task.prompt.includes(join(taskRoot, 'videos/left.mp4')));
         assert.ok(task.prompt.includes(join(taskRoot, 'videos/up.mp4')));
         assert.ok(task.prompt.includes(join(taskRoot, 'videos/down.mp4')));
-      } else {
+      } else if (calls <= 3) {
         assert.ok(task.prompt.includes(join(taskRoot, 'frames')));
       }
       const kra = join(dir, 'character.kra');

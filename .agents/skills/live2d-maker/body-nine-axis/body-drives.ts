@@ -16,10 +16,11 @@ function driveScale({ min, max }: ParameterSpec) {
 export function seedBodyDrives(base: StepSnapshot): StepSnapshot {
   if (base.physics?.groups.some(g => g.id === 'HeadDriveX' || g.id === 'BodyDriveX')) return base;
   const parameters = [...base.parameters.parameters];
+  const hasBinding = (paramId: string) => base.parameters.bindings.some(b => b.axes.some(a => a.parameterId === paramId));
   const groups: PhysicsGroupDef[] = [];
   const { id: target, driver: param } = POSE_AXES.position.PosX;
   const position = parameters.find(p => p.id === target);
-  if (position) {
+  if (position && hasBinding(target)) {
     const { min, max, default: rest } = position;
     parameters.push({ id: param, min, max, default: rest });
     const { angle, scale } = driveScale(position);
@@ -40,7 +41,7 @@ export function seedBodyDrives(base: StepSnapshot): StepSnapshot {
     for (const axis of axes) {
       const { id: target, driver: param } = POSE_AXES[body ? 'body' : 'head'][axis];
       const spec = parameters.find(p => p.id === target);
-      if (!spec) {
+      if (!spec || (body && !hasBinding(target))) {
         if (body) continue;
         throw Error('缺少头身姿势参数 ' + target);
       }

@@ -224,7 +224,8 @@ test('lateral tracking chooses model, host or neither, never both', () => {
 
 test('skipping a shift leaves no binding, shading, driver or tracking target', () => {
   const s = character(['seat'], false, false);
-  assert.deepEqual(s.parameters.parameters.filter(p => p.id.startsWith('ParamBodyPos')).map(p => p.id), ['ParamBodyPosZ']);
+  assert.deepEqual(s.parameters.parameters.filter(p => p.id.startsWith('ParamBodyPos')).map(p => p.id), ['ParamBodyPosZ', 'ParamBodyPosX']);
+  assert.ok(!s.parameters.bindings.some(b => b.axes.some(a => a.parameterId === 'ParamBodyPosX')));
   assert.ok(!s.physics!.groups.some(g => g.id === 'BodyDrivePosX'));
   const options = { reverseX: false, reverseZ: false };
   for (const movement of ['host', 'off'] as const) {
@@ -486,7 +487,7 @@ test('many keys still render every tick and the full follow-through', () => {
   assert.ok(frames.length > 1.5 * fps + 1);
 });
 
-test('skipping body Y, Z or depth strips unused parameters and lets physics drives and vtube verify pass', async t => {
+test('skipping body Y, Z, depth or shift keeps built-in parameters unbound and skips unused drives and vtube checks', async t => {
   const { mkdtemp, rm, writeFile } = await import('node:fs/promises');
   const { tmpdir } = await import('node:os');
   const { join } = await import('node:path');
@@ -525,13 +526,14 @@ test('skipping body Y, Z or depth strips unused parameters and lets physics driv
   snapshot = validateSnapshot(finishBodyPose(seedBodyPose(snapshot, bodyZposStep), bodyZposStep));
   snapshot = validateSnapshot(finishBodyPose(seedBodyPose(snapshot, bodyXposStep), bodyXposStep));
 
+  // Built-in standard parameters stay in parameters.json, with only authored axes bound.
   assert.deepEqual(
     snapshot.parameters.parameters.map(p => p.id),
-    ['ParamAngleX', 'ParamAngleY', 'ParamAngleZ', 'ParamBodyAngleX'],
+    ['ParamAngleX', 'ParamAngleY', 'ParamAngleZ', 'ParamBodyAngleX', 'ParamBodyAngleY', 'ParamBodyAngleZ', 'ParamBodyPosZ', 'ParamBodyPosX'],
   );
   assert.deepEqual(snapshot.parameters.bindings.map(b => b.id), ['bodyX']);
 
-  // Physics drive seeding creates head drives + BodyDriveX only, and is idempotent even without BodyDriveX.
+  // Physics drive seeding creates head drives + bound BodyDriveX only, and is idempotent even without BodyDriveX.
   const driven = validateSnapshot(seedBodyDrives(snapshot));
   assert.deepEqual(
     driven.physics!.groups.map(g => g.id),
@@ -539,15 +541,15 @@ test('skipping body Y, Z or depth strips unused parameters and lets physics driv
   );
   assert.deepEqual(seedBodyDrives(driven), driven);
 
-  const headOnly = validateSnapshot(finishBodyPose(seedBodyPose({
+  const headOnly = validateSnapshot(finishBodyPose({
     ...snapshot,
-    parameters: { ...snapshot.parameters, parameters: snapshot.parameters.parameters.filter(p => p.id !== 'ParamBodyAngleX'), bindings: [] },
-  }, bodyTurnStep), bodyTurnStep));
+    parameters: { ...snapshot.parameters, bindings: [] },
+  }, bodyTurnStep));
   const headOnlyDriven = validateSnapshot(seedBodyDrives(headOnly));
   assert.deepEqual(headOnlyDriven.physics!.groups.map(g => g.id), ['HeadDriveX', 'HeadDriveY', 'HeadDriveZ']);
   assert.deepEqual(seedBodyDrives(headOnlyDriven), headOnlyDriven);
 
-  // VTube verification requires head drivers and present body drivers only, not skipped Body Y/Z.
+  // VTube verification requires head drivers and present body drivers only, not skipped Body Y/Z/PosX.
   const taskRoot = await mkdtemp(join(tmpdir(), 'body-optional-vtube-'));
   t.after(() => rm(taskRoot, { recursive: true, force: true }));
   const xml = `<?xml version="1.0" encoding="UTF-8"?><DOC><IMAGE width="32" height="32"><layers><layer name="torso" nodetype="paintlayer" uuid="torso" visible="1" opacity="255" x="0" y="0"/></layers></IMAGE></DOC>`;
@@ -585,7 +587,7 @@ test('skipping body Y, Z or depth strips unused parameters and lets physics driv
   await assert.rejects(() => verify(true), /ParamBodyInputX/);
 });
 
-test('skipping a body pose in round 1 skips self_check and strips its seeded parameter', async t => {
+test('skipping a body pose in round 1 skips self_check while keeping the built-in parameter unbound', async t => {
   const { mkdtemp, rm, writeFile } = await import('node:fs/promises');
   const { tmpdir } = await import('node:os');
   const { join } = await import('node:path');
@@ -636,5 +638,6 @@ test('skipping a body pose in round 1 skips self_check and strips its seeded par
   }));
   assert.equal(calls, 1, 'unpopulated body pose should skip the self_check round');
   const { snapshot } = await readRig({ taskRoot, stepDir: taskRoot, exporter });
-  assert.ok(!snapshot.parameters.parameters.some(p => p.id === 'ParamBodyAngleY'));
+  assert.ok(snapshot.parameters.parameters.some(p => p.id === 'ParamBodyAngleY'));
+  assert.ok(!snapshot.parameters.bindings.some(b => b.axes.some(a => a.parameterId === 'ParamBodyAngleY')));
 });

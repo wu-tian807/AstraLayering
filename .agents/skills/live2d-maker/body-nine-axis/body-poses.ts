@@ -30,7 +30,8 @@ export function isBodyPosePopulated(snapshot: StepSnapshot, id: keyof typeof bod
 export function finishBodyPose(snapshot: StepSnapshot, id: keyof typeof bodyAxes) {
   if (isBodyPosePopulated(snapshot, id)) return snapshot;
   const driver = bodyAxes[id];
-  const parameters = snapshot.parameters.parameters.filter(p => p.id !== driver);
   const bindings = snapshot.parameters.bindings.filter(b => !b.axes.some(a => a.parameterId === driver));
-  return { ...snapshot, parameters: { ...snapshot.parameters, parameters, bindings } };
+  return bindings.length === snapshot.parameters.bindings.length
+    ? snapshot
+    : { ...snapshot, parameters: { ...snapshot.parameters, bindings } };
 }
