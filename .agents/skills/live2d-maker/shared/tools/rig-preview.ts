@@ -9,7 +9,7 @@ import { fromTaskPath, toTaskPathReal } from '../task-paths.ts';
 import { shadowLayerIds, shadowUuid } from '../deformer/shadow-visibility.js';
 import type { Bbox, StepSnapshot, Vec2 } from '../deformer/types.js';
 import { layerSemanticSegments } from '../layer-names.ts';
-import { layerPaths, matchesPath, stepPath, type readRig, type RigToolContext } from './rig-context.ts';
+import { headAngleDrivenTargets, isNeckSegments, layerPaths, matchesPath, stepPath, type readRig, type RigToolContext } from './rig-context.ts';
 export { labeledSheet, svgOverlay } from '../preview-layout.ts';
 
 export type Crop = 'head' | 'half' | 'full' | Bbox;
@@ -114,12 +114,18 @@ export function readCrop(snapshot: StepSnapshot, crop: Crop = 'full'): Bbox {
   if (crop !== 'head') throw Error('Unknown crop: ' + crop);
   const paths = layerPaths(snapshot);
   const headPaths = [...paths.values()].filter(path => /(?:^|\/)(?:head|face|头部|脸部)$/i.test(path));
-  const head = snapshot.layers.filter(l => {
+  let head = snapshot.layers.filter(l => {
     if (l.nodeType !== 'paintlayer' || !l.bbox) return false;
     const path = paths.get(l.uuid)!;
+    const segs = layerSemanticSegments(path, { characterOnly: true });
+    if (isNeckSegments(segs)) return false;
     if (headPaths.some(prefix => matchesPath(path, prefix))) return true;
-    return layerSemanticSegments(path, { characterOnly: true }).some(seg => seg === 'head' || seg === 'face' || seg === '头部' || seg === '脸' || seg === '脸部');
+    return segs.some(seg => seg === 'head' || seg === 'face' || seg === '头部' || seg === '脸' || seg === '脸部');
   });
+  if (!head.length) {
+    const driven = headAngleDrivenTargets(snapshot);
+    head = snapshot.layers.filter(l => l.nodeType === 'paintlayer' && l.bbox && driven.layerUuids.has(l.uuid));
+  }
   if (!head.length) return [0, 0, width, height / 3];
   const boxes = head.map(l => l.bbox!);
   const result: Bbox = [Math.max(0, Math.min(...boxes.map(b => b[0])) - 12),

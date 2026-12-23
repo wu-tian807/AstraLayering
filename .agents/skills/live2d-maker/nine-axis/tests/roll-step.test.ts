@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { POSE_AXES } from '../../shared/deformer/parameter-catalog.js';
 import type { Bbox, KraLayerSnapshot, StepSnapshot } from '../../shared/deformer/types.js';
+import { readCrop } from '../../shared/tools/rig-preview.ts';
 import { withHeadRoll } from '../roll-step.ts';
 
 const uuid = (n: number) => '00000000-0000-4000-8000-' + String(n).padStart(12, '0');
@@ -92,6 +93,7 @@ test('withHeadRoll resolves depth-prefixed, shadow-wrapped, and bullet-suffixed 
   assert.equal(rolled.deformers.parents?.[neck], undefined);
   assert.equal(rolled.deformers.parents?.[body], undefined);
   assert.equal(rolled.deformers.parents?.[clothNeck], undefined);
+  assert.deepEqual(readCrop(rolled, 'head'), [268, 168, 732, 642]);
 });
 
 test('withHeadRoll supports neckless characters and custom non-standard head layer names driven by ParamAngleX/Y', () => {
@@ -146,6 +148,8 @@ test('withHeadRoll supports neckless characters and custom non-standard head lay
   assert.equal(rolled.deformers.deformers.find(d => d.id === 'SnoutWarp')?.parent, 'HeadRoll');
   assert.equal(rolled.deformers.deformers.find(d => d.id === 'AntennaWarp')?.parent, 'SnoutWarp');
   assert.equal(rolled.deformers.parents?.[torso], undefined);
+  assert.deepEqual(readCrop(snapshot, 'head'), [308, 108, 692, 592]);
+  assert.deepEqual(readCrop(rolled, 'head'), [308, 108, 692, 592]);
 });
 
 test('withHeadRoll pivots at bottom of neck/upper when upper neck exists', () => {

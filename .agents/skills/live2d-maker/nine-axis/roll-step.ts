@@ -7,27 +7,12 @@ import type { Bbox, KraLayerSnapshot, StepSnapshot } from '../shared/deformer/ty
 import { layerSemanticSegments } from '../shared/layer-names.ts';
 import { HEAD_ROLL_LIMIT } from '../shared/nine-axis-model.js';
 import { headModels, headRollStep } from '../shared/nine-axis.ts';
-import { layerPaths } from '../shared/tools/rig-context.ts';
+import { headAngleDrivenTargets, isNeckSegments, isUpperNeckSegments, layerPaths } from '../shared/tools/rig-context.ts';
 
 const HEAD_SEGMENTS = new Set(['face', 'head', 'hair', 'head_accessories', '头部', '脸', '脸部', '头发', '头饰']);
 const FACE_SEGMENTS = new Set(['face', 'head', '头部', '脸', '脸部']);
 const FACE_BASE_SEGMENTS = new Set(['face_base', 'head_base', 'face', '脸底']);
-const NECK_SEGMENTS = new Set(['neck', '脖子', '颈', '颈部']);
 const HEAD_XY_PARAMS = new Set<string>([POSE_AXES.head.X.id, POSE_AXES.head.Y.id]);
-
-function isUpperNeck(segments: readonly string[]): boolean {
-  const last = segments.at(-1);
-  if (!last) return false;
-  if (last === 'neck_upper' || last === 'upper_neck') return true;
-  return last === 'upper' && segments.length >= 2 && NECK_SEGMENTS.has(segments[segments.length - 2]);
-}
-
-function isNeck(segments: readonly string[]): boolean {
-  if (isUpperNeck(segments)) return true;
-  if (segments.some(seg => NECK_SEGMENTS.has(seg))) return true;
-  const last = segments.at(-1) ?? '';
-  return last.startsWith('neck_') || last.endsWith('_neck');
-}
 
 function unionBox(layers: readonly KraLayerSnapshot[]): Bbox | undefined {
   const boxes = layers.map(layer => layer.bbox).filter((bbox): bbox is Bbox => !!bbox);
@@ -40,69 +25,33 @@ function unionBox(layers: readonly KraLayerSnapshot[]): Bbox | undefined {
   ];
 }
 
-function headXYDrivenTargets(base: StepSnapshot): Set<string> {
-  const targets = new Set<string>();
-  const sources = new Set(
-    base.parameters.bindings
-      .filter(b => b.axes.some(a => HEAD_XY_PARAMS.has(a.parameterId)))
-      .map(b => b.source),
-  );
-  for (const source of sources) {
-    const group = base.forms.get(source);
-    if (!group) continue;
-    for (const pose of Object.values(group.poses)) {
-      for (const targetId of Object.keys(pose)) targets.add(targetId);
-    }
-  }
-  return targets;
-}
-
 export function withHeadRoll(base: StepSnapshot): StepSnapshot {
   if (base.parameters.bindings.some(b => b.id === 'headZ')) return base;
   const paths = layerPaths(base);
   const paint = base.layers.filter(layer => layer.nodeType === 'paintlayer' && layer.bbox);
   const segmentsByUuid = new Map(paint.map(layer => [layer.uuid, layerSemanticSegments(paths.get(layer.uuid)!, { characterOnly: true })]));
-  const upperLayers = paint.filter(layer => isUpperNeck(segmentsByUuid.get(layer.uuid)!));
-  const neckLayers = paint.filter(layer => isNeck(segmentsByUuid.get(layer.uuid)!));
-  const neckUuids = new Set(neckLayers.map(layer => layer.uuid));
+  const upperLayers = paint.filter(layer => isUpperNeckSegments(segmentsByUuid.get(layer.uuid)!));
+  const neckLayers = paint.filter(layer => isNeckSegments(segmentsByUuid.get(layer.uuid)!));
 
   const id = 'HeadRoll', source = 'head-z', parameterId = POSE_AXES.head.Z.id;
   const { deformers: tree, parameters } = base;
   const parents = { ...tree.parents };
-  const byId = new Map(tree.deformers.map(node => [node.id, node]));
-  const rootOf = (deformerId: string | undefined) => {
-    let node = deformerId ? byId.get(deformerId) : undefined;
-    if (!node) return undefined;
-    while (node.parent && byId.has(node.parent)) node = byId.get(node.parent)!;
-    return node.id;
-  };
-  const neckRoots = new Set<string>();
-  for (const uuid of neckUuids) {
-    const root = rootOf(parents[uuid]);
-    if (root) neckRoots.add(root);
-  }
-
-  const xyTargets = headXYDrivenTargets(base);
-  const roots = new Set<string>();
+  const driven = headAngleDrivenTargets(base, HEAD_XY_PARAMS);
+  const roots = new Set(driven.roots);
   const headLayers: KraLayerSnapshot[] = [];
 
   // Follow both semantic head layers and any deformer chains already driven by
   // ParamAngleX/ParamAngleY (supporting non-standard or non-human layer names).
   // Free-standing neck and body deformers stay in their original space.
-  for (const targetId of xyTargets) {
-    const root = rootOf(targetId);
-    if (root && !neckRoots.has(root)) roots.add(root);
-  }
   for (const layer of paint) {
-    if (neckUuids.has(layer.uuid)) continue;
+    if (driven.neckUuids.has(layer.uuid)) continue;
     const segments = segmentsByUuid.get(layer.uuid)!;
-    const root = rootOf(parents[layer.uuid]);
+    const root = driven.rootOf(parents[layer.uuid]);
     const isSemanticHead = segments.some(seg => HEAD_SEGMENTS.has(seg));
-    const isDrivenHead = xyTargets.has(layer.uuid) || (root !== undefined && roots.has(root));
-    if (!isSemanticHead && !isDrivenHead) continue;
+    if (!isSemanticHead && !driven.layerUuids.has(layer.uuid)) continue;
     headLayers.push(layer);
     if (!root) parents[layer.uuid] = id;
-    else if (!neckRoots.has(root)) roots.add(root);
+    else if (!driven.neckRoots.has(root)) roots.add(root);
   }
   if (!roots.size && !Object.values(parents).includes(id)) throw Error('头部 Z 轴缺少可旋转的头部图层');
 
