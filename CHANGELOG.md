@@ -2,6 +2,7 @@
 
 ## v1.0.10
 
+- **一键导出**　制作工作台和角色工作台都可以从「导出」选择 Cubism 工程、MOC3 运行包、Zipzi 文件或完整成果包。模型导出会自动预检，通过后直接下载。移除了无效的「保留 AstraLayering 参数范围」选项。[#617](https://github.com/wu-tian807/AstraLayering/pull/617)
 - **头身九轴**　新制作的模型可直接使用标准参数控制头部和身体。关闭物理后，仍能调节转头、歪头和身体姿势。面捕映射与整模移动设置可通过 `inspect_vtube` 单独查询。[#615](https://github.com/wu-tian807/AstraLayering/pull/615)
 - **角色工作台**　二维参数矩阵用不同颜色区分多条绑定，重合的关键点以拼色显示。悬停或聚焦可查看图例，左上角的点位也不再被下拉菜单遮挡。[#615](https://github.com/wu-tian807/AstraLayering/pull/615)
 - **中英文界面**　修复语言菜单误出现在页面左上角的问题。补充制作工作台的弹窗、进度提示、文件选择器，以及角色工作台的参数、物理、表情、动画和面捕等面板的英文翻译。[#616](https://github.com/wu-tian807/AstraLayering/pull/616)
