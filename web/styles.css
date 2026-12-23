@@ -577,5 +577,6 @@ summary.nine-task-heading{cursor:pointer}
 .cubism-export-fields { display: grid; gap: 12px; padding: 0 32px 20px; }
 .cubism-export-fields select { margin-top: 6px; }
 .cubism-export-fields > label { margin: 0; font-size: 12px; }
+.cubism-export-fields > [hidden] { display: none; }
 .cubism-export-issues { margin: 0; padding-left: 1.25rem; font-size: 12px; line-height: 1.65; }
 .cubism-export-status { min-height: 1.5em; margin: 0; font-size: 12px; }
