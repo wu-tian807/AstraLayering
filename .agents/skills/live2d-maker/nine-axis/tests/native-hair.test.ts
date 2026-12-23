@@ -936,7 +936,7 @@ test('native hair continues the same seven-round snapshot after interruption wit
       assert.equal(await statusOf(bodyShadingStep), 'absent');
       assert.equal(await statusOf(bodyPhysicsStep), 'absent');
       await runBody({ ...input, step: undefined }, fixed);
-      assert.deepEqual(steps, ['body_nine_axis_xpos', 'body_nine_axis_xpos',
+      assert.deepEqual(steps, ['body_nine_axis_xpos',
         ...Array(4).fill('body_nine_axis_physics'), 'body_nine_axis_shading', 'body_nine_axis_shading', 'body_nine_axis_vtube']);
       assert.deepEqual(await progressOf(bodyPhysicsStep),
         ['initial', 'garments', 'soft-tissue', 'combined']);
@@ -944,7 +944,8 @@ test('native hair continues the same seven-round snapshot after interruption wit
       assert.ok(fixedSources.rig);
       assert.equal(fixedSources.rig.vtube?.ParameterSettings.length, 6);
       assert.deepEqual(fixedSources.rig.parameters.parameters.filter(p => p.id.startsWith('ParamBodyPos')).map(p => p.id),
-        ['ParamBodyPosZ']);
+        ['ParamBodyPosZ', 'ParamBodyPosX']);
+      assert.ok(!fixedSources.rig.parameters.bindings.some(b => b.axes.some(a => a.parameterId === 'ParamBodyPosX')));
       assert.ok(fixedSources.rig.forms.has('depth'));
       assert.ok(!fixedSources.rig.parameters.bindings.some(b => b.id === 'bodyShadePosX'));
     });
