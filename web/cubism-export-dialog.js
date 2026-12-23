@@ -21,7 +21,7 @@ export function openCubismExport(task, name, notify) {
       </div>
       <div class="modal-footer">
         <button type="submit" value="cancel" class="button" data-i18n="modelExport.close"></button>
-        <button type="button" data-check class="primary" data-i18n="modelExport.check"></button>
+        <button type="button" data-check class="primary" data-i18n="modelExport.export"></button>
       </div>
     </form>`;
   translateElements(dialog);
@@ -30,45 +30,51 @@ export function openCubismExport(task, name, notify) {
   const status = form.querySelector('[role=status]');
   const issues = form.querySelector('ul');
   const { format, mode } = form.elements;
-  let report;
   const controller = new AbortController();
   dialog.addEventListener('close', () => controller.abort(), { once: true });
 
-  function showReport(value) {
-    report = value;
-    issues.replaceChildren(...value.diagnostics.filter(issue => issue.severity !== 'info').map(issue => {
+  function showBlocked(value) {
+    const blockers = value.diagnostics.filter(issue => issue.severity === 'blocker');
+    const items = blockers.length ? blockers : value.diagnostics.filter(issue => issue.severity !== 'info');
+    issues.replaceChildren(...items.map(issue => {
       const row = document.createElement('li');
       row.textContent = issue.message;
       return row;
     }));
     issues.hidden = !issues.childElementCount;
-    setText(status, value.hasBlocker ? 'modelExport.blocked' : 'modelExport.ok');
-    setText(action, value.hasBlocker ? 'modelExport.retry' : 'modelExport.download');
+    setText(status, 'modelExport.blocked');
+    setText(action, 'modelExport.retry');
   }
 
   form.addEventListener('change', () => {
-    report = undefined;
     issues.hidden = true;
     setText(status, null);
-    setText(action, 'modelExport.check');
+    setText(action, 'modelExport.export');
   });
 
   action.onclick = async () => {
-    const downloading = report && !report.hasBlocker;
     const query = new URLSearchParams(task);
     query.set('format', format.value);
     query.set('deformerMode', mode.value);
     const controls = [action, format, mode];
     controls.forEach(control => { control.disabled = true; });
-    setText(status, downloading ? 'modelExport.exporting' : 'modelExport.checking');
+    issues.hidden = true;
+    setText(status, 'modelExport.checking');
     try {
-      const urlPath = `./api/export/cmo3${downloading ? '' : '/inspect'}?${query}`;
-      const response = await fetch(urlPath, { signal: controller.signal, cache: 'no-store' });
-      if (!downloading || !response.ok) {
+      const inspectResponse = await fetch(`./api/export/cmo3/inspect?${query}`, { signal: controller.signal, cache: 'no-store' });
+      const inspectValue = await inspectResponse.json().catch(() => ({}));
+      if (!inspectResponse.ok) {
+        if (inspectResponse.status === 422 && inspectValue.report) { showBlocked(inspectValue.report); return; }
+        throw Error(inspectValue.error ?? t('modelExport.error'));
+      }
+      if (inspectValue.hasBlocker) { showBlocked(inspectValue); return; }
+
+      setText(status, 'modelExport.exporting');
+      const response = await fetch(`./api/export/cmo3?${query}`, { signal: controller.signal, cache: 'no-store' });
+      if (!response.ok) {
         const value = await response.json().catch(() => ({}));
-        if (response.ok || response.status === 422 && value.report) showReport(value.report ?? value);
-        else throw Error(value.error ?? t('modelExport.error'));
-        return;
+        if (response.status === 422 && value.report) { showBlocked(value.report); return; }
+        throw Error(value.error ?? t('modelExport.error'));
       }
       const url = URL.createObjectURL(await response.blob());
       const link = document.createElement('a');
@@ -77,13 +83,12 @@ export function openCubismExport(task, name, notify) {
       link.click();
       setTimeout(() => URL.revokeObjectURL(url), 30_000);
       dialog.close();
-      const notes = [t('modelExport.complete')];
-      if (response.headers.get('X-Astra-Icon') === 'skipped') notes.push(t('modelExport.skipped'));
-      const shadows = Number(response.headers.get('X-Astra-Shadow-Review'));
-      if (shadows) notes.push(t('modelExport.shadows', { count: shadows }));
-      notify(notes.join(' '));
+      notify(t('modelExport.complete'));
     } catch (error) {
-      if (!controller.signal.aborted) setText(status, null, error.message);
+      if (!controller.signal.aborted) {
+        setText(status, null, error.message);
+        setText(action, 'modelExport.retry');
+      }
     } finally {
       controls.forEach(control => { control.disabled = false; });
     }
