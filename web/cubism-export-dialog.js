@@ -7,7 +7,13 @@ const defaultEndpoints = {
 };
 
 export function openCubismExport(task, name, notify, endpoints = defaultEndpoints) {
-  const dialog = document.querySelector('#cubism-export-dialog');
+  let dialog = document.querySelector('#cubism-export-dialog');
+  if (!dialog) {
+    dialog = document.createElement('dialog');
+    dialog.id = 'cubism-export-dialog';
+    dialog.setAttribute('aria-labelledby', 'cubism-export-title');
+    document.body.append(dialog);
+  }
   dialog.innerHTML = `<div class="modal-heading"><div><h1 id="cubism-export-title" data-i18n="task.export"></h1>
     <p data-i18n="modelExport.hint"></p></div></div>
     <form method="dialog">
