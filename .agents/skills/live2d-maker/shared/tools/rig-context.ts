@@ -6,9 +6,11 @@ import { toolDefinition } from '../harness/tool-config.ts';
 import { textResult, type FunctionTool, type ToolResult } from '../harness/function-tools.ts';
 import { fromTaskPath, toTaskPath } from '../task-paths.ts';
 import { loadRigMaterials, sha256, type RigMaterialOptions } from '../deformer/materials.ts';
+import { POSE_AXES } from '../deformer/parameter-catalog.js';
 import { loadStepSnapshot, saveStepSnapshot } from '../deformer/snapshot.js';
 import { validateSnapshot } from '../deformer/mutate.js';
 import type { StepSnapshot } from '../deformer/types.js';
+import { layerSemanticSegments } from '../layer-names.ts';
 
 export interface RigToolContext extends RigMaterialOptions {
   taskRoot: string;
@@ -133,4 +135,56 @@ export function layerPaths(snapshot: Pick<StepSnapshot, 'layers'>) {
 export function matchesPath(path: string, prefix: string) {
   const base = prefix.replace(/\/+$/, '');
   return path === base || path.startsWith(base + '/');
+}
+
+const HEAD_ANGLE_PARAMS = new Set<string>([POSE_AXES.head.X.id, POSE_AXES.head.Y.id, POSE_AXES.head.Z.id]);
+
+export function isNeckSegments(segments: readonly string[]): boolean {
+  return segments.includes('neck') || segments.at(-1) === 'neck_base';
+}
+
+export function headAngleDrivenTargets(snapshot: StepSnapshot, parameterIds: ReadonlySet<string> = HEAD_ANGLE_PARAMS) {
+  const targets = new Set<string>();
+  const sources = new Set(
+    snapshot.parameters.bindings
+      .filter(b => b.axes.some(a => parameterIds.has(a.parameterId)))
+      .map(b => b.source),
+  );
+  for (const source of sources) {
+    const group = snapshot.forms.get(source);
+    if (!group) continue;
+    for (const pose of Object.values(group.poses)) {
+      for (const targetId of Object.keys(pose)) targets.add(targetId);
+    }
+  }
+  const byId = new Map(snapshot.deformers.deformers.map(node => [node.id, node]));
+  const rootOf = (deformerId: string | undefined) => {
+    let node = deformerId ? byId.get(deformerId) : undefined;
+    if (!node) return undefined;
+    while (node.parent && byId.has(node.parent)) node = byId.get(node.parent)!;
+    return node.id;
+  };
+  const paths = layerPaths(snapshot);
+  const neckRoots = new Set<string>();
+  const neckUuids = new Set<string>();
+  for (const layer of snapshot.layers) {
+    if (layer.nodeType !== 'paintlayer') continue;
+    const segs = layerSemanticSegments(paths.get(layer.uuid)!, { characterOnly: true });
+    if (!isNeckSegments(segs)) continue;
+    neckUuids.add(layer.uuid);
+    const root = rootOf(snapshot.deformers.parents?.[layer.uuid]);
+    if (root) neckRoots.add(root);
+  }
+  const roots = new Set<string>();
+  for (const targetId of targets) {
+    const root = rootOf(targetId);
+    if (root && !neckRoots.has(root)) roots.add(root);
+  }
+  const layerUuids = new Set<string>();
+  for (const layer of snapshot.layers) {
+    if (layer.nodeType !== 'paintlayer' || neckUuids.has(layer.uuid)) continue;
+    const root = rootOf(snapshot.deformers.parents?.[layer.uuid]);
+    if (targets.has(layer.uuid) || (root !== undefined && roots.has(root))) layerUuids.add(layer.uuid);
+  }
+  return { targets, roots, layerUuids, neckRoots, neckUuids, rootOf };
 }

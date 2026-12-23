@@ -1,5 +1,6 @@
 import { openSnapshotStage } from '../shared/deformer/snapshot-chain.ts';
 import type { StepSnapshot } from '../shared/deformer/types.js';
+import { layerSemanticSegments } from '../shared/layer-names.ts';
 import { checkHeadParameters } from './angles-step.ts';
 import { layerPaths, readRig, type RigToolContext } from '../shared/tools/rig-context.ts';
 import { headModels, headHairStep } from '../shared/nine-axis.ts';
@@ -13,10 +14,10 @@ export async function prepareHairSnapshot(taskRoot: string, catalog: Pick<StepSn
 }
 
 function hairRegion(path: string): HairRound | undefined {
-  const segments = path.toLowerCase().split('/').map(segment => segment.trim().replace(/^\d+(?:\.\d+)?\s+/, ''));
+  const segments = layerSemanticSegments(path, { characterOnly: true });
   const index = segments.indexOf('hair');
   if (index < 0) return;
-  switch (segments[index + 1]?.trim()) {
+  switch (segments[index + 1]) {
     case 'bangs': case 'front_hair': case 'front_side_hair': return 'front';
     case 'side_hair': return 'side';
     case 'back_hair': return 'back';
@@ -32,7 +33,7 @@ export function hairRoundScopes(snapshot: StepSnapshot, round: HairRound) {
     const path = paths.get(layer.uuid)!;
     const region = hairRegion(path);
     if (!region) {
-      if (path.split('/').some(segment => /^(?:\d+(?:\.\d+)?\s+)?face$/i.test(segment.trim()))) shown.add(layer.uuid);
+      if (layerSemanticSegments(path, { characterOnly: true }).includes('face')) shown.add(layer.uuid);
       continue;
     }
     if (hairRounds.indexOf(region) > currentIndex) continue;

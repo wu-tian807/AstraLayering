@@ -22,18 +22,6 @@ export function recordTemplate(directory: string, path: string | undefined, temp
   scope.fragments.set(rendered.trim(), { source, digest, bindings });
 }
 
-export function renderImageTool(prompt: string, name: string) {
-  const key = '{image_generation_tool_name}';
-  if (!prompt.includes(key)) return prompt;
-  const fragments = trace.getStore()?.fragments;
-  if (fragments) for (const [body, record] of fragments) {
-    if (body.includes(key) && prompt.includes(body)) fragments.set(body.replaceAll(key, name), {
-      ...record, bindings: record.bindings.map(binding => binding.token === key ? { ...binding, value: name } : binding),
-    });
-  }
-  return prompt.replaceAll(key, name);
-}
-
 export async function promptMetadata(root: string, directory: string, prompt: string) {
   const scope = trace.getStore();
   if (!scope) return {};

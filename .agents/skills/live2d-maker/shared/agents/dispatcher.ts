@@ -9,14 +9,13 @@ import type { FunctionTool } from '../harness/function-tools.ts';
 import { isContourImageStep, type AgentStep, type AgentModel } from './models.ts';
 import { validateProviderModel } from './providers.ts';
 import { runCliTask } from './cli.ts';
-import { imageGenerationTool, imageGenerationToolName, validateImageSelection } from './images.ts';
+import { imageGenerationTool, validateImageSelection } from './images.ts';
 import { randomUUID } from 'node:crypto';
 import type { ThreadEvent } from '@openai/codex-sdk';
 import type { ImageProcessingOptions } from '../image-processing.ts';
 import { executionPaths } from './workspace.ts';
 import { freshPrompt } from '../harness/fresh-prompt.ts';
 import { agentImageGeneration } from '../agent-knowledge.ts';
-import { renderImageTool } from '../prompt-bindings.ts';
 import { codexAuthenticationSource } from '../codex/session-data.ts';
 
 
@@ -227,13 +226,9 @@ export class AgentDispatcher {
             const step = original.step;
             const permitted = agentImageGeneration(step);
             if (permitted) validateImageSelection(settings, step, selected);
-            const name = imageGenerationToolName(settings, step, selected.harness);
-            const render = (prompt: string) => renderImageTool(prompt, name);
             const native = settings.stepImages[step] === 'codex-native' || settings.stepImages[step] === 'agy-native';
-            original = { ...original, prompt: render(original.prompt),
+            original = { ...original,
               tools: original.tools?.filter(tool => tool.name !== 'imagegen' || permitted && !native),
-              recoveryPrompt: original.recoveryPrompt && render(original.recoveryPrompt),
-              resumeContext: original.resumeContext && render(original.resumeContext),
               imageGeneration: permitted && native };
           }
           if ((selection?.harness || this.options.resumeHarness) && (selection?.harness || this.options.resumeHarness) !== selected.harness) {

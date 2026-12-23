@@ -19,3 +19,21 @@ export function matchLayerPart(label: string, partIds: readonly string[]): strin
   }).sort((a, b) => length(b) - length(a));
   return !candidates.length || candidates[1] && length(candidates[0]) === length(candidates[1]) ? null : candidates[0];
 }
+
+// Normalize a full Krita layer tree path (which may mix nested groups, shadow
+// wrappers, numeric depth prefixes, namespaces, trailing L<n>, and `::`/`•`/`·`
+// region suffixes) into lowercase semantic path segments.
+export function layerSemanticSegments(path: string, options: { characterOnly?: boolean } = {}): string[] {
+  const segments: string[] = [];
+  for (const raw of path.split('/')) {
+    const { namespace, name } = layerPartName(raw);
+    if (options.characterOnly && namespace === 'clothing:') return [];
+    const base = name.split(/::|\s+[•·]\s+/)[0].trim().toLowerCase();
+    if (!base) continue;
+    for (const part of base.split('/')) {
+      const cleaned = part.trim();
+      if (cleaned) segments.push(cleaned);
+    }
+  }
+  return segments;
+}
