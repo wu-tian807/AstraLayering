@@ -1360,7 +1360,7 @@ dialog select {
 .rig-linked-num-field .rig-param-tools { grid-column: 1 / -1; }
 .rig-linked-pair .rig-pad {
   max-width: 168px;
-  margin: 0 auto 4px;
+  margin: 8px auto 6px;
 }
 .rig-linked-readout {
   display: block;
@@ -1417,6 +1417,17 @@ dialog select {
 .rig-param-row .nine-keys button.rest { color: #f3cb88; }
 .rig-pad .rig-pad-key { position: absolute; transform: translate(-50%, -50%); border-radius: 50%; width: 10px; height: 10px; min-width: 0; min-height: 0; padding: 0; background: #a7b9e8; border: 1px solid #233555; }
 .rig-pad .rig-pad-key:hover, .rig-pad .rig-pad-key.active { background: #f3cb88; outline: 1px solid #fff; }
+.rig-pad .rig-pad-key[data-multi-track="1"]:hover, .rig-pad .rig-pad-key[data-multi-track="1"].active { outline: 1.5px solid #fff; transform: translate(-50%, -50%) scale(1.25); }
+.rig-pad .rig-pad-tooltip { position: absolute; z-index: 4; pointer-events: none; padding: 5px 8px; border-radius: 6px; background: rgba(18, 22, 32, 0.94); border: 1px solid rgba(255, 255, 255, 0.16); box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45); font-size: 11px; line-height: 1.4; white-space: nowrap; color: #e8ecf5; }
+.rig-pad .rig-pad-tooltip[data-v="above"][data-h="center"] { transform: translate(-50%, calc(-100% - 10px)); }
+.rig-pad .rig-pad-tooltip[data-v="above"][data-h="left"] { transform: translate(-6px, calc(-100% - 10px)); }
+.rig-pad .rig-pad-tooltip[data-v="above"][data-h="right"] { transform: translate(calc(-100% + 6px), calc(-100% - 10px)); }
+.rig-pad .rig-pad-tooltip[data-v="below"][data-h="center"] { transform: translate(-50%, 10px); }
+.rig-pad .rig-pad-tooltip[data-v="below"][data-h="left"] { transform: translate(-6px, 10px); }
+.rig-pad .rig-pad-tooltip[data-v="below"][data-h="right"] { transform: translate(calc(-100% + 6px), 10px); }
+.rig-pad .rig-pad-tooltip-coord { color: var(--muted); font-size: 10px; margin-bottom: 2px; }
+.rig-pad .rig-pad-tooltip-row { display: flex; align-items: center; gap: 5px; }
+.rig-pad .rig-pad-tooltip-swatch { width: 7px; height: 7px; border-radius: 50%; flex: none; border: 1px solid rgba(0, 0, 0, 0.4); }
 .rig-pad .rig-pad-handle { z-index: 1; }
 .rig-key-target { font-size: 11px; text-align: left; }
 
