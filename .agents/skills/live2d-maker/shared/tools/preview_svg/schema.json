@@ -7,7 +7,7 @@
   "properties": {
     "path": {
       "type": "string",
-      "description": "要预览的本地 SVG；保持原画布和部件坐标。"
+      "description": "要预览的本地 SVG 路径（保持当前画布与坐标不变）。"
     },
     "mode": {
       "type": "string",
@@ -16,13 +16,13 @@
         "blend",
         "edge"
       ],
-      "description": "svg 白底独显；edge 用红色 SVG 边缘对照底图；blend 半透明叠加。生成图形状检查用 edge，人物参考图定位用默认底图的 blend。"
+      "description": "预览模式（默认 svg）：svg 白底独显；edge 提取填色外缘对照底图（三态分区 SVG 另以橙线标待补区）；blend 半透明叠加底图。"
     },
     "crop": {
       "type": "array",
       "minItems": 4,
       "maxItems": 4,
-      "description": "最终预览的查看窗口 [x,y,width,height]，使用人物/衣服原图坐标；只裁剪显示范围，保持对齐结果。普通对照默认全画布，生成图对照默认聚焦 SVG 部件。",
+      "description": "查看窗口 [x,y,width,height]，使用当前 SVG 画布像素坐标；仅裁剪显示范围，不改变对齐结果。常规叠加默认全画布，异尺寸或选区对齐时默认聚焦 SVG 可见区域。",
       "items": {
         "type": "integer",
         "minimum": 0
@@ -31,11 +31,12 @@
     "scale": {
       "type": "number",
       "minimum": 1,
-      "maximum": 8
+      "maximum": 8,
+      "description": "放大倍率（1 到 8，默认 1），在 crop 区域内直接按目标尺寸渲染矢量。"
     },
     "reference": {
       "type": "string",
-      "description": "可选的本地参考图路径，支持 PNG/JPEG/WebP。与画布同尺寸且未传 referenceRegion/referenceOffset 时按 1:1 原画布坐标直接叠加；尺寸不同或提供 referenceRegion/referenceOffset 时按选区等比居中对齐到 SVG 可见范围。省略时使用当前默认底图。"
+      "description": "本地参考图路径，支持 PNG/JPEG/WebP。与画布同尺寸且未传 referenceRegion/referenceOffset 时按 1:1 画布坐标直接叠加；尺寸不同或提供选区/偏移时等比居中对齐到 SVG 可见范围。省略时使用步骤默认底图；未绑定默认底图时 blend/edge 须传入。"
     },
     "referenceRegion": {
       "type": "array",
@@ -45,14 +46,14 @@
         "type": "integer",
         "minimum": 0
       },
-      "description": "生成参考图中对应部件的选区 [x,y,width,height]，使用生成图自身像素坐标，默认整张生成图。尽量贴合部件边缘，用于等比缩放和居中对齐；crop 仅控制最终查看窗口。"
+      "description": "参考图中待对齐区域的选框 [x,y,width,height]，使用参考图自身像素坐标，默认整张参考图；用于等比缩放并居中对齐到 SVG 可见范围。"
     },
     "referenceOffset": {
       "type": "array",
       "minItems": 2,
       "maxItems": 2,
       "items": { "type": "number" },
-      "description": "生成图居中对齐后的可选偏移 [dx,dy]，使用原图像素，默认 [0,0]；正值向右/向下。各轴偏移上限为 SVG 部件宽/高的 10%，用于微调生成图的对齐位置。"
+      "description": "居中对齐后的可选偏移 [dx,dy]，使用当前 SVG 画布像素，默认 [0,0]（向右/向下为正），各轴不超过 SVG 可见宽高的 10%。"
     }
   }
 }
