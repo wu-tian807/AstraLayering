@@ -15,6 +15,7 @@ import { seedBodyDrives } from '../../body-nine-axis/body-drives.ts';
 import { fixtureTracking } from './tracking-fixture.ts';
 import { editRig, readRig } from '../tools/rig-context.ts';
 import { createPhysicsRuntime } from '../deformer/physics.js';
+import { createPositionMovementMapper, applyPositionMovementRect } from '../deformer/vtube.js';
 import { createEditPhysicsTool } from '../tools/edit_physics/index.ts';
 import { ensureFFmpeg } from '../ffmpeg.ts';
 import { createVideoViewTool } from '../tools/video_view/index.ts';
@@ -1328,14 +1329,40 @@ test('edit_vtube lists, upserts, removes mappings with scope/physics checks and 
   assert.equal(updated.mappings.length, 3);
   assert.equal(updated.mappings.find((m: { OutputLive2D: string }) => m.OutputLive2D === 'ParamEyeLOpen').Smoothing, 12);
 
-  // Verify view_rig consumes the updated vtube.json via signals seamlessly.
+  // Verify view_rig consumes the updated vtube.json via signals seamlessly, including ModelPositionMovement.
   const snapshotAfter = await readSnapshot(context);
   const preview = planPreview(snapshotAfter, [
-    { label: 'rest', signals: { EyeOpenLeft: 0.65, MouthOpen: 0 } },
-    { label: 'talk', signals: { EyeOpenLeft: 0.65, MouthOpen: 0.45 } },
+    { label: 'rest', signals: { EyeOpenLeft: 0.65, MouthOpen: 0, FacePositionX: 0 } },
+    { label: 'talk', signals: { EyeOpenLeft: 0.65, MouthOpen: 0.45, FacePositionX: 5 } },
   ]);
   assert.equal(preview.frames[0].params.ParamEyeLOpen, 1);
   assert.equal(preview.frames[1].params.ParamMouthOpenY, 1);
+  assert.ok(preview.positionMovement && preview.positionMovement.maxAbsX > 0);
+  assert.ok((preview.frames[1].hostTransform?.x ?? 0) > 0);
+
+  // Verify negative X gives camera-parallax direction (positive FacePositionX shifts model screen-left, camera x0 shifts right).
+  const parallax = createPositionMovementMapper({
+    ParameterSettings: [],
+    ModelPositionMovement: { Use: true, X: -2, Y: 0, Z: 0, SmoothingX: 20, SmoothingY: 0, SmoothingZ: 0 },
+  });
+  const shifted = parallax.map({ FacePositionX: 5 });
+  assert.ok(shifted.x < 0);
+  const shiftedRect = applyPositionMovementRect({ x0: 0, y0: 0, width: 100, height: 100 }, shifted, [100, 100]);
+  assert.ok(shiftedRect.x0 > 0);
+  const smoothed = parallax.map({ FacePositionX: 0 }, { dt: 1 / 60 });
+  assert.ok(smoothed.x < 0 && smoothed.x > shifted.x);
+
+  // Timed signal preview settles ModelPositionMovement smoothing tail and exposes summary.
+  const timedPos = planPreview(snapshotAfter, [
+    { time: 0, signals: { FacePositionX: 0 } },
+    { time: 0.1, signals: { FacePositionX: 5 } },
+  ]);
+  assert.ok(timedPos.frames.length > 6);
+  assert.ok(timedPos.positionMovement && timedPos.positionMovement.maxAbsX > 0);
+
+  const inspect = createInspectParametersTool(context);
+  const inspected = await call(inspect, { group: 'vtube' });
+  assert.deepEqual(inspected.positionMovement, { Use: true, X: 2, Y: 0, Z: 0, SmoothingX: 20, SmoothingY: 0, SmoothingZ: 0 });
 
   const removed = await call(tool, { action: 'remove_mappings', revision: updated.revision, targets: ['ParamMouthOpenY'] });
   assert.equal(removed.mappings.length, 2);

@@ -37,7 +37,7 @@ export function createInspectParametersTool(context: RigToolContext, lockedIds: 
       }
       return { revision, ...details };
     }
-    const { views, signals, inactive } = buildParameterCatalog(snapshot, lockedIds);
+    const { views, signals, inactive, positionMovement } = buildParameterCatalog(snapshot, lockedIds);
     const bindingMap = parameterBindingSummaries(snapshot);
     const result: Record<string, unknown> = { revision, forms: existingForms };
     if (group !== 'vtube') {
@@ -52,6 +52,9 @@ export function createInspectParametersTool(context: RigToolContext, lockedIds: 
       result.vtube = Object.fromEntries(Array.from(signals, ([input, settings]) => [input, settings.map(m =>
         group === 'vtube' ? { target: m.OutputLive2D, input: [m.InputRangeLower, m.InputRangeUpper],
           output: [m.OutputRangeLower, m.OutputRangeUpper], smoothing: m.Smoothing } : m.OutputLive2D)]));
+      if (positionMovement.Use || (group === 'vtube' && snapshot.vtube?.ModelPositionMovement)) {
+        result.positionMovement = positionMovement;
+      }
       if (inactive.length) result.inactive = inactive;
     }
     return result;

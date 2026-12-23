@@ -101,14 +101,75 @@ function routeEditor(setting, onEdit, shortcuts) {
   return row;
 }
 
-export function vtuberEditor({ signals, inactive }, openSignals, onEdit) {
+function positionMovementEditor(positionMovement, vtubeDoc, openSignals, onPositionEdit) {
+  const section = element('details', undefined, 'rig-category');
+  section.dataset.signal = 'ModelPositionMovement';
+  section.open = openSignals.has('ModelPositionMovement');
+  section.addEventListener('toggle', () => {
+    if (!section.isConnected) return;
+    if (section.open) openSignals.add('ModelPositionMovement');
+    else openSignals.delete('ModelPositionMovement');
+  });
+  section.append(element('summary', '宿主位置移动（ModelPositionMovement）'));
+  const row = element('div', undefined, 'vtuber-route');
+  row.dataset.target = 'ModelPositionMovement';
+  const fields = {};
+  const error = element('span', '', 'vtuber-error');
+  error.setAttribute('role', 'status');
+  const field = (key, label, type = 'number') => {
+    const input = element('input');
+    input.dataset.field = key;
+    input.type = type;
+    input.setAttribute('aria-label', `宿主位置移动 ${label}`);
+    if (type === 'checkbox') input.checked = !!positionMovement[key];
+    else {
+      input.step = 'any';
+      input.value = String(positionMovement[key] ?? 0);
+      if (key.startsWith('Smoothing')) input.min = '0';
+    }
+    fields[key] = input;
+    return input;
+  };
+  const apply = () => {
+    const candidate = { ...positionMovement };
+    for (const [key, input] of Object.entries(fields)) {
+      candidate[key] = input.type === 'checkbox' ? input.checked : input.valueAsNumber;
+    }
+    const invalidNum = ['X', 'Y', 'Z'].some(k => !Number.isFinite(candidate[k]));
+    const invalidSmooth = ['SmoothingX', 'SmoothingY', 'SmoothingZ'].some(k => !Number.isFinite(candidate[k]) || candidate[k] < 0);
+    if (invalidNum || invalidSmooth) {
+      error.textContent = '请填有效数值，平滑度需非负。';
+      return;
+    }
+    error.textContent = '';
+    vtubeDoc.ModelPositionMovement = candidate;
+    onPositionEdit();
+  };
+  const enable = element('label', '启用整模位置移动', 'toggle');
+  enable.prepend(field('Use', '启用', 'checkbox'));
+  const flags = element('div', undefined, 'vtuber-flags');
+  flags.append(enable);
+  row.append(flags);
+  for (const axis of ['X', 'Y', 'Z']) {
+    const line = element('div', undefined, 'vtuber-values');
+    line.append(element('span', axis), field(axis, `${axis} 灵敏度`), field('Smoothing' + axis, `${axis} 平滑`));
+    row.append(line);
+  }
+  row.append(error);
+  row.addEventListener('input', apply);
+  section.append(row);
+  return section;
+}
+
+export function vtuberEditor({ signals, inactive, positionMovement }, openSignals, onEdit, vtubeDoc = null, onPositionEdit = null) {
   const panel = element('section', undefined, 'vtuber-editor');
-  if (signals.size) {
+  if (signals.size || positionMovement?.Use) {
     panel.append(element('p', '在「模型参数 → 面捕信号」中调试这些映射。九轴预设和模型参数直绑独立生效。刷新或换快照后还原。', 'muted'));
   }
   const shortcuts = element('div', undefined, 'rig-mouse-actions');
   shortcuts.id = 'rig-body-flips';
   for (const [input, settings] of signals) {
+    if (!settings.length) continue;
     const signal = element('details', undefined, 'rig-category');
     signal.dataset.signal = input;
     signal.open = openSignals.has(input);
@@ -120,6 +181,9 @@ export function vtuberEditor({ signals, inactive }, openSignals, onEdit) {
     signal.append(element('summary', `${input}（${settings.length}）`));
     for (const setting of settings) signal.append(routeEditor(setting, () => onEdit(input), shortcuts));
     panel.append(signal);
+  }
+  if (vtubeDoc && onPositionEdit && (signals.size || positionMovement?.Use)) {
+    panel.append(positionMovementEditor(positionMovement, vtubeDoc, openSignals, onPositionEdit));
   }
   if (shortcuts.childElementCount) panel.prepend(shortcuts);
   if (inactive.length) {

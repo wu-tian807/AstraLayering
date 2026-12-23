@@ -71,7 +71,7 @@ export function createViewRigTool(context: RigToolContext, scope: PreviewScope =
       const { mode = 'color' } = args;
       if (!['color', 'edge', 'wireframe'].includes(mode)) throw Error('Unknown preview mode: ' + mode);
       const rig = await readRig(context), crop = readCrop(rig.snapshot, args.crop), size = previewSize(crop, args.size);
-      const { frames, timed, tailTruncated, physics } = planPreview(rig.snapshot, args.frames, scope, args);
+      const { frames, timed, tailTruncated, physics, positionMovement } = planPreview(rig.snapshot, args.frames, scope, args);
       const shadows = await readShadowBindings(context.taskRoot, context.stepDir);
       const selection = selectedLayers(rig.snapshot, args.only, args.hidden, shadows);
       const reference = mode === 'edge' && args.reference ? await loadReference(context, rig.snapshot, args.reference) : undefined;
@@ -104,6 +104,7 @@ export function createViewRigTool(context: RigToolContext, scope: PreviewScope =
         const videoPath = await writeVideo(context, draw(), signal, args.output, directVideo ? 'mjpeg' : 'png');
         const labels = args.frames.filter(key => key.label).map(key => ({ time: Math.round(key.time! * fps) / fps, label: key.label }));
         return textResult({ revision: rig.revision, videoPath, fps, frameCount: frames.length, duration: frames.length / fps, physics,
+          ...(positionMovement && { positionMovement }),
           ...(labels.length && { labels }),
           ...(tailTruncated && { note: rig.snapshot.motions?.motions.some(m => m.role === 'idle' && m.loop !== false)
             ? '循环待机仍在播放，末键后已跟拍两秒' : '尾段已达录制上限，物理或平滑仍未收稳' }) });
@@ -114,7 +115,9 @@ export function createViewRigTool(context: RigToolContext, scope: PreviewScope =
       const png = images.length > 1 || frames[0].label !== undefined ? await labeledSheet(images, labels, size) : images[0];
       const image = await previewImage(png);
       const savedPath = await savePreview(context, png, args.output, 'rig', signal);
-      const result = textResult({ revision: rig.revision, savedPath, ...(pausePhysics && { note: '已关闭物理求解，按静态参数直接渲染' }) });
+      const result = textResult({ revision: rig.revision, savedPath,
+        ...(positionMovement && { positionMovement }),
+        ...(pausePhysics && { note: '已关闭物理求解，按静态参数直接渲染' }) });
       result.contentItems.push(image);
       return result;
     },

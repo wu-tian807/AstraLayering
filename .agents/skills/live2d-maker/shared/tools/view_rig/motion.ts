@@ -2,8 +2,8 @@ import { buildParameterCatalog, clampParameter } from '../../deformer/parameter-
 import { createExpressionPlayer } from '../../deformer/expression.js';
 import { createMotionPlayer } from '../../deformer/motion.js';
 import { createPhysicsRuntime } from '../../deformer/physics.js';
-import { createVTubeMapper } from '../../deformer/vtube.js';
-import type { StepSnapshot, Vec2 } from '../../deformer/types.js';
+import { createPositionMovementMapper, createVTubeMapper } from '../../deformer/vtube.js';
+import type { HostTransform, StepSnapshot, Vec2 } from '../../deformer/types.js';
 import type { RenderFrame } from '../rig-preview.ts';
 import { outputMeter, summarizePhysics } from './observations.ts';
 import { isPoseDriveGroup } from '../rig-scope.ts';
@@ -91,6 +91,19 @@ export function planPreview(snapshot: StepSnapshot, keys: Key[], scope: PreviewS
   const names = [...new Set(values.flatMap(row => Object.keys(row)))];
   if (tracking && !names.length) throw Error('Expected a mapped tracking signal');
   const mapper = tracking ? createVTubeMapper({ ParameterSettings: catalog.settings }) : undefined;
+  const posMapper = tracking ? createPositionMovementMapper(snapshot.vtube) : undefined;
+  const summarizePosition = (list: RenderFrame[]) => {
+    if (!posMapper?.active) return undefined;
+    return {
+      config: posMapper.config,
+      maxAbsX: Number(Math.max(0, ...list.map(f => Math.abs(f.hostTransform?.x ?? 0))).toFixed(4)),
+      maxAbsY: Number(Math.max(0, ...list.map(f => Math.abs(f.hostTransform?.y ?? 0))).toFixed(4)),
+      scaleRange: [
+        Number(Math.min(...list.map(f => f.hostTransform?.scale ?? 1)).toFixed(4)),
+        Number(Math.max(...list.map(f => f.hostTransform?.scale ?? 1)).toFixed(4)),
+      ] as Vec2,
+    };
+  };
   const defaults = Object.fromEntries(snapshot.parameters.parameters.map(p => [p.id, p.default]));
   const exprPlayer = !pausePhysics && expressionRefs.length
     ? createExpressionPlayer(snapshot.expressions!, snapshot.expressionDocs!, snapshot.vtube)
@@ -111,12 +124,14 @@ export function planPreview(snapshot: StepSnapshot, keys: Key[], scope: PreviewS
   if (!timed) {
     const frames = keys.map(({ label, expressions }, i) => {
       mapper?.reset();
+      posMapper?.reset();
       const base = clampAll(drivers(values[i]));
-      if (!exprPlayer) return { label, params: base };
+      const hostTransform = posMapper?.active ? posMapper.map(values[i]) : undefined;
+      if (!exprPlayer) return { label, params: base, ...(hostTransform && { hostTransform }) };
       exprPlayer.setActive(expressions ?? defaultActiveExpressions, true);
-      return { label, params: clampAll(exprPlayer.apply({ ...base }, defaults)) };
+      return { label, params: clampAll(exprPlayer.apply({ ...base }, defaults)), ...(hostTransform && { hostTransform }) };
     });
-    return { frames, timed, tailTruncated: false, physics: undefined };
+    return { frames, timed, tailTruncated: false, physics: undefined, positionMovement: summarizePosition(frames) };
   }
   const ticks = keys.map(k => Math.round(k.time! * fps));
   if (ticks.length < 2 || keys[0].time !== 0 || keys.some((k, i) => !Number.isFinite(k.time) || k.time! > 12 ||
@@ -138,11 +153,11 @@ export function planPreview(snapshot: StepSnapshot, keys: Key[], scope: PreviewS
     return raw;
   }
   const frames: RenderFrame[] = [];
-  function recordFrame(params: Values) {
+  function recordFrame(params: Values, hostTransform?: HostTransform) {
     const state = player?.appearance();
     const appearance = state && (state.parts.size || state.opacity !== 1)
       ? { opacity: state.opacity, parts: [...state.parts] } : undefined;
-    frames.push({ params: { ...params }, ...(appearance && { appearance }) });
+    frames.push({ params: { ...params }, ...(appearance && { appearance }), ...(hostTransform && { hostTransform }) });
   }
   const meter = physicsStats && snapshot.physics ? outputMeter(snapshot.physics, specs) : undefined;
   const [first, last] = window ? summarySpan(window) : [0, Infinity];
@@ -178,9 +193,17 @@ export function planPreview(snapshot: StepSnapshot, keys: Key[], scope: PreviewS
   const resume = arrival < 0 ? -1 : changes.indexOf(true, arrival + 1);
   const pauseEnd = resume < 0 ? undefined : ticks[resume - 1];
   const hold = Math.max(12, Math.ceil(2 * fps / (snapshot.physics?.fps || fps)));
-  function isQuiet(params: Values, state: ReturnType<typeof observe>) {
-    const previous = frames.at(-1)!.params;
+  function isQuiet(params: Values, state: ReturnType<typeof observe>, hostTransform?: HostTransform) {
+    const previousFrame = frames.at(-1)!;
+    const previous = previousFrame.params;
+    const prevHost = previousFrame.hostTransform;
+    const hostQuiet = !hostTransform || !prevHost || (
+      Math.abs(hostTransform.x - prevHost.x) <= 1e-4
+      && Math.abs(hostTransform.y - prevHost.y) <= 1e-4
+      && Math.abs(hostTransform.scale - prevHost.scale) <= 1e-4
+    );
     return !exprPlayer?.fading
+      && hostQuiet
       && !Object.keys(params).some(id => Math.abs(params[id] - previous[id]) > 2e-4)
       && !state?.groups.some(group => group.particles.some(p => Math.hypot(...p.velocity) > 1e-3));
   }
@@ -191,19 +214,20 @@ export function planPreview(snapshot: StepSnapshot, keys: Key[], scope: PreviewS
       if (exprPlayer && tick === ticks[i]) exprPlayer.setActive(keyExpressions[i], tick === 0);
       for (const curve of curves) input[curve.id] = curve.sample(i, tick);
       const raw = animated(input, tick ? 1 / fps : 0);
+      const hostTransform = posMapper?.active ? posMapper.map(input, { dt: tick ? 1 / fps : 0 }) : undefined;
       const params = solver ? tick ? solver.step(raw, 1 / fps) : solver.stabilize(raw) : raw;
       const checkPause = meter && pauseEnd !== undefined && tick > ticks[arrival] && tick > pauseEnd - hold && tick <= pauseEnd;
       const state = meter || checkPause ? observe() : undefined;
       if (checkPause) {
-        pauseQuiet = isQuiet(params, state) ? pauseQuiet + 1 : 0;
+        pauseQuiet = isQuiet(params, state, hostTransform) ? pauseQuiet + 1 : 0;
       }
-      recordFrame(params);
+      recordFrame(params, hostTransform);
     }
   }
   // End the recording only after mapped inputs, expression fades and moving particles have settled.
   // This bounds the capture, never the validity of the pose or the edit.
   let tailTruncated = false;
-  if (solver || mapper || exprPlayer?.fading) {
+  if (solver || mapper || posMapper?.active || exprPlayer?.fading) {
     let quiet = 0;
     // A non-decaying pendulum must not leave the preview running indefinitely.
     // An idle can keep the solver moving forever. Show a short follow-through.
@@ -211,9 +235,10 @@ export function planPreview(snapshot: StepSnapshot, keys: Key[], scope: PreviewS
     const maxTailFrames = (looping ? 2 : 8) * fps;
     for (let i = 1; i <= maxTailFrames; i++) {
       const raw = animated(input, 1 / fps);
+      const hostTransform = posMapper?.active ? posMapper.map(input, { dt: 1 / fps }) : undefined;
       const params = solver?.step(raw, 1 / fps) ?? raw;
-      quiet = isQuiet(params, observe()) ? quiet + 1 : 0;
-      recordFrame(params);
+      quiet = isQuiet(params, observe(), hostTransform) ? quiet + 1 : 0;
+      recordFrame(params, hostTransform);
       if (quiet >= hold) break;
     }
     tailTruncated = quiet < hold;
@@ -225,7 +250,7 @@ export function planPreview(snapshot: StepSnapshot, keys: Key[], scope: PreviewS
     settled: pauseEnd === undefined ? !tailTruncated : pauseQuiet >= hold,
   };
   const physics = meter ? { ...summarizePhysics(frames, specs, fps, span, pause), sources: meter.summary() } : undefined;
-  return { frames, timed, tailTruncated, physics };
+  return { frames, timed, tailTruncated, physics, positionMovement: summarizePosition(frames) };
 }
 
 // Select existing samples only. Starting a fresh solver at the crop would lose

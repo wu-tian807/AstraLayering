@@ -1452,7 +1452,7 @@ window.studioDiagnostics = () => ({
   camera: { mode: cameraFocus.mode, focused: cameraFocus.focused, moving: cameraFocus.moving, zoom: stage.zoom, pan: [...stage.pan] },
   viewScale: stage.viewScale(),
   physics: physics.diagnostics(),
-  vtube: { loaded: !!rig.catalog?.settings.length },
+  vtube: { loaded: !!(rig.catalog?.settings.length || rig.catalog?.positionMovement?.Use) },
   surface: surfaces.diagnostics(),
   renderer: rendererVersion,
   document: state.source?.name,
