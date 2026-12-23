@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { parseXml, svgSource, svgBody, updateSvgRoot } from '../xml.ts';
 import { completionPaths } from '../part/layer-geometry.ts';
 import { namespaceSvg } from '../part/merge-svg.ts';
-import { layerPartName, matchLayerPart } from '../layer-names.ts';
+import { layerPartName, layerSemanticSegments, matchLayerPart } from '../layer-names.ts';
 
 const body = `<!-- <svg id="fake"/> --><metadata><![CDATA[<g id='fake' data-group-path='wrong'>]]></metadata><g data-note="a > b" id='shape' data-group-path='hair/bangs'><path d='M1 1H9V9H1Z' fill='#123456'/></g>`;
 const source = `<?xml version="1.0"?>\r\n<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">\r\n<svg xmlns="http://www.w3.org/2000/svg" data-note="a > b" width='10' height='10' viewBox='0 0 10 10'>${body}</svg><!-- </svg> -->\r\n`;
@@ -52,4 +52,10 @@ test('actual raster depth labels and split depth regions resolve to the longest 
   assert.deepEqual(layerPartName('D84.1 | face/eyebrows/eyebrow_left | front'), { namespace: undefined, name: 'face/eyebrows/eyebrow_left::front' });
   assert.equal(matchLayerPart('人物 | D84.1 | face/eyebrows/eyebrow_left | front', ['character:face/eyebrows/eyebrow_left']), 'character:face/eyebrows/eyebrow_left');
   assert.equal(matchLayerPart('衣服 | D12 | collar | back', parts), 'clothing:collar');
+  assert.deepEqual(layerSemanticSegments('受影 · tag_plate 等/联合底层 · 颏下/09 neck'), ['受影', '联合底层', 'neck']);
+  assert.deepEqual(layerSemanticSegments('受影 · face_base/21 face/face_base'), ['受影', 'face', 'face_base']);
+  assert.deepEqual(layerSemanticSegments('受影 · face_base/影 · 眉斑左'), ['受影', '影']);
+  assert.deepEqual(layerSemanticSegments('19.05 head_accessories/earcup_left • 火焰'), ['head_accessories', 'earcup_left']);
+  assert.deepEqual(layerSemanticSegments('人物 | D84.1 | face/eyebrows/eyebrow_left | front', { characterOnly: true }), ['face', 'eyebrows', 'eyebrow_left']);
+  assert.deepEqual(layerSemanticSegments('衣服 | 001 | neck', { characterOnly: true }), []);
 });
