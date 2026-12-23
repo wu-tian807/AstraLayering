@@ -105,7 +105,7 @@ export function selectsNineAxisVideo(options: Pick<NineAxisOptions, 'step' | 'se
   return !options.dryRun && selectNineAxisSteps(options).selected.some(({ id }) => id === 'step01_video');
 }
 
-const videoReferenceSteps = new Set<string>([angleModelStep, headHairStep, headAccessoriesStep]);
+const videoReferenceSteps = new Set<string>([angleModelStep, headHairStep, headAccessoriesStep, headJawStep]);
 
 type StepHandler = (step: ChainStep) => Promise<void>;
 
@@ -154,7 +154,7 @@ export async function runWorkflow(options: NineAxisOptions, dependencies: NineAx
       inputs: async () => [
         ...stage.previous ? from(stage.previous.path, await snapshotFiles(task, stage.previous)) : from('shadow / character-assembly', ['character.kra']),
         ...references ? from('nine-axis/step01_video', videoFiles) : [],
-        ...(step.id === headHairStep || step.id === headAccessoriesStep ? from('nine-axis/' + angleModelStep, await savedFrames()) : []),
+        ...(step.id === headHairStep || step.id === headAccessoriesStep || step.id === headJawStep ? from('nine-axis/' + angleModelStep, await savedFrames()) : []),
       ] };
   });
   const baseEnvironment = dependencies.environment ?? loadWorkflowEnvironment();

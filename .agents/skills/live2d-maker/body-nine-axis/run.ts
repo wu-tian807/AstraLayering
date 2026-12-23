@@ -32,6 +32,8 @@ import { createInspectParametersTool } from '../shared/tools/inspect_paramaters/
 import { createViewRigTool } from '../shared/tools/view_rig/index.ts';
 import { createInspectRigTool } from '../shared/tools/inspect_rig/index.ts';
 import { prepareBodyStage } from './physics-step.ts';
+import { bodyAxes, isBodyPosePopulated } from './body-poses.ts';
+import { readRig } from '../shared/tools/rig-context.ts';
 import { bodyModels } from './physics-stage.ts';
 import type { RigMaterialOptions } from '../shared/deformer/materials.ts';
 import { createBodyGuideTool, createStepGuideTool } from './guide-tool.ts';
@@ -147,9 +149,17 @@ export async function runWorkflow(options: BodyNineAxisOptions, dependencies: Bo
           : [createEditParameterTool(context), createEditFormTool(context), createEditDeformerTool(context)]),
         ...(knowledge.toolNames('main').includes('view_bitmap') ? [createBitmapTool(directory, join(output, 'observations'))] : [])]);
       const runner = agents();
+      const isPoseStep = id in bodyAxes;
       await runContinuation({
         ...plan, signal: options.signal,
         async run(round, { first, last }) {
+          if (!first && isPoseStep) {
+            const { snapshot } = await readRig(context);
+            if (!isBodyPosePopulated(snapshot, id as keyof typeof bodyAxes)) {
+              await verify(last);
+              return;
+            }
+          }
           const title = id === bodyShadingStep ? (first ? '身体投影挂载与修形' : '姿态明暗与画稿修补')
             : id === bodyPhysicsStep ? physicsTitles[round.id]
             : first ? name : name + ' · 自查';

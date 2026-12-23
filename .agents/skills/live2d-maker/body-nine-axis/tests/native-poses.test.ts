@@ -485,3 +485,156 @@ test('many keys still render every tick and the full follow-through', () => {
   for (const key of keys) assert.equal(frames[Math.round(key.time * fps)].params.ParamHeadInputX, key.params.ParamHeadInputX);
   assert.ok(frames.length > 1.5 * fps + 1);
 });
+
+test('skipping body Y, Z or depth strips unused parameters and lets physics drives and vtube verify pass', async t => {
+  const { mkdtemp, rm, writeFile } = await import('node:fs/promises');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const { zipSync, strToU8 } = await import('fflate');
+  const { saveStepSnapshot } = await import('../../shared/deformer/snapshot.js');
+  const { prepareBodyStage } = await import('../physics-step.ts');
+  const { bodyVtubeStep } = await import('../../shared/body-nine-axis.ts');
+  const { seedBodyPose } = await import('../body-poses.ts');
+  const { POSE_AXES } = await import('../../shared/deformer/parameter-catalog.js');
+
+  let snapshot: StepSnapshot = {
+    canvas: [32, 32],
+    deformers: { kind: 'deformer-tree', version: 3, deformers: [] },
+    layers: [{
+      uuid: 'torso', name: 'torso', order: 0, nodeType: 'paintlayer', parentUuid: null, visible: true, effectiveVisible: true,
+      opacity: 1, effectiveOpacity: 1, blendMode: 'normal', alphaInherit: false, alphaInheritedFrom: [], bbox: [0, 0, 32, 32],
+    }],
+    forms: new Map(),
+    parameters: {
+      version: 1,
+      kind: 'parameters',
+      bindings: [],
+      parameters: ['ParamAngleX', 'ParamAngleY', 'ParamAngleZ'].map(id => ({ id, min: -30, max: 30, default: 0 })),
+    },
+  };
+
+  // Author Body X normally, then skip Body Y (including an empty binding), Body Z, PosZ, and PosX.
+  const turnDraft = fixturePose(seedBodyPose(snapshot, bodyTurnStep), bodyTurnStep, 'bodyX');
+  turnDraft.forms.get('bodyX')!.poses.left.torso = move(-3, 0);
+  turnDraft.forms.get('bodyX')!.poses.right.torso = move(3, 0);
+  snapshot = validateSnapshot(finishBodyPose(turnDraft, bodyTurnStep));
+
+  const emptyY = fixturePose(seedBodyPose(snapshot, bodyVerticalStep), bodyVerticalStep, 'bodyY');
+  snapshot = validateSnapshot(finishBodyPose(emptyY, bodyVerticalStep));
+  snapshot = validateSnapshot(finishBodyPose(seedBodyPose(snapshot, bodyTiltStep), bodyTiltStep));
+  snapshot = validateSnapshot(finishBodyPose(seedBodyPose(snapshot, bodyZposStep), bodyZposStep));
+  snapshot = validateSnapshot(finishBodyPose(seedBodyPose(snapshot, bodyXposStep), bodyXposStep));
+
+  assert.deepEqual(
+    snapshot.parameters.parameters.map(p => p.id),
+    ['ParamAngleX', 'ParamAngleY', 'ParamAngleZ', 'ParamBodyAngleX'],
+  );
+  assert.deepEqual(snapshot.parameters.bindings.map(b => b.id), ['bodyX']);
+
+  // Physics drive seeding creates head drives + BodyDriveX only, and is idempotent even without BodyDriveX.
+  const driven = validateSnapshot(seedBodyDrives(snapshot));
+  assert.deepEqual(
+    driven.physics!.groups.map(g => g.id),
+    ['HeadDriveX', 'HeadDriveY', 'HeadDriveZ', 'BodyDriveX'],
+  );
+  assert.deepEqual(seedBodyDrives(driven), driven);
+
+  const headOnly = validateSnapshot(finishBodyPose(seedBodyPose({
+    ...snapshot,
+    parameters: { ...snapshot.parameters, parameters: snapshot.parameters.parameters.filter(p => p.id !== 'ParamBodyAngleX'), bindings: [] },
+  }, bodyTurnStep), bodyTurnStep));
+  const headOnlyDriven = validateSnapshot(seedBodyDrives(headOnly));
+  assert.deepEqual(headOnlyDriven.physics!.groups.map(g => g.id), ['HeadDriveX', 'HeadDriveY', 'HeadDriveZ']);
+  assert.deepEqual(seedBodyDrives(headOnlyDriven), headOnlyDriven);
+
+  // VTube verification requires head drivers and present body drivers only, not skipped Body Y/Z.
+  const taskRoot = await mkdtemp(join(tmpdir(), 'body-optional-vtube-'));
+  t.after(() => rm(taskRoot, { recursive: true, force: true }));
+  const xml = `<?xml version="1.0" encoding="UTF-8"?><DOC><IMAGE width="32" height="32"><layers><layer name="torso" nodetype="paintlayer" uuid="torso" visible="1" opacity="255" x="0" y="0"/></layers></IMAGE></DOC>`;
+  await writeFile(join(taskRoot, 'character.kra'), Buffer.from(zipSync({ 'maindoc.xml': strToU8(xml) })));
+  await writeFile(join(taskRoot, 'shadows.json'), '{"version":3,"shadows":[]}\n');
+  const withVtube: StepSnapshot = {
+    ...driven,
+    vtube: {
+      ParameterSettings: [
+        POSE_AXES.head.X.driver,
+        POSE_AXES.head.Y.driver,
+        POSE_AXES.head.Z.driver,
+        POSE_AXES.body.X.driver,
+      ].map(OutputLive2D => ({
+        Input: 'FaceAngleX', OutputLive2D, InputRangeLower: -30, InputRangeUpper: 30,
+        OutputRangeLower: -30, OutputRangeUpper: 30, ClampOutput: true, Smoothing: 15,
+      })),
+    },
+  };
+  await saveStepSnapshot(taskRoot, '.', withVtube);
+  const { verify } = await prepareBodyStage(taskRoot, bodyVtubeStep, {
+    exporter: async (_kra, cacheDir) => {
+      const file = join(cacheDir, 'torso.png');
+      await writeFile(file, Buffer.alloc(0));
+      return [{ uuid: 'torso', file, bbox: [0, 0, 32, 32] }];
+    },
+  });
+  await verify(true);
+
+  const missingBodyX: StepSnapshot = {
+    ...withVtube,
+    vtube: { ParameterSettings: withVtube.vtube!.ParameterSettings.filter(row => row.OutputLive2D !== POSE_AXES.body.X.driver) },
+  };
+  await saveStepSnapshot(taskRoot, '.', missingBodyX);
+  await assert.rejects(() => verify(true), /ParamBodyInputX/);
+});
+
+test('skipping a body pose in round 1 skips self_check and strips its seeded parameter', async t => {
+  const { mkdtemp, rm, writeFile } = await import('node:fs/promises');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const { zipSync, strToU8 } = await import('fflate');
+  const { saveStepSnapshot } = await import('../../shared/deformer/snapshot.js');
+  const { readRig } = await import('../../shared/tools/rig-context.ts');
+  const { managedTask } = await import('../../shared/tests/managed-task.ts');
+  const { runWorkflow } = await import('../run.ts');
+
+  const dir = await mkdtemp(join(tmpdir(), 'body-skip-selfcheck-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const taskRoot = join(dir, 'skip-demo');
+  const manager = await managedTask(taskRoot);
+  const xml = `<?xml version="1.0" encoding="UTF-8"?><DOC><IMAGE width="32" height="32"><layers><layer name="torso" nodetype="paintlayer" uuid="torso" visible="1" opacity="255" x="0" y="0"/></layers></IMAGE></DOC>`;
+  await saveStepSnapshot(taskRoot, '.', {
+    canvas: [32, 32],
+    deformers: { kind: 'deformer-tree', version: 3, deformers: [] },
+    layers: [{
+      uuid: 'torso', name: 'torso', order: 0, nodeType: 'paintlayer', parentUuid: null, visible: true, effectiveVisible: true,
+      opacity: 1, effectiveOpacity: 1, blendMode: 'normal', alphaInherit: false, alphaInheritedFrom: [], bbox: [0, 0, 32, 32],
+    }],
+    forms: new Map(),
+    physics: { version: 2, kind: 'physics3', groups: [], fps: 60 },
+    parameters: {
+      version: 1,
+      kind: 'parameters',
+      bindings: [],
+      parameters: ['ParamAngleX', 'ParamAngleY', 'ParamAngleZ', 'ParamBodyAngleX'].map(id => ({ id, min: -30, max: 30, default: 0 })),
+    },
+  });
+  await writeFile(join(taskRoot, 'character.kra'), Buffer.from(zipSync({ 'maindoc.xml': strToU8(xml) })));
+  await writeFile(join(taskRoot, 'shadows.json'), '{"version":3,"shadows":[]}\n');
+  await manager.seed('body-nine-axis', ['character.kra', 'deformers.json', 'parameters.json', 'physics.json', 'shadows.json'], bodyTurnStep);
+  const exporter = async (_kra: string, cacheDir: string) => {
+    const file = join(cacheDir, 'torso.png');
+    await writeFile(file, Buffer.alloc(0));
+    return [{ uuid: 'torso', file, bbox: [0, 0, 32, 32] as [number, number, number, number] }];
+  };
+  let calls = 0;
+  await manager.run(() => runWorkflow({ name: 'skip-demo', dir, step: bodyVerticalStep }, {
+    rig: { exporter },
+    agents: {
+      async run() {
+        calls++;
+        return { text: '当前姿态不适合做身体起落，保持原姿跳过。', threadId: 'skip-body-y', images: [], harness: 'codex' as const };
+      },
+    },
+  }));
+  assert.equal(calls, 1, 'unpopulated body pose should skip the self_check round');
+  const { snapshot } = await readRig({ taskRoot, stepDir: taskRoot, exporter });
+  assert.ok(!snapshot.parameters.parameters.some(p => p.id === 'ParamBodyAngleY'));
+});

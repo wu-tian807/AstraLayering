@@ -18,17 +18,19 @@ export function seedBodyPose(base: StepSnapshot, id: keyof typeof bodyAxes): Ste
   return { ...base, parameters: { ...base.parameters, parameters } };
 }
 
-export function finishBodyPose(snapshot: StepSnapshot, id: keyof typeof bodyAxes) {
+export function isBodyPosePopulated(snapshot: StepSnapshot, id: keyof typeof bodyAxes): boolean {
   const driver = bodyAxes[id];
   const local = snapshot.parameters.bindings.filter(b => b.axes.some(a => a.parameterId === driver));
-  const populated = local.some(b => {
+  return local.some(b => {
     const poses = resolveGroup(snapshot.forms, b.source).poses;
     return Object.values(b.keyforms).some(name => Object.keys(poses[name] ?? {}).length > 0);
   });
-  if (id === bodyXposStep && !populated) {
-    const parameters = snapshot.parameters.parameters.filter(p => p.id !== driver);
-    const bindings = snapshot.parameters.bindings.filter(b => !b.axes.some(a => a.parameterId === driver));
-    return { ...snapshot, parameters: { ...snapshot.parameters, parameters, bindings } };
-  }
-  return snapshot;
+}
+
+export function finishBodyPose(snapshot: StepSnapshot, id: keyof typeof bodyAxes) {
+  if (isBodyPosePopulated(snapshot, id)) return snapshot;
+  const driver = bodyAxes[id];
+  const parameters = snapshot.parameters.parameters.filter(p => p.id !== driver);
+  const bindings = snapshot.parameters.bindings.filter(b => !b.axes.some(a => a.parameterId === driver));
+  return { ...snapshot, parameters: { ...snapshot.parameters, parameters, bindings } };
 }

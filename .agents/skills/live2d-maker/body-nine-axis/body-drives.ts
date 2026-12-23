@@ -14,7 +14,7 @@ function driveScale({ min, max }: ParameterSpec) {
 // Pose drives precede all existing consumers. Each pose has one
 // output. Translation moves its suspension point without changing the rest angle.
 export function seedBodyDrives(base: StepSnapshot): StepSnapshot {
-  if (base.physics?.groups.some(g => g.id === 'BodyDriveX')) return base;
+  if (base.physics?.groups.some(g => g.id === 'HeadDriveX' || g.id === 'BodyDriveX')) return base;
   const parameters = [...base.parameters.parameters];
   const groups: PhysicsGroupDef[] = [];
   const { id: target, driver: param } = POSE_AXES.position.PosX;
@@ -40,7 +40,10 @@ export function seedBodyDrives(base: StepSnapshot): StepSnapshot {
     for (const axis of axes) {
       const { id: target, driver: param } = POSE_AXES[body ? 'body' : 'head'][axis];
       const spec = parameters.find(p => p.id === target);
-      if (!spec) throw Error('缺少头身姿势参数 ' + target);
+      if (!spec) {
+        if (body) continue;
+        throw Error('缺少头身姿势参数 ' + target);
+      }
       const { min, max, default: rest } = spec;
       parameters.push({ id: param, min, max, default: rest });
       const { angle, scale } = driveScale(spec);
