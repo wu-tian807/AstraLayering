@@ -16,7 +16,6 @@ export function openCubismExport(task, name, notify) {
         <label class="field-label"><b data-i18n="modelExport.deformers"></b>
           <select name="mode"><option value="hybrid" data-i18n="modelExport.hybrid"></option><option value="bake" data-i18n="modelExport.bake"></option><option value="fit" data-i18n="modelExport.fit"></option></select>
         </label>
-        <label><input type="checkbox" name="nativeRanges"> <b data-i18n="modelExport.keepRanges"></b></label>
         <p class="cubism-export-status" role="status"></p>
         <ul class="cubism-export-issues" hidden></ul>
       </div>
@@ -30,7 +29,7 @@ export function openCubismExport(task, name, notify) {
   const action = form.querySelector('[data-check]');
   const status = form.querySelector('[role=status]');
   const issues = form.querySelector('ul');
-  const { format, mode, nativeRanges } = form.elements;
+  const { format, mode } = form.elements;
   let report;
   const controller = new AbortController();
   dialog.addEventListener('close', () => controller.abort(), { once: true });
@@ -59,8 +58,7 @@ export function openCubismExport(task, name, notify) {
     const query = new URLSearchParams(task);
     query.set('format', format.value);
     query.set('deformerMode', mode.value);
-    if (nativeRanges.checked) query.set('keepNativeRanges', '1');
-    const controls = [action, format, mode, nativeRanges];
+    const controls = [action, format, mode];
     controls.forEach(control => { control.disabled = true; });
     setText(status, downloading ? 'modelExport.exporting' : 'modelExport.checking');
     try {

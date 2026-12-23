@@ -34,7 +34,6 @@ export default {
     hybrid: "混合",
     bake: "顶点烘焙",
     fit: "拟合 Warp",
-    keepRanges: "保留 AstraLayering 参数范围",
     close: "关闭",
     check: "预检",
     blocked: "存在阻塞项",

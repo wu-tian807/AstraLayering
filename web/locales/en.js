@@ -34,7 +34,6 @@ export default {
     hybrid: "Hybrid",
     bake: "Bake vertices",
     fit: "Fit Warp",
-    keepRanges: "Keep AstraLayering parameter ranges",
     close: "Close",
     check: "Preflight",
     blocked: "Export blocked",
