@@ -734,7 +734,7 @@ test('native hair continues the same seven-round snapshot after interruption wit
         assert.deepEqual(drivers, { x: 'ParamBodyAngleX', y: 'ParamBodyAngleY', angle: 'ParamBodyAngleZ' });
         if (unit === 'initial' && !retrying) {
           const source = 'cloth-sway';
-          assert.deepEqual(groups.slice(7).map((g: {id: string}) => g.id), dynamic.physics!.groups.map(g => g.id));
+          assert.deepEqual(groups.map((g: {id: string}) => g.id), dynamic.physics!.groups.map(g => g.id));
           const param = 'ParamCloth';
           const defined = await call({ revision, operations: [
             { op: 'create_parameter', parameter: { id: param, min: -16, max: 16, default: 0 } },

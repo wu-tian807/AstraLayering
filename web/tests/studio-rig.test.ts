@@ -371,7 +371,7 @@ test('Model Parameters combines signal simulation with per-target overrides, fil
     groups: [{
       id: 'HairSway',
       normalization: { position: { minimum: -1, default: 0, maximum: 1 }, angle: { minimum: -30, default: 0, maximum: 30 } },
-      inputs: [{ param: 'ParamAngleX', type: 'x', weight: 100 }, { param: 'ParamBodyAngleX', type: 'x', weight: 50 }],
+      inputs: [{ param: 'ParamAngleX', type: 'x', weight: 60 }, { param: 'ParamBodyAngleX', type: 'x', weight: 40 }],
       outputs: [{ param: 'ParamHairSway', type: 'angle', vertexIndex: 1, scale: 10, weight: 100 }],
       vertices: [
         { position: [0, 0], mobility: 1, delay: 1, acceleration: 1, radius: 0 },
