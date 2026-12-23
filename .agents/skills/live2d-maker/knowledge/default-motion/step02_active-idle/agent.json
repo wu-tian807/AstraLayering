@@ -8,6 +8,7 @@
       "inspect_rig",
       "inspect_paramaters",
       "inspect_physics",
+      "inspect_vtube",
       "edit_deformer",
       "edit_parameter",
       "edit_form",

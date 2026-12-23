@@ -3,14 +3,13 @@
   "additionalProperties": false,
   "properties": {
     "group": {
-      "description": "目录总览按组筛选：face（五官）、head（头部九轴）、body（身体九轴）、position（身体位置）、vtube（已保存面捕映射明细）、other（其他）。",
+      "description": "目录总览按组筛选：face（五官）、head（头部九轴）、body（身体九轴）、position（身体位置）、other（其他）。",
       "type": "string",
       "enum": [
         "face",
         "head",
         "body",
         "position",
-        "vtube",
         "other"
       ]
     },

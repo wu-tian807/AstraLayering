@@ -50,7 +50,7 @@ test('only present standard IDs have fixed groups, ranges come from the snapshot
   assert.equal(catalog.inputs.length, parameters.parameters.length);
   assert.equal(catalog.signals.size, 0);
   const schema = new ToolCatalog().get('inspect_paramaters').inputSchema as { properties: { group: { enum: string[] } } };
-  assert.deepEqual(schema.properties.group.enum, Object.keys(PARAMETER_GROUPS));
+  assert.deepEqual(schema.properties.group.enum, Object.keys(PARAMETER_GROUPS).filter(k => k !== 'vtube'));
 });
 
 test('physics outputs and locks are dynamic, and legacy pose-drive graphs resolve drivers from physics groups', () => {

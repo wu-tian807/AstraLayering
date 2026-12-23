@@ -24,6 +24,7 @@ createEditParameterTool,
 createInspectParametersTool,
 createInspectPhysicsTool,
 createInspectRigTool,
+createInspectVTubeTool,
 createViewRigTool,
 } from '../shared/tools/rig.ts';
 import { createBitmapTool } from '../shared/tools/view_bitmap/index.ts';
@@ -162,6 +163,7 @@ export async function runWorkflow(options: DefaultMotionOptions, dependencies: D
               createInspectRigTool(context),
               createInspectParametersTool(context),
               createInspectPhysicsTool(context),
+              createInspectVTubeTool(context),
               createViewRigTool(context),
               createBitmapTool(task, join(output, 'observations')),
               createSubmitDefaultMotionPlanTool(planPath),
@@ -199,6 +201,7 @@ export async function runWorkflow(options: DefaultMotionOptions, dependencies: D
               createInspectRigTool(context),
               createInspectParametersTool(context),
               createInspectPhysicsTool(context),
+              createInspectVTubeTool(context),
               createEditDeformerTool(context),
               createEditParameterTool(context),
               createEditFormTool(context),

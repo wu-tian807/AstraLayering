@@ -1,0 +1,26 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "signals": {
+      "description": "按面捕信号名筛选（例如 FaceAngleX、FacePositionX）；省略时返回全部有效信号。",
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "minItems": 1,
+      "maxItems": 32
+    },
+    "targets": {
+      "description": "按目标模型参数 ID 筛选（例如 ParamAngleX、ParamBodyAngleX）；省略时返回全部目标。",
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "minItems": 1,
+      "maxItems": 32
+    }
+  }
+}

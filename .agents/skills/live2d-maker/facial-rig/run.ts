@@ -11,7 +11,7 @@ import { stepKnowledge, selectKnowledge } from '../shared/knowledge.ts';
 import { createBitmapTool } from '../shared/tools/view_bitmap/index.ts';
 import { createUpscaleImageTool } from '../shared/tools/upscale_image/index.ts';
 import {
-createInspectRigTool, createEditDeformerTool, createEditParameterTool, createEditFormTool, createInspectParametersTool, createInspectPhysicsTool, createViewRigTool, createEditVTubeTool, createEditExpressionTool, type RigToolContext,
+createInspectRigTool, createEditDeformerTool, createEditParameterTool, createEditFormTool, createInspectParametersTool, createInspectPhysicsTool, createInspectVTubeTool, createViewRigTool, createEditVTubeTool, createEditExpressionTool, type RigToolContext,
 } from '../shared/tools/rig.ts';
 import { createEditPhysicsTool } from '../shared/tools/edit_physics/index.ts';
 import { prepareEyePhysics } from './eye-physics.ts';
@@ -218,7 +218,7 @@ async function runFacialSection(task: string, root: string, sectionDir: string, 
           context.previewDir = output;
           const edit = vtube ? createEditVTubeTool(context) : createEditExpressionTool(context);
           await turn(role, vtube ? '五官面捕映射' : '基础表情预设', [createInspectRigTool(context),
-            createInspectParametersTool(context), createInspectPhysicsTool(context), edit, createViewRigTool(context), bitmap()], prepared.verify);
+            createInspectParametersTool(context), createInspectPhysicsTool(context), createInspectVTubeTool(context), edit, createViewRigTool(context), bitmap()], prepared.verify);
         }
         summary = key(id) + (partialEyeStep ? ' 已保存眼部轮次，等待继续' : ' 已完成');
         progress(summary);
