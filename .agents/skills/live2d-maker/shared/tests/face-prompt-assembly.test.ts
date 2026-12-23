@@ -23,14 +23,14 @@ const eyeGroups = ['face/eyes/eye_left', 'face/eyes/eye_right', 'face/eyes/right
 for (const { knowledge, initialFiles, continuation, initialGroups, layerGroups, initialPriors, layerPriors,
   initialBoards, layerBoards, assets } of [
   {
-    knowledge: outline, initialFiles: ['5-三态轮廓与补全.md', '5-关节胶水约定.md', '5-操作与工具约定.md'],
+    knowledge: outline, initialFiles: ['5-三态轮廓与补全.md', '5-关节胶水约定.md'],
     continuation: '5-下层续做.md',
     initialGroups: ['face', 'body'], layerGroups: fingerGroups, initialPriors: ['face', 'arms-body'], layerPriors: ['fingers'],
     initialBoards: ['face/complete-faces.png', 'shoulder/arm-body-joint.png'], layerBoards: ['fingers/complete-fingers.png'],
     assets: ['parts/character/arms/arm_left/hand/palm.svg', 'parts/character/arms/arm_right/hand/palm.svg'],
   },
   {
-    knowledge: children, initialFiles: ['10-直属结构拆分.md', '10-拆分操作约定.md'],
+    knowledge: children, initialFiles: ['10-直属结构拆分.md'],
     continuation: '10-下层续拆.md',
     initialGroups: ['hair', 'face'], layerGroups: ['hair/back_hair', ...eyeGroups],
     initialPriors: ['face', 'hair'], layerPriors: ['eye', 'back-hair'],

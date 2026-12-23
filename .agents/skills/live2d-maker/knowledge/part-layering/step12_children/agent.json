@@ -2,7 +2,6 @@
   "main": {
     "initial": [
       "prompts/10-直属结构拆分.md",
-      "prompts/10-拆分操作约定.md",
       "@priors",
       "prompts/参考图片.md"
     ],

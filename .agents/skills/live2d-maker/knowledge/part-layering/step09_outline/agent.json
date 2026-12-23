@@ -3,7 +3,6 @@
     "initial": [
       "prompts/5-三态轮廓与补全.md",
       "prompts/5-关节胶水约定.md",
-      "prompts/5-操作与工具约定.md",
       "@priors",
       "prompts/参考图片.md"
     ],
