@@ -121,12 +121,34 @@ nav .active {
   letter-spacing: 1.8px;
   color: var(--muted);
 }
+.header-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+}
+.header-export {
+  padding: 5px 14px;
+  border-radius: 6px;
+  border: 1px solid #6b7da8;
+  background: #414d6a;
+  color: #f3f6ff;
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.header-export:hover:not(:disabled) {
+  background: #4d5c7e;
+  border-color: #8296c6;
+}
 @media (max-width: 1150px) {
-  #language-control { margin-left: auto; }
+  .header-actions { margin-left: auto; }
 }
 @media (max-width: 390px) {
   body > header { gap: 4px; padding: 0 8px; }
   body > header nav a { padding: 0 4px; white-space: nowrap; }
+  .header-actions { gap: 4px; }
+  .header-export { padding: 4px 10px; }
   .brand > span { display: none; }
 }
 main {
@@ -219,12 +241,6 @@ p {
 }
 #document-meta {
   margin: 4px 0;
-}
-.document-actions {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  margin-top: 2px;
 }
 .text-button {
   padding: 0;

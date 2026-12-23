@@ -24,7 +24,10 @@
         <a href="./" data-i18n="studio.back"></a>
       </nav>
       <span class="workspace-name" data-i18n="studio.title"></span>
-      <span id="language-control"></span>
+      <div class="header-actions">
+        <button id="export-project" type="button" class="header-export" data-i18n="task.export" data-i18n-title="task.exportHint" hidden></button>
+        <span id="language-control"></span>
+      </div>
     </header>
     <main>
       <aside class="sources">
@@ -45,22 +48,13 @@
               </button>
             </div>
             <p id="document-meta" class="muted"></p>
-            <div class="document-actions">
-              <button
-                id="refresh-project"
-                data-i18n="studio.update"
-                class="text-button"
-                data-i18n-title="studio.hintUpdate"
-                hidden
-              ></button>
-              <button
-                id="export-project"
-                data-i18n="task.export"
-                class="text-button"
-                data-i18n-title="task.exportHint"
-                hidden
-              ></button>
-            </div>
+            <button
+              id="refresh-project"
+              data-i18n="studio.update"
+              class="text-button"
+              data-i18n-title="studio.hintUpdate"
+              hidden
+            ></button>
             <p id="artifact-status" class="muted" hidden></p>
           </div>
         </section>
