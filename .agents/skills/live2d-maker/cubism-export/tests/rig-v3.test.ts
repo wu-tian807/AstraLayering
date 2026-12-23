@@ -9,7 +9,6 @@ import { strToU8, unzipSync, zipSync } from 'fflate';
 import { chromium } from 'playwright';
 import sharp from 'sharp';
 import { fixtureTracking } from '../../shared/tests/tracking-fixture.ts';
-import { seedBodyDrives } from '../../body-nine-axis/body-drives.ts';
 import { parseRigCatalog } from '../../shared/deformer/kra-catalog.ts';
 import { initialAngleSnapshot } from '../../nine-axis/tests/head-fixture.ts';
 import { kraTaskPaths } from '../../shared/kra-paths.ts';
@@ -84,7 +83,7 @@ test('completed v3 KRA, group masking, native parameters and physics reach the C
       axes: [{ parameterId: id, keys: [-10, 0, 10] }], baseKeyIndex: 1, keyforms: { '0': 'rest', '1': 'rest', '2': 'rest' },
     });
   }
-  const driven = seedBodyDrives(snapshot);
+  const driven = snapshot;
   driven.vtube = fixtureTracking(driven.parameters, { reverseX: false, reverseZ: true, movement: 'model' });
   const lift = driven.parameters.bindings.find(b => b.id === 'lift')!;
   assert.ok(lift.mode === 'blend');
@@ -129,7 +128,7 @@ test('completed v3 KRA, group masking, native parameters and physics reach the C
   assert.deepEqual(ir.vtube?.ModelPositionMovement, {
     Use: false, X: 0, Y: 0, Z: 0, SmoothingX: 18, SmoothingY: 18, SmoothingZ: 20,
   });
-  for (const id of ['ParamBodyPosX', 'ParamBodyPosInputX', 'ParamBodyPosZ']) {
+  for (const id of ['ParamBodyPosX', 'ParamBodyPosZ']) {
     assert.ok(ir.model.parameters.some(p => p.runtime_id === id), id);
   }
   const hairMesh = ir.model.meshes.find(mesh => mesh.name === 'Hair')!;
@@ -327,7 +326,7 @@ test('completed v3 KRA, group masking, native parameters and physics reach the C
   assert.equal(previous.File, 'Folder\\WAVE.Motion3.JSON');
   assert.equal(vts.Hotkeys[1].Name, 'Wave');
   assert.deepEqual(driven.vtube.Hotkeys, [existing]);
-  for (const id of ['ParamBodyPosX', 'ParamBodyPosInputX', 'ParamBodyPosZ']) {
+  for (const id of ['ParamBodyPosX', 'ParamBodyPosZ']) {
     assert.ok(moc.bytes.includes(Buffer.from(id + '\0')), id);
   }
 

@@ -40,9 +40,10 @@ export function controllable(catalog, id) {
   return !!entry && !entry.reason;
 }
 
-export function poseInput(catalog, { id, driver }) {
-  if (controllable(catalog, driver)) return driver;
-  return controllable(catalog, id) ? id : null;
+export function poseInput(catalog, { id }) {
+  if (controllable(catalog, id)) return id;
+  const driver = catalog?.byId.get(id)?.driver;
+  return driver && controllable(catalog, driver) ? driver : null;
 }
 
 // The flow thumbnails and Studio's editable preset both use direct model inputs.
@@ -53,7 +54,11 @@ export function nineAxisPresetEntries(catalog) {
       poseInput(catalog, POSE_AXES.head[axis]),
       poseInput(catalog, POSE_AXES.body[axis]),
     ];
-    if (axis === 'X') inputs.push(poseInput(catalog, POSE_AXES.position.PosX));
+    if (axis === 'X') {
+      const posX = poseInput(catalog, POSE_AXES.position.PosX);
+      const posEntry = posX && catalog?.byId.get(posX);
+      if (posEntry && (posEntry.bindings.length || posEntry.physicsInput)) inputs.push(posX);
+    }
     const gaze = 'ParamEyeBall' + axis;
     if (controllable(catalog, gaze)) inputs.push(gaze);
     for (const id of inputs) {
@@ -76,8 +81,9 @@ export function previewInputs(section, catalog) {
     if (usable(id)) entries.set(id, { control, axis });
   };
   if (section === 'body-nine-axis') {
-    for (const [axis, { driver, id }] of Object.entries(POSE_AXES.body)) {
-      add(usable(driver) ? driver : id, axis, axis === 'Y' ? 'y' : 'x');
+    for (const [axis, pose] of Object.entries(POSE_AXES.body)) {
+      const input = poseInput(catalog, pose);
+      if (input) add(input, axis, axis === 'Y' ? 'y' : 'x');
     }
   } else {
     add('ParamEyeBallX', 'gaze', 'x');

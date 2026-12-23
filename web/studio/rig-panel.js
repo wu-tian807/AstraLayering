@@ -43,7 +43,7 @@ function axisMetadata(entry) {
   return { modes, outOfRange, keys };
 }
 
-const HEAD_ANGLE_PARAM_IDS = Object.values(POSE_AXES.head).flatMap(axis => [axis.id, axis.driver]);
+const HEAD_ANGLE_PARAM_IDS = Object.values(POSE_AXES.head).map(axis => axis.id);
 
 const LINKED_PAIRS_STORAGE_KEY = 'astra-studio-linked-param-pairs';
 
@@ -165,11 +165,21 @@ export class RigPanel {
     return this.snapshot.parameters.parameters.some(p => Math.abs((active[p.id] ?? p.default) - p.default) > 1e-4);
   }
 
+  headControlIds() {
+    const ids = new Set(HEAD_ANGLE_PARAM_IDS);
+    for (const id of HEAD_ANGLE_PARAM_IDS) {
+      const driver = this.catalog?.byId.get(id)?.driver;
+      if (driver) ids.add(driver);
+    }
+    return ids;
+  }
+
   get hasHeadPose() {
     if (!this.snapshot || !this.xyPair) return false;
     const active = this.effectiveParams();
+    const headIds = this.headControlIds();
     return this.snapshot.parameters.parameters.some(
-      p => HEAD_ANGLE_PARAM_IDS.includes(p.id) && Math.abs((active[p.id] ?? p.default) - p.default) > 1e-4,
+      p => headIds.has(p.id) && Math.abs((active[p.id] ?? p.default) - p.default) > 1e-4,
     );
   }
 
@@ -1282,8 +1292,9 @@ export class RigPanel {
   resetHeadPose() {
     if (!this.snapshot) return;
     const patch = {};
+    const headIds = this.headControlIds();
     for (const spec of this.snapshot.parameters.parameters) {
-      if (HEAD_ANGLE_PARAM_IDS.includes(spec.id)) patch[spec.id] = spec.default;
+      if (headIds.has(spec.id)) patch[spec.id] = spec.default;
     }
     if (Object.keys(patch).length) this.setManualParams(patch);
   }

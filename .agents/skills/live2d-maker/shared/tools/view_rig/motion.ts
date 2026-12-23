@@ -6,7 +6,6 @@ import { createPositionMovementMapper, createVTubeMapper } from '../../deformer/
 import type { HostTransform, StepSnapshot, Vec2 } from '../../deformer/types.js';
 import type { RenderFrame } from '../rig-preview.ts';
 import { outputMeter, summarizePhysics } from './observations.ts';
-import { isPoseDriveGroup } from '../rig-scope.ts';
 
 type Values = Record<string, number>;
 export type Key = { label?: string; time?: number; params?: Values; signals?: Values; expressions?: string[] };
@@ -62,7 +61,7 @@ export function planPreview(snapshot: StepSnapshot, keys: Key[], scope: PreviewS
     return [id, catalog.byId.get(id)!.spec] as const;
   }));
   const directPhysics = new Set(pausePhysics
-    ? (snapshot.physics?.groups ?? []).filter(g => !isPoseDriveGroup(g)).flatMap(g => g.outputs.map(o => o.param))
+    ? (snapshot.physics?.groups ?? []).flatMap(g => g.outputs.map(o => o.param))
     : []);
   const expressionRefs = snapshot.expressions?.expressions ?? [];
   const expressionIds = new Set(expressionRefs.map(ref => ref.id));

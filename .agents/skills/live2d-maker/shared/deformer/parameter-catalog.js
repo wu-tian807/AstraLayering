@@ -21,20 +21,20 @@ export const FACE_PARAM_GROUPS = Object.entries({ eyes: '眼部', gaze: '视线'
   .map(([id, label]) => ({ id, label, ids: face.filter(p => p.section === id).map(p => p.id) }));
 export const FACE_PARAM_IDS = new Set(FACE_PARAM_GROUPS.flatMap(group => group.ids));
 
-// 姿势与驱动是一对标准 ID。驱动是否已经存在、姿势是否变成输出，分别查快照。
+// 标准姿态轴只定义 Live2D 官方主轴。实际范围、物理角色和面捕关系以当前快照为准。
 export const POSE_AXES = {
   head: {
-    X: { id: 'ParamAngleX', driver: 'ParamHeadInputX', label: 'X 转头', description: '左右转头，负值朝画面左侧，正值朝右侧。' },
-    Y: { id: 'ParamAngleY', driver: 'ParamHeadInputY', label: 'Y 俯仰', description: '头部俯仰，负值低头，正值抬头。' },
-    Z: { id: 'ParamAngleZ', driver: 'ParamHeadInputZ', label: 'Z 歪头', description: '头部绕颈部支点左右歪头。' },
+    X: { id: 'ParamAngleX', label: 'X 转头', description: '左右转头，负值朝画面左侧，正值朝右侧。' },
+    Y: { id: 'ParamAngleY', label: 'Y 俯仰', description: '头部俯仰，负值低头，正值抬头。' },
+    Z: { id: 'ParamAngleZ', label: 'Z 歪头', description: '头部绕颈部支点左右歪头。' },
   },
   body: {
-    X: { id: 'ParamBodyAngleX', driver: 'ParamBodyInputX', label: 'X 转身', description: '身体绕竖轴左右转身。' },
-    Y: { id: 'ParamBodyAngleY', driver: 'ParamBodyInputY', label: 'Y 俯仰', description: '胸肩与领口随躯干前后俯仰。' },
-    Z: { id: 'ParamBodyAngleZ', driver: 'ParamBodyInputZ', label: 'Z 侧倾', description: '身体向左右侧倾。' },
+    X: { id: 'ParamBodyAngleX', label: 'X 转身', description: '身体绕竖轴左右转身。' },
+    Y: { id: 'ParamBodyAngleY', label: 'Y 俯仰', description: '胸肩与领口随躯干前后俯仰。' },
+    Z: { id: 'ParamBodyAngleZ', label: 'Z 侧倾', description: '身体向左右侧倾。' },
   },
   position: {
-    PosX: { id: 'ParamBodyPosX', driver: 'ParamBodyPosInputX', label: 'X 角色横移', description: '角色整体在画面中左右挪动。' },
+    PosX: { id: 'ParamBodyPosX', label: 'X 角色横移', description: '角色整体在画面中左右挪动。' },
     PosZ: { id: 'ParamBodyPosZ', label: 'Z 日常远近', description: '角色相对镜头的轻微远近透视，从原位向负方向靠近，向正方向退远。' },
   },
 };
@@ -44,13 +44,12 @@ export const PARAMETER_GROUPS = {
 };
 export const BREATH_PARAM_SPEC = { id: 'ParamBreath', name: '呼吸', min: 0, max: 1, default: 0 };
 const definitions = new Map();
+const POSE_AXIS_IDS = new Set();
 for (const { id, description } of face) definitions.set(id, { group: 'face', description });
 for (const [group, axes] of Object.entries(POSE_AXES)) {
-  for (const { id, driver, description } of Object.values(axes)) definitions.set(id, { group, driver, description });
-  for (const { driver, id, label } of Object.values(axes)) {
-    if (!driver) continue;
-    const role = group === 'position' ? '平移输入' : '九轴输入';
-    definitions.set(driver, { group, role, description: label + " 的物理驱动输入，对应 " + id + "。" });
+  for (const { id, description } of Object.values(axes)) {
+    definitions.set(id, { group, description });
+    POSE_AXIS_IDS.add(id);
   }
 }
 definitions.set(BREATH_PARAM_SPEC.id, { group: 'body', description: '独立的呼吸起伏。' });
@@ -93,17 +92,26 @@ export function buildParameterCatalog({ parameters, physics, vtube }, lockedIds 
   const locked = new Set(lockedIds);
   const outputs = physicsOutputIds(physics);
   const inputTypes = new Map();
+  const poseDrivers = new Map();
   for (const group of physics?.groups ?? []) {
     for (const input of group.inputs) {
       if (!inputTypes.has(input.param)) inputTypes.set(input.param, input.type);
+    }
+    const driver = group.inputs.find(input => !outputs.has(input.param) && !locked.has(input.param))?.param;
+    if (driver) {
+      for (const output of group.outputs) {
+        if (POSE_AXIS_IDS.has(output.param) && !poseDrivers.has(output.param)) poseDrivers.set(output.param, driver);
+      }
     }
   }
   const byId = new Map();
   for (const spec of parameters.parameters) {
     const id = spec.id;
     const reason = outputs.has(id) ? '物理输出' : locked.has(id) ? '本轮锁定' : undefined;
+    const driver = poseDrivers.get(id);
     byId.set(id, {
-      spec, ...(definitions.get(id) ?? { group: 'other' }), description: parameterDescription(spec), reason, keys: new Map(), bindings: [],
+      spec, ...(definitions.get(id) ?? { group: 'other' }), ...(driver ? { driver } : {}),
+      description: parameterDescription(spec), reason, keys: new Map(), bindings: [],
       physicsInput: !reason ? inputTypes.get(id) : undefined, mappings: [],
     });
   }

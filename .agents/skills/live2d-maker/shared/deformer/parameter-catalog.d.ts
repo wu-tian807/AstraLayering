@@ -5,12 +5,11 @@ export const BREATH_PARAM_SPEC: ParameterSpec & { name: string };
 export const FACE_PARAM_GROUPS: { id: string; label: string; ids: string[] }[];
 export const FACE_PARAM_IDS: ReadonlySet<string>;
 export const STANDARD_PARAM_IDS: ReadonlySet<string>;
-interface PoseAxis { id: string; driver?: string; label: string; description: string }
-interface Axis extends PoseAxis { driver: string }
+interface PoseAxis { id: string; label: string; description: string }
 export const POSE_AXES: {
-  head: Record<'X' | 'Y' | 'Z', Axis>;
-  body: Record<'X' | 'Y' | 'Z', Axis>;
-  position: { PosX: Axis; PosZ: PoseAxis };
+  head: Record<'X' | 'Y' | 'Z', PoseAxis>;
+  body: Record<'X' | 'Y' | 'Z', PoseAxis>;
+  position: { PosX: PoseAxis; PosZ: PoseAxis };
 };
 export type ParameterGroup = 'face' | 'head' | 'body' | 'position' | 'other';
 export function standardParameterIds(group?: ParameterGroup | 'vtube'): Partial<Record<ParameterGroup, string[]>>;

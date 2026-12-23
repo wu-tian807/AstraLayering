@@ -4,7 +4,6 @@ import { test } from 'node:test';
 import { prepareRigPoses } from '../../cubism-export/rig-poses.ts';
 import { bodyZposStep, bodyXposStep, bodyTiltStep, bodyTurnStep, bodyVerticalStep } from '../../shared/body-nine-axis.ts';
 import { fixtureTracking } from '../../shared/tests/tracking-fixture.ts';
-import { seedBodyDrives } from '../body-drives.ts';
 import { createRigEvaluator, evaluateVTubeMapping } from '../../shared/deformer/index.js';
 import { validateSnapshot } from '../../shared/deformer/mutate.js';
 import type { NodePoseForm, PhysicsGroupDef, StepSnapshot } from '../../shared/deformer/types.js';
@@ -72,7 +71,7 @@ function character(parts: string[], corner = false, xpos = true) {
     poses.right[part] = move(1, 0);
   }
   if (corner && xpos) poses.rightShiftLeft[parts[0]] = move(0, 2);
-  const driven = validateSnapshot(seedBodyDrives(finishBodyPose(translated, bodyXposStep)));
+  const driven = validateSnapshot(finishBodyPose(translated, bodyXposStep));
   assert.deepEqual(driven.vtube, snapshot.vtube);
   return { ...driven, vtube: fixtureTracking(driven.parameters, { reverseX: false, reverseZ: false, movement: xpos ? 'model' : 'off' }) };
 }
@@ -103,8 +102,8 @@ test('timed signal previews apply the Studio mapper and solver once, through a s
   assert.deepEqual(focus.physics?.span, [.1, .35]);
   assert.equal(focus.physics?.channels.fringe.decay10, stop.physics?.channels.fringe.decay10);
   const end = stop.frames.at(-1)!.params;
-  assert.ok(end.ParamHeadInputX > stop.frames[6].params.ParamHeadInputX);
-  assert.ok(end.ParamBodyInputX > 0);
+  assert.ok(end.ParamAngleX > stop.frames[6].params.ParamAngleX);
+  assert.ok(end.ParamBodyAngleX > 0);
   assert.ok(Math.abs(end.fringe) < .001);
   const returns = [...turn, { time: .3, signals: {} }, { time: .5, signals: { FaceAngleX: 0 } }];
   const back = planPreview(s, returns, {}, { physicsStats: { params: ['fringe'] } });
@@ -117,21 +116,21 @@ test('timed signal previews apply the Studio mapper and solver once, through a s
     {}, { physicsStats: { params: ['fringe'], window: [.1, .25] } });
   assert.equal(rested.physics?.stop, .1);
   assert.ok(typeof rested.physics?.channels.fringe.decay10 === 'number');
-  assert.ok(back.frames[18].params.ParamBodyInputX > back.frames[6].params.ParamBodyInputX);
+  assert.ok(back.frames[18].params.ParamBodyAngleX > back.frames[6].params.ParamBodyAngleX);
   assert.ok(back.frames.length > 31);
   assert.ok(Math.abs(back.frames.at(-1)!.params.ParamBodyAngleX) < .001);
 });
 
 test('extrapolated signals reach the same parameter limits as Studio before physics', () => {
   const s = character(['torso']);
-  const route = s.vtube.ParameterSettings.find(m => m.OutputLive2D === 'ParamHeadInputX')!;
+  const route = s.vtube.ParameterSettings.find(m => m.OutputLive2D === 'ParamAngleX')!;
   Object.assign(route, { ClampInput: false, ClampOutput: false, Smoothing: 0 });
   const limit = s.parameters.parameters.find(p => p.id === route.OutputLive2D)!.max;
   const signals = { FaceAngleX: 100 };
-  assert.equal(planPreview(s, [{ signals }]).frames[0].params.ParamHeadInputX, limit);
+  assert.equal(planPreview(s, [{ signals }]).frames[0].params.ParamAngleX, limit);
   const turn = planPreview(s, [{ time: 0, signals: {} }, { time: .1, signals }]);
-  assert.equal(turn.frames[6].params.ParamHeadInputX, limit);
-  assert.equal(turn.frames.at(-1)!.params.ParamHeadInputX, limit);
+  assert.equal(turn.frames[6].params.ParamAngleX, limit);
+  assert.equal(turn.frames.at(-1)!.params.ParamAngleX, limit);
 });
 
 test('direct inputs work before tracking and preview uses saved mappings within the editing scope', () => {
@@ -140,17 +139,17 @@ test('direct inputs work before tracking and preview uses saved mappings within 
   const keys: Key[] = [{ time: 0, signals: {} }, { time: .1, signals: { FaceAngleX: 10 } }];
   const reversed = fixtureTracking(s.parameters, { reverseX: true, reverseZ: false, movement: 'off' });
   const draft = planPreview({ ...s, vtube: reversed }, keys);
-  assert.ok(draft.frames.at(-1)!.params.ParamBodyInputX < 0);
+  assert.ok(draft.frames.at(-1)!.params.ParamBodyAngleX < 0);
   assert.equal(pending.vtube, undefined);
   assert.throws(() => planPreview(pending, keys), /FaceAngleX/);
-  const lockedIds = ['ParamHeadInputX'];
+  const lockedIds = ['ParamAngleX'];
   const one = planPreview(s, keys, { lockedIds }).frames.at(-1)!.params;
-  assert.equal(one.ParamHeadInputX, 0);
-  assert.ok(one.ParamBodyInputX > 0);
-  const poses: Key[] = [{ params: { ParamHeadInputX: 2 } }, { params: {} }];
+  assert.equal(one.ParamAngleX, 0);
+  assert.ok(one.ParamBodyAngleX > 0);
+  const poses: Key[] = [{ params: { ParamAngleX: 2 } }, { params: {} }];
   assert.deepEqual(planPreview(pending, poses).frames.map(f => f.params), poses.map(p => p.params));
-  assert.throws(() => planPreview(pending, poses, { lockedIds }), /ParamHeadInputX/);
-  assert.throws(() => planPreview(pending, [{ params: { ParamAngleX: 1 } }]), /ParamAngleX/);
+  assert.throws(() => planPreview(pending, poses, { lockedIds }), /ParamAngleX/);
+  assert.throws(() => planPreview(pending, [{ params: { fringe: 1 } }]), /fringe/);
   assert.throws(() => planPreview(s, [keys[0], { time: .2, params: {} }]), /params or signals/);
   assert.throws(() => planPreview(s, [keys[0], { time: .1, signals: {} }]), /mapped tracking signal/);
   assert.throws(() => planPreview(s, [keys[0], { ...keys[1], time: 0 }]), /increasing/);
@@ -170,9 +169,9 @@ test('absolute axes compose once, optional XY correction vanishes on each axis',
   assert.equal(pose(10, 10).drawables[0].positions[0], 4);
   assert.deepEqual(evaluateVTubeMapping(s.vtube!, { FacePositionY: 2 }), {});
   for (const setting of s.vtube!.ParameterSettings) {
-    if (setting.OutputLive2D === 'ParamHeadInputZ') assert.equal(setting.Smoothing, 30);
-    else if (setting.OutputLive2D.startsWith('ParamHeadInput')) assert.equal(setting.Smoothing, 15);
-    if (setting.OutputLive2D.startsWith('ParamBodyInput')) {
+    if (setting.OutputLive2D === 'ParamAngleZ') assert.equal(setting.Smoothing, 30);
+    else if (setting.OutputLive2D.startsWith('ParamAngle')) assert.equal(setting.Smoothing, 15);
+    if (setting.OutputLive2D.startsWith('ParamBodyAngle')) {
       assert.equal(setting.Smoothing, 20);
     }
   }
@@ -218,7 +217,7 @@ test('lateral tracking chooses model, host or neither, never both', () => {
     assert.deepEqual(map.ModelPositionMovement, { Use: movement === 'host', X: movement === 'host' ? 2 : 0, Y: 0, Z: 0,
       SmoothingX: 18, SmoothingY: 18, SmoothingZ: 20 });
     assert.deepEqual(evaluateVTubeMapping(map, { FacePositionX: 3.5, FacePositionY: -2.5 }),
-      movement === 'model' ? { ParamBodyPosInputX: 10 } : {});
+      movement === 'model' ? { ParamBodyPosX: 10 } : {});
   }
 });
 
@@ -226,32 +225,24 @@ test('skipping a shift leaves no binding, shading, driver or tracking target', (
   const s = character(['seat'], false, false);
   assert.deepEqual(s.parameters.parameters.filter(p => p.id.startsWith('ParamBodyPos')).map(p => p.id), ['ParamBodyPosZ', 'ParamBodyPosX']);
   assert.ok(!s.parameters.bindings.some(b => b.axes.some(a => a.parameterId === 'ParamBodyPosX')));
-  assert.ok(!s.physics!.groups.some(g => g.id === 'BodyDrivePosX'));
   const options = { reverseX: false, reverseZ: false };
   for (const movement of ['host', 'off'] as const) {
     assert.ok(fixtureTracking(s.parameters, { ...options, movement }).ParameterSettings.length > 0);
   }
-  assert.throws(() => fixtureTracking(s.parameters, { ...options, movement: 'model' }), /ParamBodyPosInputX/);
+  assert.throws(() => fixtureTracking(s.parameters, { ...options, movement: 'model' }), /ParamBodyPosX/);
   const draft = fixturePose(s, bodyXposStep, 'bodyPosX');
   draft.forms.get('bodyPosX')!.poses.right.seat = move(1, 0);
   assert.equal(finishBodyPose(draft, bodyXposStep), draft);
 });
 
-test('non-centred angle and shift ranges retain the original rest key through tracking and drives', () => {
+test('non-centred angle and shift ranges retain the original rest key through tracking', () => {
   const base = character(['leg']);
   const targets = ['ParamAngleX', 'ParamBodyAngleX', 'ParamBodyPosX'];
-  base.parameters.parameters = base.parameters.parameters.filter(p => !p.id.includes('Input'));
-  base.physics!.groups = base.physics!.groups.filter(g => !g.id.includes('Drive'));
   for (const id of targets) Object.assign(base.parameters.parameters.find(p => p.id === id)!, { min: -14, max: 26, default: 2 });
-  const driven = seedBodyDrives(base);
   for (const reverseX of [false, true]) {
-    const doc = fixtureTracking(driven.parameters, { reverseX, reverseZ: false, movement: 'model' });
+    const doc = fixtureTracking(base.parameters, { reverseX, reverseZ: false, movement: 'model' });
     const neutral = evaluateVTubeMapping(doc, { FaceAngleX: 0, FacePositionX: 0 });
-    for (const id of ['ParamHeadInputX', 'ParamBodyInputX', 'ParamBodyPosInputX']) assert.ok(Math.abs(neutral[id] - 2) < 1e-6);
-    for (const id of targets) {
-      const drive = driven.physics!.groups.find(g => g.outputs.some(o => o.param === id))!;
-      assert.deepEqual(drive.normalization.angle, { minimum: -14, maximum: 26, default: 6 });
-    }
+    for (const id of targets) assert.ok(Math.abs(neutral[id] - 2) < 1e-6);
   }
 });
 
@@ -264,61 +255,29 @@ test('tracking reverses either body input independently of head, static poses an
     assert.equal(s.physics, base.physics);
     assert.deepEqual(fixtureTracking(s.parameters, options), s.vtube);
     const raw = evaluateVTubeMapping(s.vtube, { FaceAngleX: 12.5, FaceAngleY: -8.5, FaceAngleZ: 12.5 });
-    const { ParamBodyInputY, ...other } = raw;
-    assert.ok(Math.abs(ParamBodyInputY + 8.5 / 3) < 1e-9);
-    assert.deepEqual(other, { ParamBodyInputX: reverseX ? -5 : 5, ParamBodyInputZ: reverseZ ? -5 : 5,
-      ParamHeadInputX: 5, ParamHeadInputY: -5, ParamHeadInputZ: 5 });
+    const { ParamBodyAngleY, ...other } = raw;
+    assert.ok(Math.abs(ParamBodyAngleY + 8.5 / 3) < 1e-9);
+    assert.deepEqual(other, { ParamBodyAngleX: reverseX ? -5 : 5, ParamBodyAngleZ: reverseZ ? -5 : 5,
+      ParamAngleX: 5, ParamAngleY: -5, ParamAngleZ: 5 });
   }
 });
 
-test('small turn leads, overshoots and settles with temporary cross-axis motion and downstream response', () => {
+test('direct pose inputs drive downstream secondary physics and preserve export order', () => {
   const s = character(['torso']);
   const t = sampleMotion(s, [{ time: 0, params: {} },
-    { time: 1 / 6, params: { ParamHeadInputX: 2, ParamBodyInputX: 2 } }, { time: .35, params: {} }, { time: 2, params: {} }]);
+    { time: 1 / 6, params: { ParamAngleX: 2, ParamBodyAngleY: 2 } }, { time: .35, params: {} }, { time: 2, params: {} }]);
   const { params: start } = t[1], { params: rest } = t[3];
-  assert.ok(start.ParamAngleX > start.ParamBodyAngleX && start.ParamBodyAngleX > 0);
-  assert.ok(Math.abs(start.ParamBodyAngleZ) > .05 && Math.abs(start.ParamBodyAngleY) > .02);
-  assert.ok(Math.abs(start.fringe) > .01 && Math.abs(start.sway) > .001);
-  assert.ok(t[2].params.ParamBodyAngleX > 2 && t[2].params.ParamBodyAngleX < 2.5);
-  assert.ok(Math.abs(rest.ParamBodyAngleX - 2) < .001 && Math.abs(rest.ParamBodyAngleY) < .001 && Math.abs(rest.ParamBodyAngleZ) < .001);
-  for (const a of [1, -3, 6]) {
-    const [, moving, held] = sampleMotion(s, [{ time: 0, params: {} },
-      { time: .3, params: { ParamHeadInputX: a / 3 } }, { time: 2, params: {} }]);
-    assert.ok(Math.abs(moving.params.ParamBodyAngleZ) > .01);
-    assert.ok(Math.abs(held.params.ParamBodyAngleY) < .001 && Math.abs(held.params.ParamBodyAngleZ) < .001);
-  }
+  assert.equal(start.ParamAngleX, 2);
+  assert.equal(start.ParamBodyAngleY, 2);
+  assert.ok(Math.abs(start.fringe) > .01 && Math.abs(start.sway) > .01);
+  assert.ok(Math.abs(rest.fringe) < .001 && Math.abs(rest.sway) < .001);
   const { PhysicsSettings: settings } = prepareRigPoses(s, [], 'bake').physics!.wire;
   assert.deepEqual(settings.map(g => g.Output[0].Destination.Id), s.physics!.groups.map(g => g.outputs[0].param));
-  assert.equal(settings[0].Input[0].Source.Id, 'ParamBodyPosInputX');
-  assert.equal(settings.find(g => g.Output[0].Destination.Id === 'ParamBodyAngleX')!.Input[0].Source.Id, 'ParamBodyInputX');
+  assert.equal(settings[0].Input[0].Source.Id, 'ParamAngleX');
+  assert.equal(settings[1].Input[0].Source.Id, 'ParamBodyAngleY');
 });
 
-test('lateral drive overshoots and settles and can feed existing body physics groups', () => {
-  const s = character(['torso']);
-  const coupled: StepSnapshot = {
-    ...s,
-    physics: {
-      ...s.physics!,
-      groups: s.physics!.groups.map(g => g.id === 'BodyDriveY'
-        ? { ...g, inputs: [...g.inputs, { param: 'ParamBodyPosX', type: 'x' as const, weight: 12 }] }
-        : g),
-    },
-  };
-  const [, moving, overshot, held] = sampleMotion(coupled, [
-    { time: 0, params: {} },
-    { time: 1 / 6, params: { ParamBodyPosInputX: 8 } },
-    { time: .35, params: {} },
-    { time: 2, params: {} },
-  ]);
-  assert.ok(moving.params.ParamBodyPosX > 0 && moving.params.ParamBodyPosX < 8);
-  assert.ok(overshot.params.ParamBodyPosX > 8);
-  assert.ok(Math.abs(moving.params.ParamBodyAngleY) > .02);
-  assert.ok(Math.abs(moving.params.sway) > .001);
-  assert.ok(Math.abs(held.params.ParamBodyPosX - 8) < .001);
-  assert.ok(Math.abs(held.params.ParamBodyAngleY) < .001);
-});
-
-test('pitch and lateral shift have independent mapping, drivers, corners and export', () => {
+test('pitch and lateral shift have independent mapping, corners and export', () => {
   const s = character(['torso'], true);
   const ev = createRigEvaluator(s);
   const corner = (pitch: number, shift: number) => ev.evaluate({
@@ -329,16 +288,13 @@ test('pitch and lateral shift have independent mapping, drivers, corners and exp
   assert.equal(corner(-10, -10), 6);
   for (const [angle, head, chest] of [[-18, -10, -6], [20, 10, 20 / 3]]) {
     const pitch = evaluateVTubeMapping(s.vtube!, { FaceAngleY: angle });
-    assert.equal(pitch.ParamHeadInputY, head);
-    assert.ok(Math.abs(pitch.ParamBodyInputY - chest) < 1e-9);
+    assert.equal(pitch.ParamAngleY, head);
+    assert.ok(Math.abs(pitch.ParamBodyAngleY - chest) < 1e-9);
     assert.equal(ev.stabilize(pitch).ParamBodyPosX, 0);
   }
   const shift = evaluateVTubeMapping(s.vtube!, { FacePositionX: -3.5 });
-  assert.deepEqual(shift, { ParamBodyPosInputX: -10 });
+  assert.deepEqual(shift, { ParamBodyPosX: -10 });
   assert.equal(ev.stabilize(shift).ParamBodyAngleY, 0);
-  const wire = prepareRigPoses(s, [], 'bake').physics!.wire.PhysicsSettings;
-  const pos = wire.find(g => g.Output[0].Destination.Id === 'ParamBodyPosX')!;
-  assert.deepEqual([...new Set(pos.Input.map(v => v.Source.Id))], ['ParamBodyPosInputX']);
 });
 
 for (const primitive of [
@@ -362,14 +318,14 @@ for (const primitive of [
     ev.evaluate(params, { applyPhysics: false }).drawables.find(d => d.id === id)!.positions;
   const rest = mesh({}, 'leg'), shade = mesh({}, 'shade');
   const pitch = planPreview(s, [0, -10, -10, 10, 0].map((y, i) => ({
-    time: i * .15, params: { ParamHeadInputY: y, ParamBodyInputY: y },
+    time: i * .15, params: { ParamAngleY: y, ParamBodyAngleY: y },
   }))).frames;
   for (const { params } of pitch) {
     assert.deepEqual(mesh(params, 'leg'), rest);
     assert.deepEqual(mesh(params, 'shade'), shade);
   }
   const frames = planPreview(s, [0, -5, -10, -10, 10, 10, 0, 0].map((y, i) => ({
-    time: i * .15, params: { ParamBodyPosInputX: y, ParamBodyInputX: y / 2 },
+    time: i * .15, params: { ParamBodyPosX: y, ParamBodyAngleX: y / 2 },
   }))).frames;
   let recoil = 0;
   for (const { params } of frames) {
@@ -459,7 +415,7 @@ test('timed previews pass through unequal same-direction keys, ease at reversals
 
 test('physics stats require named outputs, and their window keeps the entire recording', () => {
   const s = character(['torso']);
-  const keys: Key[] = [{ time: 0, params: {} }, { time: 3, params: { ParamHeadInputX: 9 } }];
+  const keys: Key[] = [{ time: 0, params: {} }, { time: 3, params: { ParamAngleX: 9 } }];
   const view = (window: [number, number]) => planPreview(s, keys, {}, { physicsStats: { params: ['fringe'], window } });
   const entire = planPreview(s, keys).frames;
   assert.ok(entire.length > 3 * fps);
@@ -471,23 +427,23 @@ test('physics stats require named outputs, and their window keeps the entire rec
     assert.throws(() => view(range), /window/);
   }
   assert.throws(() => planPreview(s, [{ params: {} }], {}, { physicsStats: { params: ['fringe'] } }), /timed/);
-  for (const params of [[], ['ParamHeadInputX'], ['fringe', 'missing']]) {
+  for (const params of [[], ['ParamAngleX'], ['fringe', 'missing']]) {
     assert.throws(() => planPreview(s, keys, {}, { physicsStats: { params } }), /physics output/);
   }
-  const selected = planPreview(s, keys, {}, { physicsStats: { params: ['fringe', 'ParamAngleX'] } });
-  assert.deepEqual(Object.keys(selected.physics!.channels), ['fringe', 'ParamAngleX']);
+  const selected = planPreview(s, keys, {}, { physicsStats: { params: ['fringe', 'sway'] } });
+  assert.deepEqual(Object.keys(selected.physics!.channels), ['fringe', 'sway']);
   assert.deepEqual(selected.frames, entire);
 });
 
 test('many keys still render every tick and the full follow-through', () => {
   const snapshot = character(['torso']);
-  const keys = Array.from({ length: 16 }, (_, i) => ({ time: i / 10, params: { ParamHeadInputX: i % 2 ? 10 : 0 } }));
+  const keys = Array.from({ length: 16 }, (_, i) => ({ time: i / 10, params: { ParamAngleX: i % 2 ? 10 : 0 } }));
   const { frames } = planPreview(snapshot, keys);
-  for (const key of keys) assert.equal(frames[Math.round(key.time * fps)].params.ParamHeadInputX, key.params.ParamHeadInputX);
+  for (const key of keys) assert.equal(frames[Math.round(key.time * fps)].params.ParamAngleX, key.params.ParamAngleX);
   assert.ok(frames.length > 1.5 * fps + 1);
 });
 
-test('skipping body Y, Z, depth or shift keeps built-in parameters unbound and skips unused drives and vtube checks', async t => {
+test('skipping body Y, Z, depth or shift keeps built-in parameters unbound and skips unused vtube checks', async t => {
   const { mkdtemp, rm, writeFile } = await import('node:fs/promises');
   const { tmpdir } = await import('node:os');
   const { join } = await import('node:path');
@@ -501,6 +457,7 @@ test('skipping body Y, Z, depth or shift keeps built-in parameters unbound and s
   let snapshot: StepSnapshot = {
     canvas: [32, 32],
     deformers: { kind: 'deformer-tree', version: 3, deformers: [] },
+    physics: { version: 2, kind: 'physics3', groups: [], fps: 60 },
     layers: [{
       uuid: 'torso', name: 'torso', order: 0, nodeType: 'paintlayer', parentUuid: null, visible: true, effectiveVisible: true,
       opacity: 1, effectiveOpacity: 1, blendMode: 'normal', alphaInherit: false, alphaInheritedFrom: [], bbox: [0, 0, 32, 32],
@@ -533,36 +490,20 @@ test('skipping body Y, Z, depth or shift keeps built-in parameters unbound and s
   );
   assert.deepEqual(snapshot.parameters.bindings.map(b => b.id), ['bodyX']);
 
-  // Physics drive seeding creates head drives + bound BodyDriveX only, and is idempotent even without BodyDriveX.
-  const driven = validateSnapshot(seedBodyDrives(snapshot));
-  assert.deepEqual(
-    driven.physics!.groups.map(g => g.id),
-    ['HeadDriveX', 'HeadDriveY', 'HeadDriveZ', 'BodyDriveX'],
-  );
-  assert.deepEqual(seedBodyDrives(driven), driven);
-
-  const headOnly = validateSnapshot(finishBodyPose({
-    ...snapshot,
-    parameters: { ...snapshot.parameters, bindings: [] },
-  }, bodyTurnStep));
-  const headOnlyDriven = validateSnapshot(seedBodyDrives(headOnly));
-  assert.deepEqual(headOnlyDriven.physics!.groups.map(g => g.id), ['HeadDriveX', 'HeadDriveY', 'HeadDriveZ']);
-  assert.deepEqual(seedBodyDrives(headOnlyDriven), headOnlyDriven);
-
-  // VTube verification requires head drivers and present body drivers only, not skipped Body Y/Z/PosX.
+  // VTube verification requires head standard axes and bound body axes only, not skipped Body Y/Z/PosX.
   const taskRoot = await mkdtemp(join(tmpdir(), 'body-optional-vtube-'));
   t.after(() => rm(taskRoot, { recursive: true, force: true }));
   const xml = `<?xml version="1.0" encoding="UTF-8"?><DOC><IMAGE width="32" height="32"><layers><layer name="torso" nodetype="paintlayer" uuid="torso" visible="1" opacity="255" x="0" y="0"/></layers></IMAGE></DOC>`;
   await writeFile(join(taskRoot, 'character.kra'), Buffer.from(zipSync({ 'maindoc.xml': strToU8(xml) })));
   await writeFile(join(taskRoot, 'shadows.json'), '{"version":3,"shadows":[]}\n');
   const withVtube: StepSnapshot = {
-    ...driven,
+    ...snapshot,
     vtube: {
       ParameterSettings: [
-        POSE_AXES.head.X.driver,
-        POSE_AXES.head.Y.driver,
-        POSE_AXES.head.Z.driver,
-        POSE_AXES.body.X.driver,
+        POSE_AXES.head.X.id,
+        POSE_AXES.head.Y.id,
+        POSE_AXES.head.Z.id,
+        POSE_AXES.body.X.id,
       ].map(OutputLive2D => ({
         Input: 'FaceAngleX', OutputLive2D, InputRangeLower: -30, InputRangeUpper: 30,
         OutputRangeLower: -30, OutputRangeUpper: 30, ClampOutput: true, Smoothing: 15,
@@ -581,10 +522,10 @@ test('skipping body Y, Z, depth or shift keeps built-in parameters unbound and s
 
   const missingBodyX: StepSnapshot = {
     ...withVtube,
-    vtube: { ParameterSettings: withVtube.vtube!.ParameterSettings.filter(row => row.OutputLive2D !== POSE_AXES.body.X.driver) },
+    vtube: { ParameterSettings: withVtube.vtube!.ParameterSettings.filter(row => row.OutputLive2D !== POSE_AXES.body.X.id) },
   };
   await saveStepSnapshot(taskRoot, '.', missingBodyX);
-  await assert.rejects(() => verify(true), /ParamBodyInputX/);
+  await assert.rejects(() => verify(true), /ParamBodyAngleX/);
 });
 
 test('skipping a body pose in round 1 skips self_check while keeping the built-in parameter unbound', async t => {
