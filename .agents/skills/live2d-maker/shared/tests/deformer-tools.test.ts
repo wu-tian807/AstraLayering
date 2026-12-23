@@ -1285,16 +1285,31 @@ test('edit_vtube lists, upserts, removes mappings with scope/physics checks and 
   const listed = await call(tool, { action: 'list_mappings' });
   assert.equal(listed.mappings.length, 1);
   assert.equal(listed.controllableInputs.some((p: { id: string }) => p.id === 'ParamSwingOut'), false);
+  assert.deepEqual(listed.modelPositionMovement, { Use: false, X: 0, Y: 0, Z: 0, SmoothingX: 0, SmoothingY: 0, SmoothingZ: 0 });
+
+  await failed({
+    action: 'set_position_movement',
+    revision: listed.revision,
+    modelPositionMovement: { Use: true, X: 2, SmoothingX: -5 },
+  }, /非负/);
+
+  const moved = await call(tool, {
+    action: 'set_position_movement',
+    revision: listed.revision,
+    modelPositionMovement: { Use: true, X: 2, SmoothingX: 20 },
+  });
+  assert.deepEqual(moved.modelPositionMovement, { Use: true, X: 2, Y: 0, Z: 0, SmoothingX: 20, SmoothingY: 0, SmoothingZ: 0 });
+  assert.equal(moved.mappings.length, 1);
 
   await failed({
     action: 'set_mappings',
-    revision: listed.revision,
+    revision: moved.revision,
     mappings: [{ Input: 'EyeOpenLeft', OutputLive2D: 'ParamSwingOut', InputRangeLower: 0, InputRangeUpper: 1, OutputRangeLower: -1, OutputRangeUpper: 1 }],
   }, /物理输出参数/);
 
   const saved = await call(tool, {
     action: 'set_mappings',
-    revision: listed.revision,
+    revision: moved.revision,
     mappings: [
       { Name: 'Eye Open L', Input: 'EyeOpenLeft', OutputLive2D: 'ParamEyeLOpen', InputRangeLower: 0.05, InputRangeUpper: 0.85, OutputRangeLower: 0, OutputRangeUpper: 1.25, Smoothing: 10 },
       { Name: 'Mouth Open', Input: 'MouthOpen', OutputLive2D: 'ParamMouthOpenY', InputRangeLower: 0, InputRangeUpper: 0.45, OutputRangeLower: 0, OutputRangeUpper: 1, Smoothing: 0 },
@@ -1302,6 +1317,7 @@ test('edit_vtube lists, upserts, removes mappings with scope/physics checks and 
   });
   assert.equal(saved.mappings.length, 3);
   assert.equal(saved.mappings[0].OutputLive2D, 'ParamAngleX');
+  assert.deepEqual(saved.modelPositionMovement, { Use: true, X: 2, Y: 0, Z: 0, SmoothingX: 20, SmoothingY: 0, SmoothingZ: 0 });
 
   // Upsert by OutputLive2D updates in place without duplicating.
   const updated = await call(tool, {

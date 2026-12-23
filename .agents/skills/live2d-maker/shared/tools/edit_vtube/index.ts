@@ -4,10 +4,66 @@ import { validateVTube } from '../../deformer/validate.js';
 import { editRig, readRig, rigTool, type RigToolContext } from '../rig-context.ts';
 import type { FunctionTool } from '../../harness/function-tools.ts';
 
+interface ModelPositionMovement {
+  Use: boolean;
+  X: number;
+  Y: number;
+  Z: number;
+  SmoothingX: number;
+  SmoothingY: number;
+  SmoothingZ: number;
+}
+
+const DEFAULT_POSITION_MOVEMENT: ModelPositionMovement = {
+  Use: false, X: 0, Y: 0, Z: 0, SmoothingX: 0, SmoothingY: 0, SmoothingZ: 0,
+};
+
 type Args =
   | { action: 'list_mappings' }
   | { action: 'set_mappings'; revision: string; mappings: VTubeParameterSetting[] }
-  | { action: 'remove_mappings'; revision: string; targets: string[] };
+  | { action: 'remove_mappings'; revision: string; targets: string[] }
+  | { action: 'set_position_movement'; revision: string; modelPositionMovement: Partial<ModelPositionMovement> };
+
+function readPositionMovement(doc: VTubeDocument | undefined): ModelPositionMovement {
+  const raw = doc?.ModelPositionMovement;
+  if (!raw || typeof raw !== 'object') return { ...DEFAULT_POSITION_MOVEMENT };
+  const record = raw as Partial<ModelPositionMovement>;
+  return {
+    Use: typeof record.Use === 'boolean' ? record.Use : DEFAULT_POSITION_MOVEMENT.Use,
+    X: typeof record.X === 'number' && Number.isFinite(record.X) ? record.X : DEFAULT_POSITION_MOVEMENT.X,
+    Y: typeof record.Y === 'number' && Number.isFinite(record.Y) ? record.Y : DEFAULT_POSITION_MOVEMENT.Y,
+    Z: typeof record.Z === 'number' && Number.isFinite(record.Z) ? record.Z : DEFAULT_POSITION_MOVEMENT.Z,
+    SmoothingX: typeof record.SmoothingX === 'number' && Number.isFinite(record.SmoothingX) ? record.SmoothingX : DEFAULT_POSITION_MOVEMENT.SmoothingX,
+    SmoothingY: typeof record.SmoothingY === 'number' && Number.isFinite(record.SmoothingY) ? record.SmoothingY : DEFAULT_POSITION_MOVEMENT.SmoothingY,
+    SmoothingZ: typeof record.SmoothingZ === 'number' && Number.isFinite(record.SmoothingZ) ? record.SmoothingZ : DEFAULT_POSITION_MOVEMENT.SmoothingZ,
+  };
+}
+
+function mergePositionMovement(base: ModelPositionMovement, patch: Partial<ModelPositionMovement>): ModelPositionMovement {
+  if (!patch || typeof patch !== 'object' || Array.isArray(patch)) {
+    throw Error('请提供有效的宿主位置移动配置 modelPositionMovement');
+  }
+  const next: ModelPositionMovement = { ...base };
+  if (patch.Use !== undefined) {
+    if (typeof patch.Use !== 'boolean') throw Error('modelPositionMovement.Use 须为布尔值');
+    next.Use = patch.Use;
+  }
+  for (const key of ['X', 'Y', 'Z'] as const) {
+    const value = patch[key];
+    if (value === undefined) continue;
+    if (typeof value !== 'number' || !Number.isFinite(value)) throw Error(`modelPositionMovement.${key} 须为有限数值`);
+    next[key] = value;
+  }
+  for (const key of ['SmoothingX', 'SmoothingY', 'SmoothingZ'] as const) {
+    const value = patch[key];
+    if (value === undefined) continue;
+    if (typeof value !== 'number' || !Number.isFinite(value) || value < 0) {
+      throw Error(`modelPositionMovement.${key} 须为非负有限数值`);
+    }
+    next[key] = value;
+  }
+  return next;
+}
 
 function normalizeSetting(raw: VTubeParameterSetting): VTubeParameterSetting {
   return {
@@ -45,6 +101,7 @@ export function createEditVTubeTool(context: RigToolContext): FunctionTool {
       return {
         revision,
         mappings: snapshot.vtube?.ParameterSettings ?? [],
+        modelPositionMovement: readPositionMovement(snapshot.vtube),
         controllableInputs,
       };
     }
@@ -53,6 +110,7 @@ export function createEditVTubeTool(context: RigToolContext): FunctionTool {
       const paramIds = new Set(snapshot.parameters.parameters.map(spec => spec.id));
       const physOutputs = physicsOutputIds(snapshot.physics);
       const currentSettings = [...(snapshot.vtube?.ParameterSettings ?? [])];
+      let nextPositionMovement = readPositionMovement(snapshot.vtube);
 
       if (args.action === 'set_mappings') {
         if (!Array.isArray(args.mappings) || !args.mappings.length) {
@@ -82,20 +140,24 @@ export function createEditVTubeTool(context: RigToolContext): FunctionTool {
           if (index < 0) throw Error(`当前 vtube.json 中没有目标参数 ${target} 的映射`);
           currentSettings.splice(index, 1);
         }
+      } else if (args.action === 'set_position_movement') {
+        nextPositionMovement = mergePositionMovement(nextPositionMovement, args.modelPositionMovement);
       } else {
         throw Error('未知的 edit_vtube action');
       }
 
       const nextDoc: VTubeDocument = validateVTube({
-        ...(snapshot.vtube ?? { ModelPositionMovement: {
-          Use: false, X: 0, Y: 0, Z: 0, SmoothingX: 0, SmoothingY: 0, SmoothingZ: 0,
-        } }),
+        ...(snapshot.vtube ?? {}),
+        ModelPositionMovement: nextPositionMovement,
         ParameterSettings: currentSettings,
       }, snapshot.parameters);
 
       return {
         snapshot: { ...snapshot, vtube: nextDoc },
-        result: { mappings: nextDoc.ParameterSettings },
+        result: {
+          mappings: nextDoc.ParameterSettings,
+          modelPositionMovement: nextPositionMovement,
+        },
       };
     });
   });

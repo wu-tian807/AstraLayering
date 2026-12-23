@@ -4,10 +4,24 @@
   "required": ["action"],
   "properties": {
     "action": {
-      "enum": ["list_mappings", "set_mappings", "remove_mappings"],
-      "description": "list_mappings 查询映射表、revision 与可绑定参数；set_mappings 按 OutputLive2D 新增或整条替换；remove_mappings 按 targets 移除。"
+      "enum": ["list_mappings", "set_mappings", "remove_mappings", "set_position_movement"],
+      "description": "list_mappings 查询映射表、宿主位置移动配置、revision 与可绑定参数；set_mappings 按 OutputLive2D 新增或整条替换；remove_mappings 按 targets 移除；set_position_movement 更新 VTube Studio 宿主整模位置移动配置（ModelPositionMovement）。"
     },
     "revision": { "type": "string", "minLength": 1 },
+    "modelPositionMovement": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "set_position_movement 时传入的 VTube Studio 宿主整模位置移动配置（ModelPositionMovement），省略字段沿用当前值（新建默认关闭且各轴为 0）。",
+      "properties": {
+        "Use": { "type": "boolean", "description": "是否启用宿主整模位置移动（默认 false）。" },
+        "X": { "type": "number", "description": "左右整模平移灵敏度（0 为关闭，正负号控制方向；日常温和横移通常约 1.5~3）。" },
+        "Y": { "type": "number", "description": "上下整模平移灵敏度（0 为关闭）。" },
+        "Z": { "type": "number", "description": "前后整模缩放灵敏度（0 为关闭）。" },
+        "SmoothingX": { "type": "number", "minimum": 0, "description": "X 轴平移平滑强度（≥ 0，越大越平缓，通常约 15~25）。" },
+        "SmoothingY": { "type": "number", "minimum": 0, "description": "Y 轴平移平滑强度（≥ 0）。" },
+        "SmoothingZ": { "type": "number", "minimum": 0, "description": "Z 轴缩放平滑强度（≥ 0）。" }
+      }
+    },
     "mappings": {
       "type": "array",
       "minItems": 1,
