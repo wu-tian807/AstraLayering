@@ -7,7 +7,7 @@ import { test } from 'node:test';
 import sharp from 'sharp';
 import { startWorkbench } from './workbench-server.ts';
 import { snapshot } from '../snapshot.ts';
-import { reportReferences } from '../report-markdown.js';
+import { reportReferences, reportSummary } from '../report-markdown.js';
 
 test('报告图片定位路径本身：标签同名、行中反引号与全角括号不影响解析', () => {
   const text = '[a.png](a.png) 行中 ``` 不是代码块 b.png\n见（evidence/c.png）与《d.png》';
@@ -53,4 +53,10 @@ test('审阅意见只取工具提交的内容，证据图片通过 HTTP 展示�
   assert.equal(picture.status,200);
   assert.equal((await sharp(Buffer.from(await picture.arrayBuffer())).metadata()).width,20);
   assert.equal((await get(request+'/review.json')).ok, false);
+});
+
+test('report summaries recognize both languages and preserve the author’s text', () => {
+  for (const line of ['结论：通过', '- 状态: 等待', 'Conclusion: ready', '- Status: OK']) {
+    assert.equal(reportSummary('# Review\n' + line), line);
+  }
 });

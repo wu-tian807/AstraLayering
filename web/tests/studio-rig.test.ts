@@ -7,7 +7,8 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { strToU8, zipSync } from 'fflate';
 import sharp from 'sharp';
-import { openPage } from './browser-page.ts';
+import { parameterName, t as translate } from '../i18n.js';
+import { openPage, selectLanguage } from './browser-page.ts';
 import { startWorkbench } from './workbench-server.ts';
 import { createCoreLocator, readMoc } from '../moc3.ts';
 import { isStudioPath, studioProject } from '../studio-project.ts';
@@ -403,7 +404,7 @@ test('Model Parameters combines signal simulation with per-target overrides, fil
   assert.deepEqual(await page.locator('#rig-signals [data-signal-id]').evaluateAll(nodes =>
     nodes.map(el => el.getAttribute('data-signal-id'))), [...catalog.signals.keys()]);
   for (const [key, view] of Object.entries(catalog.views)) {
-    assert.equal(await filter(key).textContent(), `${view.label} ${view.count}`);
+    assert.equal(await filter(key).textContent(), `${translate('catalog.' + key, { lng: 'zh-CN' })} ${view.count}`);
   }
   assert.equal(await filter('inputs').getAttribute('aria-pressed'), 'true');
   assert.deepEqual(await visibleIds(), catalog.inputs.map(e => e.spec.id));
@@ -619,7 +620,7 @@ test('Model Parameters combines signal simulation with per-target overrides, fil
   assert.equal(await page.locator('[data-drive]').count(), 0);
   assert.equal(await page.locator('#physics-wind-y').count(), 1);
   const labels = page.locator('#physics-drivers .driver-row span');
-  assert.deepEqual(await labels.allTextContents(), catalog.inputs.filter(e => e.physicsInput).map(e => e.spec.name || e.spec.id));
+  assert.deepEqual(await labels.allTextContents(), catalog.inputs.filter(e => e.physicsInput).map(e => parameterName(e.spec, 'zh-CN')));
   assert.ok(await labels.evaluateAll(rows => rows.every(row => row.scrollWidth <= row.clientWidth)));
 });
 
@@ -646,6 +647,12 @@ test('VTuber edits affect signal bindings and leave direct model bindings indepe
   const field = (key: string) => page.locator(`[data-target="ParamAngleX"] [data-field="${key}"]`);
   await field('InputRangeLower').fill('-15');
   await field('InputRangeUpper').fill('-15');
+  await selectLanguage(page, 'en');
+  assert.equal(await field('InputRangeLower').inputValue(), '-15');
+  assert.equal(await field('InputRangeUpper').inputValue(), '-15');
+  assert.equal(await page.locator('[data-target="ParamAngleX"] .vtuber-error').textContent(),
+    translate('vtuberPanel.invalid', { lng: 'en' }));
+  await selectLanguage(page, 'zh-CN');
   assert.ok(await page.locator('[data-target="ParamAngleX"] .vtuber-error').isVisible());
   await field('InputRangeUpper').fill('15');
   await field('OutputRangeLower').fill('-9');
@@ -658,7 +665,14 @@ test('VTuber edits affect signal bindings and leave direct model bindings indepe
   await page.click('#rig-signals > summary');
   await page.locator('#rig-signal-FaceAngleX').press('End');
   assert.equal(await page.locator('#rig-param-ParamAngleX').inputValue(), '-9');
-  assert.equal(await page.locator('#rig-signal-FaceAngleX').inputValue(), '15');
+  for (const lng of ['en', 'zh-CN']) {
+    await selectLanguage(page, lng);
+    assert.equal(await page.locator('#rig-signal-FaceAngleX').inputValue(), '15');
+    assert.equal(await page.locator('#rig-param-ParamAngleX').inputValue(), '-9');
+    assert.equal(await page.locator('#rig-pose-reset').textContent(), translate('rigControls.resetPose', { lng }));
+    assert.ok((await page.locator('[data-param-id="ParamAngleX"]').textContent())?.includes(parameterName({ id: 'ParamAngleX' }, lng)));
+    assert.ok((await page.locator('[data-param-id="ParamBadge"]').textContent())?.includes('徽章突变'));
+  }
   await page.click('#rig-pose-reset');
   assert.equal(await page.locator('#rig-signal-FaceAngleX').inputValue(), '0');
   const follow = page.locator('#effect-nine-axis');

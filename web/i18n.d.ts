@@ -4,3 +4,8 @@ export function tHtml(key: string, options?: Record<string, unknown>): string;
 export function resolveLanguage(preference: string, languages: readonly string[]): string;
 export function languagePicker(): string;
 export function bindLanguage(refresh: () => void): void;
+export function parameterName(spec: { id: string; name?: string }, lng?: string): string;
+export function parameterHint(spec: { id: string; description?: string }, lng?: string): string | undefined;
+export function bindLabel(node: Element, paint: () => void): void;
+export function setText(node: Element, key: string | null, options?: Record<string, unknown> | string): void;
+export function translateElements(root?: ParentNode): void;

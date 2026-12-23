@@ -1,3 +1,4 @@
+import { t } from '../i18n.js';
 import * as THREE from "three";
 import { MToonMaterial } from "@pixiv/three-vrm-materials-mtoon";
 import { defaults, reliefGrid, projectionDepth } from "./lighting-model.js";
@@ -179,7 +180,7 @@ vec4 studioShadowCoord() {
       e.preventDefault();
       canvas.dispatchEvent(
         new CustomEvent("studio-error", {
-          detail: "GPU 上下文丢失，请刷新重新载入素材。",
+          detail: t('renderer.lost'),
         }),
       );
     };
@@ -193,9 +194,9 @@ vec4 studioShadowCoord() {
       (normal && (normal.width !== w || normal.height !== h)) ||
       (depth && (depth.width !== w || depth.height !== h))
     )
-      throw new Error("原画、法线和深度的尺寸必须完全一致；不会自动拉伸贴图。");
+      throw new Error(t('renderer.size'));
     if (Math.max(w, h) > this.renderer.capabilities.maxTextureSize)
-      throw new Error("贴图超出当前 GPU 原生上限，未降低画质。");
+      throw new Error(t('renderer.limit'));
     const a = pixels(color);
     const flat = (r, g, b) => {
       const bytes = new Uint8Array(a.length);
@@ -490,7 +491,7 @@ vec4 studioShadowCoord() {
     );
   }
   async exportPNG() {
-    if (!this.source) throw new Error("请先载入素材");
+    if (!this.source) throw new Error(t('renderer.load'));
     const { w, h } = this.source;
     this.renderer.setSize(w, h, false);
     this.frame(w, h, true);
@@ -498,7 +499,7 @@ vec4 studioShadowCoord() {
       this.canvas.toBlob(resolve, "image/png"),
     );
     this.render();
-    if (!blob) throw new Error("PNG 导出失败");
+    if (!blob) throw new Error(t('renderer.png'));
     return blob;
   }
   releaseSource() {

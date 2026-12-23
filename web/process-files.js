@@ -1,18 +1,19 @@
+import { t } from './i18n.js';
 const latestFirst = (a, b, versions) => Number((versions[b] || '0').split(':')[0]) - Number((versions[a] || '0').split(':')[0]) || a.localeCompare(b);
 
-const facialPreviewLabels = {
-  step03_mouth: { initial: '4×4 口型与开合', transition: '口型过渡' },
-  step04_brows: { initial: '六轴眉形对照' },
-  step06_eyes: { initial: '睁闭与睫毛弧线', smile: '笑眼二维', gaze: '视线与组合' },
-  'step07_eye-physics': { initial: '眼睑与睫毛物理', inner: '眼内果冻与光效' },
-  'step08_facial-vtube': { initial: '五官面捕映射' },
-  step09_expressions: { initial: '12 项基础表情' },
-};
+const facialPreviewLabels = () => ({
+  step03_mouth: { initial: t('processFiles.mouth'), transition: t('processFiles.transition') },
+  step04_brows: { initial: t('processFiles.brows') },
+  step06_eyes: { initial: t('processFiles.lids'), smile: t('processFiles.smile'), gaze: t('processFiles.gaze') },
+  'step07_eye-physics': { initial: t('processFiles.lashes'), inner: t('processFiles.iris') },
+  'step08_facial-vtube': { initial: t('processFiles.tracking') },
+  step09_expressions: { initial: t('processFiles.expressions') },
+});
 
 // Each review is saved by revision. Keep older versions in process files and
 // surface the newest image of each round directly on its step card.
 export function facialStepPreviews(files, step, versions = {}, workspace) {
-  const labels = facialPreviewLabels[step];
+  const labels = facialPreviewLabels()[step];
   if (!labels) return [];
   const root = workspace ? workspace + '/' : `workspace/facial-rig/${step}/`;
   const rounds = new Map();
@@ -31,7 +32,7 @@ export function facialStepPreviews(files, step, versions = {}, workspace) {
   }
   return rounds.size ? Object.entries(labels).flatMap(([round, label]) => rounds.has(round)
     ? [{ path: rounds.get(round), label, kind: 'image' }] : [])
-    : latestDraft ? [{ path: latestDraft, label: '最新编辑预览', kind: 'image' }] : [];
+    : latestDraft ? [{ path: latestDraft, label: t('processFiles.latest'), kind: 'image' }] : [];
 }
 
 // One listing policy for every workspace folder. Original files and formal

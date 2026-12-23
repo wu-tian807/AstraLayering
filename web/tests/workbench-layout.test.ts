@@ -170,7 +170,9 @@ test('the globe menu is keyboard accessible and stays on screen in both workbenc
     await menu.waitFor();
     assert.ok(await menu.evaluate(el => {
       const rect = el.getBoundingClientRect();
-      return rect.left >= 0 && rect.right <= innerWidth && rect.bottom <= innerHeight;
+      const triggerRect = document.querySelector('.language-picker')!.getBoundingClientRect();
+      return Math.abs(rect.right - triggerRect.right) < 1 && rect.top >= triggerRect.bottom &&
+        rect.left >= 0 && rect.top >= 0 && rect.right <= innerWidth && rect.bottom <= innerHeight;
     }));
     assert.ok(await menu.locator('[aria-checked="true"]').evaluate(el => el === document.activeElement));
     await page.keyboard.press('Escape');
@@ -212,12 +214,18 @@ test('workbench and Studio share the language without discarding unsaved setting
   await studio.locator('#task-dialog[open]').waitFor();
   await studio.keyboard.press('Escape');
   assert.equal(await studio.locator(selected).getAttribute('data-language'), 'zh-CN');
+  await page.locator('[data-action="settings"]').click();
+  const directory = page.locator('#settings-directory');
+  await directory.fill('unsaved-folder');
   for (const lang of ['zh-CN', 'en']) {
     if (lang === 'en') await selectLanguage(studio, 'auto');
     await page.waitForFunction(lang => document.documentElement.lang === lang, lang);
+    assert.equal(await directory.inputValue(), 'unsaved-folder');
+    assert.equal(await page.locator('#settings-dialog h2').textContent(), translate('settingsDialog.title', { lng: lang }));
     assert.equal(await studio.locator('#rig-tab').textContent(), translate('studio.rig', { lng: lang }));
     assert.ok(await studio.locator('body > header').evaluate(el => el.scrollWidth <= el.clientWidth));
   }
+  await page.keyboard.press('Escape');
   assert.equal(await page.locator(selected).getAttribute('data-language'), 'auto');
   assert.equal(await field.inputValue(), 'example-model');
   assert.ok(await page.locator('[data-env-save]').isEnabled());

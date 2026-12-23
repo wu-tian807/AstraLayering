@@ -1,3 +1,4 @@
+import { setText, t, parameterName } from '../i18n.js';
 import { createPhysicsRuntime, validatePhysics } from './deformer/index.js';
 import { artifactResponse } from './project-discovery.js';
 import { buildDriveGraph, PHYSICS_KIND_META } from './drive-graph.js';
@@ -9,7 +10,7 @@ const svg = (tag, attributes) => {
   return el;
 };
 
-const axes = { x: '左键 X', y: '左键 Y', z: '右键 X', vertical: '右键 Y', off: '未设置' };
+const axes = { get x() { return t('physicsPanel.leftX'); }, get y() { return t('physicsPanel.leftY'); }, get z() { return t('physicsPanel.rightX'); }, get vertical() { return t('physicsPanel.rightY'); }, get off() { return t('physicsPanel.off'); } };
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 const fillTrack = input => input.style.setProperty('--fill',
   (input.valueAsNumber - Number(input.min)) / (Number(input.max) - Number(input.min)) * 100 + '%');
@@ -60,7 +61,7 @@ class PhysicsPreview {
       const id = spec.id;
       const axis = /X$/.test(id) ? 'x' : /Y$/.test(id) ? 'y' : /Z$/.test(id) ? 'z'
         : inputType === 'angle' ? 'z' : inputType;
-      const label = spec.name || id;
+      const label = parameterName(spec);
       const control = document.createElement('label');
       control.className = 'driver-row';
       control.title = id;
@@ -78,9 +79,9 @@ class PhysicsPreview {
       const [, route, gain, invert] = map.children;
       route.replaceChildren(...Object.entries(axes).map(([key, title]) => new Option(title, key)));
       route.value = Object.hasOwn(axes, axis) ? axis : 'off';
-      route.setAttribute('aria-label', label + ' 方向');
-      gain.setAttribute('aria-label', label + ' 影响度');
-      invert.setAttribute('aria-label', label + ' 反转');
+      route.setAttribute('aria-label', label + t('physicsPanel.direction'));
+      gain.setAttribute('aria-label', label + t('physicsPanel.gain'));
+      invert.setAttribute('aria-label', label + t('physicsPanel.invert'));
       const row = { spec, slider, control, route, gain, invert, label };
       slider.oninput = () => {
         row.target = slider.valueAsNumber;
@@ -100,15 +101,29 @@ class PhysicsPreview {
     this.updateControls();
   }
 
+  refreshLanguage() {
+    for (const row of this.rows.values()) {
+      const { spec, control, route, gain, invert, slider } = row;
+      const label = row.label = parameterName(spec);
+      control.firstChild.textContent = route.parentElement.firstChild.textContent = label;
+      slider.setAttribute('aria-label', label);
+      for (const option of route.options) option.textContent = axes[option.value];
+      route.setAttribute('aria-label', label + t('physicsPanel.direction'));
+      gain.setAttribute('aria-label', label + t('physicsPanel.gain'));
+      invert.setAttribute('aria-label', label + t('physicsPanel.invert'));
+    }
+    this.hint();
+  }
+
   hint() {
     const active = [...this.rows.values()];
     const gesture = (key, ids) => {
       const labels = active.filter(row => ids.includes(row.route.value)).map(row => row.label);
-      return labels.length ? key + '拖动 ' + [...new Set(labels)].slice(0, 4).join(' / ') : '';
+      return labels.length ? key + t('physicsPanel.drag') + [...new Set(labels)].slice(0, 4).join(' / ') : '';
     };
-    $('#physics-gesture-help').textContent = !this.enabled ? '启用物理效果后可直接拖动滑杆或画布，纯模拟 physics.json 输入。'
-      : [gesture('左键', ['x', 'y']), gesture('右键', ['z', 'vertical']),
-        '松手回位，空格拖动平移画布。'].filter(Boolean).join(' · ');
+    $('#physics-gesture-help').textContent = !this.enabled ? t('physicsPanel.enable')
+      : [gesture(t('physicsPanel.left'), ['x', 'y']), gesture(t('physicsPanel.right'), ['z', 'vertical']),
+        t('physicsPanel.gesture')].filter(Boolean).join(' · ');
   }
 
   clearForces() {
@@ -294,8 +309,8 @@ export class PhysicsPanel {
     this.enabled.checked = false;
     this.enabled.disabled = true;
     $('#physics-controls').hidden = true;
-    $('#physics-fps').textContent = '';
-    $('#physics-status').textContent = '当前项目尚未生成物理数据（physics.json v2 / physics3）。';
+    setText($('#physics-fps'), null, '');
+    setText($('#physics-status'), 'physicsControls.noPhysics');
     if (hadConfig) this.changed();
   }
 
@@ -311,11 +326,11 @@ export class PhysicsPanel {
     this.clear();
     if (!entry?.available) return;
     if (!snapshot) {
-      $('#physics-status').textContent = '加载模型快照后可预览物理。';
+      setText($('#physics-status'), 'physicsPanel.load');
       return;
     }
     const epoch = this.epoch;
-    $('#physics-status').textContent = '正在读取物理数据…';
+    setText($('#physics-status'), 'physicsPanel.loading');
     try {
       const response = await artifactResponse(project.folder, entry);
       const raw = await response.json();
@@ -326,7 +341,7 @@ export class PhysicsPanel {
     } catch (error) {
       if (epoch === this.epoch) {
         this.clear();
-        $('#physics-status').textContent = error.message;
+        setText($('#physics-status'), null, error.message);
         throw error;
       }
     }
@@ -344,17 +359,17 @@ export class PhysicsPanel {
       physics: config,
     }));
     $('#physics-controls').hidden = !config.groups.length;
-    $('#physics-fps').textContent = config.fps === 0 ? '随帧步长' : `${config.fps} FPS`;
-    $('#physics-status').textContent = config.groups.length ? '只读预览 · Cubism physics3' : '物理文件尚未配置分组。';
+    setText($('#physics-fps'), config.fps === 0 ? 'physicsPanel.fps' : null, `${config.fps} FPS`);
+    setText($('#physics-status'), config.groups.length ? 'physicsPanel.readOnly' : 'physicsPanel.empty');
     this.changed();
   }
 
-  setDriveGraph(graph) {
+  setDriveGraph(graph, labelsOnly = false) {
     this.graph = graph;
-    if (this.config) this.renderGroupFilterAndOptions();
+    if (this.config) this.renderGroupFilterAndOptions(labelsOnly);
   }
 
-  renderGroupFilterAndOptions() {
+  renderGroupFilterAndOptions(labelsOnly = false) {
     if (!this.config) return;
     const groups = this.config.groups ?? [];
     const graph = this.graph ?? buildDriveGraph({ physics: this.config });
@@ -362,10 +377,10 @@ export class PhysicsPanel {
     const filterEl = $('#physics-kind-filter');
     if (filterEl) {
       const defs = [
-        ['all', `全部 ${counts.all}`],
-        ['passive', `无源 ${counts.passive}`],
-        ['active', `有源 ${counts.active}`],
-        ['mixed', `混合 ${counts.mixed}`],
+        ['all', t('physicsPanel.all', { all: counts.all })],
+        ['passive', t('physicsPanel.passive', { passive: counts.passive })],
+        ['active', t('physicsPanel.active', { active: counts.active })],
+        ['mixed', t('physicsPanel.mixed', { mixed: counts.mixed })],
       ];
       if (this.kindFilter !== 'all' && counts[this.kindFilter] === 0) this.kindFilter = 'all';
       filterEl.replaceChildren(...defs.map(([id, text]) => {
@@ -393,7 +408,7 @@ export class PhysicsPanel {
     }));
     if (visible.some(g => g.id === selected)) this.groupSelect.value = selected;
     else if (visible.length) this.groupSelect.value = visible[0].id;
-    this.selectGroup();
+    this.selectGroup(labelsOnly);
   }
 
   rebuildRuntime() {
@@ -416,7 +431,7 @@ export class PhysicsPanel {
     this.changed();
   }
 
-  selectGroup() {
+  selectGroup(labelsOnly = false) {
     const groupIndex = this.config.groups.findIndex(g => g.id === this.groupSelect.value);
     const group = groupIndex >= 0 ? this.config.groups[groupIndex] : null;
     $('#physics-diagnostics').hidden = $('#physics-tuning').hidden = !group;
@@ -432,38 +447,41 @@ export class PhysicsPanel {
       kindBadge.textContent = meta.label;
     }
 
-    const labels = { x: '位置 X', y: '位置 Y', angle: '倾角' };
+    const labels = { x: t('physicsPanel.x'), y: t('physicsPanel.y'), angle: t('physicsPanel.angle') };
+    const name = id => parameterName(this.rig.catalog?.byId.get(id)?.spec ?? { id });
     const inputKinds = graph.inputsOfGroup(group.id);
     $('#physics-inputs').textContent = group.inputs.map((input, idx) => {
       const info = inputKinds[idx];
       const details = [PHYSICS_KIND_META[info.kind].short];
-      if (info.sources.length) details.push(info.sources.join('、'));
-      if (info.triggerSources.length) details.push(`可由触发动画 ${info.triggerSources.join('、')} 驱动`);
-      const tag = input.weight === 0 ? '未参与' : details.join('·');
-      return `${input.param}（${tag}） ${labels[input.type] ?? input.type} ${Math.round(input.weight)}%${input.reflect ? ' 反转' : ''}`;
-    }).join(' · ') || '无输入参数';
+      if (info.sources.length) details.push(info.sources.join(t('common.separator')));
+      if (info.triggerSources.length) details.push(t('physicsPanel.trigger', { value: info.triggerSources.join(t('common.separator')) }));
+      const tag = input.weight === 0 ? t('physicsPanel.inactive') : details.join('·');
+      return `${name(input.param)} (${tag}) ${labels[input.type] ?? input.type} ${Math.round(input.weight)}%${input.reflect ? t('physicsPanel.invert') : ''}`;
+    }).join(' · ') || t('physicsPanel.noInputs');
 
     const bindingsList = $('#physics-bindings');
     bindingsList.replaceChildren(...group.outputs.map(out => {
       const li = document.createElement('li');
-      li.textContent = `${out.param} ← 质点 #${out.vertexIndex} · 倍率 ${+out.scale.toFixed(3)} · 权重 ${Math.round(out.weight)}%${out.reflect ? ' 反转' : ''}`;
+      li.textContent = t('physicsPanel.binding', { param: name(out.param), vertexIndex: out.vertexIndex, scale: +out.scale.toFixed(3), weight: Math.round(out.weight), reflect: out.reflect ? t('physicsPanel.invert') : '' });
       return li;
     }));
 
-    this.polyline = svg('polyline', {});
-    this.trail = svg('polyline', { class: 'physics-trail' });
-    this.dots = Array.from({ length: group.vertices.length }, () => svg('circle', { r: 3 }));
-    $('#physics-pendulum').replaceChildren(this.trail, this.polyline, ...this.dots);
-    this.trace = [];
+    if (!labelsOnly) {
+      this.polyline = svg('polyline', {});
+      this.trail = svg('polyline', { class: 'physics-trail' });
+      this.dots = Array.from({ length: group.vertices.length }, () => svg('circle', { r: 3 }));
+      $('#physics-pendulum').replaceChildren(this.trail, this.polyline, ...this.dots);
+      this.trace = [];
 
-    const tbody = $('#physics-outputs');
-    tbody.replaceChildren();
-    this.outputCells = group.outputs.map(o => {
-      const row = tbody.insertRow();
-      row.insertCell().textContent = o.param;
-      return { param: o.param, value: row.insertCell(), peak: row.insertCell() };
-    });
+      const tbody = $('#physics-outputs');
+      tbody.replaceChildren();
+      this.outputCells = group.outputs.map(o => {
+        const row = tbody.insertRow();
+        row.insertCell().textContent = o.param;
+        return { param: o.param, value: row.insertCell(), peak: row.insertCell() };
+      });
 
+    }
     const field = (object, key, label, min, max, step) => {
       const row = document.createElement('label');
       row.className = 'nine-param';
@@ -493,20 +511,20 @@ export class PhysicsPanel {
     const fields = group.vertices.slice(1).map((vertex, i) => {
       const set = document.createElement('fieldset');
       const legend = document.createElement('legend');
-      legend.textContent = `摆节 #${i + 1}`;
+      legend.textContent = t('physicsPanel.segment', { value: i + 1 });
       set.append(
         legend,
-        field(vertex, 'mobility', '摇摆度', 0, 1, 0.01),
-        field(vertex, 'delay', '延迟', 0, 10, 0.05),
-        field(vertex, 'acceleration', '加速度', 0, 10, 0.05),
+        field(vertex, 'mobility', t('physicsPanel.mobility'), 0, 1, 0.01),
+        field(vertex, 'delay', t('physicsPanel.delay'), 0, 10, 0.05),
+        field(vertex, 'acceleration', t('physicsPanel.acceleration'), 0, 10, 0.05),
       );
       return set;
     });
     for (const out of group.outputs) {
-      fields.push(field(out, 'scale', `${out.param} 倍率`, 0, Math.max(4, Math.abs(out.scale) * 2), 0.05));
+      fields.push(field(out, 'scale', t('physicsPanel.scale', { param: name(out.param) }), 0, Math.max(4, Math.abs(out.scale) * 2), 0.05));
     }
     $('#physics-tuning-fields').replaceChildren(...fields);
-    this.updateDiagnostics();
+    if (!labelsOnly) this.updateDiagnostics();
   }
 
   outputParams(drivers) {

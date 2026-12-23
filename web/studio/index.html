@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>AstraLayering · 角色工作台</title>
+    <title>AstraLayering</title>
     <link rel="icon" type="image/svg+xml" href="./swallow.svg" />
     <link rel="stylesheet" href="./studio/styles.css" />
     <link rel="stylesheet" href="./language-menu.css" />
@@ -21,17 +21,17 @@
     <header>
       <a class="brand" href="./" aria-label="AstraLayering"><img src="./swallow.svg" alt="" /><span>Astra<span class="brand-light">Layering</span></span></a>
       <nav data-i18n-aria="studio.back">
-        <a href="./" data-i18n="studio.back">返回生产流程</a>
+        <a href="./" data-i18n="studio.back"></a>
       </nav>
-      <span class="workspace-name">CHARACTER STUDIO</span>
+      <span class="workspace-name" data-i18n="studio.title"></span>
       <span id="language-control"></span>
     </header>
     <main>
       <aside class="sources">
         <section class="panel">
-          <h1 data-i18n="studio.files">角色文件</h1>
+          <h1 data-i18n="studio.files"></h1>
           <div class="file-actions">
-            <button id="open-task" class="primary" data-i18n="studio.open">打开项目</button>
+            <button id="open-task" class="primary" data-i18n="studio.open"></button>
           </div>
           <div id="document-info" hidden>
             <div class="document-heading">
@@ -51,39 +51,37 @@
               class="text-button"
               data-i18n-title="studio.hintUpdate"
               hidden
-            >
-              更新项目
-            </button>
+            ></button>
             <p id="artifact-status" class="muted" hidden></p>
           </div>
         </section>
         <section class="panel" id="workspace-selector">
-          <h2 data-i18n="studio.workspace">编辑工作台</h2>
+          <h2 data-i18n="studio.workspace"></h2>
           <div class="workspace-tabs" role="tablist" data-i18n-aria="studio.workspace">
-            <button data-workspace="mask" role="tab" aria-controls="projection-workspace" data-i18n="studio.mask">贴图投影</button>
-            <button data-workspace="lighting" role="tab" aria-controls="lighting-workspace" data-i18n="studio.lighting">光照</button>
-            <button id="physics-tab" data-workspace="physics" role="tab" aria-controls="physics-workspace" data-i18n="studio.physics">物理</button>
-            <button id="rig-tab" data-workspace="rig" role="tab" aria-controls="rig-workspace" data-i18n="studio.rig">模型参数</button>
-            <button id="expressions-tab" data-workspace="expressions" role="tab" aria-controls="expressions-workspace" data-i18n="studio.expressions">表情</button>
-            <button id="motions-tab" data-workspace="motions" role="tab" aria-controls="motions-workspace" data-i18n="studio.motions">动画</button>
-            <button id="vtube-tab" data-workspace="vtube" role="tab" aria-controls="vtube-workspace" data-i18n="studio.vtube">VTuber 参数</button>
+            <button data-workspace="mask" role="tab" aria-controls="projection-workspace" data-i18n="studio.mask"></button>
+            <button data-workspace="lighting" role="tab" aria-controls="lighting-workspace" data-i18n="studio.lighting"></button>
+            <button id="physics-tab" data-workspace="physics" role="tab" aria-controls="physics-workspace" data-i18n="studio.physics"></button>
+            <button id="rig-tab" data-workspace="rig" role="tab" aria-controls="rig-workspace" data-i18n="studio.rig"></button>
+            <button id="expressions-tab" data-workspace="expressions" role="tab" aria-controls="expressions-workspace" data-i18n="studio.expressions"></button>
+            <button id="motions-tab" data-workspace="motions" role="tab" aria-controls="motions-workspace" data-i18n="studio.motions"></button>
+            <button id="vtube-tab" data-workspace="vtube" role="tab" aria-controls="vtube-workspace" data-i18n="studio.vtube"></button>
           </div>
           <div class="preview-effects" data-i18n-aria="studio.effects">
-            <label class="toggle"><input id="effect-shadows" type="checkbox" checked disabled><span data-i18n="studio.shadows">阴影显示</span></label>
-            <label class="toggle"><input id="effect-lighting" type="checkbox" checked><span data-i18n="studio.live">实时光照</span></label>
-            <label class="toggle"><input id="effect-physics" type="checkbox" disabled><span data-i18n="studio.simulation">物理效果</span></label>
-            <label class="toggle" hidden><input id="effect-idle" type="checkbox"><span data-i18n="studio.idle">待机动画</span></label>
-            <label class="toggle"><input id="effect-nine-axis" type="checkbox" disabled><span data-i18n="studio.mouse">鼠标 2DOF 随动</span></label>
+            <label class="toggle"><input id="effect-shadows" type="checkbox" checked disabled><span data-i18n="studio.shadows"></span></label>
+            <label class="toggle"><input id="effect-lighting" type="checkbox" checked><span data-i18n="studio.live"></span></label>
+            <label class="toggle"><input id="effect-physics" type="checkbox" disabled><span data-i18n="studio.simulation"></span></label>
+            <label class="toggle" hidden><input id="effect-idle" type="checkbox"><span data-i18n="studio.idle"></span></label>
+            <label class="toggle"><input id="effect-nine-axis" type="checkbox" disabled><span data-i18n="studio.mouse"></span></label>
           </div>
         </section>
         <section class="panel layer-panel">
           <div class="section-heading">
-            <h2 data-i18n="studio.layers">图层</h2>
+            <h2 data-i18n="studio.layers"></h2>
             <span id="layer-count" class="muted">0</span>
           </div>
           <section id="head-visibility-panel" hidden>
-            <h3 data-i18n="studio.visibility">快速显隐</h3>
-            <div id="head-visibility-controls" class="head-visibility-list" role="group" aria-label="头部组件快速显隐"></div>
+            <h3 data-i18n="studio.visibility"></h3>
+            <div id="head-visibility-controls" class="head-visibility-list" role="group" data-i18n-aria="controls.headVisibility"></div>
           </section>
           <input
             id="layer-filter"
@@ -94,21 +92,21 @@
           <div class="layer-actions">
             <button
               id="layer-undo"
-              title="撤销图层改动"
-              aria-label="撤销图层改动"
+              data-i18n-title="controls.undo"
+              data-i18n-aria="controls.undo"
             >
               ↶
             </button>
             <button
               id="layer-redo"
-              title="重做图层改动"
-              aria-label="重做图层改动"
+              data-i18n-title="controls.redo"
+              data-i18n-aria="controls.redo"
             >
               ↷
             </button>
-            <button id="layer-restore" data-i18n="studio.restore">还原</button>
+            <button id="layer-restore" data-i18n="studio.restore"></button>
           </div>
-          <div id="layers" role="list" aria-label="图层与蒙版"></div>
+          <div id="layers" role="list" data-i18n-aria="controls.layers"></div>
           <div id="layer-properties" hidden>
             <div class="layer-property-heading">
               <strong id="layer-selected"></strong><span id="layer-kind"></span>
@@ -116,19 +114,18 @@
             <p id="layer-mask-hint" class="muted" hidden></p>
             <div id="layer-paint-properties">
               <label class="field"
-                >混合<select id="layer-blend"></select
+                ><span data-i18n="controls.blend"></span><select id="layer-blend"></select
               ></label>
               <div class="slider">
                 <div class="slider-head">
-                  <label for="layer-opacity">不透明度</label
-                  ><label class="slider-number"
+                  <label for="layer-opacity" data-i18n="controls.opacity"></label><label class="slider-number"
                     ><input
                       id="layer-opacity-number"
                       type="number"
                       min="0"
                       max="100"
                       step="1"
-                      aria-label="图层不透明度数值"
+                      data-i18n-aria="controls.opacityValue"
                     /><span>%</span></label
                   >
                 </div>
@@ -138,76 +135,70 @@
                   min="0"
                   max="100"
                   step="1"
-                  aria-label="图层不透明度"
+                  data-i18n-aria="controls.layerOpacity"
                 />
               </div>
               <label
                 class="toggle"
-                title="限制在同组下方非继承图层的合并不透明区域内"
-                ><input id="layer-inherit" type="checkbox" />透明度继承 α</label
+                data-i18n-title="controls.inheritHint"
+                ><input id="layer-inherit" type="checkbox" /><span data-i18n="controls.inherit"></span></label
               >
               <label
                 id="layer-passthrough-row"
                 class="toggle"
-                title="组内图层直接与组外下方图层混合；开启时组不透明度与混合不生效"
-                ><input id="layer-passthrough" type="checkbox" />组穿透</label
+                data-i18n-title="controls.passHint"
+                ><input id="layer-passthrough" type="checkbox" /><span data-i18n="controls.pass"></span></label
               >
             </div>
           </div>
-          <button id="layer-retry" class="text-button" hidden>
-            重新读取图层
-          </button>
+          <button id="layer-retry" class="text-button" hidden data-i18n="controls.retry"></button>
           <p class="muted" id="gpu-blends" role="status"></p>
-          <p class="muted layer-note" id="layer-note">
-            打开项目以编辑图层
-          </p>
+          <p class="muted layer-note" id="layer-note" data-i18n="controls.edit"></p>
         </section>
       </aside>
       <section class="preview">
         <div class="toolbar">
           <div class="segmented" id="framing" role="group" data-i18n-aria="studio.view">
-            <button data-framing="free" class="active" aria-pressed="true" data-i18n-title="studio.hintFree" data-i18n="studio.free">自由</button
-            ><button data-framing="half" aria-pressed="false" data-i18n-title="studio.hintHalf" data-i18n="studio.half">半身</button
-            ><button data-framing="full" aria-pressed="false" data-i18n-title="studio.hintFull" data-i18n="studio.full">全身</button>
+            <button data-framing="free" class="active" aria-pressed="true" data-i18n-title="studio.hintFree" data-i18n="studio.free"></button
+            ><button data-framing="half" aria-pressed="false" data-i18n-title="studio.hintHalf" data-i18n="studio.half"></button
+            ><button data-framing="full" aria-pressed="false" data-i18n-title="studio.hintFull" data-i18n="studio.full"></button>
           </div>
-          <button id="fit" data-i18n-title="studio.hintFit" data-i18n="studio.fit">适应</button>
+          <button id="fit" data-i18n-title="studio.hintFit" data-i18n="studio.fit"></button>
           <span class="divider" id="interaction-divider" hidden></span>
           <button
             data-tool="light" data-i18n="studio.move"
             aria-pressed="false"
-            title="开启后在画布上拖动灯位（Alt + 滚轮调整前后），关闭后恢复拖动画布"
+            data-i18n-title="controls.dragHint"
             hidden
-          >
-            ☼ 移动光源
-          </button>
-          <button id="moc3-open" hidden title="选择本机已导出的模型文件夹，使用同一帧参数对照" data-i18n="studio.compare">MOC3 对照</button>
+          ></button>
+          <button id="moc3-open" hidden data-i18n-title="controls.compareHint" data-i18n="studio.compare"></button>
           <input id="moc3-files" type="file" webkitdirectory multiple hidden>
           <span id="moc3-controls" hidden>
-            <select id="moc3-mode" aria-label="对照方式">
-              <option value="pair">并排</option><option value="overlay">叠加</option><option value="diff">差分</option>
+            <select id="moc3-mode" data-i18n-aria="controls.compareMode">
+              <option value="pair" data-i18n="controls.pair"></option><option value="overlay" data-i18n="controls.overlay"></option><option value="diff" data-i18n="controls.diff"></option>
             </select>
-            <input id="moc3-opacity" type="range" min="0" max="100" value="50" aria-label="MOC3 叠加比例" hidden>
-            <button id="moc3-close">结束对照</button>
+            <input id="moc3-opacity" type="range" min="0" max="100" value="50" data-i18n-aria="controls.opacityMoc" hidden>
+            <button id="moc3-close" data-i18n="controls.endCompare"></button>
           </span>
           <span id="zoom">100%</span>
         </div>
         <div class="viewport" id="drop-zone">
           <canvas id="stage" data-i18n-aria="studio.frame"></canvas>
-          <canvas id="moc3-output" aria-label="工作台与 MOC3 同帧对照" hidden></canvas>
+          <canvas id="moc3-output" data-i18n-aria="controls.compareFrame" hidden></canvas>
           <div id="moc3-status" role="status" hidden></div>
           <div id="empty-state">
             <div class="file-symbol">＋</div>
-            <b data-i18n="studio.open">打开项目</b>
-            <p data-i18n="studio.empty">选择基准文件夹，从其中的任务中选择项目</p>
-            <div class="file-actions"><button data-open-task data-i18n="studio.open">打开项目</button></div>
+            <b data-i18n="studio.open"></b>
+            <p data-i18n="studio.empty"></p>
+            <div class="file-actions"><button data-open-task data-i18n="studio.open"></button></div>
           </div>
           <div id="project-empty" hidden>
             <b id="project-empty-name"></b>
-            <p data-i18n="studio.missing">角色组装结果尚未生成</p>
-            <button id="retry-project" data-i18n="studio.update">更新项目</button>
+            <p data-i18n="studio.missing"></p>
+            <button id="retry-project" data-i18n="studio.update"></button>
           </div>
-          <div id="loading" role="status" hidden>正在打开…</div>
-          <div id="split-line" hidden><span data-i18n="studio.color">原画</span><span data-i18n="studio.lighting">光照</span></div>
+          <div id="loading" role="status" hidden data-i18n="controls.opening"></div>
+          <div id="split-line" hidden><span data-i18n="studio.color"></span><span data-i18n="studio.lighting"></span></div>
           <div id="light-overlay" hidden>
             <svg id="light-line" width="100%" height="100%" aria-hidden="true">
               <line />
@@ -215,8 +206,8 @@
             </svg>
             <button
               id="light-handle"
-              aria-label="光源位置，可拖动或用方向键调整"
-              title="拖动移动光源，方向键微调，PageUp / PageDown 调整前后"
+              data-i18n-aria="controls.lightHandle"
+              data-i18n-title="controls.handleHint"
             >
               <svg
                 width="22"
@@ -230,40 +221,38 @@
                 /></svg
               ><span id="light-label"></span>
             </button>
-            <div class="light-guide" data-i18n="studio.lightGuide">拖动灯位 · Alt + 滚轮调整前后</div>
+            <div class="light-guide" data-i18n="studio.lightGuide"></div>
           </div>
           <div id="nine-axis-view" hidden>
             <svg id="nine-axis-overlay" width="100%" height="100%"></svg>
           </div>
         </div>
         <div class="viewbar" id="views">
-          <button data-view="auto" class="active" title="有姿态时显示网格，其余显示当前画稿" data-i18n="studio.auto">自动</button><button data-view="lit" data-i18n="studio.lighting">光照</button
-          ><button data-view="split" data-i18n="studio.split">对照</button
-          ><button data-view="color" data-i18n="studio.color">原画</button
-          ><button data-view="normal" data-i18n="studio.normal">法线</button
-          ><button data-view="depth" data-i18n="studio.depth">深度</button>
+          <button data-view="auto" class="active" data-i18n-title="controls.autoHint" data-i18n="studio.auto"></button><button data-view="lit" data-i18n="studio.lighting"></button
+          ><button data-view="split" data-i18n="studio.split"></button
+          ><button data-view="color" data-i18n="studio.color"></button
+          ><button data-view="normal" data-i18n="studio.normal"></button
+          ><button data-view="depth" data-i18n="studio.depth"></button>
         </div>
         <footer>
-          <span id="quality">未打开文件</span
-          ><span id="engine" title="MToon 3.5.5 / Three.js 0.180.0"
-            >MToon · 原尺寸</span
-          >
+          <span id="quality" data-i18n="controls.noFile"></span><span id="engine" title="MToon 3.5.5 / Three.js 0.180.0"
+             data-i18n="controls.original"></span>
         </footer>
       </section>
       <aside class="controls">
-        <section id="playback-debug" aria-label="预览调试" hidden>
+        <section id="playback-debug" data-i18n-aria="controls.debug" hidden>
           <div class="playback-tools">
-            <button type="button" id="playback-pause">暂停</button>
-            <button type="button" id="playback-prev" title="回看上一帧" disabled>上一帧</button>
-            <button type="button" id="playback-next" title="前进一帧，到最新时步进 1/60 秒">下一帧</button>
-            <select id="playback-speed" aria-label="预览速度">
+            <button type="button" id="playback-pause" data-i18n="controls.pause"></button>
+            <button type="button" id="playback-prev" data-i18n-title="controls.backHint" disabled data-i18n="controls.previous"></button>
+            <button type="button" id="playback-next" data-i18n-title="controls.nextHint" data-i18n="controls.next"></button>
+            <select id="playback-speed" data-i18n-aria="controls.speed">
               <option value="0.25">0.25×</option><option value="0.5">0.5×</option><option value="1" selected>1×</option>
             </select>
           </div>
           <div id="playback-state" class="muted" hidden></div>
           <details id="playback-details">
-            <summary>参数来源与热键</summary>
-            <select id="playback-param" aria-label="查看参数来源"></select>
+            <summary data-i18n="controls.sources"></summary>
+            <select id="playback-param" data-i18n-aria="controls.source"></select>
             <output id="playback-trace"></output>
             <p id="playback-event" class="muted" hidden></p>
             <div id="playback-keys"></div>
@@ -271,274 +260,267 @@
           </details>
         </section>
         <div id="physics-workspace" role="tabpanel" aria-labelledby="physics-tab" hidden>
-          <div class="panel-heading"><h2 data-i18n="studio.physics">物理</h2><span id="physics-fps" class="muted"></span></div>
-          <p id="physics-status" class="muted">当前项目尚未生成物理数据（physics.json v2 / physics3）。</p>
+          <div class="panel-heading"><h2 data-i18n="studio.physics"></h2><span id="physics-fps" class="muted"></span></div>
+          <p id="physics-status" class="muted" data-i18n="physicsControls.noPhysics"></p>
           <div id="physics-controls" hidden>
             <section class="panel physics-preview">
-              <div class="panel-heading"><h3>physics.json 输入模拟</h3><button type="button" id="physics-neutral">复位输入</button></div>
+              <div class="panel-heading"><h3 data-i18n="physicsControls.simulate"></h3><button type="button" id="physics-neutral" data-i18n="physicsControls.resetInput"></button></div>
               <p class="muted" id="physics-gesture-help"></p>
               <fieldset id="physics-drive">
                 <div id="physics-drivers"></div>
                 <details id="physics-routing">
-                  <summary>画布拖拽输入映射</summary>
-                  <div class="driver-map"><span>输入参数</span><span>方向</span><span>影响 %</span><span>反转</span></div>
+                  <summary data-i18n="physicsControls.routing"></summary>
+                  <div class="driver-map"><span data-i18n="physicsControls.input"></span><span data-i18n="physicsControls.direction"></span><span data-i18n="physicsControls.gain"></span><span data-i18n="physicsControls.invert"></span></div>
                   <div id="physics-routes"></div>
-                  <button type="button" id="physics-default-routes">恢复默认映射</button>
+                  <button type="button" id="physics-default-routes" data-i18n="physicsControls.resetRoutes"></button>
                 </details>
                 <details open>
-                  <summary>重力与风力方向</summary>
-                  <label class="driver-row">重力偏转<input id="physics-gravity" type="range" min="-180" max="180" value="0"><output>0°</output></label>
-                  <label class="driver-row">水平风力<input id="physics-wind" type="range" min="-1" max="1" step="0.01" value="0"><output>0</output></label>
-                  <label class="driver-row">垂直风力<input id="physics-wind-y" type="range" min="-1" max="1" step="0.01" value="0"><output>0</output></label>
-                  <button type="button" id="physics-calm">恢复原始外力</button>
+                  <summary data-i18n="physicsControls.forces"></summary>
+                  <label class="driver-row"><span data-i18n="physicsControls.gravity"></span><input id="physics-gravity" type="range" min="-180" max="180" value="0"><output>0°</output></label>
+                  <label class="driver-row"><span data-i18n="physicsControls.wind"></span><input id="physics-wind" type="range" min="-1" max="1" step="0.01" value="0"><output>0</output></label>
+                  <label class="driver-row"><span data-i18n="physicsControls.windY"></span><input id="physics-wind-y" type="range" min="-1" max="1" step="0.01" value="0"><output>0</output></label>
+                  <button type="button" id="physics-calm" data-i18n="physicsControls.resetForces"></button>
                 </details>
               </fieldset>
             </section>
             <section class="panel">
-              <div class="panel-heading"><h3>物理分组</h3><span id="physics-group-kind" class="param-chip" hidden></span></div>
-              <div id="physics-kind-filter" class="physics-kind-filter" role="group" aria-label="按驱动方式筛选物理分组"></div>
-              <select id="physics-group" aria-label="物理分组"></select>
+              <div class="panel-heading"><h3 data-i18n="controls.physicsGroups"></h3><span id="physics-group-kind" class="param-chip" hidden></span></div>
+              <div id="physics-kind-filter" class="physics-kind-filter" role="group" data-i18n-aria="controls.filterPhysics"></div>
+              <select id="physics-group" data-i18n-aria="controls.physicsGroups"></select>
               <details class="physics-info" open>
-                <summary>输入与输出绑定</summary>
+                <summary data-i18n="physicsControls.bindings"></summary>
                 <p id="physics-inputs" class="muted"></p>
                 <ul id="physics-bindings" class="muted"></ul>
               </details>
             </section>
             <section id="physics-diagnostics" class="panel" hidden>
-              <div class="panel-heading"><h3>物理摆锤</h3><button id="physics-reset" type="button">复位摆锤状态</button></div>
-              <svg id="physics-pendulum" viewBox="0 0 180 128" role="img" aria-label="摆锤实时轨迹"></svg>
-              <table class="physics-outputs"><thead><tr><th>输出参数</th><th>当前值</th><th>峰值</th></tr></thead><tbody id="physics-outputs"></tbody></table>
+              <div class="panel-heading"><h3 data-i18n="physicsControls.pendulum"></h3><button id="physics-reset" type="button" data-i18n="physicsControls.resetPendulum"></button></div>
+              <svg id="physics-pendulum" viewBox="0 0 180 128" role="img" data-i18n-aria="controls.trajectory"></svg>
+              <table class="physics-outputs"><thead><tr><th data-i18n="physicsControls.output"></th><th data-i18n="physicsControls.current"></th><th data-i18n="physicsControls.peak"></th></tr></thead><tbody id="physics-outputs"></tbody></table>
             </section>
             <section id="physics-tuning" class="panel" hidden>
               <details>
-                <summary>临时试参（仅预览不保存）</summary>
+                <summary data-i18n="physicsControls.tune"></summary>
                 <div id="physics-tuning-fields"></div>
-                <button id="physics-restore" type="button">恢复交付值</button>
+                <button id="physics-restore" type="button" data-i18n="physicsControls.restore"></button>
               </details>
             </section>
           </div>
         </div>
         <div id="rig-workspace" role="tabpanel" aria-labelledby="rig-tab" hidden>
           <div class="panel-heading">
-            <h2 data-i18n="studio.rig">模型参数</h2>
-            <button id="rig-pose-reset" class="text-button" type="button" title="恢复快照初始值并暂停鼠标随动，保留绑定" disabled>重置参数</button>
+            <h2 data-i18n="studio.rig"></h2>
+            <button id="rig-pose-reset" class="text-button" type="button" data-i18n-title="controls.resetHint" disabled data-i18n="rigControls.resetPose"></button>
           </div>
           <section class="panel">
-            <p id="rig-status" class="muted" role="status">打开含 Cubism v3 模型数据的项目后预览</p>
+            <p id="rig-status" class="muted" role="status" data-i18n="rigControls.rigEmpty"></p>
             <p id="rig-meta" class="muted"></p>
           </section>
           <div id="rig-controls" hidden>
             <section class="panel">
               <div class="rig-mouse-actions">
-                <button id="rig-mouse-preset-nine-axis" type="button" title="替换当前绑定，启用头部、身体和视线的 X/Y 以及可用的身体横移 随动">应用九轴预设</button>
-                <button id="rig-mouse-clear" type="button" title="移除模型参数和面捕信号的鼠标绑定，保留手调参数" disabled>清除鼠标绑定</button>
+                <button id="rig-mouse-preset-nine-axis" type="button" data-i18n-title="controls.presetHint" data-i18n="rigControls.preset"></button>
+                <button id="rig-mouse-clear" type="button" data-i18n-title="controls.clearHint" disabled data-i18n="rigControls.clearMouse"></button>
               </div>
               <details id="rig-mouse-map-bar" class="rig-category">
-                <summary>鼠标 2DOF <span id="rig-mouse-summary" class="muted"></span></summary>
-                <p class="muted">点 X 或 Y 依次绑定、反向、取消。左栏开关控制随动。直绑用模型范围且优先，面捕信号用 VTuber 设置。</p>
-                <label class="driver-row">直绑平滑<input id="rig-mouse-smoothing" type="range" min="0" max="100" step="1" value="15"><output id="rig-mouse-smoothing-val">15</output></label>
-                <label class="driver-row">灵敏度<input id="rig-mouse-sensitivity" type="range" min="0.5" max="3" step="0.1" value="1"><output id="rig-mouse-sensitivity-val">1.0×</output></label>
+                <summary><span data-i18n="rigControls.mouse"></span> <span id="rig-mouse-summary" class="muted"></span></summary>
+                <p class="muted" data-i18n="rigControls.mouseHint"></p>
+                <label class="driver-row"><span data-i18n="rigControls.smoothing"></span><input id="rig-mouse-smoothing" type="range" min="0" max="100" step="1" value="15"><output id="rig-mouse-smoothing-val">15</output></label>
+                <label class="driver-row"><span data-i18n="rigControls.sensitivity"></span><input id="rig-mouse-sensitivity" type="range" min="0.5" max="3" step="0.1" value="1"><output id="rig-mouse-sensitivity-val">1.0×</output></label>
               </details>
               <details id="rig-signals" class="rig-category" hidden>
                 <summary></summary>
                 <div class="rig-category-body"></div>
               </details>
-              <div id="rig-param-filter" role="group" aria-label="筛选模型参数"></div>
-              <p id="rig-simulation-note" hidden>物理输出由求解器驱动。关闭「物理效果」可手调，或到<button class="text-button" id="rig-open-physics">物理页</button>模拟输入。</p>
+              <div id="rig-param-filter" role="group" data-i18n-aria="controls.filterRig"></div>
+              <p id="rig-simulation-note" hidden><span data-i18n="rigControls.simulationHint"></span> <button class="text-button" id="rig-open-physics" data-i18n="rigControls.physicsLink"></button> <span data-i18n="rigControls.simulateEnd"></span></p>
               <div id="rig-params-list"></div>
             </section>
             <section class="panel">
-              <div class="panel-heading"><h3>变形器树</h3><label class="toggle"><input id="rig-wireframe" type="checkbox">网格线框</label></div>
-              <div id="rig-tree" class="rig-tree" aria-label="变形器树"></div>
+              <div class="panel-heading"><h3 data-i18n="controls.tree"></h3><label class="toggle"><input id="rig-wireframe" type="checkbox"><span data-i18n="rigControls.wireframe"></span></label></div>
+              <div id="rig-tree" class="rig-tree" data-i18n-aria="controls.tree"></div>
             </section>
           </div>
         </div>
         <div id="expressions-workspace" role="tabpanel" aria-labelledby="expressions-tab" hidden>
           <div class="panel-heading">
-            <h2 data-i18n="studio.expressions">表情</h2>
-            <button id="expressions-reset" class="text-button" type="button" title="关闭全部激活表情，保留模型参数基线" disabled>清除表情</button>
+            <h2 data-i18n="studio.expressions"></h2>
+            <button id="expressions-reset" class="text-button" type="button" data-i18n-title="controls.clearExpressionsHint" disabled data-i18n="rigControls.clearExpressions"></button>
           </div>
           <section class="panel">
-            <p id="expressions-status" class="muted" role="status">打开含模型数据的项目后可点击预览或叠加表情</p>
+            <p id="expressions-status" class="muted" role="status" data-i18n="rigControls.expressionsEmpty"></p>
             <p id="expressions-baseline" class="muted" hidden></p>
           </section>
           <div id="expressions-controls" hidden>
             <section class="panel">
-              <div id="expressions-mode" class="expressions-mode" role="group" aria-label="表情切换模式">
-                <button type="button" data-expression-mode="single" aria-pressed="false" title="点击切换单个表情预览，再次点击关闭">单选预览</button>
-                <button type="button" data-expression-mode="stack" aria-pressed="true" title="同时激活多个表情并行叠加">多选叠加</button>
+              <div id="expressions-mode" class="expressions-mode" role="group" data-i18n-aria="controls.expressionMode">
+                <button type="button" data-expression-mode="single" aria-pressed="false" data-i18n-title="controls.singleHint" data-i18n="rigControls.single"></button>
+                <button type="button" data-expression-mode="stack" aria-pressed="true" data-i18n-title="controls.stackHint" data-i18n="rigControls.stack"></button>
               </div>
               <div id="rig-expressions" hidden>
                 <div class="expressions-grid" id="rig-expression-toggles"></div>
               </div>
-              <p id="expressions-empty" class="muted">当前模型暂无预设表情，可直接拖入 .exp3.json 临时试演。</p>
+              <p id="expressions-empty" class="muted" data-i18n="rigControls.noExpressions"></p>
             </section>
             <section id="expressions-active-panel" class="panel" hidden>
               <div class="section-heading">
-                <h3>当前激活叠加</h3>
+                <h3 data-i18n="rigControls.activeExpressions"></h3>
                 <span id="expressions-active-count" class="muted"></span>
               </div>
               <div id="expressions-active-list" class="expressions-active-list"></div>
             </section>
             <section class="panel">
-              <p class="muted">表情按淡入淡出叠加在当前「模型参数」基线与鼠标随动之上；可拖入外部 <code>.exp3.json</code> 临时试演（不修改任务文件）。</p>
+              <p class="muted"><span data-i18n="rigControls.expressionHint"></span> <code>.exp3.json</code> <span data-i18n="rigControls.expressionEnd"></span></p>
             </section>
           </div>
         </div>
         <div id="motions-workspace" role="tabpanel" aria-labelledby="motions-tab" hidden>
           <div class="panel-heading">
-            <h2 data-i18n="studio.motions">动画</h2>
-            <button id="motions-reset-idle" class="text-button" type="button" title="重置所有待机循环动画并从头播放" disabled>重播待机</button>
+            <h2 data-i18n="studio.motions"></h2>
+            <button id="motions-reset-idle" class="text-button" type="button" data-i18n-title="controls.restartHint" disabled data-i18n="rigControls.restart"></button>
           </div>
           <section class="panel">
-            <p id="motions-status" class="muted" role="status">打开含模型数据的项目后可查看待机与触发动画</p>
+            <p id="motions-status" class="muted" role="status" data-i18n="rigControls.motionsEmpty"></p>
           </section>
           <div id="motions-controls" hidden>
             <section id="motions-idle-panel" class="panel" hidden>
               <div class="section-heading">
-                <h3>待机循环（idle）</h3>
+                <h3 data-i18n="rigControls.idle"></h3>
                 <span id="motions-idle-count" class="muted"></span>
               </div>
               <div id="motions-idle-list" class="motions-list"></div>
             </section>
             <section id="rig-motions" class="panel" hidden>
               <div class="section-heading">
-                <h3>姿势与动作</h3>
+                <h3 data-i18n="rigControls.triggers"></h3>
                 <span id="motions-trigger-count" class="muted"></span>
               </div>
-              <p class="muted">再点一次可取消姿势或重播单次动作。</p>
+              <p class="muted" data-i18n="rigControls.triggerHint"></p>
               <div class="motions-list" id="rig-triggers"></div>
             </section>
             <section id="motions-dropped-panel" class="panel" hidden>
               <div class="section-heading">
-                <h3>临时试播</h3>
-                <button id="motions-clear-dropped" class="text-button" type="button">清除</button>
+                <h3 data-i18n="rigControls.trial"></h3>
+                <button id="motions-clear-dropped" class="text-button" type="button" data-i18n="rigControls.clear"></button>
               </div>
               <div class="motions-list" id="motions-dropped-list"></div>
             </section>
             <section class="panel">
-              <p id="motions-empty" class="muted">当前模型暂无预设动画，可直接拖入 <code>.motion3.json</code> 临时试播（不修改任务文件）。</p>
-              <p id="motions-hint" class="muted" hidden>勾选或取消单条待机动画可单独验收对应轨道；在「物理」页可按无源 / 有源 / 混合查看被动画驱动的物理分组。</p>
+              <p id="motions-empty" class="muted"><span data-i18n="rigControls.noMotions"></span> <code>.motion3.json</code> <span data-i18n="rigControls.motionEnd"></span></p>
+              <p id="motions-hint" class="muted" hidden data-i18n="rigControls.motionHint"></p>
             </section>
           </div>
         </div>
         <div id="vtube-workspace" role="tabpanel" aria-labelledby="vtube-tab" hidden>
-          <div class="panel-heading"><h2 data-i18n="studio.vtube">VTuber 参数</h2><button id="vtube-restore" class="text-button" type="button" disabled>还原映射</button></div>
+          <div class="panel-heading"><h2 data-i18n="studio.vtube"></h2><button id="vtube-restore" class="text-button" type="button" disabled data-i18n="rigControls.resetVtube"></button></div>
           <section class="panel">
-            <p class="muted" id="vtube-status" role="status">打开含面捕映射的模型后试调</p>
+            <p class="muted" id="vtube-status" role="status" data-i18n="rigControls.noVtube"></p>
             <div id="vtube-controls"></div>
           </section>
         </div>
         <div id="projection-workspace" role="tabpanel" hidden>
-          <div class="panel-heading"><h2 data-i18n="studio.mask">贴图投影</h2><span id="projection-count" class="muted"></span></div>
+          <div class="panel-heading"><h2 data-i18n="studio.mask"></h2><span id="projection-count" class="muted"></span></div>
           <section class="panel">
-            <p id="projection-status" class="muted">打开项目以加载投影蒙版</p>
-            <div id="projection-list" aria-label="投影蒙版"></div>
+            <p id="projection-status" class="muted" data-i18n="controls.projectionEmpty"></p>
+            <div id="projection-list" data-i18n-aria="controls.masks"></div>
           </section>
         </div>
         <div id="lighting-workspace" role="tabpanel">
         <div class="panel-heading">
-          <h2 data-i18n="studio.lighting">光照</h2>
-          <button id="reset" class="text-button">重置</button>
+          <h2 data-i18n="studio.lighting"></h2>
+          <button id="reset" class="text-button" data-i18n="controls.reset"></button>
         </div>
-        <p id="lighting-status" class="muted" hidden>绑定法线后启用光照</p>
+        <p id="lighting-status" class="muted" hidden data-i18n="controls.bindNormal"></p>
         <fieldset id="lighting-controls" disabled>
           <section class="panel">
             <label class="field inline"
-              >光照预设<select id="preset" title="切换会应用整套参数；手动调整后显示为自定义"></select
+              ><span data-i18n="controls.lightingPreset"></span><select id="preset" data-i18n-title="controls.presetHelp"></select
             ></label>
-            <h3>光源位置</h3>
+            <h3 data-i18n="controls.position"></h3>
             <div class="light-presets">
-              <button data-position="left">左</button
-              ><button data-position="front">正面</button
-              ><button data-position="right">右</button
-              ><button data-position="top">上</button>
+              <button data-position="left" data-i18n="controls.left"></button><button data-position="front" data-i18n="controls.front"></button><button data-position="right" data-i18n="controls.right"></button><button data-position="top" data-i18n="controls.up"></button>
             </div>
             <div id="position-controls"></div>
-            <label class="field inline">光源颜色<input type="color" id="lightColor" title="光源颜色" /></label>
+            <label class="field inline"><span data-i18n="controls.lightColor"></span><input type="color" id="lightColor" data-i18n-title="controls.lightColor" /></label>
           </section>
           <section class="panel">
-            <h3>明暗</h3>
+            <h3 data-i18n="controls.contrast"></h3>
             <div id="main-controls"></div>
             <label class="field inline"
-              >暗部颜色<input type="color" id="shade" title="阴影色相与明度"
+              ><span data-i18n="controls.shade"></span><input type="color" id="shade" data-i18n-title="controls.shadeHint"
             /></label>
           </section>
           <section class="panel">
             <label class="toggle"
-              ><input id="shadow" type="checkbox" checked />部件投影</label
+              ><input id="shadow" type="checkbox" checked /><span data-i18n="controls.cast"></span></label
             >
-            <p id="depth-status-hint" class="muted" hidden>
-              绑定深度后启用投影
-            </p>
+            <p id="depth-status-hint" class="muted" hidden data-i18n="controls.bindDepth"></p>
             <fieldset id="shadow-controls"></fieldset>
           </section>
         </fieldset>
-        <section class="panel"><details><summary>诊断</summary><label class="toggle"><input id="show-shading" type="checkbox">仅显示明暗分布</label></details></section>
+        <section class="panel"><details><summary data-i18n="controls.diagnostics"></summary><label class="toggle"><input id="show-shading" type="checkbox"><span data-i18n="controls.shading"></span></label></details></section>
         <section class="panel" id="maps-panel">
-          <h2>贴图</h2>
+          <h2 data-i18n="controls.maps"></h2>
           <div class="map-row">
             <span class="map-icon">N</span>
-            <div><b data-i18n="studio.normal">法线</b><small id="normal-status">未绑定</small></div>
+            <div><b data-i18n="studio.normal"></b><small id="normal-status" data-i18n="controls.unbound"></small></div>
           </div>
           <div class="map-row">
             <span class="map-icon">D</span>
-            <div><b data-i18n="studio.depth">深度</b><small id="depth-status">未绑定</small></div>
+            <div><b data-i18n="studio.depth"></b><small id="depth-status" data-i18n="controls.unbound"></small></div>
           </div>
-          <p class="muted" id="map-validity" hidden>
-            图层已更改，请为当前合成图更新贴图
-          </p>
+          <p class="muted" id="map-validity" hidden data-i18n="controls.mapStale"></p>
           <details class="compact">
-            <summary>贴图设置</summary>
+            <summary data-i18n="controls.mapSettings"></summary>
             <label class="field"
-              >法线方向<select id="normal-y">
-                <option value="1">OpenGL · Y 向上</option>
-                <option value="-1">DirectX · Y 向下</option>
+              ><span data-i18n="controls.normalDirection"></span><select id="normal-y">
+                <option value="1" data-i18n="controls.openGl"></option>
+                <option value="-1" data-i18n="controls.directX"></option>
               </select></label
             >
             <div id="map-controls"></div>
           </details>
         </section>
         <section class="panel" id="surface-panel">
-          <details><summary>部件试验</summary>
-            <div class="file-actions"><button id="surface-prepare">准备部件贴图</button><button id="surface-close" hidden>退出试验</button></div>
-            <p id="surface-status" class="muted">依据原始图层叠加补全贴图</p>
+          <details><summary data-i18n="controls.surface"></summary>
+            <div class="file-actions"><button id="surface-prepare" data-i18n="controls.prepare"></button><button id="surface-close" hidden data-i18n="controls.end"></button></div>
+            <p id="surface-status" class="muted" data-i18n="controls.complete"></p>
             <div id="surface-controls" hidden>
-              <label class="field">部件<select id="surface-part"></select></label>
+              <label class="field"><span data-i18n="controls.part"></span><select id="surface-part"></select></label>
               <p id="surface-stats" class="muted"></p>
-              <label class="field">左右 · px<input id="surface-x" type="number" min="-2048" max="2048" step="1" value="0"></label>
-              <label class="field">上下 · px<input id="surface-y" type="number" min="-2048" max="2048" step="1" value="0"></label>
-              <label class="field">旋转 · °<input id="surface-angle" type="number" min="-180" max="180" step="1" value="0"></label>
-              <label class="field">前后 · %<input id="surface-depth" type="number" min="-100" max="100" step="1" value="0"></label>
-              <label class="field">替换<select id="surface-replace"></select></label>
-              <label class="check"><input id="surface-visible" type="checkbox" checked>显示部件</label>
-              <label class="check"><input id="surface-front" type="checkbox">移到前层</label>
-              <button id="surface-reset">复位当前部件</button>
+              <label class="field"><span data-i18n="controls.horizontal"></span><input id="surface-x" type="number" min="-2048" max="2048" step="1" value="0"></label>
+              <label class="field"><span data-i18n="controls.vertical"></span><input id="surface-y" type="number" min="-2048" max="2048" step="1" value="0"></label>
+              <label class="field"><span data-i18n="controls.rotation"></span><input id="surface-angle" type="number" min="-180" max="180" step="1" value="0"></label>
+              <label class="field"><span data-i18n="controls.distance"></span><input id="surface-depth" type="number" min="-100" max="100" step="1" value="0"></label>
+              <label class="field"><span data-i18n="controls.replace"></span><select id="surface-replace"></select></label>
+              <label class="check"><input id="surface-visible" type="checkbox" checked><span data-i18n="controls.show"></span></label>
+              <label class="check"><input id="surface-front" type="checkbox"><span data-i18n="controls.foreground"></span></label>
+              <button id="surface-reset" data-i18n="controls.resetPart"></button>
             </div>
           </details>
         </section>
         </div>
         <section class="panel">
           <label class="field inline"
-            ><span data-i18n="studio.base">背景</span><input
+            ><span data-i18n="studio.base"></span><input
               type="color"
               id="background"
               value="#c9c9ce"
-              title="仅改变预览背景"
+              data-i18n-title="controls.backgroundHint"
           /></label>
         </section>
       </aside>
     </main>
     <dialog id="task-dialog">
       <form method="dialog">
-        <h2 data-i18n="studio.open">打开项目</h2>
+        <h2 data-i18n="studio.open"></h2>
         <button class="dialog-close" data-i18n-aria="studio.close">×</button>
       </form>
       <div class="project-base">
-        <span class="muted" data-i18n="studio.folder">基准文件夹</span>
+        <span class="muted" data-i18n="studio.folder"></span>
         <code id="project-directory"></code>
-        <button id="project-base-choose" data-i18n-title="studio.hintChoose" data-i18n="studio.choose">选择…</button>
-        <button id="project-base-reset" class="text-button" data-i18n-title="studio.hintReset" hidden data-i18n="studio.reset">恢复默认</button>
+        <button id="project-base-choose" data-i18n-title="studio.hintChoose" data-i18n="studio.choose"></button>
+        <button id="project-base-reset" class="text-button" data-i18n-title="studio.hintReset" hidden data-i18n="studio.reset"></button>
       </div>
       <div id="project-list" data-i18n-aria="studio.projects"></div>
       <p id="project-status" class="muted" role="status"></p>
@@ -547,11 +529,11 @@
     <dialog id="picker-dialog"></dialog>
     <dialog id="project-name-dialog">
       <form id="project-name-form">
-        <div class="section-heading"><h2 data-i18n="studio.display">项目显示名称</h2><button type="button" id="project-name-close" class="dialog-close" data-i18n-aria="studio.close">×</button></div>
-        <label class="field">名称<input id="project-display-name" name="displayName" maxlength="80" placeholder="可使用中文"></label>
-        <p class="muted" data-i18n="studio.renameHint">修改名称会保留已有文件与运行任务。</p>
+        <div class="section-heading"><h2 data-i18n="studio.display"></h2><button type="button" id="project-name-close" class="dialog-close" data-i18n-aria="studio.close">×</button></div>
+        <label class="field"><span data-i18n="controls.name"></span><input id="project-display-name" name="displayName" maxlength="80" data-i18n-placeholder="controls.nameHint"></label>
+        <p class="muted" data-i18n="studio.renameHint"></p>
         <p id="project-name-error" class="muted" role="alert"></p>
-        <button id="project-name-save" type="submit" data-i18n="studio.save">保存</button>
+        <button id="project-name-save" type="submit" data-i18n="studio.save"></button>
       </form>
     </dialog>
     <div id="toast" role="status"></div>

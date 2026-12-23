@@ -1,3 +1,4 @@
+import { t, tHtml, parameterName, parameterHint, setText } from '../i18n.js';
 import { buildParameterCatalog, clampParameter, POSE_AXES } from '../parameter-catalog.js';
 import {
   DEFAULT_MOUSE_SMOOTHING, activeParameterRange, controllable, directMouseTarget, isTrackingPointer, mouseDeltaSeconds,
@@ -64,19 +65,24 @@ function saveLinkedPairs(set) {
   } catch {}
 }
 
-function parameterBadges(entry) {
+function parameterBadges(entry, output) {
   const badges = [];
-  if (entry.role) badges.push(`<span class="param-chip">${esc(entry.role)}</span>`);
+  if (entry.spec.id === 'ParamBreath') badges.push(`<span class="param-chip">${tHtml('catalog.breath')}</span>`);
+  if (entry.role) badges.push(`<span class="param-chip">${tHtml('catalog.' + entry.role, { defaultValue: entry.role })}</span>`);
   if (entry.mappings.length) badges.push('<span class="param-chip chip-vtube"></span>');
-  if (entry.physicsInput) badges.push('<span class="param-chip chip-input">物理输入</span>');
+  if (entry.physicsInput) badges.push(`<span class="param-chip chip-input">${tHtml('rigPanel.physicsInput')}</span>`);
   if (entry.reason) {
-    badges.push(`<span class="param-chip">${esc(entry.reason)}</span>`);
+    badges.push(`<span class="param-chip">${tHtml(output ? 'catalog.outputs' : 'catalog.locked')}</span>`);
   }
   return badges;
 }
 
 function mappingText(m) {
-  return `[${formatValue(m.InputRangeLower)}, ${formatValue(m.InputRangeUpper)}] → [${formatValue(m.OutputRangeLower)}, ${formatValue(m.OutputRangeUpper)}] · 平滑 ${m.Smoothing ?? 0}`;
+  return t('rigPanel.mapping', {
+    inputLow: formatValue(m.InputRangeLower), inputHigh: formatValue(m.InputRangeUpper),
+    outputLow: formatValue(m.OutputRangeLower), outputHigh: formatValue(m.OutputRangeUpper),
+    smoothing: m.Smoothing ?? 0,
+  });
 }
 
 /**
@@ -263,14 +269,14 @@ export class RigPanel {
     $('#rig-signals .rig-category-body').replaceChildren();
     this.syncMouseMapUI();
     $('#vtube-controls').replaceChildren();
-    $('#vtube-status').textContent = '打开含面捕映射的模型后试调';
+    setText($('#vtube-status'), 'rigControls.noVtube');
     $('#vtube-status').hidden = false;
     $('#vtube-restore').disabled = true;
     this.renderer.disposeMeshes();
     this.layers?.setRigLayerStates(null);
     $('#rig-controls').hidden = true;
-    $('#rig-status').textContent = '打开含 Cubism v3 模型数据的项目后预览';
-    $('#rig-meta').textContent = '';
+    setText($('#rig-status'), 'rigControls.rigEmpty');
+    setText($('#rig-meta'), null, '');
     $('#rig-param-filter').replaceChildren();
     $('#rig-params-list').replaceChildren();
     const tree = $('#rig-tree');
@@ -291,8 +297,8 @@ export class RigPanel {
     if (!project || !entry?.available || !entry.stepDir) {
       this.clear();
       if (entry?.status === 'error') {
-        this.loadError = Error(entry.error || '模型数据无效');
-        $('#rig-status').textContent = this.loadError.message;
+        this.loadError = Error(entry.error || t('rigPanel.invalid'));
+        setText($('#rig-status'), null, this.loadError.message);
       }
       return false;
     }
@@ -303,7 +309,7 @@ export class RigPanel {
     const controller = this.controller = new AbortController();
     const epoch = ++this.epoch;
     this.loadError = null;
-    $('#rig-status').textContent = '正在加载模型快照与贴图…';
+    setText($('#rig-status'), 'rigPanel.loading');
 
     const decodedBitmaps = [];
     let handedOff = false;
@@ -319,7 +325,7 @@ export class RigPanel {
         { signal: controller.signal },
       );
       const data = await response.json();
-      if (!response.ok) throw Object.assign(Error(data.error || '模型快照读取失败'), { status: response.status });
+      if (!response.ok) throw Object.assign(Error(data.error || t('rigPanel.snapshotFailed')), { status: response.status });
       if (epoch !== this.epoch) return false;
 
       const deformers = validateDeformerTree(data.deformers, { layers: data.layers });
@@ -332,7 +338,7 @@ export class RigPanel {
       const textureEntries = Object.entries(data.textures ?? {});
       const decoded = await Promise.all(textureEntries.map(async ([uuid, url]) => {
         const res = await fetch(url, { signal: controller.signal });
-        if (!res.ok) throw Error('图层贴图读取失败：' + uuid);
+        if (!res.ok) throw Error(t('rigPanel.textureFailed') + uuid);
         const bitmap = trackBitmap(await createRigBitmap(await res.blob()));
         return [normalizeLayerUuid(uuid), bitmap];
       }));
@@ -391,8 +397,8 @@ export class RigPanel {
       this.buildControls(buildParameterCatalog(snapshot));
       this.buildDeformerTree();
       $('#rig-controls').hidden = false;
-      $('#rig-status').textContent = `只读预览 · ${entry.stepDir}`;
-      $('#rig-meta').textContent = `${parameters.parameters.length} 参数 · ${deformers.deformers.length} 变形器 · ${snapshot.layers.filter(l => l.nodeType === 'paintlayer').length} 图层`;
+      setText($('#rig-status'), 'rigPanel.readOnly', { stepDir: entry.stepDir });
+      setText($('#rig-meta'), 'rigPanel.meta', { parameters: parameters.parameters.length, deformers: deformers.deformers.length, layers: snapshot.layers.filter(l => l.nodeType === 'paintlayer').length });
       this.syncExpressionUI();
       this.toolbarChanged?.();
       this.requestDraw?.();
@@ -400,7 +406,7 @@ export class RigPanel {
     } catch (error) {
       if (controller.signal.aborted || epoch !== this.epoch) return false;
       this.loadError = error;
-      $('#rig-status').textContent = error.message;
+      setText($('#rig-status'), null, error.message);
       throw error;
     } finally {
       if (!handedOff) {
@@ -417,13 +423,14 @@ export class RigPanel {
     wrap.classList.toggle('physics-input', !!entry.physicsInput);
     wrap.classList.toggle('physics-output', this.catalog.outputs.has(spec.id));
     const label = wrap.querySelector('.rig-param-name, span');
-    if (label && entry.description) label.title = spec.id + ' · ' + entry.description;
-    const badges = parameterBadges(entry);
-    if (entry.group === 'face') badges.push('<span class="param-chip chip-face" title="五官绑定参数，与头部姿态叠加">五官</span>');
-    if (info?.modes.has('step')) badges.push('<span class="param-chip chip-step" title="该轴含阶跃突变关键帧">突变</span>');
-    if (info?.modes.has('linear') && info?.modes.has('step')) badges.push('<span class="param-chip">混合</span>');
-    if (info?.outOfRange.has('disable')) badges.push('<span class="param-chip chip-oor" title="超出关键帧范围自动隐藏绑定目标">范围外隐藏</span>');
-    if (spec.repeat) badges.push('<span class="param-chip" title="循环参数">循环</span>');
+    const description = parameterHint(spec);
+    if (label && description) label.title = spec.id + ' · ' + description;
+    const badges = parameterBadges(entry, this.catalog.outputs.has(spec.id));
+    if (entry.group === 'face') badges.push(`<span class="param-chip chip-face" title="${tHtml('rigPanel.faceHint')}">${tHtml('catalog.face')}</span>`);
+    if (info?.modes.has('step')) badges.push(`<span class="param-chip chip-step" title="${tHtml('rigPanel.stepHint')}">${tHtml('rigPanel.step')}</span>`);
+    if (info?.modes.has('linear') && info?.modes.has('step')) badges.push(`<span class="param-chip">${tHtml('catalog.mixed')}</span>`);
+    if (info?.outOfRange.has('disable')) badges.push(`<span class="param-chip chip-oor" title="${tHtml('rigPanel.hideHint')}">${tHtml('rigPanel.hide')}</span>`);
+    if (spec.repeat) badges.push(`<span class="param-chip" title="${tHtml('rigPanel.repeatHint')}">${tHtml('rigPanel.repeat')}</span>`);
 
     const tools = document.createElement('div');
     tools.className = 'rig-param-tools';
@@ -447,8 +454,8 @@ export class RigPanel {
       pill.dataset.mouseAxis = axis;
       if (kind === 'signal') pill.dataset.mouseSignal = id;
       else pill.dataset.mouseParam = id;
-      pill.title = `${id} · 鼠标 ${axis.toUpperCase()}，依次绑定、反向、取消`;
-      pill.setAttribute('aria-label', `${id} 鼠标 ${axis.toUpperCase()}`);
+      pill.title = t('rigPanel.bindHint', { id, total: axis.toUpperCase() });
+      pill.setAttribute('aria-label', t('rigPanel.bind', { id, total: axis.toUpperCase() }));
       pill.addEventListener('click', () => this.toggleMouseAxis(kind, id, axis));
       buttons[axis] = pill;
       pills.append(pill);
@@ -468,7 +475,7 @@ export class RigPanel {
     const label = document.createElement('label');
     const inputId = 'rig-' + kind + '-' + spec.id.replace(/[^a-zA-Z0-9_-]/g, '_');
     label.htmlFor = inputId;
-    label.innerHTML = `<span class="rig-param-name" title="${esc(spec.id)}">${esc(spec.name || spec.id)}</span>`;
+    label.innerHTML = `<span class="rig-param-name" title="${esc(spec.id)}">${esc(parameterName(spec))}</span>`;
 
     const range = document.createElement('input');
     range.id = inputId;
@@ -488,7 +495,7 @@ export class RigPanel {
     }
     num.step = 'any';
     num.value = formatValue(initial);
-    num.setAttribute('aria-label', `${spec.name || spec.id} 数值`);
+    num.setAttribute('aria-label', t('rigPanel.value', { value: parameterName(spec) }));
 
     range.addEventListener('input', () => onChange(range.valueAsNumber));
     range.addEventListener('dblclick', () => onChange(spec.default));
@@ -512,7 +519,7 @@ export class RigPanel {
     const { signals } = this.catalog;
     for (const id of this.trialSignals.keys()) if (!signals.has(id)) this.trialSignals.delete(id);
     box.hidden = !signals.size;
-    box.querySelector('summary').textContent = `面捕信号（${signals.size}）`;
+    box.querySelector('summary').textContent = t('rigPanel.signals', { size: signals.size });
     for (const [id, settings] of signals) {
       const spec = this.signalSpec(id);
       const { wrap, head, range, num } = this.buildValueRow(spec, 'signal', value => this.previewSignal(id, value));
@@ -571,8 +578,8 @@ export class RigPanel {
       const link = document.createElement('button');
       link.type = 'button';
       link.className = 'rig-key-target';
-      link.textContent = '查看 ' + target.spec.id + ' · ' + target.keys.size + ' 个键';
-      link.title = '物理运行时显示实时输出，关闭物理可直接定位到原始键位';
+      link.textContent = t('rigPanel.view') + parameterName(target.spec) + ' · ' + target.keys.size + t('rigPanel.keys');
+      link.title = t('rigPanel.outputHint');
       link.addEventListener('click', () => {
         this.groupOpen.set(target.group, true);
         this.paramFilter = 'outputs';
@@ -592,7 +599,7 @@ export class RigPanel {
       const marker = document.createElement('span');
       marker.className = 'rig-key-tick';
       marker.style.left = keyPosition(spec, k) + '%';
-      marker.title = k + ' · ' + info.keys.get(k).join('、');
+      marker.title = k + ' · ' + info.keys.get(k).join(t('common.separator'));
       ticks.append(marker);
     }
     const star = defaultStar();
@@ -606,7 +613,7 @@ export class RigPanel {
         const btn = document.createElement('button');
         btn.type = 'button';
         btn.textContent = String(k);
-        btn.title = info.keys.get(k).join('、');
+        btn.title = info.keys.get(k).join(t('common.separator'));
         btn.dataset.key = String(k);
         btn.addEventListener('click', () => this.selectKey({ [spec.id]: k }));
         keyButtons.push({ btn, key: k });
@@ -630,13 +637,13 @@ export class RigPanel {
     head.className = 'rig-linked-head';
     const title = document.createElement('span');
     title.className = 'rig-linked-title';
-    title.textContent = '二维矩阵';
+    title.textContent = t('rigPanel.matrix');
     const unlink = document.createElement('button');
     unlink.type = 'button';
     unlink.className = 'rig-link-btn';
     unlink.dataset.pair = pairKey;
     unlink.setAttribute('aria-pressed', 'true');
-    unlink.title = '取消链接，恢复为两条独立滑块';
+    unlink.title = t('rigPanel.unlink');
     unlink.textContent = '🔗';
     unlink.addEventListener('click', () => this.toggleLinkedPair(pairKey));
     head.append(title, unlink);
@@ -646,7 +653,7 @@ export class RigPanel {
       field.dataset.paramId = spec.id;
       field.className = 'body-axis rig-linked-num-field';
       const text = document.createElement('span');
-      text.textContent = `${axisLabel} · ${spec.name || spec.id}`;
+      text.textContent = `${axisLabel} · ${parameterName(spec)}`;
       text.title = spec.id;
       const num = document.createElement('input');
       num.type = 'number';
@@ -657,7 +664,7 @@ export class RigPanel {
       }
       num.step = 'any';
       num.value = formatValue(this.baseParams[spec.id] ?? spec.default);
-      num.setAttribute('aria-label', `${spec.name || spec.id} 数值`);
+      num.setAttribute('aria-label', t('rigPanel.value', { value: parameterName(spec) }));
       num.addEventListener('change', () => {
         if (!Number.isFinite(num.valueAsNumber)) return;
         const normalized = clampParameter(spec, num.valueAsNumber);
@@ -677,7 +684,7 @@ export class RigPanel {
     pad.className = 'rig-pad';
     pad.tabIndex = 0;
     pad.setAttribute('role', 'group');
-    pad.setAttribute('aria-label', `${px.name || px.id} / ${py.name || py.id} 二维矩阵`);
+    pad.setAttribute('aria-label', t('rigPanel.matrixLabel', { value: parameterName(px), total: parameterName(py) }));
     const crossH = document.createElement('span');
     crossH.className = 'rig-pad-cross-h';
     crossH.setAttribute('aria-hidden', 'true');
@@ -763,7 +770,7 @@ export class RigPanel {
           btn.style.background = `conic-gradient(${colors.map((c, i) => `${c} ${i * step}% ${(i + 1) * step}%`).join(', ')})`;
         }
       }
-      btn.title = key + ' · ' + items.map(item => item.label).join('、');
+      btn.title = key + ' · ' + items.map(item => item.label).join(t('common.separator'));
       btn.setAttribute('aria-label', btn.title);
       btn.addEventListener('pointerdown', event => event.stopPropagation());
       btn.addEventListener('dblclick', event => event.stopPropagation());
@@ -917,14 +924,28 @@ export class RigPanel {
     ));
     $('#vtube-restore').disabled = !this.vtubeEdited;
     $('#vtube-status').hidden = catalog.settings.length > 0 || !!catalog.positionMovement?.Use;
-    $('#vtube-status').textContent = '当前快照没有可用的面捕信号。可到「模型参数」单独绑定鼠标。';
+    setText($('#vtube-status'), 'rigPanel.noSignals');
+    this.renderFilters();
+  }
+
+  refreshLanguage() {
+    if (this.catalog && this.snapshot) {
+      this.buildSignalControls();
+      this.renderFilters();
+      this.buildDeformerTree();
+    }
+    this.lastExpressionActiveSig = null;
+    this.syncExpressionUI();
+  }
+
+  renderFilters() {
     const filterBar = $('#rig-param-filter');
     filterBar.replaceChildren();
-    for (const [key, { label, count }] of Object.entries(catalog.views)) {
+    for (const [key, { count }] of Object.entries(this.catalog.views)) {
       const button = document.createElement('button');
       button.type = 'button';
       button.dataset.paramFilter = key;
-      button.textContent = `${label} ${count}`;
+      button.textContent = `${t('catalog.' + key)} ${count}`;
       button.addEventListener('click', () => {
         if (this.paramFilter === key) return;
         this.paramFilter = key;
@@ -954,17 +975,17 @@ export class RigPanel {
     if (!groups.length) {
       const note = document.createElement('p');
       note.className = 'muted';
-      note.textContent = '当前分组没有参数。';
+      note.textContent = t('rigPanel.empty');
       container.append(note);
     }
-    for (const { key, label, items } of groups) {
+    for (const { key, items } of groups) {
       const specs = items.map(entry => entry.spec);
       const details = document.createElement('details');
       details.className = 'rig-category';
       details.dataset.category = key;
       details.open = this.groupOpen.get(key) ?? true;
       const summary = document.createElement('summary');
-      summary.textContent = `${label}（${specs.length}）`;
+      summary.textContent = t('catalog.group', { label: t('catalog.' + key), size: specs.length });
       details.append(summary);
 
       const body = document.createElement('div');
@@ -994,7 +1015,7 @@ export class RigPanel {
             linkBtn.className = 'rig-link-btn';
             linkBtn.dataset.pair = pairKey;
             linkBtn.setAttribute('aria-pressed', 'false');
-            linkBtn.title = `将「${spec.name || spec.id}」与「${nextSpec.name || nextSpec.id}」链接为二维矩阵`;
+            linkBtn.title = t('rigPanel.link', { value: parameterName(spec), total: parameterName(nextSpec) });
             linkBtn.textContent = '🔗';
             linkBtn.addEventListener('click', () => this.toggleLinkedPair(pairKey));
             linkRow.append(linkBtn);
@@ -1018,7 +1039,7 @@ export class RigPanel {
     const defs = this.snapshot.deformers.deformers;
     const glues = this.snapshot.deformers.glues ?? [];
     if (!defs.length && !glues.length) {
-      tree.innerHTML = '<p class="muted">无独立变形器（直接驱动原生图层网格）</p>';
+      tree.innerHTML = `<p class="muted">${tHtml('rigPanel.noDeformers')}</p>`;
       return;
     }
     const children = new Map();
@@ -1032,13 +1053,13 @@ export class RigPanel {
     const walk = (parent, depth) => {
       for (const def of children.get(parent) ?? []) {
         const icon = def.kind === 'rotation' ? '↻' : '⊞';
-        rows.push(`<button type="button" class="rig-tree-item ${this.selectedDeformer === def.id ? 'selected' : ''}" data-deformer="${esc(def.id)}" style="--depth:${depth}"><span>${icon} ${esc(def.name || def.id)}</span><span class="muted">${def.kind}</span></button>`);
+        rows.push(`<button type="button" class="rig-tree-item ${this.selectedDeformer === def.id ? 'selected' : ''}" data-deformer="${esc(def.id)}" style="--depth:${depth}"><span>${icon} ${esc(def.name || def.id)}</span><span class="muted">${tHtml('rigPanel.' + def.kind, { defaultValue: def.kind })}</span></button>`);
         walk(def.id, depth + 1);
       }
     };
     walk('', 0);
     for (const glue of glues) {
-      rows.push(`<div class="rig-tree-item rig-glue-item"><span>⋈ ${esc(glue.id)}</span><span class="muted">glue</span></div>`);
+      rows.push(`<div class="rig-tree-item rig-glue-item"><span>⋈ ${esc(glue.id)}</span><span class="muted">${tHtml('rigPanel.glue')}</span></div>`);
     }
     tree.innerHTML = rows.join('');
     tree.onclick = (e) => {
@@ -1193,7 +1214,7 @@ export class RigPanel {
       this.syncMouseButtons(ctrl.buttons, binding, binding?.reverse);
       const overrides = ctrl.settings.filter(s => this.paramBindings.has(s.OutputLive2D));
       ctrl.override.textContent = binding && overrides.length
-        ? overrides.map(s => s.OutputLive2D + ' 已单独绑定').join('、') : '';
+        ? overrides.map(s => s.OutputLive2D + t('rigPanel.direct')).join(t('common.separator')) : '';
     }
     let xCount = 0, yCount = 0;
     for (const entry of this.mouseMap.values()) {
@@ -1221,8 +1242,8 @@ export class RigPanel {
     if (clear) clear.disabled = !this.hasMouseBindings;
     const summary = $('#rig-mouse-summary');
     if (summary) {
-      const mode = this.customMouseFollow ? '随动中' : '已暂停';
-      summary.textContent = !this.hasMouseBindings ? '未绑定' : `${mode} · X ${xCount} / Y ${yCount}`;
+      const mode = this.customMouseFollow ? t('rigPanel.following') : t('rigPanel.paused');
+      summary.textContent = !this.hasMouseBindings ? t('controls.unbound') : `${mode} · X ${xCount} / Y ${yCount}`;
     }
   }
 
@@ -1429,7 +1450,7 @@ export class RigPanel {
     const tracks = doc.Curves.filter(c => c.Target === 'Parameter' ? Object.hasOwn(this.initialParams, c.Id)
       : c.Target === 'PartOpacity' ? parts.has(c.Id) : effects.has(c.Id));
     const unmatched = doc.Curves.filter(c => c.Target === 'PartOpacity' && !parts.has(c.Id)).map(c => c.Id);
-    if (!tracks.length) throw Error(unmatched.length ? '未匹配部件 ' + unmatched.join('、') : '动画与当前模型没有匹配的曲线');
+    if (!tracks.length) throw Error(unmatched.length ? t('motionPanel.parts') + unmatched.join(t('common.separator')) : t('rigPanel.noCurves'));
     const ref = { id: 'preview', role: 'trigger', source: 'preview' };
     const preview = { ...doc, Curves: tracks };
     this.droppedPlayer = createMotionPlayer({ version: 1, kind: 'motions', motions: [ref] }, new Map([['preview', preview]]), null, this.snapshot.parameters);
@@ -1545,7 +1566,7 @@ export class RigPanel {
     const loaded = !!this.snapshot;
     controls.hidden = !loaded;
     if (!loaded) {
-      status.textContent = '打开含模型数据的项目后可点击预览或叠加表情';
+      status.textContent = t('rigControls.expressionsEmpty');
       if (baselineEl) baselineEl.hidden = true;
       if (resetBtn) resetBtn.disabled = true;
       if (activePanel) activePanel.hidden = true;
@@ -1556,8 +1577,8 @@ export class RigPanel {
     $('#rig-expressions').hidden = total === 0;
     if (empty) empty.hidden = total > 0;
     status.textContent = total
-      ? `已加载 ${total} 项表情 · ${this.stepDir}`
-      : `当前快照暂无预设表情 · ${this.stepDir}`;
+      ? t('rigPanel.expressions', { total, stepDir: this.stepDir })
+      : t('rigPanel.noPresets', { stepDir: this.stepDir });
 
     const activeItems = [];
     for (const entry of this.expressionButtons?.values() ?? []) {
@@ -1574,9 +1595,9 @@ export class RigPanel {
         if (this.catalog?.outputs.has(spec.id)) continue;
         if (Math.abs((this.baseParams[spec.id] ?? spec.default) - spec.default) > 1e-4) editedCount++;
       }
-      const parts = [editedCount ? `已手调 ${editedCount} 项模型参数` : '模型参数默认姿态'];
-      if (this.customMouseFollow && !this.physics?.inspecting) parts.push('鼠标 2DOF 随动已开启');
-      const baselineText = `叠加基线：${parts.join(' · ')}`;
+      const parts = [editedCount ? t('rigPanel.manual', { editedCount }) : t('rigPanel.base')];
+      if (this.customMouseFollow && !this.physics?.inspecting) parts.push(t('rigPanel.mouse'));
+      const baselineText = t('rigPanel.baseline', { value: parts.join(' · ') });
       if (baselineEl.textContent !== baselineText) baselineEl.textContent = baselineText;
       baselineEl.hidden = false;
     }
@@ -1586,9 +1607,9 @@ export class RigPanel {
       if (this.lastExpressionActiveSig === activeSig) return;
       this.lastExpressionActiveSig = activeSig;
       activePanel.hidden = activeItems.length === 0;
-      activeCount.textContent = `${activeItems.length} 项`;
+      activeCount.textContent = t('rigPanel.active', { activeItems: activeItems.length });
       activeList.replaceChildren();
-      const paramNames = new Map(this.snapshot.parameters.parameters.map(p => [p.id, p.name || p.id]));
+      const paramNames = new Map(this.snapshot.parameters.parameters.map(p => [p.id, parameterName(p)]));
       for (const entry of activeItems) {
         const card = document.createElement('div');
         card.className = 'expression-active-card';
@@ -1616,7 +1637,7 @@ export class RigPanel {
   previewExpression(name, raw) {
     const doc = validateExpression3Document(raw);
     const params = doc.Parameters.filter(p => Object.hasOwn(this.initialParams, p.Id));
-    if (!params.length) throw Error('表情与当前模型没有同名参数');
+    if (!params.length) throw Error(t('rigPanel.unmatched'));
     const ref = { id: 'preview', name, source: 'preview' };
     const preview = { ...doc, Parameters: params };
     this.droppedExpressionPlayer = createExpressionPlayer(
@@ -1705,7 +1726,7 @@ export class RigPanel {
       if (star.dataset.value === String(value)) continue;
       star.dataset.value = String(value);
       star.style.left = keyPosition(spec, value) + '%';
-      star.title = '当前默认值 ' + formatValue(value) + ' · 初始值 ' + spec.default;
+      star.title = t('rigPanel.current') + formatValue(value) + t('rigPanel.initial') + spec.default;
       star.setAttribute('aria-label', star.title);
       for (const { btn, key } of keyButtons) btn.classList.toggle('rest', key === value);
     }
@@ -1716,7 +1737,7 @@ export class RigPanel {
       star.dataset.value = value;
       star.style.left = crossV.style.left = keyPosition(px, x) + '%';
       star.style.top = crossH.style.top = (100 - keyPosition(py, y)) + '%';
-      star.title = '当前默认值 ' + formatValue(x) + ', ' + formatValue(y) + ' · 初始值 ' + px.default + ', ' + py.default;
+      star.title = t('rigPanel.current') + formatValue(x) + ', ' + formatValue(y) + t('rigPanel.initial') + px.default + ', ' + py.default;
       star.setAttribute('aria-label', star.title);
     }
   }
@@ -1758,7 +1779,7 @@ export class RigPanel {
       const exprDriven = !output && exprActive && Math.abs(effVal - preVal) > 1e-4;
       if (ctrl.expBadge) {
         ctrl.expBadge.hidden = !exprDriven;
-        if (exprDriven) ctrl.expBadge.textContent = `表情 → ${formatValue(effVal)}`;
+        if (exprDriven) ctrl.expBadge.textContent = t('rigPanel.expression', { value: formatValue(effVal) });
       }
       // Keep baseline/pre-expression sliders editable without jumping when an active expression offsets this parameter.
       const val = exprDriven ? preVal : effVal;
@@ -1778,7 +1799,7 @@ export class RigPanel {
       const lx = `${tx * 100}%`, ly = `${ty * 100}%`;
       if (handle.style.left !== lx) handle.style.left = lx;
       if (handle.style.top !== ly) handle.style.top = ly;
-      const text = `${px.name || px.id}: ${formatValue(vx)} · ${py.name || py.id}: ${formatValue(vy)}`;
+      const text = `${parameterName(px)}: ${formatValue(vx)} · ${parameterName(py)}: ${formatValue(vy)}`;
       if (readout.textContent !== text) readout.textContent = text;
     }
     const resetBtn = this.resetBtn;

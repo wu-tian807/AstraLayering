@@ -16,5 +16,5 @@ export async function openPage(t: TestContext, options?: BrowserContextOptions, 
   });
   if (!browser) return;
   t.after(() => browser.close());
-  return browser.newPage(options);
+  return browser.newPage({ locale: 'zh-CN', ...options });
 }

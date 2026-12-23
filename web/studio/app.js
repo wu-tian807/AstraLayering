@@ -1,4 +1,4 @@
-import { bindLanguage, languagePicker, t } from '../i18n.js';
+import { bindLanguage, languagePicker, bindLabel, setText, translateElements, t } from '../i18n.js';
 import { LightingStage, loadImage } from "./renderer.js";
 import { ProjectSession, ProjectDiscovery, artifactResponse, consistentRead, revision } from './project-discovery.js';
 import { imageFromBlob, deliveries, prepareDocument, readMaps, fallbackProject } from './project-document.js';
@@ -26,14 +26,11 @@ import {
   rendererVersion,
 } from "./lighting-model.js";
 const $ = (s) => document.querySelector(s);
+let refreshPanels;
 bindLanguage(() => {
   document.title = 'AstraLayering · ' + t('studio.title');
   $('#language-control').innerHTML = languagePicker();
-  for (const node of document.querySelectorAll('[data-i18n]')) node.textContent = t(node.dataset.i18n);
-  for (const attr of ['title', 'aria-label', 'placeholder']) {
-    const key = 'data-i18n-' + (attr === 'aria-label' ? 'aria' : attr);
-    for (const node of document.querySelectorAll('[' + key + ']')) node.setAttribute(attr, t(node.getAttribute(key)));
-  }
+  refreshPanels?.();
 });
 
 function projectStatus(key, error) {
@@ -151,136 +148,144 @@ async function get(url, signal = pageLifetime.signal) {
 }
 async function blob(url) {
   const r = await fetch(url, { signal: pageLifetime.signal });
-  if (!r.ok) throw Error(`文件读取失败 (${r.status})`);
+  if (!r.ok) throw Error(t('studioView.readFailed', { status: r.status }));
   return r.blob();
 }
 // UI units are separate from renderer units. One world unit = half canvas height.
 const sliders = {
-  lightingMix: ['光照混合', 0, 100, 1, '%', '底图', '光照', v => v * 100, v => v / 100, '实时光照与底图的混合比例；0% 完整保留底图'],
+  lightingMix: ['light.mix', 0, 100, 1, '%', 'light.base', 'light.lighting', v => v * 100, v => v / 100, 'light.mixHint'],
   lightX: [
-    "左右",
+    'light.horizontal',
     -300,
     300,
     1,
     "%",
-    "左",
-    "右",
+    'controls.left',
+    'controls.right',
     (v) => v * 50,
     (v) => v / 50,
-    "相对画布高度；画布中心为 0",
+    'light.centerHint',
   ],
   lightY: [
-    "上下",
+    'light.vertical',
     -300,
     300,
     1,
     "%",
-    "下",
-    "上",
+    'light.down',
+    'controls.up',
     (v) => v * 50,
     (v) => v / 50,
-    "相对画布高度；画布中心为 0",
+    'light.centerHint',
   ],
   lightZ: [
-    "前后",
+    'light.depth',
     -200,
     400,
     1,
     "%",
-    "背后",
-    "面前",
+    'light.behind',
+    'light.front',
     (v) => v * 50,
     (v) => v / 50,
-    "画面为 0；100% 等于一个画布高度。近灯方向变化更明显",
+    'light.depthHint',
   ],
   ambient: [
-    "暗部提亮",
+    'light.ambient',
     0,
     70,
     1,
     "%",
-    "深",
-    "浅",
+    'light.dark',
+    'light.bright',
     (v) => v * 100,
     (v) => v / 100,
-    "增加环境补光，亮面亮度保持不变",
+    'light.ambientHint',
   ],
   toony: [
-    "边缘硬度",
+    'light.edge',
     0,
     100,
     1,
     "%",
-    "柔",
-    "硬",
+    'light.soft',
+    'light.hard',
     (v) => (v / 0.99) * 100,
     (v) => v * 0.0099,
-    "控制明暗分界的过渡宽度",
+    'light.edgeHint',
   ],
   shift: [
-    "亮部范围",
+    'light.litArea',
     0,
     100,
     1,
     "%",
-    "少",
-    "多",
+    'light.less',
+    'light.more',
     (v) => ((v + 0.9) / 1.8) * 100,
     (v) => v * 0.018 - 0.9,
-    "移动明暗分界，扩大或缩小受光区域",
+    'light.litHint',
   ],
   depthScale: [
-    "厚度",
+    'light.thickness',
     0,
     75,
     1,
     "%",
-    "平",
-    "厚",
+    'light.flat',
+    'light.thick',
     (v) => v * 50,
     (v) => v / 50,
-    "深度全黑到全白的距离，相对画布高度",
+    'light.thicknessHint',
   ],
   shadowStrength: [
-    "浓度",
+    'light.strength',
     0,
     100,
     1,
     "%",
-    "淡",
-    "浓",
+    'light.faint',
+    'light.dense',
     (v) => v * 100,
     (v) => v / 100,
-    "部件互相遮挡时的投影浓度",
+    'light.strengthHint',
   ],
   shadowSoftness: [
-    "柔边",
+    'light.softness',
     0,
     100,
     1,
     "%",
-    "锐",
-    "柔",
+    'light.sharp',
+    'light.soft',
     (v) => ((v - 1) / 7) * 100,
     (v) => 1 + v * 0.07,
-    "阴影贴图的滤波半径",
+    'light.softHint',
   ],
   normalStrength: [
-    "立体感",
+    'light.relief',
     0,
     200,
     1,
     "%",
-    "平",
-    "强",
+    'light.flat',
+    'light.strong',
     (v) => v * 100,
     (v) => v / 100,
-    "法线横向倾斜的强度；100% 为原始法线",
+    'light.reliefHint',
   ],
 };
 function slider(key) {
   const [label, min, max, step, unit, left, right, , , title] = sliders[key];
-  return `<div class="slider" title="${title}"><div class="slider-head"><label for="${key}">${label}</label><label class="slider-number"><input type="number" id="number-${key}" data-number="${key}" min="${min}" max="${max}" step="${step}" aria-label="${label}数值"><span>${unit}</span></label></div><div class="range-wrap"><input id="${key}" data-setting="${key}" type="range" min="${min}" max="${max}" step="${step}" aria-label="${label}">${min < 0 ? `<i class="zero-mark" style="--zero:${(-min / (max - min)) * 100}%" title="${key === "lightZ" ? "画面" : "中心"}"></i>` : ""}</div><div class="range-ends"><span>${left}</span>${key === "lightZ" ? "<span>0 = 画面</span>" : ""}<span>${right}</span></div></div>`;
+  return `<div class="slider" data-i18n-title="${title}">
+    <div class="slider-head"><label for="${key}" data-i18n="${label}"></label>
+      <label class="slider-number"><input type="number" id="number-${key}" data-number="${key}" min="${min}" max="${max}" step="${step}"><span>${unit}</span></label>
+    </div>
+    <div class="range-wrap"><input id="${key}" data-setting="${key}" type="range" min="${min}" max="${max}" step="${step}" data-i18n-aria="${label}">
+      ${min < 0 ? `<i class="zero-mark" style="--zero:${(-min / (max - min)) * 100}%" data-i18n-title="${key === 'lightZ' ? 'light.plane' : 'light.center'}"></i>` : ''}
+    </div>
+    <div class="range-ends"><span data-i18n="${left}"></span>${key === 'lightZ' ? '<span data-i18n="light.planeZero"></span>' : ''}<span data-i18n="${right}"></span></div>
+  </div>`;
 }
 $("#position-controls").innerHTML = ["lightX", "lightY", "lightZ"]
   .map(slider)
@@ -294,16 +299,26 @@ $("#shadow-controls").innerHTML = ["shadowStrength", "shadowSoftness"]
 $("#map-controls").innerHTML = ["normalStrength", "depthScale"]
   .map(slider)
   .join("");
-$("#preset").innerHTML =
-  Object.entries(presets)
-    .map(([k, p]) => `<option value="${k}">${p.label}</option>`)
-    .join("") + '<option value="custom" disabled>自定义</option>';
+translateElements($('#lighting-workspace'));
+for (const [key, [label]] of Object.entries(sliders)) {
+  const field = $('#number-' + key);
+  bindLabel(field, () => field.setAttribute('aria-label', t(label) + t('light.value')));
+}
+for (const [key, preset] of Object.entries(presets)) {
+  const option = new Option('', key);
+  bindLabel(option, () => { option.textContent = preset.label; });
+  $('#preset').append(option);
+}
+const customPreset = new Option('', 'custom');
+customPreset.disabled = true;
+setText(customPreset, 'light.custom');
+$('#preset').append(customPreset);
 $("#preset").value = "rightSoft";
 let stage;
 try {
   stage = new LightingStage($("#stage"));
 } catch (e) {
-  $("#empty-state").textContent = "无法创建 WebGL2 预览：" + e.message;
+  $("#empty-state").textContent = t('studioView.webgl') + e.message;
   throw e;
 }
 $("#stage").addEventListener("studio-error", (e) => toast(e.detail));
@@ -357,7 +372,7 @@ function overlay() {
   h.classList.toggle("edge-right", px > b.width - 90);
   h.classList.toggle("edge-left", px < 90);
   $("#light-label").textContent =
-    `${outside ? "画外 · " : ""}${state.settings.lightZ < 0 ? "后" : "前"} ${Math.round(Math.abs(state.settings.lightZ) * 50)}%`;
+    `${outside ? t('studioView.outside') : ""}${state.settings.lightZ < 0 ? t('studioView.backSide') : t('studioView.frontSide')} ${Math.round(Math.abs(state.settings.lightZ) * 50)}%`;
   const line = $("#light-line line"),
     origin = $("#light-line circle");
   for (const [k, v] of Object.entries({ x1: cx, y1: cy, x2: px, y2: py }))
@@ -369,10 +384,10 @@ stage.onRender = () => {
   overlay();
   $("#zoom").textContent = Math.round(stage.viewScale() * 100) + "%";
 };
-function sync() {
+function sync(labelsOnly = false) {
   if (pageState !== 'active') return;
   syncMotionPreview();
-  for (const [k, spec] of Object.entries(sliders)) {
+  if (!labelsOnly) for (const [k, spec] of Object.entries(sliders)) {
     const value = spec[7](state.settings[k]);
     $("#" + k).value = value;
     $("#number-" + k).value = Number(value.toFixed(1));
@@ -396,18 +411,18 @@ function sync() {
   const project = state.source?.project || state.waitingProject;
   $("#lighting-status").hidden = hasNormal && !project?.previewDraft;
   $("#lighting-status").textContent = hasNormal && project?.previewDraft
-    ? project.previewReview === 'awaiting-publication' ? '交付待恢复' : "待视觉复核"
+    ? project.previewReview === 'awaiting-publication' ? t('studioView.publication') : t('studioView.review')
     : project
-    ? project.mapsStale ? "贴图源已变化，请续跑生成" : project.files?.normal.available
-      ? "图层已更改，光照已暂停"
-      : "法线待管线生成"
-    : "绑定法线后启用光照";
+    ? project.mapsStale ? t('studioView.stale') : project.files?.normal.available
+      ? t('studioView.paused')
+      : t('studioView.needNormal')
+    : t('controls.bindNormal');
   $("#lighting-status").title = project?.previewDraft ? project.previewReviewReason : '';
   $("#depth-status-hint").textContent = project
     ? project.files?.depth.available
-      ? "图层已更改，投影已暂停"
-      : "深度待管线生成"
-    : "绑定深度后启用投影";
+      ? t('studioView.pausedShadow')
+      : t('studioView.needDepth')
+    : t('controls.bindDepth');
   $("#shadow").disabled = !hasDepth;
   $("#shadow-controls").disabled = !hasDepth || !state.settings.shadow;
   $("#depthScale").disabled = $("#number-depthScale").disabled =
@@ -431,8 +446,8 @@ function sync() {
   syncPreviewEffects();
   motionsPanel?.debug.configure(state.workspace === 'motions' || state.workspace === 'expressions');
   if (state.workspace === 'motions') motionsPanel?.sync();
-  const backendLabel = { rig: '模型网格', static: '原生合成', surface: '部件试验' };
-  $('#engine').textContent = backendLabel[plan.backend] + (plan.lit ? ' · 光照' : '');
+  const backendLabel = { rig: t('studioView.mesh'), static: t('studioView.composite'), surface: t('controls.surface') };
+  $('#engine').textContent = backendLabel[plan.backend] + (plan.lit ? t('studioView.lit') : '');
   for (const button of document.querySelectorAll('[data-workspace]')) {
     const selected = button.dataset.workspace === state.workspace;
     button.classList.toggle('active', selected);
@@ -761,9 +776,9 @@ function syncMotionPreview() {
   const canFollow = rig.mouseMap.size > 0 || rig.hasNineAxisPreset;
   follow.disabled = inPhysics || !ready || !canFollow;
   follow.title = inPhysics
-    ? '物理页独立模拟 physics.json 输入，鼠标 2DOF 随动已禁用'
-    : rig.mouseMap.size ? '启停随动，保留当前鼠标绑定'
-    : canFollow ? '应用九轴预设并开启随动' : '请先在「模型参数」中绑定鼠标 X/Y';
+    ? t('studioView.physicsHint')
+    : rig.mouseMap.size ? t('studioView.followHint')
+    : canFollow ? t('studioView.enableHint') : t('studioView.bindHint');
   rig.syncMouseMapUI();
   if (previous.backend !== plan.backend || previous.colorLayers !== plan.colorLayers) {
     layers.onPreviewModeChanged();
@@ -790,15 +805,15 @@ function syncPreviewEffects() {
   shadows.disabled = !available || state.busy || state.layerBusy || !!surfaces?.fetchController;
   shadows.checked = failed ? !shadowPreview && baked : checked;
   shadows.indeterminate = pending;
-  shadows.title = failed ? '无投影合成失败，点击重试' : pending ? '正在等待无投影合成图' :
-    !available && baked && plan.backend === 'static' ? '当前显示原生投影，连接 Krita 后可切换' : '';
+  shadows.title = failed ? t('studioView.retryShadow') : pending ? t('studioView.loadingShadow') :
+    !available && baked && plan.backend === 'static' ? t('studioView.baked') : '';
   const hidden = new Set(plan.backend === 'static' ? shadowPreview?.hidden : []);
   if (!state.shadowsEnabled && (plan.mesh || plan.backend === 'surface')) {
     for (const item of bound) hidden.add(normalizeLayerUuid(item.layer.uuid));
   }
   layers.hiddenByEffect = hidden;
   const gpu = layers.gpu;
-  $('#gpu-blends').textContent = gpu?.blendWarnings?.length ? 'GPU 以正常模式显示：' + gpu.blendWarnings.join('、') : '';
+  $('#gpu-blends').textContent = gpu?.blendWarnings?.length ? t('studioView.gpu') + gpu.blendWarnings.join(t('common.separator')) : '';
   follow.checked = state.workspace !== 'physics' && rig.customMouseFollow;
   if (rig && !state.busy && !state.layerBusy && !surfaces?.active) void updateShadowPreview(suppressed);
 }
@@ -876,7 +891,7 @@ surfaces = new SurfacePreview({ stage, source: () => state.source,
 let physics = null;
 let motionsPanel = null;
 let lastDriveKey = null;
-const syncDriveGraph = (force = false) => {
+const syncDriveGraph = (force = false, labelsOnly = false) => {
   const dropped = rig?.droppedMotionInfo();
   const groupSig = physics?.config ? physics.config.groups.map(g => `${g.id}:${(g.inputs ?? []).map(i => i.param).join(',')}`).join(';') : '';
   const motionSig = rig?.motionDescriptors?.().map(d => `${d.id}:${d.role}:${d.params.join(',')}`).join(';') ?? '';
@@ -889,7 +904,7 @@ const syncDriveGraph = (force = false) => {
     animations: rig?.snapshot?.animations,
     physics: physics?.config,
   });
-  physics?.setDriveGraph(graph);
+  physics?.setDriveGraph(graph, labelsOnly);
   motionsPanel?.setDriveGraph(graph);
 };
 const pickerIcon = name => ({ folder: '▸', close: '×', file: '·' })[name] ?? '';
@@ -907,7 +922,7 @@ const coreSettings = createSettings({
 });
 rig = new RigPanel({
   configureCore: () => coreSettings.show({ focus: 'cubismCore', coreOnly: true,
-    error: '未找到可用的 Cubism Core。请选择安装目录，或点击自动扫描。' }),
+    error: t('studioView.core') }),
   stage,
   layers,
   headVisibility,
@@ -933,7 +948,7 @@ $('#effect-lighting').onchange = e => {
   if (!state.lightingEnabled) selectTool('move');
   selectView(state.lightingEnabled ? 'lit' : 'color');
 };
-function showSource() {
+function showSource(labelsOnly = false) {
   const source = state.source;
   $("#document-info").hidden = !source;
   $("#empty-state").hidden = !!source || !!state.waitingProject;
@@ -942,44 +957,44 @@ function showSource() {
   if (source) {
     $("#document-name").textContent = source.project?.displayName || source.project?.name || source.name;
     $("#document-meta").textContent =
-      `${stage.source.w} × ${stage.source.h}${source.layers?.length ? " · " + source.layers.filter((l) => !l.mask).length + " 层" : ""}`;
+      `${stage.source.w} × ${stage.source.h}${source.layers?.length ? " · " + source.layers.filter((l) => !l.mask).length + t('studioView.layers') : ""}`;
   }
   $("#quality").textContent = source
     ? `${stage.source.w} × ${stage.source.h} px`
-    : "未打开文件";
+    : t('controls.noFile');
   $("#refresh-project").hidden = !source?.project;
   $("#refresh-project").disabled = state.busy || state.layerBusy;
   for (const k of ["normal", "depth"]) {
     const artifact = source?.docId && discovery.session?.docId === source.docId && discovery.session.artifacts.get(k);
     $("#" + k + "-status").textContent = ['error', 'stale'].includes(artifact?.status)
-      ? artifact.error || '产物已过期' : source?.[k]
+      ? artifact.error || t('studioView.staleOutput') : source?.[k]
       ? source.project
-        ? source.project.kind === 'example' ? "项目贴图 · 已绑定" : "管线产物 · 已绑定"
-        : source[k].name || "已绑定"
+        ? source.project.kind === 'example' ? t('studioView.boundProject') : t('studioView.boundPipeline')
+        : source[k].name || t('studioView.bound')
       : source?.project
         ? source.project.files[k].available
-          ? "图层已更改 · 已暂停"
-          : "待管线生成"
+          ? t('studioView.changed')
+          : t('studioView.pending')
         : state.waitingProject
-          ? "待管线生成"
-          : "未绑定";
+          ? t('studioView.pending')
+          : t('controls.unbound');
   }
   $("#map-validity").hidden =
     !source || source.layerKey === "baseline" || !!source.normal;
   $("#map-validity").textContent = source?.project
     ? source.project.files?.normal.available ||
       source.project.files?.depth.available
-      ? "图层已更改；还原后恢复管线贴图"
-      : "图层已更改；贴图待管线生成"
-    : "图层已更改，请为当前合成图更新贴图";
-  sync();
+      ? t('studioView.restoreMaps')
+      : t('studioView.pendingMaps')
+    : t('controls.mapStale');
+  sync(labelsOnly);
 }
 function begin(message, projectOpening = false) {
   state.busy = true;
   state.projectOpening = projectOpening;
   const id = ++state.generation;
   $("#loading").hidden = false;
-  $("#loading").textContent = message;
+  setText($("#loading"), message);
   sync();
   return id;
 }
@@ -1087,22 +1102,22 @@ window.addEventListener("drop", async e => {
   const isMotion = lower.endsWith('.motion3.json');
   const isExpression = lower.endsWith('.exp3.json');
   if (!isMotion && !isExpression) return;
-  if (!rigReady()) return toast('请先打开含模型参数的项目');
+  if (!rigReady()) return toast(t('studioView.needModel'));
   const snapshot = rig.snapshot;
   try {
     const doc = JSON.parse(await file.text());
     if (snapshot !== rig.snapshot) return;
     if (isMotion) {
       const count = rig.previewMotion(file.name, doc);
-      toast('临时预览 ' + file.name + ' · 匹配 ' + count + ' 条曲线');
+      toast(t('studioView.temporary') + file.name + t('studioView.matched') + count + t('studioView.curves'));
     } else {
       const count = rig.previewExpression(file.name, doc);
-      toast('临时预览 ' + file.name + ' · 匹配 ' + count + ' 项参数叠加');
+      toast(t('studioView.temporary') + file.name + t('studioView.matched') + count + t('studioView.overlays'));
     }
   } catch (error) { toast(error.message); }
 });
 async function openJianma() {
-  const id = begin("正在打开 Jianma…");
+  const id = begin('studioView.jianma');
   try {
     const [kra, normal, depth] = await Promise.all([
       blob("./studio-document?id=jianma"),
@@ -1144,7 +1159,7 @@ async function deliverModels(session, project) {
   const snapshot = rig.snapshot;
   const matchesRig = !!(snapshot && rig.stepDir === project.rig?.stepDir && rig.version === project.rig?.version);
   const attach = entry => !matchesRig && entry?.available
-    ? { ...entry, available: false, status: 'stale', error: '等待匹配的模型快照' }
+    ? { ...entry, available: false, status: 'stale', error: t('studioView.waiting') }
     : entry;
 
   // ProjectSession skips unchanged artifacts. Keep the live inputs and open groups on an idle poll.
@@ -1171,11 +1186,11 @@ async function deliverModels(session, project) {
 }
 
 function reportArtifacts(session) {
-  const labels = { rig: '模型快照', physics: '物理', vtube: 'VTube 映射', normal: '法线', depth: '深度', bindings: '投影关系' };
+  const labels = { rig: t('studioView.snapshot'), physics: t('studioView.physics'), vtube: t('studioView.vtube'), normal: t('studioView.normal'), depth: t('studioView.depthMap'), bindings: t('studioView.shadows') };
   const issues = Object.entries(session.statuses())
     .filter(([, entry]) => ['error', 'stale'].includes(entry.status))
-    .map(([key, entry]) => (labels[key] ?? key) + ' · ' + (entry.error || '产物已过期'));
-  if (session.deferred) issues.unshift('画稿有新版本，已保留当前编辑');
+    .map(([key, entry]) => (labels[key] ?? key) + ' · ' + (entry.error || t('studioView.staleOutput')));
+  if (session.deferred) issues.unshift(t('studioView.deferred'));
   $('#artifact-status').textContent = issues.join(' ／ ');
   $('#artifact-status').hidden = !issues.length;
 }
@@ -1250,12 +1265,27 @@ const discovery = new ProjectDiscovery(async (session, signal) => {
 }, reconcile,
   error => toast(error.message));
 
+// Refresh labels from the live session without loading a snapshot, resetting
+// tracking, reinstalling physics or restarting playback.
+refreshPanels = () => {
+  headVisibilityControls.innerHTML = headVisibilityButtons();
+  rig.refreshLanguage();
+  physics.preview.refreshLanguage();
+  motionsPanel.debug.refreshLanguage();
+  syncDriveGraph(true, true);
+  projections.key = null;
+  layers.render(true);
+  if (discovery.session?.active) reportArtifacts(discovery.session);
+  showSource(true);
+  requestStudioDraw();
+};
+
 async function openProject(folder, selection = {}) {
   if (discovery.session?.project.folder === folder && state.source) {
     if (state.projectOpening) finish(++state.generation);
     await discovery.refresh(); $('#task-dialog').close(); return;
   }
-  const id = begin('正在打开项目…', true);
+  const id = begin('studioView.opening', true);
   try {
     await consistentRead(async retry => {
       const project = await manifest(folder, selection);
@@ -1266,7 +1296,7 @@ async function openProject(folder, selection = {}) {
           state.waitingProject = { name: project.displayName || project.name, folder: project.folder };
           showSource(); projectURL(project, selection); $('#task-dialog').close();
         }
-        throw Error(project.name + '：角色组装结果尚未生成');
+        throw Error(project.name + t('studioView.missing'));
       }
       const candidate = await prepareDocument(project, selection, !retry, pageLifetime.signal);
       if (id !== state.generation) return;
@@ -1299,7 +1329,7 @@ function setProjectBase(folder) {
 async function chooseProjectBase() {
   if (state.busy || state.layerBusy) return;
   const folder = await pickServerPath({ get, esc, icon: pickerIcon, kind: 'dir',
-    path: $('#project-directory').textContent, title: '选择基准文件夹', note: '列出该文件夹下的任务（含 run.json），进入后点「选择此目录」。' });
+    path: $('#project-directory').textContent, titleKey: 'studioView.chooseFolder', noteKey: 'studioView.folderHint' });
   if (!folder) return;
   setProjectBase(folder);
   void chooseProject();
@@ -1317,7 +1347,10 @@ async function chooseProject() {
     if (rename) {
       const row = document.createElement('div'); row.className = 'project-item-row';
       const edit = document.createElement('button'); edit.className = 'project-name-edit'; edit.textContent = '✎';
-      edit.title = '修改显示名称'; edit.setAttribute('aria-label', `修改 ${label} 的显示名称`);
+      bindLabel(edit, () => {
+        edit.title = t('studioView.rename');
+        edit.setAttribute('aria-label', t('studioView.renameProject', { label }));
+      });
       edit.onclick = rename;
       row.append(button, edit); $('#project-list').append(row);
     } else $('#project-list').append(button);
@@ -1330,7 +1363,7 @@ async function chooseProject() {
     if (response.status === 404 && data.missing && base) {
       // The stored base is gone: forget it and fall back to the run directory.
       setProjectBase(''); base = '';
-      toast(data.error + '，已恢复默认基准文件夹');
+      toast(data.error + t('studioView.restored'));
       response = await fetch('./api/studio/projects'); data = await response.json();
     }
     if (generation !== projectListGeneration) return;

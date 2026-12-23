@@ -1,3 +1,4 @@
+import { t } from '../i18n.js';
 export const layerFields = [
   "visible",
   "opacity",
@@ -45,26 +46,26 @@ export function layerTree(layers, collapsed = new Set(), query = "") {
   });
 }
 export const layerTypes = {
-  paintlayer: "绘画层",
-  grouplayer: "组",
-  vectorlayer: "矢量层",
-  clonelayer: "克隆层",
-  filterlayer: "调整层",
-  filllayer: "填充层",
-  transparencymask: "透明蒙版",
-  filtermask: "滤镜蒙版",
-  transformmask: "变形蒙版",
-  selectionmask: "选区蒙版",
-  colorizemask: "着色蒙版",
+  get paintlayer() { return t('layerModel.paint'); },
+  get grouplayer() { return t('layerModel.group'); },
+  get vectorlayer() { return t('layerModel.vector'); },
+  get clonelayer() { return t('layerModel.clone'); },
+  get filterlayer() { return t('layerModel.filter'); },
+  get filllayer() { return t('layerModel.fill'); },
+  get transparencymask() { return t('layerModel.transparency'); },
+  get filtermask() { return t('layerModel.filterMask'); },
+  get transformmask() { return t('layerModel.transform'); },
+  get selectionmask() { return t('layerModel.selection'); },
+  get colorizemask() { return t('layerModel.colorize'); },
 };
 export const blends = {
-  normal: "正常",
-  add: "线性减淡（加）",
-  multiply: "正片叠底",
-  screen: "滤色",
-  overlay: "叠加",
-  darken: "变暗",
-  lighten: "变亮",
+  get normal() { return t('layerModel.normal'); },
+  get add() { return t('layerModel.add'); },
+  get multiply() { return t('layerModel.multiply'); },
+  get screen() { return t('layerModel.screen'); },
+  get overlay() { return t('controls.overlay'); },
+  get darken() { return t('layerModel.darken'); },
+  get lighten() { return t('layerModel.lighten'); },
 };
 
 export const normalizeLayerUuid = (value) =>

@@ -1,30 +1,31 @@
-import { t, tHtml } from './i18n.js';
+import { t, setText, translateElements } from './i18n.js';
 
 export function openCubismExport(task, name, notify) {
   const dialog = document.querySelector('#cubism-export-dialog');
-  dialog.innerHTML = `<div class="modal-heading"><div><h1 id="cubism-export-title">${tHtml('task.cubism')}</h1>
-    <p>${tHtml('modelExport.hint')}</p></div></div>
+  dialog.innerHTML = `<div class="modal-heading"><div><h1 id="cubism-export-title" data-i18n="task.cubism"></h1>
+    <p data-i18n="modelExport.hint"></p></div></div>
     <form method="dialog">
       <div class="cubism-export-fields">
-        <label class="field-label">${tHtml('modelExport.format')}
+        <label class="field-label"><b data-i18n="modelExport.format"></b>
           <select name="format" autofocus>
-            <option value="cmo3">${tHtml('modelExport.cmo3')}</option>
-            <option value="moc3">${tHtml('modelExport.moc3')}</option>
-            <option value="zipzi">${tHtml('modelExport.zipzi')}</option>
+            <option value="cmo3" data-i18n="modelExport.cmo3"></option>
+            <option value="moc3" data-i18n="modelExport.moc3"></option>
+            <option value="zipzi" data-i18n="modelExport.zipzi"></option>
           </select>
         </label>
-        <label class="field-label">${tHtml('modelExport.deformers')}
-          <select name="mode"><option value="hybrid">${tHtml('modelExport.hybrid')}</option><option value="bake">${tHtml('modelExport.bake')}</option><option value="fit">${tHtml('modelExport.fit')}</option></select>
+        <label class="field-label"><b data-i18n="modelExport.deformers"></b>
+          <select name="mode"><option value="hybrid" data-i18n="modelExport.hybrid"></option><option value="bake" data-i18n="modelExport.bake"></option><option value="fit" data-i18n="modelExport.fit"></option></select>
         </label>
-        <label><input type="checkbox" name="nativeRanges"> ${tHtml('modelExport.keepRanges')}</label>
+        <label><input type="checkbox" name="nativeRanges"> <b data-i18n="modelExport.keepRanges"></b></label>
         <p class="cubism-export-status" role="status"></p>
         <ul class="cubism-export-issues" hidden></ul>
       </div>
       <div class="modal-footer">
-        <button type="submit" value="cancel" class="button">${tHtml('modelExport.close')}</button>
-        <button type="button" data-check class="primary">${tHtml('modelExport.check')}</button>
+        <button type="submit" value="cancel" class="button" data-i18n="modelExport.close"></button>
+        <button type="button" data-check class="primary" data-i18n="modelExport.check"></button>
       </div>
     </form>`;
+  translateElements(dialog);
   const form = dialog.querySelector('form');
   const action = form.querySelector('[data-check]');
   const status = form.querySelector('[role=status]');
@@ -42,15 +43,15 @@ export function openCubismExport(task, name, notify) {
       return row;
     }));
     issues.hidden = !issues.childElementCount;
-    status.textContent = value.hasBlocker ? t('modelExport.blocked') : t('modelExport.ok');
-    action.textContent = value.hasBlocker ? t('modelExport.retry') : t('modelExport.download');
+    setText(status, value.hasBlocker ? 'modelExport.blocked' : 'modelExport.ok');
+    setText(action, value.hasBlocker ? 'modelExport.retry' : 'modelExport.download');
   }
 
   form.addEventListener('change', () => {
     report = undefined;
     issues.hidden = true;
-    status.textContent = '';
-    action.textContent = t('modelExport.check');
+    setText(status, null);
+    setText(action, 'modelExport.check');
   });
 
   action.onclick = async () => {
@@ -61,7 +62,7 @@ export function openCubismExport(task, name, notify) {
     if (nativeRanges.checked) query.set('keepNativeRanges', '1');
     const controls = [action, format, mode, nativeRanges];
     controls.forEach(control => { control.disabled = true; });
-    status.textContent = downloading ? t('modelExport.exporting') : t('modelExport.checking');
+    setText(status, downloading ? 'modelExport.exporting' : 'modelExport.checking');
     try {
       const urlPath = `./api/export/cmo3${downloading ? '' : '/inspect'}?${query}`;
       const response = await fetch(urlPath, { signal: controller.signal, cache: 'no-store' });
@@ -84,7 +85,7 @@ export function openCubismExport(task, name, notify) {
       if (shadows) notes.push(t('modelExport.shadows', { count: shadows }));
       notify(notes.join(' '));
     } catch (error) {
-      if (!controller.signal.aborted) status.textContent = error.message;
+      if (!controller.signal.aborted) setText(status, null, error.message);
     } finally {
       controls.forEach(control => { control.disabled = false; });
     }

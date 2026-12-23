@@ -1,3 +1,4 @@
+import { t } from '../i18n.js';
 import { readShadowTable } from './deformer/shadow-visibility.js';
 import { openDocument } from './document-loader.js';
 import { loadImage } from './renderer.js';
@@ -24,7 +25,7 @@ export async function readMaps(session, project, color, retryConflict) {
       const response = await artifactResponse(project.folder, entry);
       if (name === 'bindings') return readShadowTable(await response.json());
       const blob = await response.blob(), image = await imageFromBlob(blob);
-      if (image.width !== color.width || image.height !== color.height) throw Error('贴图与当前画稿尺寸必须完全一致');
+      if (image.width !== color.width || image.height !== color.height) throw Error(t('projectDocument.size'));
       return { blob, image };
     });
   }

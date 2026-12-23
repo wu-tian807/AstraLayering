@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 import { runInNewContext } from 'node:vm';
-import { tHtml } from '../i18n.js';
+import { t, tHtml } from '../i18n.js';
 import { modelSectionViews } from '../../.agents/skills/live2d-maker/shared/model-sections.ts';
 import { sectionIds } from '../../.agents/skills/live2d-maker/shared/workflow-graph.ts';
 import { displayStatus, sectionSteps, statusLabel, stepArtifacts, workflowSectionHasProducts, workflowView } from '../progress.js';
@@ -15,11 +15,12 @@ const lanes = source.match(/^const flowLanes = .*$/m)![0];
 const observed = source.slice(source.indexOf('function observedDisplayStatus('), source.indexOf('function rasterItems('));
 function render(statuses: string[], files: string[] = [], running = false, locked = false, sections?: unknown[], kritaInUse?: number) {
   return runInNewContext(lanes + '\n' + observed + renderer + '\nprojectPage();', {
+    document: { documentElement: { lang: 'zh-CN' } },
     visibleStage: (index: number) => index < statuses.length,
     stages: statuses.map((status, i) => ({ name: '管线 ' + i, id: i === 6 ? 'nine-axis' : 'section-' + i, status })),
     state: { name: 'case', stage: 0 }, data: { files, runnerAlive: running, lockHeld: locked, ...(sections ? { sections } : {}), kritaInUse },
     mergeStages, stepArtifacts: {}, available: () => [], pageHeading: () => '', runNotice: () => '',
-    esc: String, icon: () => '', displayStatus, statusLabel, tHtml,
+    esc: String, icon: () => '', displayStatus, statusLabel, t, tHtml,
     statusMark: (status: string) => `<i data-status="${status}"></i>`,
   }) as string;
 }
@@ -51,7 +52,7 @@ test('连线标签读取调度保存的 live 值，并区分显式范围和独�
   const component = source.slice(source.indexOf('function modelConnection('), source.indexOf('function connectFlow('));
   const stages = liveRoute.map(id => ({id, name: id}));
   const observe = (run: unknown, from?: string, to?: string) =>
-    runInNewContext(component + '\nmodelConnection(run,from,to);', { run, from, to, stages, liveRoute });
+    runInNewContext(component + '\nmodelConnection(run,from,to);', { t, run, from, to, stages, liveRoute });
   const live = { from: 'part-layering', to: 'default-motion', live: true };
   const whole = observe(live);
   for (let i = 1; i < liveRoute.length; i++) {
@@ -134,6 +135,7 @@ test('人物和衣服跳过的 review/repair 共用紧凑节点，明确为无�
   const node = source.slice(source.indexOf('function stepNode('), source.indexOf('function processArtifacts('));
   for (const index of [1, 3]) {
     const html = runInNewContext(node + `\nstepNode(${index}, step, true);`, {
+      tHtml,
       step: { id: 'repair-02', title: '第 2 轮修复', status: 'skipped' },
       observedDisplayStatus: () => 'done', icon: () => '', esc: String,
     });
@@ -145,7 +147,7 @@ test('蒙版与贴图的过程文件分别读取各自目录，排除已展示�
   const component = source.slice(source.indexOf('function processArtifacts('), source.indexOf('function flowCard('));
   const mask = sectionSteps[5][0], maps = sectionSteps[9][0];
   const render = (section: string, step: object, files: string[], known: typeof stepArtifacts[number]) => runInNewContext(component + '\nprocessArtifacts(0, step);', {
-    processFileList, artifact: String, stages: [{ id: section }], step, data: { files, sections: [{workspaces:{step01:'workspace/'+section+'/'+(section==='shadow'?'step01_mask':section==='normal-depth'?'step01_normal-depth':'step01')}}] }, stepArtifacts: [known],
+    tHtml, processFileList, artifact: String, stages: [{ id: section }], step, data: { files, sections: [{workspaces:{step01:'workspace/'+section+'/'+(section==='shadow'?'step01_mask':section==='normal-depth'?'step01_normal-depth':'step01')}}] }, stepArtifacts: [known],
     esc: String, artifacts: (items: { path: string; label: string }[]) => JSON.stringify(items),
   }) as string;
   const files = ['shadow/step01_mask/character-shadowed.kra', 'shadow/step01_mask/face-review.png',

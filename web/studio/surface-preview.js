@@ -1,3 +1,4 @@
+import { setText, t } from '../i18n.js';
 import { loadImage } from './renderer.js';
 const $ = s => document.querySelector(s);
 const canvas = (w,h) => { const c=document.createElement('canvas');c.width=w;c.height=h;return c; };
@@ -19,17 +20,17 @@ export class SurfacePreview {
     const id=$('#surface-part').value,p=this.poses.get(id);if(!p)return;
     for(const key of ['x','y','angle','depth','replace'])$('#surface-'+key).value=p[key];
     for(const key of ['visible','front'])$('#surface-'+key).checked=p[key];
-    const g=this.groups.get(id);$('#surface-stats').textContent=`${g.layers.length} 层 · 实测 ${Math.round(g.known/Math.max(1,g.total)*100)}% · 其余为补全或估计`;
+    const g=this.groups.get(id);setText($('#surface-stats'), 'surfacePreview.stats', { layers: g.layers.length, total: Math.round(g.known/Math.max(1,g.total)*100) });
   }
   async prepare({allowFlat=false}={}) {
     if(this.paused) return false;
     if(this.active) return true;
     if(this.fetchController) return false;
     const owner=this.source(),session=this.session();
-    if(!allowFlat&&(!owner?.normal||!owner?.depth)) return this.error('请先绑定当前工程的法线与深度');
-    if(!owner||!session?.session) return this.error('请等待原生图层就绪后准备');
+    if(!allowFlat&&(!owner?.normal||!owner?.depth)) return this.error(t('surfacePreview.maps'));
+    if(!owner||!session?.session) return this.error(t('surfacePreview.wait'));
     this.preparation = { owner, allowFlat };
-    const epoch=++this.epoch,controller=new AbortController();this.fetchController=controller;this.changed();$('#surface-prepare').disabled=true;$('#surface-status').textContent='正在读取部件与补全贴图…';
+    const epoch=++this.epoch,controller=new AbortController();this.fetchController=controller;this.changed();$('#surface-prepare').disabled=true;setText($('#surface-status'), 'surfacePreview.loading');
     try {
       const response=await fetch('./api/studio/layers/surfaces',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(session),signal:controller.signal}),packet=await response.json();
       if(!response.ok)throw Error(packet.error);
@@ -42,9 +43,9 @@ export class SurfacePreview {
       };
       let colorBlob = owner.color;
       if (session.hidden?.length) {
-        if (!packet.color) throw Error('部件快照缺少当前阴影合成图');
+        if (!packet.color) throw Error(t('surfacePreview.missing'));
         const color = await fetch(assetURL(packet.color), { signal:controller.signal });
-        if (!color.ok) throw Error('部件合成图读取失败');
+        if (!color.ok) throw Error(t('surfacePreview.failed'));
         colorBlob = await color.blob();
       }
       const [baseColor,normalImage,depthImage]=await Promise.all([colorBlob,owner.normal,owner.depth].map(b=>b?imageBlob(b):null));
@@ -54,8 +55,8 @@ export class SurfacePreview {
         const u=assetURL(l[kind]);
         const response=await fetch(u.href,{signal:controller.signal});if(!response.ok)throw Error(`${l.name}: ${await response.text()}`);
         const blob=await response.blob();let image;
-        try{image=await imageBlob(blob);}catch{throw Error(`部件 PNG 无法解码：${l.name} (${kind}, ${blob.size} B)`);}
-        if(image.width!==l.bounds.width||image.height!==l.bounds.height)throw Error(`部件 PNG 尺寸不匹配：${l.name} (${kind})`);
+        try{image=await imageBlob(blob);}catch{throw Error(t('surfacePreview.decode', { value: l.name, kind, size: blob.size }));}
+        if(image.width!==l.bounds.width||image.height!==l.bounds.height)throw Error(t('surfacePreview.size', { value: l.name, kind }));
         return pixels(image);
       };
       // Bound both network and decoder pressure, retaining every source texel
@@ -67,19 +68,19 @@ export class SurfacePreview {
           const [rgba,maskedRgba]=await Promise.all([read(l,'original'),read(l,'masked')]);
           for(let p=3;p<rgba.length;p+=4){rgba[p]=Math.round(rgba[p]*l.opacity/255);maskedRgba[p]=l.visible?Math.round(maskedRgba[p]*l.opacity/255):0;}
           layers[index]={...l,rgba,maskedRgba};completed++;
-          if(epoch===this.epoch)$('#surface-status').textContent=`正在读取部件 ${completed}/${layers.length}…`;
+          if(epoch===this.epoch)setText($('#surface-status'), 'surfacePreview.progress', { completed, layers: layers.length });
         }
       }));
       if(epoch!==this.epoch)return;
-      $('#surface-status').textContent='正在补全法线与深度…';
+      setText($('#surface-status'), 'surfacePreview.filling');
       // Validate the snapshot against Krita's native composite before using it.
       const composite=canvas(w,h),ctx=composite.getContext('2d',{willReadFrequently:true});
       for(const l of layers){const rgba=new Uint8ClampedArray(l.rgba);for(let p=3;p<rgba.length;p+=4)rgba[p]=l.maskedRgba[p];ctx.drawImage(raster(rgba,l.bounds.width,l.bounds.height),l.bounds.x,l.bounds.y);}
       const reference=pixels(baseColor),actual=pixels(composite);let rgbError=0,alphaError=0,visible=0;
       for(let p=0;p<reference.length;p+=4){alphaError=Math.max(alphaError,Math.abs(actual[p+3]-reference[p+3]));if(reference[p+3]>40){for(let c=0;c<3;c++)rgbError+=Math.abs(actual[p+c]-reference[p+c]);visible+=3;}}
-      if(alphaError>2||rgbError/Math.max(1,visible)>.5)throw Error('此工程的蒙版或合成无法逐层等价重建，保留原生预览；请先整理部件副本');
+      if(alphaError>2||rgbError/Math.max(1,visible)>.5)throw Error(t('surfacePreview.unsupported'));
       const worker=new Worker(new URL('./surface-worker.js',import.meta.url),{type:'module'});this.worker=worker;
-      const maps=await new Promise((resolve,reject)=>{const timer=setTimeout(()=>reject(Error('部件贴图准备超时')),120000);this.cancelWorker=()=>{clearTimeout(timer);reject(Error('部件准备已取消'));};const finish=(fn,value)=>{clearTimeout(timer);fn(value);};worker.onmessage=({data})=>data.error?finish(reject,Error(data.error)):finish(resolve,data.maps);worker.onerror=e=>finish(reject,Error(e.message));worker.postMessage({width:w,height:h,layers,normal:pixels(baseNormal),depth:pixels(baseDepth)});});
+      const maps=await new Promise((resolve,reject)=>{const timer=setTimeout(()=>reject(Error(t('surfacePreview.timeout'))),120000);this.cancelWorker=()=>{clearTimeout(timer);reject(Error(t('surfacePreview.cancelled')));};const finish=(fn,value)=>{clearTimeout(timer);fn(value);};worker.onmessage=({data})=>data.error?finish(reject,Error(data.error)):finish(resolve,data.maps);worker.onerror=e=>finish(reject,Error(e.message));worker.postMessage({width:w,height:h,layers,normal:pixels(baseNormal),depth:pixels(baseDepth)});});
       worker.terminate();this.worker=null;this.cancelWorker=null;if(epoch!==this.epoch)return;
       this.owner=owner;this.baseline={color:baseColor,normal:normalImage,depth:depthImage};this.size=[w,h];this.layers=layers;this.groups=new Map();this.poses.clear();
       const byId=new Map(maps.map(m=>[m.id,m]));
@@ -89,13 +90,14 @@ export class SurfacePreview {
         const x=Math.min(g.bounds.x,l.bounds.x),y=Math.min(g.bounds.y,l.bounds.y);g.bounds={x,y,width:Math.max(g.bounds.x+g.bounds.width,l.bounds.x+l.bounds.width)-x,height:Math.max(g.bounds.y+g.bounds.height,l.bounds.y+l.bounds.height)-y};
       }
       const options=[...this.groups.values()].map(g=>{const o=document.createElement('option');o.value=g.id;o.textContent=/^[a-f0-9]{8}-/.test(g.id)?g.layers[0].name:g.id;return o;});
-      $('#surface-part').replaceChildren(...options);$('#surface-replace').replaceChildren(new Option('原部件',''),...options.map(o=>o.cloneNode(true)));
-      $('#surface-controls').hidden=false;$('#surface-close').hidden=false;$('#surface-status').textContent='已准备 · 仅修改预览';this.active=true;this.sync();this.changed();this.update();
+      $('#surface-part').replaceChildren(...options);$('#surface-replace').replaceChildren(new Option(t('surfacePreview.original'),''),...options.map(o=>o.cloneNode(true)));
+      setText($('#surface-replace').options[0], 'surfacePreview.original');
+      $('#surface-controls').hidden=false;$('#surface-close').hidden=false;setText($('#surface-status'), 'surfacePreview.ready');this.active=true;this.sync();this.changed();this.update();
       return true;
     } catch(e){
       if(epoch===this.epoch){
         if(this.active) this.close();
-        $('#surface-status').textContent=e.message;
+        setText($('#surface-status'), null, e.message);
         this.error(e.message);
       }
     }
@@ -154,6 +156,6 @@ export class SurfacePreview {
     this.clear();
     if (restore) this.restore();
   }
-  clear(){this.epoch++;this.preparation=null;clearTimeout(this.timer);this.fetchController?.abort();this.fetchController=null;this.worker?.terminate();this.cancelWorker?.();this.worker=null;this.cancelWorker=null;this.active=false;this.poses.clear();this.layers=this.groups=this.baseline=this.owner=null;$('#surface-controls').hidden=true;$('#surface-close').hidden=true;$('#surface-prepare').disabled=false;$('#surface-status').textContent='依据原始图层叠加补全贴图';this.changed();}
+  clear(){this.epoch++;this.preparation=null;clearTimeout(this.timer);this.fetchController?.abort();this.fetchController=null;this.worker?.terminate();this.cancelWorker?.();this.worker=null;this.cancelWorker=null;this.active=false;this.poses.clear();this.layers=this.groups=this.baseline=this.owner=null;$('#surface-controls').hidden=true;$('#surface-close').hidden=true;$('#surface-prepare').disabled=false;setText($('#surface-status'), 'controls.complete');this.changed();}
   diagnostics(){return{active:!!this.active,parts:this.groups?[...this.groups.values()].map(g=>({id:g.id,layers:g.layers.map(l=>l.name),known:g.known,total:g.total})):[],poses:Object.fromEntries(this.poses)};}
 }

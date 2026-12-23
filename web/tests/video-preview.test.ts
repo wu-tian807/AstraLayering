@@ -171,7 +171,7 @@ test('Studio read errors include server details and preserve retry status for no
   const { url } = await startWorkbench(t, { defaultDir: root, settingsPath: join(root, 'settings.json') });
   const page = await openPage(t);
   if (!page) return;
-  await page.goto(url + '/styles.css');
+  await page.goto(url + '/');
   await page.route('**/studio-artifact?*', route => route.request().url().includes('version=old')
     ? route.fulfill({ status: 409, body: '<html>obsolete</html>' })
     : route.fulfill({ status: 400, json: { error: 'EMFILE: too many open files' } }));

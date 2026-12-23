@@ -1,3 +1,4 @@
+import { t } from '../i18n.js';
 // Versions belong to individual streams. A failed consumer can retry the same
 // delivery without reopening the document or invalidating successful consumers.
 export function revision(entry) {
@@ -9,7 +10,7 @@ export async function artifactResponse(folder, entry, signal) {
   if (!response.ok) {
     const body = await response.json().catch(() => null);
     const detail = typeof body?.error === 'string' ? body.error.trim() : '';
-    const message = `${entry.path}：读取失败 (${response.status})`;
+    const message = t('projectDiscovery.failed', { path: entry.path, status: response.status });
     throw Object.assign(Error(detail ? message + ' · ' + detail : message), { status: response.status });
   }
   return response;

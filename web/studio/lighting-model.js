@@ -1,3 +1,4 @@
+import { t } from '../i18n.js';
 // Shared, renderer-independent contracts for recipes and geometry.
 export const rendererVersion = "mtoon-3.5.5-three-0.180.0-v3";
 export const defaults = Object.freeze({
@@ -37,9 +38,9 @@ export const ranges = Object.freeze({
   rim: [0, 0.2],
 });
 export const presets = Object.freeze({
-  anime: { label: "动画", values: { ...defaults } },
+  anime: { get label() { return t('lightingModel.anime'); }, values: { ...defaults } },
   soft: {
-    label: "柔和",
+    get label() { return t('lightingModel.soft'); },
     values: {
       ...defaults,
       toony: 0.55,
@@ -49,7 +50,7 @@ export const presets = Object.freeze({
     },
   },
   dramatic: {
-    label: "戏剧侧光",
+    get label() { return t('lightingModel.dramatic'); },
     values: {
       ...defaults,
       lightX: 2.8,
@@ -62,7 +63,7 @@ export const presets = Object.freeze({
     },
   },
   rightSoft: {
-    label: "右侧柔光",
+    get label() { return t('lightingModel.right'); },
     values: {
       ...defaults,
       lightX: 2.8,
@@ -77,7 +78,7 @@ export const presets = Object.freeze({
     },
   },
   maskSoft: {
-    label: "蒙版柔光",
+    get label() { return t('lightingModel.mask'); },
     values: {
       ...defaults,
       lightX: 2.8, lightY: 0.5, lightZ: 1,
@@ -87,7 +88,7 @@ export const presets = Object.freeze({
     },
   },
   leftSoft: {
-    label: "左侧柔光",
+    get label() { return t('lightingModel.left'); },
     values: {
       ...defaults,
       lightX: -2.8, lightY: 0.5, lightZ: 1.2,
@@ -96,7 +97,7 @@ export const presets = Object.freeze({
     },
   },
   warm: {
-    label: "暖色夕照",
+    get label() { return t('lightingModel.warm'); },
     values: {
       ...defaults,
       lightX: -2.8, lightY: 1.1, lightZ: 0.7,
@@ -106,7 +107,7 @@ export const presets = Object.freeze({
     },
   },
   cool: {
-    label: "冷色月光",
+    get label() { return t('lightingModel.cool'); },
     values: {
       ...defaults,
       lightX: 2.3, lightY: 1.6, lightZ: 0.8,
@@ -116,7 +117,7 @@ export const presets = Object.freeze({
     },
   },
   topSoft: {
-    label: "顶部柔光",
+    get label() { return t('lightingModel.top'); },
     values: {
       ...defaults,
       lightX: 0.4, lightY: 2.8, lightZ: 1.4,
@@ -127,9 +128,9 @@ export const presets = Object.freeze({
 });
 export function validateSettings(value) {
   if (!value || typeof value !== "object" || Array.isArray(value))
-    throw new Error("光照参数必须是对象");
+    throw new Error(t('lightingModel.object'));
   for (const key of Object.keys(value))
-    if (!Object.hasOwn(defaults, key)) throw new Error(`未知的光照参数 ${key}`);
+    if (!Object.hasOwn(defaults, key)) throw new Error(t('lightingModel.unknown', { value: key }));
   const result = { ...defaults };
   for (const [key, range] of Object.entries(ranges))
     if (value[key] !== undefined) {
@@ -139,20 +140,20 @@ export function validateSettings(value) {
         value[key] < range[0] ||
         value[key] > range[1]
       )
-        throw new Error(`无效的光照参数 ${key}`);
+        throw new Error(t('lightingModel.invalid', { value: key }));
       result[key] = value[key];
     }
   if (![-1, 1].includes(result.normalY))
-    throw new Error("法线 Y 方向必须是 +1 或 -1");
+    throw new Error(t('lightingModel.normal'));
   for (const key of ["shade", "background", "lightColor"])
     if (value[key] !== undefined) {
       if (!/^#[0-9a-f]{6}$/i.test(value[key]))
-        throw new Error(`无效颜色 ${key}`);
+        throw new Error(t('lightingModel.color', { value: key }));
       result[key] = value[key];
     }
   if (value.shadow !== undefined) {
     if (typeof value.shadow !== "boolean")
-      throw new Error("阴影开关必须为布尔值");
+      throw new Error(t('lightingModel.shadow'));
     result.shadow = value.shadow;
   }
   return result;

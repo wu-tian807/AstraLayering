@@ -1,3 +1,4 @@
+import { t as translate, tHtml } from '../i18n.js';
 import assert from 'node:assert/strict';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -100,6 +101,7 @@ test('Body flow card lists the real steps and links its separate live preview to
   const source = await readFile(new URL('../app.js', import.meta.url), 'utf8');
   const thumbnail = source.slice(source.indexOf('function rigThumbnail('), source.indexOf('function flowCard('));
   const html = runInNewContext(thumbnail + '\nrigThumbnail(7);', {
+    t: translate, tHtml,
     rigPanels: { 7: { name: 'body', preview: { folder: '/runs/case', available: true } } }, stages: { 7: {name:'身体九轴'} }, data: { directory: '/runs/case' }, state: { name: 'case' },
     sectionSteps, URLSearchParams, icon: () => '', esc: String, statusMark: String, statusLabel,
     flowStepList(steps: typeof sectionSteps[7], options: { index: number }) {

@@ -29,8 +29,10 @@ body:has(#language-menu:popover-open) .language-picker {
   border-radius: 11px;
   box-shadow: 0 6px 24px #10182824, 0 2px 6px #1018280a;
 }
-@supports (top: anchor(bottom)) {
+@supports (anchor-name: --language-picker) and (top: anchor(bottom)) {
+  .language-picker { anchor-name: --language-picker; }
   #language-menu {
+    position-anchor: --language-picker;
     top: calc(anchor(bottom) + 6px);
     right: anchor(right);
   }
