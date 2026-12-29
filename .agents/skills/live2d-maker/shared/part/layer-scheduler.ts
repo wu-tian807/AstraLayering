@@ -9,7 +9,8 @@ import { readStep } from '../step-chain.ts';
 import { runSection } from '../step-section.ts';
 import { partFiles, layerItem, partSteps, stepNumber } from '../step-paths.js';
 import { taskRootOf, toTaskPath } from '../task-paths.ts';
-import { stepDraft } from '../../workflow/executions.ts';
+import { stepDraft, steps } from '../../workflow/executions.ts';
+import { readRun } from '../../workflow/state.ts';
 import { createStepLoop, includesStep, type StepRange } from '../step-range.ts';
 import { partPath, publishSvg, readSvg } from './artifact-facts.ts';
 import { publishDepthPreview } from './depth-preview.ts';
@@ -20,6 +21,7 @@ import { mergePartSvgs } from './merge-svg.ts';
 import { planPartOcclusion } from './occlusion-agent.ts';
 import { occlusionPath, occlusionSourceHash, restoreOcclusionPlan, validateOcclusionPlan } from './occlusion-plan.ts';
 import { readInitialGroups, reconcileLayer } from './part-steps.ts';
+import { reuseLayer } from './recovery.ts';
 import { drawSessionScope, openRoleSession, type PartRoleSession } from './role-session.ts';
 import { drawSvgLayer, groupSvgLayer, type PendingOutline } from './svg-layer-agents.ts';
 
@@ -95,7 +97,7 @@ export async function runSvgLayering(input: LayerInput, agents: Pick<AgentDispat
       finally { await role.close(); }
     });
   }
-  const store = await GroupStore.open(directory);
+  let store = await GroupStore.open(directory);
   const pending = (): LayeringResult => ({
     status: 'pending', stoppedAt, statePath: directory, groupsPath: store.path,
     groups: store.snapshot().groups, ...(preview && { output: preview }),
@@ -137,13 +139,24 @@ export async function runSvgLayering(input: LayerInput, agents: Pick<AgentDispat
     const nextLayer = (complete || loop.enter(depth).canLoop) && depth + 1 < limit;
     const shapes = layer.map(({ group }) => svg(group.id));
     const sources = [...new Set(scoped.flatMap(({ parent }) => parent ? [svg(parent.id)] : []))];
-    const state = (id: string) => readStep(join(directory, id, layerItem(depth))).then(info => info.status);
+    const state = async (id: string) => {
+      const status = (await readStep(join(directory, id, layerItem(depth)))).status;
+      // A replacement can consist entirely of reused siblings. Finish its
+      // delivery even when no agent is needed, without starting absent steps.
+      if (complete && status === 'absent') {
+        const run = steps.getStore()?.run ?? await readRun(root);
+        const key = [input.profile.id, id, layerItem(depth)].join('/');
+        if (run?.executions?.[key]) return 'pending';
+      }
+      return status;
+    };
     const outline = await state(partSteps.outline);
     if (mayDraw && outline === 'completed') {
       for (const { group } of scoped) await reconcileLayer(directory, group.id, canvas);
     }
-    if (mayDraw && (!complete || outline === 'running')) {
+    if (mayDraw && (!complete || outline === 'running' || outline === 'pending')) {
       const done = await stage(partSteps.outline, [image, files.groups, ...sources], [files.groups, ...shapes], async () => {
+        await reuseLayer(store, depth);
         const waiting: PendingOutline[] = [];
         for (const entry of scoped) {
           const { status, complete } = await reconcileLayer(directory, entry.group.id, canvas);
@@ -152,7 +165,7 @@ export async function runSvgLayering(input: LayerInput, agents: Pick<AgentDispat
         if (waiting.length) {
           const rootOf = (id: string) => id.split('/')[0];
           const totalRoots = new Set(layer.map(entry => rootOf(entry.group.id))).size;
-          const parents = Map.groupBy(layer, entry => entry.parent?.id);
+          const parents = Map.groupBy(layerAt(depth), entry => entry.parent?.id);
           const byRoot = Map.groupBy(waiting, item => depth ? rootOf(item.entry.group.id) : '');
           await drawRoots(byRoot, agentConcurrency, async (rootId, rootWaiting) => {
             signal?.throwIfAborted();
@@ -171,9 +184,10 @@ export async function runSvgLayering(input: LayerInput, agents: Pick<AgentDispat
       }, depth, layer.map(({ group }) => files.parts + '/' + group.id + '.png'));
       if (!done && !selected) break;
     }
-    if (complete && await state(partSteps.children) !== 'running') continue;
+    if (complete && !['running', 'pending'].includes(await state(partSteps.children))) continue;
     if (!mayGroup) break;
     const done = await stage(partSteps.children, [image, files.groups, ...scoped.map(({ group }) => svg(group.id))], [files.groups], async () => {
+      if (await reuseLayer(store, depth)) store = await GroupStore.open(directory);
       const split = layerAt(depth).filter(({ group }) => inScope(group.id) && group.steps.children.status !== 'completed');
       if (split.length) {
         const role = await openRoleSession(agents, 'groups');

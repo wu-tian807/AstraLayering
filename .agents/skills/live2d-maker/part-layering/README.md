@@ -53,12 +53,16 @@ preparation 完成后，总控同时推进人物线（本管线逐层制作 → 
 | 步骤 | 产物 |
 | --- | --- |
 | `step08_initial` 首次分组 | `groups.json` |
-| `step09_outline` 轮廓与补形 | `parts/character/<id>.svg` 和按需复用的 `.png` |
+| `step09_outline` 轮廓与补形 | `parts/character/<id>.svg`、按需复用的 `.png` 和 `groups.json` 中的部件说明 |
 | `step12_children` 直属拆分 | 原地更新 `groups.json` |
 | `step13_merge` 合并 | `preview.svg` |
 | `step14_occlusion` 深度 | `occlusion.json`、`occlusion.svg` |
 
 每层的执行记录按 `depthNN` 区分，工作单元记录批次和成员。分件使用各自的逻辑 ID，工作区按顺序分配编号，并行结果进入同一任务根目录。
+
+已交付的层可以按部件重试。例如 `--retry --section part-layering --step step09_outline/hair` 会重画头发并重做依赖它的拆分和子件。改用 `step12_children/hair` 会保留头发本身的轮廓，只从拆分开始重做。指定 `step09_outline/depth01` 则重做整层。衣服分件同理。
+
+重试已完成的部件时，`restore:` 提交把共享的 `groups.json` 原样还原到这一步开工时的版本。其他分支的轮廓仍在，树中较晚登记的子件会暂时不可见。重新执行时，各层从上一次交付提交中读回保留分支的说明和直属拆分，包含不再细分的决定。只有需要重做的成员会交给 Agent。之后仍能重试其他已交付成员，继续和恢复会话只认当前派发的工作。
 
 人物、衣服与其他同时执行的管线共用总调度的 `--jobs` 名额。设为 `1` 时串行绘制。一个根组失败后，停止派发新的根组，等已启动的根组收尾后报告失败，保留已提交的节点。全部轮廓完成后才开始本层直属拆分。
 

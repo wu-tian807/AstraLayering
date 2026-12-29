@@ -5,6 +5,7 @@ import { dirname, join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { managedTask, stubHistoryReader } from '../../shared/tests/managed-task.ts';
 import { acquireTaskLock } from '../state.ts';
+import { steps } from '../executions.ts';
 import { applyStepAction, applyTaskAction, listSteps, validStepId } from '../step-actions.ts';
 
 async function fixture(t: TestContext) {
@@ -102,6 +103,59 @@ for (const complete of [true, false]) {
     assert.equal(await text(join(f.task, files[1])), files[1]);
   });
 }
+
+test('同批轮廓两次中断后，只可继续本轮成员，仍可单独重试先前提交的草稿', async t => {
+  const f = await fixture(t), section = 'part-layering', key = section + '/step09_outline/depth01';
+  const a = 'parts/character/a.svg', b = 'parts/character/b.svg';
+  const draw = (targets: string[]) => f.manager.agent(key, 'draw', [a, b], false, 'draw', targets);
+  const stop = async () => {
+    const { executionId } = await f.manager.execution(key);
+    await f.manager.run(() => steps.getStore()!({ kind: 'stop', executionId, state: 'interrupted' }));
+  };
+  const before = await f.manager.history.head();
+  await draw(['a', 'b']);
+  await put(join(f.task, a), 'submitted');
+  await stop();
+  await f.act(section, 'step09_outline/depth01', 'continue');
+  await draw(['b']);
+  await put(join(f.task, a), 'manual');
+  await stop();
+  const request = (await f.manager.execution(key)).units[0].requestId;
+  for (const action of ['continue', 'resume']) await assert.rejects(f.act(section, 'step09_outline/a', action), /尚未派发/);
+  await assert.rejects(f.act(section, 'step09_outline/a', 'retry'), /手工修改/);
+  assert.equal(await text(join(f.task, a)), 'manual');
+  await put(join(f.task, a), 'submitted');
+  await f.act(section, 'step09_outline/a', 'retry');
+  await gone(join(f.task, a));
+  assert.equal((await f.manager.execution(key)).units[0].requestId, request);
+  assert.equal(await f.manager.history.head(), before);
+});
+
+test('衣服分件追加重试不重复提交还原，交付时撤下被替换的可选 PNG', async t => {
+  const f = await fixture(t), section = 'clothing-part-layering', key = section + '/step09_outline/depth01';
+  const groups = 'clothing-groups.json', a = 'parts/clothing/a.svg', b = 'parts/clothing/b.svg', png = 'parts/clothing/b.png';
+  await put(join(f.task, groups), 'initial');
+  await f.manager.seed(section, [groups], 'step08_initial');
+  for (const file of [a, b, png]) await put(join(f.task, file), 'first');
+  await f.manager.agent(key, 'draw', [groups, a, b, png], true, 'draw', ['a', 'b']);
+  await f.act(section, 'step09_outline/a', 'retry');
+  const restored = await f.manager.history.head();
+  assert.equal(await text(join(f.task, b)), 'first');
+  await put(join(f.task, b), 'manual');
+  await assert.rejects(f.act(section, 'step09_outline/b', 'retry'), /手工修改/);
+  await put(join(f.task, b), 'first');
+  await f.act(section, 'step09_outline/b', 'retry');
+  assert.equal(await f.manager.history.head(), restored);
+  for (const file of [a, b, png]) await gone(join(f.task, file));
+  const next = await managedTask(f.task);
+  assert.deepEqual((await next.execution(key)).units.map(unit => unit.targets), [['a', 'b']]);
+  for (const file of [a, b]) await put(join(f.task, file), 'second');
+  await next.agent(key, 'second', [groups, a, b], true, 'draw', ['a', 'b']);
+  assert.equal((await next.history.tree(await next.history.head(), [png])).size, 0);
+  assert.deepEqual((await next.execution(key)).outputs, [groups, a, b]);
+  await f.act(section, 'step09_outline/depth01', 'retry');
+  for (const file of [a, b, png]) await gone(join(f.task, file));
+});
 
 test('锁和非法操作不能改写已登记的执行', async t => {
   const f = await fixture(t);

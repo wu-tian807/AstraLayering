@@ -5,6 +5,7 @@ import { basename, dirname, join } from 'node:path';
 import type { ChildProcess } from 'node:child_process';
 import { AgentIndex, type Allocation, type Assignment } from '../shared/agents/assignments.ts';
 import { atomicJson } from '../shared/atomic-json.ts';
+import { dispatchOutlines, outlineDelivery, resumeOutlines, stoppedOutlines } from '../shared/part/outline-files.ts';
 import { runLayout, workspaceKey } from '../shared/run-layout.ts';
 import type { TaskRun } from './state.ts';
 import type { FileVersions, TaskHistory } from './task-history.ts';
@@ -124,7 +125,7 @@ export async function coordinator(root: string, history: TaskHistory, run: TaskR
         if (prior.dir !== action.dir && prior.state !== 'completed') throw new Error('在途执行所属步骤已改变');
         if (prior.state === 'interrupted') {
           prior.state = 'running';
-          delete prior.drafts;
+          resumeOutlines(prior);
           await write(prior);
         }
         if (prior.state !== 'completed' && prior.state !== 'running') throw new Error('步骤已停止，请显式继续、恢复或重试');
@@ -145,10 +146,11 @@ export async function coordinator(root: string, history: TaskHistory, run: TaskR
       if (execution.state !== 'saving') {
         if (execution.state !== 'running' || execution.units.some(unit => !['completed', 'skipped'].includes(unit.state)))
           throw new Error('仍有待处理的工作，不能提交');
+        const files = await outlineDelivery(execution, action.files, history);
         execution.outputs = action.files;
         if (action.optional?.length) execution.optional = action.optional;
         execution.state = 'saving';
-        execution.delivery = { files: action.files, summary: action.summary };
+        execution.delivery = { files, summary: action.summary };
         await write(execution);
       }
       await publish(execution);
@@ -170,17 +172,18 @@ export async function coordinator(root: string, history: TaskHistory, run: TaskR
       execution.outputs = [...new Set([...(execution.outputs ?? []), ...(action.files ?? [])])];
       if (action.kind === 'stop') {
         execution.state = action.state;
-        execution.drafts = await history.versions(execution.outputs);
+        execution.drafts = await stoppedOutlines(execution, await history.versions(execution.outputs), history);
       }
     } else {
       const unit = action.unit;
-      const previous = execution.units.findIndex(item => item.id === unit.id);
       if (unit.assignment) {
         const owner = index.assignment(unit.assignment);
         if (!owner || owner.executionId !== id || index.current(owner) !== owner)
           throw new Error('进度所指的会话分配已失效');
       }
       if (!unit.id || unit.requestId && !unit.assignment) throw new Error('缺少工作标识或请求归属');
+      await dispatchOutlines(execution, unit, history);
+      const previous = execution.units.findIndex(item => item.id === unit.id);
       if (previous < 0) execution.units.push(unit);
       else execution.units[previous] = unit;
       if (unit.state === 'failed' || unit.state === 'blocked') execution.state = unit.state;
