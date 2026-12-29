@@ -4,7 +4,10 @@ import { createHash } from 'node:crypto';
 import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
 import { spawnSync } from 'node:child_process';
+import { crc32, inflateRawSync } from 'node:zlib';
 import { readRig } from '../.agents/skills/live2d-maker/shared/tools/rig-context.ts';
+import { kraLayers } from '../.agents/skills/live2d-maker/shared/kra-catalog.ts';
+import { parseXml } from '../.agents/skills/live2d-maker/shared/xml.ts';
 import { selectedLayers } from '../.agents/skills/live2d-maker/shared/tools/rig-preview.ts';
 import { readShadowBindings } from '../.agents/skills/live2d-maker/shared/deformer/materials.ts';
 import { createShadowVisibility } from '../.agents/skills/live2d-maker/shared/deformer/shadow-visibility.js';
@@ -31,7 +34,7 @@ const refs = json(names[0]).FileReferences, moc = files[folder + refs.Moc];
 const textures = await Promise.all(refs.Textures.map(file =>
   sharp(files[folder + file]).ensureAlpha().extractChannel(3).raw().toBuffer({ resolveWithObject: true })));
 const vts = json(prefix + '.vtube.json'), physics = refs.Physics && json(folder + refs.Physics);
-const { snapshot } = await readRig({ taskRoot, stepDir: taskRoot, krita });
+const { kraPath, kraHash, snapshot } = await readRig({ taskRoot, stepDir: taskRoot, krita });
 const shadows = await readShadowBindings(taskRoot, taskRoot);
 const selected = new Set(selectedLayers(snapshot, undefined, undefined, shadows));
 const project = createShadowVisibility(snapshot.layers, shadows);
@@ -203,6 +206,170 @@ function restTriangle(x, y, { positions: p, indices }) {
     if (Math.min(1-v-w,v,w) >= -1e-5) return { a, b, c, u: 1-v-w, v, w };
   }
 }
+function decompressLzf(input, expectedLen) {
+  const out = new Uint8Array(expectedLen);
+  let ip = 0, op = 0;
+  while (ip < input.length) {
+    const ctrl = input[ip++];
+    if (ctrl < 32) {
+      const len = ctrl + 1;
+      if (ip + len > input.length || op + len > expectedLen) return null;
+      for (let i = 0; i < len; i++) out[op++] = input[ip++];
+    } else {
+      let len = ctrl >> 5;
+      let ref = op - ((ctrl & 0x1f) << 8) - 1;
+      if (len === 7) {
+        if (ip >= input.length) return null;
+        len += input[ip++];
+      }
+      if (ip >= input.length) return null;
+      ref -= input[ip++];
+      len += 2;
+      if (ref < 0 || op + len > expectedLen) return null;
+      for (let i = 0; i < len; i++) out[op++] = out[ref++];
+    }
+  }
+  return op === expectedLen ? out : null;
+}
+
+function openVerifiedZip(buf) {
+  let eocd = -1;
+  const min = Math.max(0, buf.length - 65557);
+  for (let i = buf.length - 22; i >= min; i--) {
+    if (buf.readUInt32LE(i) === 0x06054b50 && i + 22 + buf.readUInt16LE(i + 20) === buf.length) {
+      eocd = i;
+      break;
+    }
+  }
+  if (eocd < 0) return null;
+  const total = buf.readUInt16LE(eocd + 10);
+  const cdSize = buf.readUInt32LE(eocd + 12);
+  const cdOff = buf.readUInt32LE(eocd + 16);
+  if (buf.readUInt16LE(eocd + 4) !== 0 || buf.readUInt16LE(eocd + 6) !== 0 || buf.readUInt16LE(eocd + 8) !== total) return null;
+  if (total === 0xffff || cdSize === 0xffffffff || cdOff === 0xffffffff || cdOff + cdSize > eocd) return null;
+  const entries = new Map(), duplicates = new Set();
+  let pos = cdOff;
+  for (let i = 0; i < total; i++) {
+    if (pos + 46 > cdOff + cdSize || buf.readUInt32LE(pos) !== 0x02014b50) return null;
+    const flags = buf.readUInt16LE(pos + 8);
+    const method = buf.readUInt16LE(pos + 10);
+    const crc = buf.readUInt32LE(pos + 16);
+    const compSize = buf.readUInt32LE(pos + 20);
+    const uncompSize = buf.readUInt32LE(pos + 24);
+    const nameLen = buf.readUInt16LE(pos + 28);
+    const extraLen = buf.readUInt16LE(pos + 30);
+    const commentLen = buf.readUInt16LE(pos + 32);
+    const localOff = buf.readUInt32LE(pos + 42);
+    if (compSize === 0xffffffff || uncompSize === 0xffffffff || localOff === 0xffffffff) return null;
+    if (pos + 46 + nameLen + extraLen + commentLen > cdOff + cdSize) return null;
+    const name = buf.subarray(pos + 46, pos + 46 + nameLen).toString('utf8').replaceAll('\\', '/');
+    if (entries.has(name)) duplicates.add(name);
+    else entries.set(name, { flags, method, crc, compSize, uncompSize, localOff });
+    pos += 46 + nameLen + extraLen + commentLen;
+  }
+  if (pos !== cdOff + cdSize) return null;
+  return {
+    read(name, maxBytes = 64 * 1024 * 1024) {
+      if (duplicates.has(name)) return null;
+      const e = entries.get(name);
+      if (!e || (e.flags & 1) || e.uncompSize > maxBytes || e.localOff + 30 > cdOff) return null;
+      if (buf.readUInt32LE(e.localOff) !== 0x04034b50 ||
+        buf.readUInt16LE(e.localOff + 6) !== e.flags ||
+        buf.readUInt16LE(e.localOff + 8) !== e.method) return null;
+      if (!(e.flags & 8) && (
+        buf.readUInt32LE(e.localOff + 14) !== e.crc ||
+        buf.readUInt32LE(e.localOff + 18) !== e.compSize ||
+        buf.readUInt32LE(e.localOff + 22) !== e.uncompSize)) return null;
+      const lName = buf.readUInt16LE(e.localOff + 26);
+      const lExtra = buf.readUInt16LE(e.localOff + 28);
+      const start = e.localOff + 30 + lName + lExtra;
+      if (start + e.compSize > cdOff) return null;
+      const localName = buf.subarray(e.localOff + 30, e.localOff + 30 + lName).toString('utf8').replaceAll('\\', '/');
+      if (localName !== name) return null;
+      const raw = buf.subarray(start, start + e.compSize);
+      let data;
+      try {
+        data = e.method === 0 ? raw : e.method === 8 ? inflateRawSync(raw, { maxOutputLength: maxBytes }) : null;
+      } catch {
+        return null;
+      }
+      if (!data || data.length !== e.uncompSize || crc32(data) !== e.crc) return null;
+      return data;
+    },
+  };
+}
+
+function isKraTileDataEmpty(buf) {
+  let pos = 0;
+  const readLine = () => {
+    const nl = buf.indexOf(10, pos);
+    if (nl < 0) return null;
+    const end = nl > pos && buf[nl - 1] === 13 ? nl - 1 : nl;
+    const line = Buffer.from(buf.subarray(pos, end)).toString('utf8');
+    pos = nl + 1;
+    return line;
+  };
+  if (readLine() !== 'VERSION 2') return false;
+  if (readLine() !== 'TILEWIDTH 64' || readLine() !== 'TILEHEIGHT 64' || readLine() !== 'PIXELSIZE 4') return false;
+  const count = Number(readLine()?.match(/^DATA (\d+)$/)?.[1]);
+  if (!Number.isSafeInteger(count) || count < 0) return false;
+  const pixels = 64 * 64, expectedLen = pixels * 4;
+  for (let i = 0; i < count; i++) {
+    const tileHeader = readLine()?.match(/^-?\d+,-?\d+,LZF,(\d+)$/);
+    if (!tileHeader) return false;
+    const size = Number(tileHeader[1]);
+    if (size < 1 || pos + size > buf.length) return false;
+    const payload = buf.subarray(pos, pos + size);
+    pos += size;
+    if (payload[0] === 0) {
+      if (payload.length - 1 !== expectedLen) return false;
+      for (let p = 0; p < pixels; p++) if (payload[1 + p * 4 + 3]) return false;
+    } else if (payload[0] === 1) {
+      const tile = decompressLzf(payload.subarray(1), expectedLen);
+      if (!tile) return false;
+      const alphaOffset = 3 * pixels;
+      for (let p = 0; p < pixels; p++) if (tile[alphaOffset + p]) return false;
+    } else return false;
+  }
+  return pos === buf.length;
+}
+
+// Inspect the authoritative saved KRA directly instead of trusting derived texture
+// caches or sidecars. Fail closed (non-empty) on any missing, unsupported, or corrupt entry.
+function findEmptyKraPaintLayers(sourceKraPath, expectedHash, layerUuids) {
+  const empty = new Set();
+  if (!layerUuids.length) return empty;
+  const kraBytes = readFileSync(sourceKraPath);
+  if (createHash('sha256').update(kraBytes).digest('hex') !== expectedHash) {
+    throw Error('KRA changed while auditing omitted layers');
+  }
+  const archive = openVerifiedZip(kraBytes);
+  const maindoc = archive?.read('maindoc.xml', 4_000_000);
+  if (!maindoc) return empty;
+  const xml = maindoc.toString('utf8');
+  const dom = parseXml(xml);
+  const docName = dom.getElementsByTagName('IMAGE')[0]?.getAttribute('name');
+  if (!docName) return empty;
+  const layerPrefix = `${docName}/layers/`;
+  const catalog = kraLayers(xml, dom);
+  const maskedParents = new Set();
+  for (const meta of catalog.values()) {
+    if (meta.parent && meta.visible !== '0' && meta.nodetype?.endsWith('mask') && meta.nodetype !== 'selectionmask') {
+      maskedParents.add(meta.parent);
+    }
+  }
+  for (const layerUuid of layerUuids) {
+    const meta = catalog.get(layerUuid);
+    if (!meta || meta.nodetype !== 'paintlayer' || meta.colorspacename !== 'RGBA' || meta.keyframes) continue;
+    if (maskedParents.has(layerUuid) || !meta.filename || /[\\/]/.test(meta.filename)) continue;
+    const defaultPixel = archive.read(`${layerPrefix}${meta.filename}.defaultpixel`, 16);
+    if (!defaultPixel || defaultPixel.length !== 4 || defaultPixel[3] !== 0) continue;
+    const tileData = archive.read(`${layerPrefix}${meta.filename}`);
+    if (tileData && isKraTileDataEmpty(tileData)) empty.add(layerUuid);
+  }
+  return empty;
+}
+
 const omitted = new Set();
 let md, table;
 function setup(metadata, frame, buf) {
@@ -218,8 +385,14 @@ function setup(metadata, frame, buf) {
   const meshes = new Set(md.drawables.map(d => d.id));
   const used = new Set(md.drawables.flatMap(d => d.masks));
   for (const id of used) if (!meshes.has(id)) issue('missing mask', id);
-  for (const id of frame.meshes.keys()) if (!meshes.has(art(id))) omitted.add(id);
-  report.omitted = Array.from(omitted, id => ({id, name: layers.get(art(id))?.name}));
+  const missingUuids = [...frame.meshes.keys()].filter(layerUuid => !meshes.has(art(layerUuid)));
+  const emptyPaintLayers = findEmptyKraPaintLayers(kraPath, kraHash, missingUuids);
+  for (const layerUuid of missingUuids) if (!emptyPaintLayers.has(layerUuid)) omitted.add(layerUuid);
+  report.omitted = missingUuids.map(layerUuid => ({
+    id: layerUuid,
+    name: layers.get(art(layerUuid))?.name,
+    ...(emptyPaintLayers.has(layerUuid) ? { empty: true } : {}),
+  }));
   report.clipped = md.drawables.filter(d => d.masks.length).length;
   report.maskSources = used.size;
   const signature = d => d.textureId + '/' + JSON.stringify(d.uvs);
