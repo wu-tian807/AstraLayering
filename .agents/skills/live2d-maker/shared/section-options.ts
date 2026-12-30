@@ -18,6 +18,7 @@ export function parseSectionArguments(args: string[]) {
     'from-step': { type: 'string' }, 'to-step': { type: 'string' }, 'max-recursive-counts': { type: 'string' },
     jobs: { type: 'string', short: 'j' }, agents: { type: 'string', short: 'a' },
     'dry-run': { type: 'boolean' }, 'check-krita': { type: 'boolean' },
+    redraw: { type: 'string', multiple: true },
     step: { type: 'string' }, continue: { type: 'boolean' }, resume: { type: 'boolean' }, retry: { type: 'boolean' },
     help: { type: 'boolean', short: 'h' },
   } });
@@ -38,6 +39,11 @@ export function parseSectionArguments(args: string[]) {
     throw new Error('--step 不能与 --from-step 或 --to-step 同用');
   }
   const actions = (['continue', 'resume', 'retry'] as const).filter(action => values[action]);
+  if (values.redraw && (actions.length || values.step !== undefined || fromStep !== undefined ||
+      toStep !== undefined || limit !== undefined || values.image !== undefined || values.standard ||
+      values['no-standard'] || values['dry-run'] || values['check-krita'])) {
+    throw new Error('--redraw 独立绘制指定部件，不能与步骤选择、恢复操作、参考准备或检查选项同用。');
+  }
   if (actions.length > 1) throw new Error('--continue、--resume、--retry 只能选一个');
   if (actions.length && values['dry-run']) throw new Error('恢复操作不能与 --dry-run 一起使用');
   if (actions.length && (fromStep !== undefined || toStep !== undefined || limit !== undefined)) {

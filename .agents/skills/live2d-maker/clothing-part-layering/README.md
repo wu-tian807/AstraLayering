@@ -17,6 +17,12 @@ pnpm clothing-part-layering --name my-character --knowledge /绝对路径/knowle
 pnpm section clothing-part-layering --name my-character --knowledge /绝对路径/knowledge --from-step step09 --to-step step12 --max-recursive-counts 0
 ```
 
+只做当前层待办轮廓时，单独传 `--from-step step09`。已交付的轮廓会复用。想按现有分组单独重绘衣片时，用 `clothing-groups.json` 里的部件 ID。命令在独立副本中使用 `clothing.png` 和 `simplified-subject.png`，保留同组衣片，结果不写回原任务。详见[单件轮廓调试](../part-layering/README.md#单件轮廓调试)。
+
+```sh
+pnpm section clothing-part-layering --name my-character --dir /绝对路径/运行根目录 --knowledge /绝对路径/knowledge --redraw collar
+```
+
 preparation 使用当前配置的生图工具，将两张参考按顺序放入同一次请求；模型与接口配置见[模型与生图通道](../references/model-presets.md)。工具不可用或生成结果无效时明确失败，保留输入供重试，不以原图或脚本结果冒充生图。
 
 总调度下，本管线在人物 part 的 preparation 完成后即启动，与人物线（人物 part 逐层制作 → 人物 raster）并行，共用整次运行的 `--jobs` 名额，见 [workflow](../workflow/README.md#总入口)；素体判断为 `dressed: false` 时整条管线记为跳过。独立入口的范围与回环规则同 [人物 Part](../part-layering/README.md#单独运行本-section)。

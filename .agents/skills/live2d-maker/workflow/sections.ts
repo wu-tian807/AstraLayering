@@ -56,7 +56,9 @@ export function prepareSectionInvocation(options: SectionStartup, agentSlots?: A
 
 function partSection(section: PartSection, help: string): SectionDefinition {
   const person = section.profile.id === 'part-layering';
-  return { help: help + `\n--jobs / -j 设置 agent 并发上限，默认 ${defaultAgentConcurrency}。--agents / -a 是兼容别名。`, async run(options, events) {
+  return { help: help + '\n单独传 --from-step step09 只运行当前层的轮廓与补形。已交付的轮廓会复用。' +
+    '\n--redraw <部件ID> 在独立目录按现有分组重绘。可重复指定同层部件，结果不写回原任务。' +
+    `\n--jobs / -j 设置 agent 并发上限，默认 ${defaultAgentConcurrency}。--agents / -a 是兼容别名。`, async run(options, events) {
     const { name, dir, standalone, progress } = options;
     const directory = taskDirectory(name, dir);
     const image = person && !standalone ? await taskOriginal(directory) : options.image;

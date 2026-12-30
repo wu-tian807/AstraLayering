@@ -10,6 +10,7 @@ import { prepareRuntime, type RuntimeServices } from './runtime-preparation.ts';
 import { sectionVideo } from '../shared/model-sections.ts';
 import { probeUpscaleEnvironment, resolveUpscaleSize, type UpscaleEnvironmentCheck } from '../shared/upscale-environment.ts';
 import { createTaskLog } from './log.ts';
+import { preparePartRedraw } from '../shared/part/redraw.ts';
 
 export async function runSectionCommand(
   argv: string[], registry: Readonly<Record<string, SectionDefinition>> = sections, log = console.log,
@@ -49,17 +50,20 @@ export async function runSectionCommand(
   if (explicitTarget && args.selection) throw new Error('步内分支与步骤范围不能同时选择');
   const selection = args.step !== undefined && !explicitTarget ? { ...args.selection, fromStep: args.step } : args.selection;
   const controller = new AbortController();
-  const { directory, options } = prepareSectionInvocation({
+  const invocation = prepareSectionInvocation({
     ...sectionOptionsFrom({ ...args, jobs: args.agentConcurrency }), name: args.name, image: args.image,
     step: explicitTarget ? args.step : undefined, selection, standalone: true,
     dryRun: args['dry-run'], signal: controller.signal, progress: log,
   });
-  const stop = () => controller.abort(new Error('运行已中断；可用相同任务名和运行目录续跑。'));
+  const stop = () => controller.abort(new Error(args.redraw ? '重绘已中断，原任务保持不变。' : '运行已中断；可用相同任务名和运行目录续跑。'));
   process.once('SIGINT', stop);
   process.once('SIGTERM', stop);
   let release: (() => Promise<void>) | undefined;
   let dispatch: Coordinator | undefined;
   try {
+    const { directory, options, run: runSection } = args.redraw
+      ? await preparePartRedraw(id, args.redraw, invocation)
+      : { ...invocation, run: section.run };
     let sizeNotice: string | undefined;
     options.size = await resolveUpscaleSize(options.size, upscaleEnvironment, message => { sizeNotice = message; });
     if (args.action) {
@@ -91,7 +95,7 @@ export async function runSectionCommand(
         }
       } finally { await taskLog.flush(); }
     }
-    const execute = () => section.run(options, {});
+    const execute = () => runSection(options, {});
     log((await (dispatch ? steps.run(dispatch, execute) : execute())).summary);
   } finally {
     process.removeListener('SIGINT', stop);
