@@ -6,6 +6,7 @@ import {
 } from './nine-axis-follow.js';
 import { reversedMapping, vtuberEditor } from './vtuber-panel.js';
 import { partIdForLayer, applyMotionAppearance, standardParameterGroups, createExpressionPlayer, createMotionPlayer, validateExpression3Document, validateMotion3Document, createVTubeMapper, evaluateVTubeMapping, createPositionMovementMapper, applyPositionMovementRect, createPaintEvaluator, validateDeformerTree, validateFormGroup, validateParameters } from './deformer/index.js';
+import { previewFraming } from './deformer/preview-frame.js';
 import { createShadowVisibility } from './deformer/shadow-visibility.js';
 import { Moc3Compare } from './moc3-compare.js';
 import { RigRenderer, createRigBitmap } from './rig-renderer.js';
@@ -138,6 +139,7 @@ export class RigPanel {
     this.lastLayerSignature = '';
     this.lastExpressionActiveSig = '';
     this.evaluator = null;
+    this.framing = null;
     this.evaluatorLayerKey = '';
     this.evaluatorLayers = null;
     this.evaluatorDirty = true;
@@ -252,6 +254,7 @@ export class RigPanel {
     this.lastLayerSignature = '';
     this.lastExpressionActiveSig = '';
     this.evaluator = null;
+    this.framing = null;
     this.evaluatorLayerKey = '';
     this.evaluatorLayers = null;
     this.evaluatorDirty = true;
@@ -853,6 +856,7 @@ export class RigPanel {
     this.buildControls();
     for (const [id, value] of this.trialSignals) this.previewSignal(id, value);
     this.syncTrialHostTransform();
+    this.stage.viewportChanged?.();
     this.requestDraw?.();
   }
 
@@ -862,6 +866,7 @@ export class RigPanel {
     this.positionMapper = createPositionMovementMapper(this.vtubeDoc);
     this.buildControls();
     this.syncTrialHostTransform();
+    this.stage.viewportChanged?.();
     this.requestDraw?.();
   }
 
@@ -878,6 +883,7 @@ export class RigPanel {
     this.syncMouseMapUI();
     if (this.trialSignals.has(id)) this.previewSignal(id, this.trialSignals.get(id));
     else this.syncControlValues();
+    if (id.startsWith('FacePosition')) this.stage.viewportChanged?.();
     this.requestDraw?.();
   }
 
@@ -1834,6 +1840,7 @@ export class RigPanel {
     if (this.shadowBindings === bindings && this.shadowsEnabled === enabled) return;
     this.shadowBindings = bindings;
     this.shadowsEnabled = enabled;
+    this.framing = null;
     this.lastFrame = null;
     this.updateLayers();
   }
@@ -1869,6 +1876,7 @@ export class RigPanel {
         layer.effectiveVisible || !this.snapshot.layers[i].effectiveVisible).map(layer => layer.uuid)) : undefined;
     }
     if (this.projectionLayers !== this.evaluatorLayers || this.projectionBindings !== this.shadowBindings) {
+      this.framing = null;
       this.projections = createShadowVisibility(this.evaluatorLayers, this.shadowBindings);
       this.projectionLayers = this.evaluatorLayers;
       this.projectionBindings = this.shadowBindings;
@@ -1877,6 +1885,14 @@ export class RigPanel {
     this.evaluatorSourceLayers = sourceLayers;
     this.evaluatorHiddenByEffect = hiddenByEffect;
     return { evaluator: this.evaluator, baseLayers: this.evaluatorLayers };
+  }
+
+  focusRect(framing) {
+    const { evaluator, baseLayers } = this.ensureEvaluator();
+    this.framing ??= previewFraming({ ...this.snapshot, layers: baseLayers }, evaluator, this.projections,
+      { selected: this.selectedLayers, enabled: this.shadowsEnabled });
+    const { x0: x, y0: y, width, height } = this.framing.fit(...this.stage.viewportPixels(), { framing, vtube: this.vtubeDoc });
+    return { x, y, width, height, margin: 1 };
   }
 
   present() {
