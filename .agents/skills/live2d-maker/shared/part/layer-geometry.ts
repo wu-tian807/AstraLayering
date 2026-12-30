@@ -3,7 +3,8 @@ import sharp from 'sharp';
 import { svgSource } from '../xml.ts';
 import { renderSvgAlpha, renderSvgCropAlpha, type Canvas } from '../tools/svg-render.ts';
 
-import { alignPartPngToCanvas, emptyMask, fitPartImage, pathMask, selectionMasks, svgHeader, traceAlpha,
+import { editRegions } from '../tools/vector-regions.ts';
+import { alignPartPngToCanvas, emptyMask, fitPartImage, pathMask, svgHeader, traceAlpha,
   type ImageAlignment, type PartitionFrame } from '../tools/alpha-trace.ts';
 import { traceSmoothAlpha } from '../tools/bezier-trace.ts';
 export { alignPartPngToCanvas, completionPaths, fitPartImage, pathMask, traceAlpha } from '../tools/alpha-trace.ts';
@@ -18,36 +19,12 @@ export const edgeFitLevels: Record<EdgeFit, number> = {
 
 const smoothCanvasMinSide = 512;
 const tracedBezierErrorPx = 0.55;
-const partitionBezierErrorPx = 0.5;
-
-function trapPreserveUnderRegenerate(preserve: Buffer, regenerate: Buffer, { width, height }: Canvas): Buffer {
-  // Continuously dilate preserve 1px strictly underneath regenerate without binarizing the seam,
-  // preventing anti-aliased seam cracks while keeping diagonal preserve/regenerate borders smooth.
-  const trapped = Buffer.from(preserve);
-  for (let y = 0; y < height; y++) {
-    const row = y * width;
-    for (let x = 0; x < width; x++) {
-      const i = row + x;
-      const r = regenerate[i];
-      if (r === 0) continue;
-      let maxNeighbor = preserve[i];
-      if (x > 0 && preserve[i - 1] > maxNeighbor) maxNeighbor = preserve[i - 1];
-      if (x + 1 < width && preserve[i + 1] > maxNeighbor) maxNeighbor = preserve[i + 1];
-      if (y > 0 && preserve[i - width] > maxNeighbor) maxNeighbor = preserve[i - width];
-      if (y + 1 < height && preserve[i + width] > maxNeighbor) maxNeighbor = preserve[i + width];
-      const cap = Math.min(255, preserve[i] + r);
-      if (maxNeighbor > cap) maxNeighbor = cap;
-      if (maxNeighbor > trapped[i]) trapped[i] = maxNeighbor;
-    }
-  }
-  return trapped;
-}
 
 export type Region = 'preserve' | 'regenerate';
 type EditRegion = Region | 'erase';
 export type PartPartition = Record<Region, Buffer>;
 export const partitionColors = { preserve: '#5797d8', regenerate: '#e9a15a' };
-export function blankPartition(canvas: Canvas): PartPartition {
+function blankPartition(canvas: Canvas): PartPartition {
   return { preserve: emptyMask(canvas), regenerate: emptyMask(canvas) };
 }
 
@@ -81,10 +58,8 @@ export async function tracePartImage(image: string | Buffer, id: string, canvas:
   return partitionSvg(id, canvas, { preserve: traced });
 }
 
-export async function readPartition(path: string, canvas: Canvas, { legacyRegion, frame }: {
-  legacyRegion?: Region; frame?: PartitionFrame;
-} = {}): Promise<PartPartition> {
-  const { elements } = svgSource(await readFile(path, 'utf8'));
+function partitionPaths(svg: string) {
+  const { elements } = svgSource(svg);
   const paths: Record<Region, unknown[]> = { preserve: [], regenerate: [] };
   for (const { element } of elements) {
     const region = element.getAttribute('data-region');
@@ -92,6 +67,14 @@ export async function readPartition(path: string, canvas: Canvas, { legacyRegion
       paths[region].push({ d: element.getAttribute('d'), fillRule: element.getAttribute('fill-rule') ?? 'nonzero' });
     }
   }
+  const marked = elements.some(({ element }) => element.getAttribute('data-part-partition') === '1');
+  return { paths, marked };
+}
+
+export async function readPartition(path: string, canvas: Canvas, { legacyRegion, frame }: {
+  legacyRegion?: Region; frame?: PartitionFrame;
+} = {}): Promise<PartPartition> {
+  const { paths, marked } = partitionPaths(await readFile(path, 'utf8'));
   const size = frame?.output ?? canvas;
   if (!paths.preserve.length && !paths.regenerate.length) {
     if (legacyRegion) {
@@ -99,7 +82,7 @@ export async function readPartition(path: string, canvas: Canvas, { legacyRegion
       masks[legacyRegion] = frame ? await renderSvgCropAlpha(path, canvas, frame.crop, size) : await renderSvgAlpha(path, canvas);
       return masks;
     }
-    if (elements.some(({ element }) => element.getAttribute('data-part-partition') === '1')) return blankPartition(size);
+    if (marked) return blankPartition(size);
     throw new Error('该 SVG 缺少拆分区域标记。');
   }
   const [preserve, regenerate] = await Promise.all([
@@ -108,62 +91,16 @@ export async function readPartition(path: string, canvas: Canvas, { legacyRegion
   return { preserve, regenerate };
 }
 
-export async function editPartition(base: PartPartition, values: Partial<Record<EditRegion, unknown>>, canvas: Canvas): Promise<PartPartition> {
-  const [preserve, regenerate, erase] = await selectionMasks([values.preserve, values.regenerate, values.erase], canvas, masks => {
-    const areas = emptyMask(canvas);
-    for (let i = 0; i < areas.length; i++) {
-      areas[i] = Number(base.preserve[i] >= 128) | (Number(base.regenerate[i] >= 128) << 1) |
-        (Number(masks[0][i] >= 128) << 2) | (Number(masks[1][i] >= 128) << 3) | (Number(masks[2][i] >= 128) << 4);
-    }
-    return (i, selection) => selection === 2 ? Number((areas[i] & 3) !== 0) | (areas[i] & ~3) : areas[i];
-  });
-  const smooth = Math.max(canvas.width, canvas.height) >= smoothCanvasMinSide;
-  for (let i = 0; i < base.preserve.length; i++) {
-    if (!smooth) {
-      if (erase[i] >= 128) {
-        base.preserve[i] = base.regenerate[i] = 0;
-      } else if (regenerate[i] >= 128) {
-        base.preserve[i] = 0; base.regenerate[i] = 255;
-      } else if (preserve[i] >= 128) {
-        base.preserve[i] = 255; base.regenerate[i] = 0;
-      }
-      continue;
-    }
-    let p = base.preserve[i], r = base.regenerate[i];
-    if (preserve[i] > 0) {
-      p = Math.max(p, preserve[i]);
-      r = Math.min(r, 255 - preserve[i]);
-    }
-    if (regenerate[i] > 0) {
-      r = Math.max(r, regenerate[i]);
-      p = Math.min(p, 255 - regenerate[i]);
-    }
-    if (erase[i] > 0) {
-      const keep = 255 - erase[i];
-      p = Math.min(p, keep);
-      r = Math.min(r, keep);
-    }
-    base.preserve[i] = p;
-    base.regenerate[i] = r;
+export async function editPartition(id: string, canvas: Canvas, source: string | undefined,
+  edits: Partial<Record<EditRegion | 'keep', unknown>>): Promise<string> {
+  const { paths, marked } = source === undefined
+    ? { paths: { preserve: [], regenerate: [] }, marked: true } : partitionPaths(source);
+  if (!marked && !paths.preserve.length && !paths.regenerate.length) throw Error('该 SVG 缺少拆分区域标记。');
+  const svg = partitionSvg(id, canvas, editRegions(paths, edits, canvas));
+  // Check visible coverage without feeding pixels back into the geometry.
+  const alpha = await sharp(Buffer.from(svg)).ensureAlpha().extractChannel('alpha').raw().toBuffer();
+  if (!alpha.some(value => value >= 128)) {
+    throw Error(edits.keep !== undefined ? '裁取范围与部件无交集，请调整选区。' : '编辑结果没有任何形体，请保留当前部件的有效区域。');
   }
-  return base;
-}
-
-export function tracePartition(id: string, canvas: Canvas, masks: PartPartition): string {
-  const longest = Math.max(canvas.width, canvas.height);
-  if (longest < smoothCanvasMinSide) {
-    // At a shared anti-aliased edge the regeneration region owns the threshold tie.
-    for (let i = 0; i < masks.regenerate.length; i++) {
-      if (masks.regenerate[i] >= 128) masks.preserve[i] = 0;
-    }
-    return partitionSvg(id, canvas, { preserve: traceAlpha(masks.preserve, canvas), regenerate: traceAlpha(masks.regenerate, canvas) });
-  }
-  // Keep 4K canvases at exact midpoint (128) to avoid cumulative inward erosion across multi-round edits;
-  // use conservative thresholds only on <=2560 canvases where checkParentBounds supersamples 2x/4x.
-  const level = longest <= 1536 ? 164 : longest <= 2560 ? 148 : 128;
-  const trappedPreserve = trapPreserveUnderRegenerate(masks.preserve, masks.regenerate, canvas);
-  return partitionSvg(id, canvas, {
-    preserve: traceSmoothAlpha(trappedPreserve, canvas, { level, errorPx: partitionBezierErrorPx, smoothPasses: 1 }),
-    regenerate: traceSmoothAlpha(masks.regenerate, canvas, { level, errorPx: partitionBezierErrorPx, smoothPasses: 1 }),
-  });
+  return svg;
 }

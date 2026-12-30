@@ -5,7 +5,6 @@ import { tmpdir } from 'node:os';
 import { test, type TestContext } from 'node:test';
 import sharp from 'sharp';
 import type { FunctionTool } from '../harness/function-tools.ts';
-import { editBinaryMask, emptyMask, pathMask } from '../tools/alpha-trace.ts';
 import { readRig } from '../tools/rig-context.ts';
 import { createEditContourSvgTool, createTraceAlphaContourTool } from '../tools/rig.ts';
 import { renderSvgAlpha } from '../tools/svg-render.ts';
@@ -80,22 +79,27 @@ test('transparent PNG tracing honors step-relative alignment and optional simpli
   await assert.rejects(trace.execute({ image: 'opaque.png' }, signal), /transparent background/);
 });
 
-test('binary masks add first, fill closed paths and cut open cells on the seeded side', async () => {
-  const canvas = { width: 20, height: 20 };
-  const base = await pathMask([{ ...rect(3, 3, 14, 14), d: 'M3 3H17V17H3ZM6 6H14V14H6Z', fillRule: 'evenodd' }], canvas);
+test('contours add first, fill holes and cut only the seeded side', async t => {
+  const options = await fixture(t), canvas = { width: 20, height: 20 };
+  const edit = createEditContourSvgTool({ ...options, canvas });
   const pixel = (x: number, y: number) => y * canvas.width + x;
-  const filled = await editBinaryMask(base, { add: [{ d: 'M10 4V16', seed: [8, 8] }] }, canvas);
+  const path = 'hole.svg', file = join(options.stepDir, path);
+  await call(edit, { path, add: [{ d: 'M3 3H17V17H3ZM6 6H14V14H6Z', fillRule: 'evenodd' }] });
+  const base = await renderSvgAlpha(file, canvas);
+  await call(edit, { path, add: [{ d: 'M10 4V16', seed: [8, 8] }] });
+  const filled = await renderSvgAlpha(file, canvas);
   assert.equal(filled[pixel(8, 8)], 255);
   assert.equal(filled[pixel(12, 8)], 0);
   assert.equal(base[pixel(8, 8)], 0);
-  const cut = await editBinaryMask(emptyMask(canvas), {
-    add: [rect(4, 4, 12, 12)],
+  await call(edit, {
+    path: 'cut.svg', add: [rect(4, 4, 12, 12)],
     erase: [{ d: 'M10 2V18', seed: [12, 9] }, rect(5, 5, 2, 2)],
-  }, canvas);
+  });
+  const cut = await renderSvgAlpha(join(options.stepDir, 'cut.svg'), canvas);
   assert.equal(cut[pixel(12, 9)], 0);
   assert.equal(cut[pixel(5, 5)], 0);
   assert.equal(cut[pixel(6, 9)], 255);
-  await assert.rejects(editBinaryMask(base, { erase: [{ d: 'M6 2H8', seed: [1, 1] }] }, canvas), /未与轮廓闭合/);
+  await assert.rejects(edit.execute({ path, erase: [{ d: 'M6 2H8', seed: [1, 1] }] }, signal), /未与轮廓闭合/);
 });
 
 test('edit_contour_svg creates a draft, edits it, and returns edge and blend previews', async t => {
@@ -135,4 +139,48 @@ test('trace_alpha_contour accepts registered native-saved transparent PNGs outsi
   nativeImages.add(nativePng);
   const traced = await call(trace, { image: nativePng, simplifyPx: 0 });
   assert.deepEqual(traced.data.bounds, [6, 5, 14, 15]);
+});
+
+test('local contour edits keep cubic extrema, repeat exactly and preserve untouched detail', async t => {
+  const options = await fixture(t), canvas = { width: 120, height: 100 };
+  const edit = createEditContourSvgTool({ ...options, canvas });
+  const path = 'face.svg', file = join(options.stepDir, path);
+  const { data } = await call(edit, { path, add: [{ d: 'M10 70C10 10 90 10 90 70V90H10Z' }] });
+  assert.deepEqual(data.bounds, [10, 25, 90, 90]);
+  assert.equal(data.subpaths, 1);
+  assert.equal(data.vertices, 4);
+  const initial = await renderSvgAlpha(file, canvas);
+  const cut = { path, erase: [rect(40, 78, 20, 20)] };
+  const first = await call(edit, cut);
+  assert.match(first.data.d, /[Cc]/);
+  assert.equal(first.data.d, (await readFile(file, 'utf8')).match(/ d="([^"]+)"/)?.[1]);
+  const after = await renderSvgAlpha(file, canvas);
+  assert.equal(after[85 * canvas.width + 50], 0);
+  assert.deepEqual(initial.subarray(0, 70 * canvas.width), after.subarray(0, 70 * canvas.width));
+  for (let i = 0; i < 4; i++) await call(edit, cut);
+  assert.deepEqual(await renderSvgAlpha(file, canvas), after);
+});
+
+test('existing polygon detail survives default edits, explicit simplification and canvas limits still apply', async t => {
+  const options = await fixture(t), canvas = { width: 32, height: 32 };
+  const edit = createEditContourSvgTool({ ...options, canvas });
+  const path = 'hair.svg';
+  const add = [{ d: 'M2 2H6L7 2.5L8 2H22V24H2Z' }];
+  const raw = await call(edit, { path, add, simplifyPx: 0 });
+  assert.equal(raw.data.vertices, 7);
+  const local = await call(edit, { path, add: [rect(20, 10, 16, 8)] });
+  assert.deepEqual(local.data.bounds, [2, 2, 32, 24]);
+  const reduced = await call(edit, { path, simplifyPx: 1 });
+  assert.ok(reduced.data.vertices < local.data.vertices);
+  await assert.rejects(edit.execute({ path: 'empty.svg', add: [rect(40, 5, 2, 2)] }, signal), /no filled pixels/);
+});
+
+test('legacy transforms are respected when importing the visible silhouette', async t => {
+  const options = await fixture(t), canvas = { width: 24, height: 24 };
+  const edit = createEditContourSvgTool({ ...options, canvas });
+  const path = 'legacy.svg';
+  await writeFile(join(options.stepDir, path), '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24">' +
+    '<g transform="translate(6,8)"><path d="M0 0H10V10H0Z"/></g></svg>');
+  const edited = await call(edit, { path, erase: [rect(14, 6, 6, 14)] });
+  assert.deepEqual(edited.data.bounds, [6, 8, 14, 18]);
 });
