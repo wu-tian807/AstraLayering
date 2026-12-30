@@ -1,6 +1,6 @@
 import { execFile, spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { existsSync } from 'node:fs';
+import { statSync } from 'node:fs';
 import { stat } from 'node:fs/promises';
 import { isAbsolute } from 'node:path';
 import { promisify } from 'node:util';
@@ -35,16 +35,40 @@ export async function readMoc(request: AsyncIterable<Uint8Array> & Pick<Incoming
   return packet;
 }
 
-function command(path: string) {
-  const managed = pythonReleases[process.platform + '-' + process.arch] && managedPythonExecutable();
-  const python = managed && existsSync(managed) ? managed : process.platform === 'win32' ? 'python' : 'python3';
-  const env = Object.fromEntries(Object.entries(process.env).filter(([key]) =>
-    /^(PATH|HOME|USERPROFILE|SYSTEMROOT|WINDIR)$/i.test(key)));
+export type CoreBridgeOptions = {
+  platform?: NodeJS.Platform;
+  arch?: string;
+  root?: string;
+  env?: NodeJS.ProcessEnv;
+};
+
+function isRegularFile(path: string) {
+  try {
+    return statSync(path).isFile();
+  } catch {
+    return false;
+  }
+}
+
+export function coreBridgeCommand(
+  path: string,
+  {
+    platform = process.platform,
+    arch = process.arch,
+    root,
+    env: baseEnv = process.env,
+  }: CoreBridgeOptions = {},
+) {
+  const target = `${platform}-${arch}`;
+  const managed = pythonReleases[target] && managedPythonExecutable({ root, platform: target });
+  const python = managed && isRegularFile(managed) ? managed : platform === 'win32' ? 'python' : 'python3';
+  const env = Object.fromEntries(Object.entries(baseEnv).filter(([key, value]) =>
+    value !== undefined && /^(PATH|HOME|USERPROFILE|SYSTEMROOT|WINDIR)$/i.test(key)));
   return { python, args: ['-I', '-X', 'utf8', bridge, '--core', path], env };
 }
 
 async function probe(path: string) {
-  const { python, args, env } = command(path);
+  const { python, args, env } = coreBridgeCommand(path);
   try {
     await promisify(execFile)(python, [...args, '--check'], { windowsHide: true, env, timeout: 4000 });
   } catch (error) {
@@ -89,7 +113,7 @@ class Core {
 
   constructor(path: string, remove: () => void) {
     this.remove = remove;
-    const { python, args, env } = command(path);
+    const { python, args, env } = coreBridgeCommand(path);
     const child = this.child = spawn(python, args, { windowsHide: true, env });
     let stderr = '';
     child.stderr.setEncoding('utf8').on('data', data => { stderr = (stderr + data).slice(-1200); });

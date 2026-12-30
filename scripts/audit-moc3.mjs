@@ -17,6 +17,7 @@ import { groupMaskDrawable } from '../.agents/skills/live2d-maker/shared/deforme
 import { createExpressionPlayer } from '../.agents/skills/live2d-maker/shared/deformer/expression.js';
 import { evaluateMotion3Curve } from '../.agents/skills/live2d-maker/shared/deformer/motion.js';
 import { createPhysicsRuntime, physicsCopies } from '../.agents/skills/live2d-maker/shared/deformer/physics.js';
+import { coreBridgeCommand } from '../web/moc3.ts';
 
 const [task, zip, core, output, krita, acceptance] = process.argv.slice(2);
 if (!output) throw Error('Usage: node scripts/audit-moc3.mjs TASK ZIP CORE REPORT [KRITA] [ACCEPTANCE]');
@@ -132,8 +133,9 @@ const header = Buffer.alloc(4);
 header.writeUInt32LE(moc.length);
 function batch(rows) {
   const input = Buffer.concat([header, moc, Buffer.from(rows.map(f => JSON.stringify({params: f.native}) + '\n').join(''))]);
-  const run = spawnSync('python3', [resolve(import.meta.dirname, '../web/moc3-core.py'), '--core', core],
-    { input, maxBuffer: 256 * 1024 * 1024 });
+  const { python, args, env } = coreBridgeCommand(core);
+  if (process.env.LD_LIBRARY_PATH !== undefined) env.LD_LIBRARY_PATH = process.env.LD_LIBRARY_PATH;
+  const run = spawnSync(python, args, { input, env, windowsHide: true, maxBuffer: 256 * 1024 * 1024 });
   if (run.status !== 0) throw run.error ?? Error(run.stderr.toString());
   let cursor = 0;
   function next() {
