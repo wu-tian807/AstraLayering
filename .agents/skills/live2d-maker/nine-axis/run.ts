@@ -213,8 +213,8 @@ export async function runWorkflow(options: NineAxisOptions, dependencies: NineAx
           krita: options.krita, signal: options.signal, assertEdit: checkHeadParameters, exporter, ...dependencies.angleRig };
         const snapshot = completed.length ? (await readRig(context)).snapshot : await seedAngleModel(context, join(videos, 'crop.json'));
         const observationDirectory = join(angleModel, 'observations');
-        const formTools = (scope: RigToolContext) => [
-          createInspectRigTool(scope), createEditParameterTool(scope), createEditFormTool(scope), createFitFormTool(scope), createInspectParametersTool(scope), createViewRigTool(scope),
+        const formTools = async (scope: RigToolContext) => [
+          createInspectRigTool(scope), await createEditParameterTool(scope), await createEditFormTool(scope), createFitFormTool(scope), await createInspectParametersTool(scope), createViewRigTool(scope),
         ];
         const runner = dependencies.angleAgent ?? agents();
         await runContinuation({
@@ -226,7 +226,7 @@ export async function runWorkflow(options: NineAxisOptions, dependencies: NineAx
             const scope = context;
             await requireStepInputs(angleModelStep, videos, ['crop.json', 'upper-body.png', ...(id === 'xy' ? turnViews : [id]).map(view => view + '.mp4')]);
             const { tools: contours, onImageSaved } = await contourTools(scope, 'nine_axis_head', snapshot.canvas);
-            const tools = [createKritaTool(instance, task), ...formTools(scope), createBitmapTool(directory, observationDirectory), createEditDeformerTool(scope), ...contours];
+            const tools = [createKritaTool(instance, task), ...await formTools(scope), createBitmapTool(directory, observationDirectory), createEditDeformerTool(scope), ...contours];
             await runAgentTurn(runner, directory, angleModel, {
               ...turn, tools, onImageSaved,
               verify: () => verifyAngleRound(context, id),
@@ -264,8 +264,8 @@ export async function runWorkflow(options: NineAxisOptions, dependencies: NineAx
           const view = createViewRigTool(scope, { lockedIds: locked });
           const contour = await contourTools(scope, role, canvas);
           const tools = [createKritaTool(instance, task), createBitmapTool(directory, join(hairDirectory, 'observations')),
-            createInspectRigTool(scope), createEditParameterTool(scope), createEditFormTool(scope), createFitFormTool(scope),
-            createInspectParametersTool(scope, locked), createEditDeformerTool(scope), ...contour.tools, {
+            createInspectRigTool(scope), await createEditParameterTool(scope), await createEditFormTool(scope), createFitFormTool(scope),
+            await createInspectParametersTool(scope, locked), createEditDeformerTool(scope), ...contour.tools, {
               ...view,
               async execute(value: unknown, signal: AbortSignal) {
                 const args = value as { only?: string[] } | null;
@@ -299,8 +299,8 @@ export async function runWorkflow(options: NineAxisOptions, dependencies: NineAx
         ? await contourTools(scope, role, (await readRig(scope)).canvas) : undefined;
       const tools = [createKritaTool(instance, task), ...(accessories ? [] : [createEditShadowsTool(task), createInspectPhysicsTool(scope)]),
         createBitmapTool(directory, join(stepDir, 'observations')),
-        createInspectRigTool(scope), createEditDeformerTool(scope), createEditParameterTool(scope), createEditFormTool(scope),
-        createFitFormTool(scope), createInspectParametersTool(scope), createViewRigTool(scope), ...(contour?.tools ?? [])];
+        createInspectRigTool(scope), createEditDeformerTool(scope), await createEditParameterTool(scope), await createEditFormTool(scope),
+        createFitFormTool(scope), await createInspectParametersTool(scope), createViewRigTool(scope), ...(contour?.tools ?? [])];
       const runner = injected ?? agents();
       const completed = completedRounds(rounds.map(round => round.id));
       if (completed.length === rounds.length) await verify();
@@ -334,8 +334,8 @@ export async function runWorkflow(options: NineAxisOptions, dependencies: NineAx
       if (completed.length < rounds.length && !injected) {
         await preflightAgentSteps(environment, [role], { runsRoot: root, progress, env: environment.env });
       }
-      const tools = [createInspectPhysicsTool(context), createEditPhysicsTool(context), createEditDeformerTool(context), createEditParameterTool(context),
-        createEditFormTool(context), createInspectParametersTool(context),
+      const tools = [createInspectPhysicsTool(context), createEditPhysicsTool(context), createEditDeformerTool(context), await createEditParameterTool(context),
+        await createEditFormTool(context), await createInspectParametersTool(context),
         createViewRigTool(context)];
       const runner = injected ?? agents();
       if (completed.length === rounds.length) await verify();

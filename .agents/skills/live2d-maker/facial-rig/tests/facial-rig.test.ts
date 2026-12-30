@@ -119,7 +119,7 @@ test('上游步骤重跑后，下游继承快照会刷新', async t => {
   const { canvas, layers } = parseKraCatalog(await readFile(contourKra));
   const base = initialAngleSnapshot(canvas, layers);
   const seeded = seedFacialMouth(base);
-  seeded.parameters.bindings.push({ id: 'smile', source: 'facial-mouth', mode: 'blend',
+  seeded.parameters.bindings.push({ id: 'smile', source: 'facial-mouth', mode: 'primary',
     axes: [{ parameterId: 'ParamMouthForm', keys: [0, 1] }], keyforms: { '0': 'rest', '1': 'mouth-closed-smile' } });
   const initialGroup = resolveGroup(seeded.forms, 'facial-mouth', { createLocal: true });
   initialGroup.poses['mouth-closed-smile'] = {};

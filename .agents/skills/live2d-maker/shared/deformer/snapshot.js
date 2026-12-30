@@ -2,7 +2,7 @@ import { constants, lstat, mkdir, open, readdir, realpath, rename, unlink } from
 import { randomUUID } from 'node:crypto';
 import { dirname, isAbsolute, join, posix, relative, resolve, sep } from 'node:path';
 import { equalJson, resolveGroup, validateSnapshot } from './mutate.js';
-import { DeformerValidationError, animationSource, expressionSource, validateExpression3Document, validateExpressionDocument, validateFormGroup, validateMotion3Document, validateMotionDocument, validateParameters } from './validate.js';
+import { DeformerValidationError, animationSource, expressionSource, parameterFile, validateExpression3Document, validateExpressionDocument, validateFormGroup, validateMotion3Document, validateMotionDocument, validateParameters } from './validate.js';
 
 export const STEP_FILES = Object.freeze({
   deformers: 'deformers.json', parameters: 'parameters.json', physics: 'physics.json', vtube: 'vtube.json',
@@ -232,7 +232,7 @@ export async function loadStepSnapshot(taskRoot, stepDir, layers, { canvas = inf
     read('deformers', allowEmpty), read('parameters', allowEmpty), read('physics', true), read('vtube', true), read('motions', true), read('expressions', true),
   ]);
   const parameters = validateParameters(allowEmpty && !deformers && !paramDoc
-    ? { version: 1, kind: 'parameters', parameters: [], bindings: [] } : paramDoc);
+    ? { version: 2, kind: 'parameters', parameters: [], grids: [], blendShapes: [] } : paramDoc);
   const tree = allowEmpty && !deformers ? { version: 3, kind: 'deformer-tree', deformers: [] } : deformers;
   const forms = new Map(), byFile = new Map();
   const sources = new Set(parameters.bindings.map(b => b.source));
@@ -346,7 +346,7 @@ export async function saveStepSnapshot(taskRoot, stepDir, snapshot, { beforeWrit
       if (!exists && !writeExpressions && !checked.expressions?.expressions.length) continue;
       if (!checked.expressions && writeExpressions) checked.expressions = { version: 1, kind: 'expressions', expressions: [] };
     }
-    if (checked[key] !== undefined) writes.set(path, checked[key]);
+    if (checked[key] !== undefined) writes.set(path, key === 'parameters' ? parameterFile(checked.parameters) : checked[key]);
     else if (exists) removals.push(path);
   }
   // Complete all permission checks and serialization before creating directories.

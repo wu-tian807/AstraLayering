@@ -161,7 +161,7 @@ export async function runWorkflow(options: DefaultMotionOptions, dependencies: D
             }
             const provided = [
               createInspectRigTool(context),
-              createInspectParametersTool(context),
+              await createInspectParametersTool(context),
               createInspectPhysicsTool(context),
               createInspectVTubeTool(context),
               createViewRigTool(context),
@@ -199,12 +199,12 @@ export async function runWorkflow(options: DefaultMotionOptions, dependencies: D
             }
             const provided = [
               createInspectRigTool(context),
-              createInspectParametersTool(context),
+              await createInspectParametersTool(context),
               createInspectPhysicsTool(context),
               createInspectVTubeTool(context),
               createEditDeformerTool(context),
-              createEditParameterTool(context),
-              createEditFormTool(context),
+              await createEditParameterTool(context),
+              await createEditFormTool(context),
               createEditPhysicsTool(context),
               createEditMotionTool(context),
               createViewRigTool(context),

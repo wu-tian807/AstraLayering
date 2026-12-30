@@ -197,6 +197,40 @@ test('RigMaterials discovers Cubism v3 5-file snapshots, parses native alphaInhe
   assert.equal(built.snapshot.vtube?.Name, 'DemoMapping');
 });
 
+test('Studio and preview load v2 tables and apply a limited BlendShape through the served browser evaluator', async t => {
+  const page = await openPage(t);
+  if (!page) return;
+  const f = await createCubismFixture(t);
+  const { parameters } = f.snapshot;
+  parameters.version = 2;
+  for (const p of parameters.parameters) p.kind = p.id === 'ParamBlush' ? 'blend_shape' : 'ordinary';
+  parameters.bindings[1] = { id: 'blushFade', source: 'expr', mode: 'blend',
+    axes: [{ parameterId: 'ParamBlush', keys: [0, 1], interpolation: 'linear', outOfRange: 'clamp' }],
+    keyforms: { 0: 'rest', 1: 'blushOff' }, constraints: [{ parameterId: 'ParamAngleX', keys: [-30, 30], weights: [1, 0] }] };
+  await saveStepSnapshot(f.project, f.stepDir, f.snapshot);
+  const { url } = await startWorkbench(t, { defaultDir: f.dir, settingsPath: join(f.root, 'settings.json') });
+  await page.goto(url + '/studio?folder=' + encodeURIComponent(f.project) + '&workspace=rig');
+  const response = await page.evaluate(async folder => {
+    const path = '/studio/deformer/index.js';
+    const { validateParameters, evaluateRig } = await import(path);
+    const data = await (await fetch('/api/studio/rig/snapshot?' + new URLSearchParams({ folder, step: '.' }))).json();
+    const forms = new Map(Object.entries(data.forms));
+    const parameters = validateParameters(data.parameters, { deformerTree: data.deformers, formGroups: forms, layers: data.layers });
+    const opacities = [-30, 0, 30].map(ParamAngleX => {
+      const result = evaluateRig({ ...data, parameters, forms }, { ParamAngleX, ParamBlush: 0.5 });
+      return result.drawables.find((item: { id: string }) => item.id === 'blush-1').opacity;
+    });
+    return { raw: data.parameters, opacities };
+  }, f.project);
+  assert.deepEqual(response.raw, JSON.parse(await readFile(join(f.project, 'parameters.json'), 'utf8')));
+  assert.equal(response.raw.bindings, undefined);
+  assert.equal(response.raw.grids.length, 2);
+  assert.deepEqual(response.raw.blendShapes[0].deltas, [{ value: 1, pose: 'blushOff' }]);
+  assert.deepEqual(response.opacities, [0.5, 0.75, 1]);
+  await page.locator('[data-param-id="ParamBlush"] button[data-key="1"]').click({ timeout: 6000 });
+  assert.equal(await page.evaluate(() => (window as any).studioDiagnostics().rig.params.ParamBlush), 1);
+});
+
 test('Studio only treats a registered model step as a revision selector', () => {
   for (const section of workflowGraph) {
     for (const step of ['step01', 'step36_example']) {

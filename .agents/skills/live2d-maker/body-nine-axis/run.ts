@@ -144,9 +144,9 @@ export async function runWorkflow(options: BodyNineAxisOptions, dependencies: Bo
       const guides = id === bodyTurnStep || id === bodyTiltStep ? [createBodyGuideTool(context)]
         : id === bodyXposStep ? [createStepGuideTool(context)] : [];
       const tools = knowledge.tools('main', [...specific, ...guides, createInspectRigTool(context),
-        createInspectParametersTool(context), createViewRigTool(context),
+        await createInspectParametersTool(context), createViewRigTool(context),
         ...(id === bodyVtubeStep ? [createInspectVTubeTool(context), createEditVTubeTool(context), createInspectPhysicsTool(context)]
-          : [createEditParameterTool(context), createEditFormTool(context), createEditDeformerTool(context)]),
+          : [await createEditParameterTool(context), await createEditFormTool(context), createEditDeformerTool(context)]),
         ...(knowledge.toolNames('main').includes('view_bitmap') ? [createBitmapTool(directory, join(output, 'observations'))] : [])]);
       const runner = agents();
       const isPoseStep = id in bodyAxes;

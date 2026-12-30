@@ -60,7 +60,12 @@ test('native hair continues the same seven-round snapshot after interruption wit
   const { canvas, layers } = await readRig(base);
   const physics: PhysicsDocument = { version: 2, kind: 'physics3', groups: [], fps: 30, gravity: [0, 1], wind: [0, 0] };
   const animation = 'nod';
-  await saveStepSnapshot(taskRoot, model, { ...initialAngleSnapshot(canvas, layers), physics,
+  // This historical workflow intentionally exercises v1 additive body grids
+  // across interruption, continuation and retries. Do not auto-upgrade it.
+  const legacy = initialAngleSnapshot(canvas, layers);
+  legacy.parameters.version = 1;
+  for (const spec of legacy.parameters.parameters) delete spec.kind;
+  await saveStepSnapshot(taskRoot, model, { ...legacy, physics,
     motions: { version: 1, kind: 'motions', motions: [{ id: 'nod', source: 'nod', role: 'trigger' }] },
     animations: new Map([['nod', { Version: 3, Meta: { Duration: 1, Fps: 30, Loop: false, AreBeziersRestricted: true,
       CurveCount: 1, TotalSegmentCount: 2, TotalPointCount: 3, UserDataCount: 0, TotalUserDataSize: 0 },

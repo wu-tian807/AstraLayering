@@ -1,5 +1,5 @@
 import { HEAD_Z_PARAMETER_LIMIT as limit } from '../shared/deformer/parameter-defaults.ts';
-import { POSE_AXES } from '../shared/deformer/parameter-catalog.js';
+import { parameterForDocument, POSE_AXES } from '../shared/deformer/parameter-catalog.js';
 import { loadRigMaterials, type RigMaterialOptions } from '../shared/deformer/materials.ts';
 import { createFormGroup, validateSnapshot } from '../shared/deformer/mutate.js';
 import { openSnapshotStage } from '../shared/deformer/snapshot-chain.ts';
@@ -82,7 +82,7 @@ export function withHeadRoll(base: StepSnapshot): StepSnapshot {
   return validateSnapshot({
     ...base, forms, deformers: { ...tree, deformers, parents },
     parameters: { ...parameters,
-      parameters: [...parameters.parameters, { id: parameterId, min: -limit, max: limit, default: 0 }],
+      parameters: [...parameters.parameters, parameterForDocument(parameters, { id: parameterId, min: -limit, max: limit, default: 0 })],
       bindings: [...parameters.bindings, { id: 'headZ', mode: 'primary', source,
         axes: [{ parameterId, keys: [-limit, 0, limit], interpolation: 'linear', outOfRange: 'clamp' }],
         keyforms: { '0': 'negative', '1': 'rest', '2': 'positive' } }],

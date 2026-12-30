@@ -1,16 +1,7 @@
 import { resolveGroup } from '../deformer/mutate.js';
+import { completeAxisKeys, gridSize } from '../deformer/parameter-grid.ts';
 import type { ParameterBinding, StepSnapshot } from '../deformer/types.js';
 import { layerPaths } from './rig-context.ts';
-
-export type BindingSummary = {
-  id: string;
-  source: string;
-  mode: ParameterBinding['mode'];
-  axes: string[];
-  shape: number[];
-  constraints?: string[];
-  keyforms: number;
-};
 
 /** 建立图层 UUID 与变形器 ID 到可读路径的统一映射。 */
 export function targetPathMap(snapshot: StepSnapshot): Map<string, string> {
@@ -60,18 +51,59 @@ export function bindingTargetsByNode(snapshot: StepSnapshot): Map<string, Set<st
   return map;
 }
 
-/** 构造一条绑定的紧凑原生摘要；constraints 独立列出，不计入 axes 网格维度 shape。 */
-export function summarizeBinding(binding: ParameterBinding): BindingSummary {
-  const constraints = binding.constraints?.length
-    ? [...new Set(binding.constraints.map(item => item.parameterId))]
-    : undefined;
+/** Use the project's authoring vocabulary for receipts and catalog pointers. */
+export function summarizeBindings(bindings: readonly ParameterBinding[], version: 1 | 2, compact = false) {
+  const pointer = (b: ParameterBinding) => ({ id: b.id, ...(!compact && { source: b.source }) });
+  const controls = (b: ParameterBinding) => b.constraints?.length
+    ? { constraints: [...new Set(b.constraints.map(c => c.parameterId))] } : {};
+  const grid = (b: ParameterBinding) => ({
+    ...pointer(b), axes: b.axes.map(a => a.parameterId), shape: b.axes.map(a => a.keys.length),
+    ...(!compact && { keyforms: Object.keys(b.keyforms).length }),
+  });
+  if (version === 1) return { bindings: bindings.map(b => ({ ...grid(b), mode: b.mode, ...controls(b) })) };
   return {
-    id: binding.id,
-    source: binding.source,
-    mode: binding.mode,
-    axes: binding.axes.map(axis => axis.parameterId),
-    shape: binding.axes.map(axis => axis.keys.length),
-    ...(constraints ? { constraints } : {}),
-    keyforms: Object.keys(binding.keyforms).length,
+    grids: bindings.filter(b => b.mode === 'primary').map(grid),
+    blendShapes: bindings.filter(b => b.mode === 'blend').map(b => ({
+      ...pointer(b), parameterId: b.axes[0].parameterId, deltas: b.axes[0].keys.length - 1, ...controls(b),
+    })),
   };
+}
+
+/** Count local and inherited axes separately. Flattening is a comparison,
+ * not a prediction that the exporter will actually bake this hierarchy. */
+export function bindingCosts(snapshot: StepSnapshot, ids: Iterable<string>) {
+  if (snapshot.parameters.version !== 2) return undefined;
+  const index = bindingTargetsByNode(snapshot);
+  const specs = new Map(snapshot.parameters.parameters.map(p => [p.id, p]));
+  const bindings = new Map(snapshot.parameters.bindings.map(b => [b.id, b]));
+  const parents = new Map(snapshot.deformers.deformers.map(d => [d.id, d.parent]));
+  for (const [id, parent] of Object.entries(snapshot.deformers.parents ?? {})) parents.set(id, parent);
+  function table(nodes: string[]) {
+    const byId = new Map<string, { keys: Set<number>; disable: boolean }>();
+    for (const node of nodes) for (const id of index.get(node) ?? []) {
+      for (const axis of bindings.get(id)!.axes) {
+        const item = byId.get(axis.parameterId) ?? { keys: new Set<number>(), disable: false };
+        item.disable ||= axis.outOfRange !== 'clamp';
+        for (const key of axis.keys) item.keys.add(key);
+        byId.set(axis.parameterId, item);
+      }
+    }
+    const ordinary = [], blendShapes = [];
+    for (const [id, { keys, disable }] of byId) {
+      const spec = specs.get(id)!;
+      const full = completeAxisKeys(keys, spec.min, spec.default, spec.max, disable);
+      if (full.length < 2) continue;
+      if (spec.kind === 'blend_shape') blendShapes.push({ id, deltas: full.length - 1 });
+      else ordinary.push({ id, keys: full });
+    }
+    const count = ordinary.length ? gridSize(ordinary) : 0;
+    return { ordinary: Object.fromEntries(ordinary.map(a => [a.id, a.keys.length])),
+      keyforms: Number.isFinite(count) ? count : 'overflow', blendShapes };
+  }
+  return Array.from(new Set(ids), targetId => {
+    const ancestors: string[] = [];
+    for (let parent = parents.get(targetId); parent; parent = parents.get(parent)) ancestors.push(parent);
+    return { targetId, direct: table([targetId]), inheritedFrom: ancestors.filter(id => index.has(id)),
+      flattened: table([targetId, ...ancestors]) };
+  });
 }

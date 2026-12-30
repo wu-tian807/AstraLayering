@@ -169,7 +169,7 @@ test('step02_active-idle enforces static blend/idle boundaries while keeping loc
 
   // Deletion is a current-model edit, including when one request mixes old and new groups.
   const tools = physicsTools([
-    createInspectPhysicsTool(prepared.context), createEditParameterTool(prepared.context), createEditPhysicsTool(prepared.context),
+    createInspectPhysicsTool(prepared.context), await createEditParameterTool(prepared.context), createEditPhysicsTool(prepared.context),
   ]);
   const { revision } = await tools.inspect();
   const added = await tools.addZipper(revision);

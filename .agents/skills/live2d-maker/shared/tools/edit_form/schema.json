@@ -10,6 +10,10 @@
       "type": "string",
       "minLength": 1
     },
+    "bindingId": {
+      "type": "string", "minLength": 1,
+      "description": "Edit a single ordinary keyform instead of a named pose. Give exact key values in params on all its axes. The current pose is copied only when shared or rest. Returns the resulting pose, keyform.slot and keyform.previousPose. Continuous two-axis tables also report cornerCoverage."
+    },
     "pose": {
       "type": "string",
       "minLength": 1
@@ -41,10 +45,11 @@
   },
   "required": ["revision", "source"],
   "oneOf": [
-    { "required": ["pose", "operations"], "not": { "required": ["poses"] } },
+    { "required": ["bindingId", "params", "operations"], "not": { "anyOf": [{ "required": ["pose"] }, { "required": ["poses"] }] } },
+    { "required": ["pose", "operations"], "not": { "anyOf": [{ "required": ["bindingId"] }, { "required": ["poses"] }] } },
     {
       "required": ["poses"],
-      "not": { "anyOf": [{ "required": ["pose"] }, { "required": ["operations"] }, { "required": ["params"] }] }
+      "not": { "anyOf": [{ "required": ["bindingId"] }, { "required": ["pose"] }, { "required": ["operations"] }, { "required": ["params"] }] }
     }
   ],
   "$defs": {

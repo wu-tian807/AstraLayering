@@ -80,6 +80,8 @@ export interface FormGroupDocument {
   poses: Record<string, Record<string, NodePoseForm>>;
 }
 export interface ParameterSpec {
+  /** Required in parameters.json v2. Legacy v1 has no parameter-level kind. */
+  kind?: 'ordinary' | 'blend_shape';
   description?: string;
   id: string;
   name?: string;
@@ -99,18 +101,34 @@ export interface BlendShapeConstraint {
   keys: number[];
   weights: number[];
 }
-interface BindingDef {
+/** The two authoring records in a v2 parameters.json. */
+export interface KeyformGrid {
   id: string;
   source: string;
   axes: BindingAxis[];
   keyforms: Record<string, string>;
 }
-export type ParameterBinding = BindingDef & (
+export interface BlendShape {
+  id: string;
+  source: string;
+  parameterId: string;
+  deltas: { value: number; pose: string }[];
+  constraints?: BlendShapeConstraint[];
+}
+export interface ParameterFileV2 {
+  version: 2;
+  kind: 'parameters';
+  parameters: (ParameterSpec & { kind: 'ordinary' | 'blend_shape' })[];
+  grids: KeyformGrid[];
+  blendShapes: BlendShape[];
+}
+/** Normalized evaluation state. Only v1 files expose the evaluator's mode. */
+export type ParameterBinding = KeyformGrid & (
   | { mode: 'primary'; constraints?: never; baseKeyIndex?: never }
   | { mode: 'blend'; constraints?: BlendShapeConstraint[]; baseKeyIndex?: number }
 );
 export interface ParameterDocument {
-  version: 1;
+  version: 1 | 2;
   kind: 'parameters';
   parameters: ParameterSpec[];
   bindings: ParameterBinding[];

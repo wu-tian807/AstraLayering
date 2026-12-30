@@ -1,10 +1,11 @@
 import { readFile } from 'node:fs/promises';
 import { isAbsolute } from 'node:path';
 import * as mutate from '../../deformer/mutate.js';
+import { cornerCoverage, editKeyform } from '../keyform-edit.ts';
 import { buildRestLattice, resampleGrid, warpPointUV } from '../../deformer/uv-grid.js';
 import type { Bbox, NodePoseForm, RotationPoseForm, StepSnapshot, Vec2 } from '../../deformer/types.js';
 import { fromTaskPath } from '../../task-paths.ts';
-import { editRig, operations, rigTool, stepPath, type RigToolContext } from '../rig-context.ts';
+import { editRig, operations, parameterTool, rigTool, stepPath, type RigToolContext } from '../rig-context.ts';
 import { checkLattice, groupFor, latticeTarget, own, pairs, poseAt, putPose, vector, withGroup } from '../rig-form-state.ts';
 
 type Appearance = Pick<NodePoseForm, 'visible' | 'opacity' | 'drawOrder' | 'multiplyColor' | 'screenColor' | 'glueIntensity'>;
@@ -48,6 +49,7 @@ type Operation =
   | BrushOp;
 type Args = { revision: string; source: string; pose: string; params?: Record<string, number>; operations: Operation[] };
 type Batch = { revision: string; source: string; poses: Omit<Args, 'revision' | 'source'>[] };
+type ByKey = Omit<Args, 'pose'> & { bindingId: string; params: Record<string, number> };
 type GridOperation = Extract<Operation, { op: 'set_points' | 'drag' | 'transform' }>;
 
 function index(row: number, col: number, cols: number, rows: number) {
@@ -415,24 +417,35 @@ function apply(snapshot: StepSnapshot, args: Args, op: Operation, contours: Map<
 }
 
 export function createEditFormTool(context: RigToolContext) {
-  return rigTool<Args | Batch>('edit_form', async (args, signal) => {
+  const tool = rigTool<Args | Batch | ByKey>('edit_form', async (args, signal) => {
+    if ('bindingId' in args && ('pose' in args || 'poses' in args || !args.params)) {
+      throw Error('Choose bindingId and exact params, or use named poses');
+    }
     if ('poses' in args && ('pose' in args || 'operations' in args || 'params' in args)) {
       throw Error('Use either one pose or the poses batch');
     }
     const requested = 'poses' in args ? operations(args.poses).map(pose => ({ ...pose, source: args.source, revision: args.revision })) : [args];
-    if (requested.length > 16 || new Set(requested.map(item => item.pose)).size !== requested.length) {
+    if (requested.length > 16 || new Set(requested.map(item => 'pose' in item ? item.pose : item.bindingId)).size !== requested.length) {
       throw Error('A batch accepts up to 16 distinct poses');
     }
     const contours = new Map<BrushOp, Vec2[]>();
     for (const item of requested) {
-      if (typeof item.pose !== 'string' || !item.pose || item.pose === 'rest') throw Error('Choose a named pose other than rest');
+      if (!('bindingId' in item) && (typeof item.pose !== 'string' || !item.pose || item.pose === 'rest')) throw Error('Choose a named pose other than rest');
       for (const op of operations(item.operations)) {
         if (op.op === 'brush' && op.pinContour) contours.set(op, await loadContourPolygon(context, op.pinContour));
       }
     }
     return editRig(context, args.revision, signal, rig => {
       let snapshot = rig.snapshot;
-      const results = requested.map(item => {
+      const results = requested.map(request => {
+        let item: Args;
+        let keyform;
+        if ('bindingId' in request) {
+          const key = editKeyform(snapshot, request.bindingId, request.source, request.params);
+          snapshot = key.snapshot;
+          keyform = { id: request.bindingId, slot: key.slot, previousPose: key.previousPose };
+          item = { ...request, pose: key.pose };
+        } else item = request;
         const touched = new Set<string>();
         snapshot = item.operations.reduce((state, op) => apply(state, item, op, contours, touched), snapshot);
         const nodes = Array.from(touched, targetId => {
@@ -444,9 +457,18 @@ export function createEditFormTool(context: RigToolContext) {
           }
           return { targetId, form: form ?? null };
         });
-        return { pose: item.pose, nodes };
+        return { pose: item.pose, keyform, nodes };
       });
-      return { snapshot, result: { source: args.source, ...('poses' in args ? { poses: results } : results[0]) } };
+      const coverage = 'bindingId' in args
+        ? cornerCoverage(snapshot, snapshot.parameters.bindings.filter(b => b.id === args.bindingId)) : {};
+      return { snapshot, result: { source: args.source, ...coverage, ...('poses' in args ? { poses: results } : results[0]) } };
     });
   });
+  return parameterTool(context, tool, { schema: schema => {
+    const { bindingId, ...properties } = schema.properties as Record<string, unknown>;
+    return { ...schema, properties, oneOf: [
+      { required: ['pose', 'operations'], not: { required: ['poses'] } },
+      { required: ['poses'], not: { anyOf: ['pose', 'operations', 'params'].map(key => ({ required: [key] })) } },
+    ] };
+  } });
 }

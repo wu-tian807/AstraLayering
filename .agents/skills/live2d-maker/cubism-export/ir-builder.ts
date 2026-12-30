@@ -60,16 +60,34 @@ export function assignDeformerParts(parts: Part[], meshes: Mesh[], deformers: De
 /** Normalize Part, ArtMesh, and form draw orders into Cubism's [0, 1000] integer range. */
 export function normalizeDrawOrders(
   parts: { draw_order: number }[],
-  meshes: Pick<Mesh, 'drawOrder' | 'forms'>[],
+  meshes: (Pick<Mesh, 'drawOrder' | 'forms'> & Partial<Pick<Mesh, 'morphs'>>)[],
   diagnostics: Diagnostic[],
 ) {
   const values: number[] = [];
   for (const part of parts) values.push(part.draw_order);
   for (const mesh of meshes) {
     values.push(mesh.drawOrder);
+    let low = mesh.drawOrder, high = mesh.drawOrder;
     for (const form of mesh.forms) {
-      if (form.drawOrder !== undefined) values.push(form.drawOrder);
+      if (form.drawOrder === undefined) continue;
+      values.push(form.drawOrder);
+      low = Math.min(low, form.drawOrder);
+      high = Math.max(high, form.drawOrder);
     }
+    for (const morph of mesh.morphs ?? []) {
+      if (!morph.drawOrderDeltas) continue;
+      let min = 0, max = 0;
+      for (const delta of morph.drawOrderDeltas) {
+        values.push(mesh.drawOrder + delta);
+        min = Math.min(min, delta);
+        max = Math.max(max, delta);
+      }
+      low += min;
+      high += max;
+    }
+    // Independent limits can all be open at once. Include their combined
+    // extremes so they share the same normalization as ordinary forms.
+    if (low < 0 || high > 1000) values.push(low, high);
   }
   if (!values.length || values.every(value => Number.isInteger(value) && value >= 0 && value <= 1000)) return;
   const unique = [...new Set(values)].sort((a, b) => a - b);
@@ -95,7 +113,11 @@ export function normalizeDrawOrders(
   }
   for (const part of parts) part.draw_order = mapping.get(part.draw_order)!;
   for (const mesh of meshes) {
-    mesh.drawOrder = mapping.get(mesh.drawOrder)!;
+    const base = mesh.drawOrder;
+    mesh.drawOrder = mapping.get(base)!;
+    for (const morph of mesh.morphs ?? []) {
+      if (morph.drawOrderDeltas) morph.drawOrderDeltas = morph.drawOrderDeltas.map(delta => mapping.get(base + delta)! - mesh.drawOrder);
+    }
     for (const form of mesh.forms) {
       if (form.drawOrder !== undefined) form.drawOrder = mapping.get(form.drawOrder)!;
     }

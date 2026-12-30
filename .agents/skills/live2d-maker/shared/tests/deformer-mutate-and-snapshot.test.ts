@@ -4,6 +4,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import * as k from '../deformer/index.js';
+import { rigGeometry } from '../deformer/mutate.js';
+import { deformerBrowserModules } from '../deformer/browser-modules.ts';
 import { defineSnapshotChain, openSnapshotStage, snapshotFiles } from '../deformer/snapshot-chain.ts';
 import { inheritStepSnapshot, loadStepSnapshot, saveStepSnapshot, STEP_FILES } from '../deformer/snapshot.js';
 import type {
@@ -139,6 +141,43 @@ test('reparent round-trips mesh vertices between curved and reflected parents an
   assert.equal(k.reparent(s, 'mesh', 'turn', { params, preserveWorld: false }).forms, s.forms);
   assert.throws(() => k.reparent(s, 'warp', 'warp'), code('CYCLE'));
   assert.throws(() => k.reparent(s, 'mesh', 'unknown'), code('REFERENCE'));
+});
+
+test('v2 interpolates a child Warp from its posed controls at rest and in motion, keeping v1 continuous', () => {
+  const s = rig();
+  s.layers[0].bbox = bbox;
+  s.deformers.deformers.push(warp, { ...warp, id: 'inner', parent: 'warp' });
+  s.deformers.parents = { mesh: 'inner' };
+  const curve = grid(2, 2, (u, v) => [16 * u + (u === .5 && v === .5 ? 3 : 0), 16 * v]);
+  const coarse = grid(1, 1, (u, v) => [16 * u, 16 * v + 1]);
+  drive(s, binding('outer'), { on: { warp: curve } });
+  drive(s, binding('inner', 'y'), { on: { inner: coarse } });
+  drive(s, binding('detail', 'z'), { on: { mesh: grid(2, 2, (u, v) => [16 * u, 16 * v]) } });
+  const v2 = freeze({ ...s, parameters: { ...s.parameters, version: 2 as const,
+    parameters: s.parameters.parameters.map(p => ({ ...p, kind: 'ordinary' as const })) } });
+  const center = (model: StepSnapshot, y: number) => {
+    const params = { x: 1, y, z: 0 };
+    const geometry = rigGeometry(model, params);
+    const point = geometry.point('mesh', [8, 8]);
+    close(geometry.parentSpace('mesh').inverse(point), [8, 8]);
+    close(vertices(model, params).slice(8, 10), point);
+    return point;
+  };
+  close(center(s, 0), [11, 8]);
+  close(center(v2, 0), [8, 8]);
+  close(center(v2, .5), [8, 8.5]);
+  close(center(v2, 1), [8, 9]);
+  const params = { x: 1, y: .5, z: 1 };
+  const world = grid(2, 2, (u, v) => [16 * u - 1, 16 * v + 2]);
+  const edited = k.setNodePoseWorld(v2, 'detail', 'on', 'mesh', world, { params });
+  close(vertices(edited, params), world.points!.flat());
+  assert.equal(edited.forms.get('inner')!.poses.on.inner.cols, 1);
+  // A denser cage is an authored choice. Its middle control follows the parent
+  // even at the implicit rest key.
+  const revised = k.setNodePose(v2.forms.get('inner')!, 'on', 'inner', grid(2, 2, (u, v) => [16 * u, 16 * v + 1]));
+  const dense = { ...v2, forms: new Map(v2.forms).set('inner', revised) };
+  close(center(dense, 0), [11, 8]);
+  close(center(dense, 1), [10.625, 9]);
 });
 
 test('world-space authoring inverts nested Warps and Rotations and preserves appearance', () => {
@@ -465,13 +504,14 @@ test('the complete browser entry graph resolves to local ESM, and Node persisten
     const js = await readFile(url, 'utf8');
     const imports = /\b(?:from\s*|import\s*(?:\(\s*)?)['"]([^'"]+)['"]/g;
     for (const [, specifier] of js.matchAll(imports)) {
+      if (specifier === 'three') continue;
       assert.ok(specifier.startsWith('./') && specifier.endsWith('.js'), specifier);
       await visit(new URL(specifier, url));
     }
   }
-  await visit(new URL('../deformer/index.js', import.meta.url));
-  assert.deepEqual([...seen].map(u => u.split('/').at(-1)).sort(),
-    ['evaluate.js', 'expression.js', 'glue.js', 'index.js', 'motion.js', 'mutate.js', 'physics.js', 'uv-grid.js', 'validate.js', 'vtube.js']);
+  const directory = new URL('../deformer/', import.meta.url);
+  for (const entry of ['index.js', 'render.js', 'shadow-visibility.js']) await visit(new URL(entry, directory));
+  assert.deepEqual([...seen].sort(), deformerBrowserModules.map(name => new URL(name, directory).href).sort());
   assert.ok(!('loadStepSnapshot' in k));
 });
 

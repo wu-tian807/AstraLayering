@@ -1,4 +1,4 @@
-import { FACE_PARAM_GROUPS, facialParameterSpecs, FACE_PARAM_IDS as facialParameterIds } from './deformer/parameter-catalog.js';
+import { parameterForDocument, FACE_PARAM_GROUPS, facialParameterSpecs, FACE_PARAM_IDS as facialParameterIds } from './deformer/parameter-catalog.js';
 import { createFormGroup, validateSnapshot } from './deformer/mutate.js';
 import type { BindingAxis, ParameterBinding, ParameterSpec, StepSnapshot } from './deformer/types.js';
 
@@ -75,7 +75,7 @@ function seedFacial(upstream: StepSnapshot, stage: keyof typeof facialScopes): S
   const scope = facialScope(stage);
   const parameters = [...upstream.parameters.parameters];
   for (const spec of facialParameterSpecs) {
-    if (scope.params.includes(spec.id) && !parameters.some(p => p.id === spec.id)) parameters.push({ ...spec });
+    if (scope.params.includes(spec.id) && !parameters.some(p => p.id === spec.id)) parameters.push(parameterForDocument(upstream.parameters, spec));
   }
   return validateSnapshot({ ...upstream, parameters: { ...upstream.parameters, parameters } });
 }
@@ -86,7 +86,7 @@ export const seedFacialEyes = (base: StepSnapshot) => seedFacial(base, 'eyes');
 
 /**
  * 为原画中已存在的特殊表情图案（脸红、眼泪、汗滴、生气、黑脸、特殊眼符号等）
- * 建立 0..1 显隐开关参数与默认隐藏（default=0 -> opacity: 0）的 blend 绑定。
+ * 建立 0..1 显隐开关参数与默认隐藏（default=0 -> opacity: 0）的普通绑定。
  * 没有特殊表情图案时原样返回快照；重复执行幂等。
  */
 export function seedFacialSpecialOverlays(
@@ -118,7 +118,7 @@ export function seedFacialSpecialOverlays(
         throw Error(`特殊表情开关参数 ${spec.parameterId} 已存在但范围不一致`);
       }
     } else {
-      addedSpecs.push({ id: spec.parameterId, name: spec.name, min: 0, max: 1, default: 0 });
+      addedSpecs.push(parameterForDocument(snapshot.parameters, { id: spec.parameterId, name: spec.name, min: 0, max: 1, default: 0 }));
     }
 
     const hiddenPose = `${kind}-hidden`;

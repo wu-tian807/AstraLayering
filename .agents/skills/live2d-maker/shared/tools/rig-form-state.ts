@@ -1,6 +1,6 @@
 import { resolveGroup, setNodePose } from '../deformer/mutate.js';
 import { validatePoseTarget } from '../deformer/validate.js';
-import { buildRestLattice, gridMinJacobian } from '../deformer/uv-grid.js';
+import { buildRestLattice, gridJacobianMinimum } from '../deformer/uv-grid.js';
 import type { Bbox, FormGroupDocument, NodePoseForm, StepSnapshot, Vec2 } from '../deformer/types.js';
 
 export function own<T>(entries: Record<string, T> | undefined, key: string): T | undefined {
@@ -55,11 +55,17 @@ export function vector(point: Vec2, label: string): Vec2 {
   return point;
 }
 
-export function checkLattice(snapshot: StepSnapshot, id: string, form: NodePoseForm, floor = 0.28) {
+export function latticeIssue(snapshot: StepSnapshot, id: string, form: NodePoseForm, floor = 0.28) {
   if (!form.points) return;
   const { cols, rows, points } = form;
   const { bbox, quad } = latticeTarget(snapshot, id);
-  const jacobian = gridMinJacobian(buildRestLattice(bbox, cols!, rows!), points, cols!, rows!, quad);
-  if (!Number.isFinite(jacobian) || jacobian <= 0) throw Error('Inverted, folded or degenerate lattice for ' + id);
-  if (jacobian < floor) throw Error(`Lattice compression is too strong for ${id}: minimum Jacobian ${jacobian.toFixed(4)}, required ${floor}`);
+  const { value, row, col } = gridJacobianMinimum(buildRestLattice(bbox, cols!, rows!), points, cols!, rows!, quad);
+  const cell = `${id} (row ${row}, col ${col})`;
+  if (!Number.isFinite(value) || value <= 0) return 'Inverted, folded or degenerate lattice for ' + cell;
+  if (value < floor) return `Lattice compression is too strong for ${cell}: minimum Jacobian ${value.toFixed(4)}, required ${floor}`;
+}
+
+export function checkLattice(snapshot: StepSnapshot, id: string, form: NodePoseForm, floor?: number) {
+  const issue = latticeIssue(snapshot, id, form, floor);
+  if (issue) throw Error(issue);
 }

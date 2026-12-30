@@ -71,3 +71,6 @@ export function rigGeometry(snapshot: StepSnapshot, params?: Record<string, numb
   deformerSpace(id: string | null): ReturnType<ReturnType<typeof rigGeometry>['parentSpace']>;
   terms(id: string): [NodePoseForm, number][];
 };
+export function densityLookup(snapshot: StepSnapshot): (node: string) => { cols: number; rows: number };
+export function combineLocalGeometry(snapshot: StepSnapshot, id: string, a: NodePoseForm, b: NodePoseForm, rest: NodePoseForm,
+  meshDensity?: ReturnType<typeof densityLookup>): NodePoseForm;

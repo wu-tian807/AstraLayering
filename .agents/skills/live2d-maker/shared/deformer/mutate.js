@@ -1,9 +1,10 @@
-import { DeformerValidationError, validateDeformerTree, validateFormGroup, validateParameters,
+import { DeformerValidationError, validateDeformerTree, validateFormGroup, validateParameterState,
   validatePhysics, validateMotionDocument, validateMotion3Document, validateExpressionDocument,
   validateExpression3Document, validateVTube } from './validate.js';
 import { assertGridCapacity, buildRestLattice, evaluateWarpPoint, inverseWarpPoint, resampleGrid,
-  resolveRenderDensity, warpExtrapBasis } from './uv-grid.js';
+  resolveRenderDensity, warpDivisions, warpExtrapBasis, worldWarpGrid } from './uv-grid.js';
 import { evaluateRig } from './evaluate.js';
+import { parameterForDocument } from './parameter-catalog.js';
 
 function fail(code, path, message) {
   throw new DeformerValidationError(code, path, message);
@@ -46,7 +47,7 @@ export function validateSnapshot(snapshot) {
     if (!checked.has(group)) checked.set(group, validateFormGroup(group));
     forms.set(source, checked.get(group));
   }
-  const parameters = validateParameters(snapshot.parameters, { formGroups: forms, deformerTree: deformers, layers });
+  const parameters = validateParameterState(snapshot.parameters, { formGroups: forms, deformerTree: deformers, layers });
   const motions = snapshot.motions === undefined ? undefined : validateMotionDocument(snapshot.motions);
   const animations = new Map();
   if (!motions && snapshot.animations?.size) fail('REFERENCE', 'animations', 'missing motions manifest');
@@ -191,12 +192,16 @@ export function removeGlue(snapshot, id, { cascade } = {}) {
 }
 
 export function defineParameter(doc, spec) {
-  return validateParameters({ ...doc, parameters: [...doc.parameters, spec] });
+  return validateParameterState({ ...doc, parameters: [...doc.parameters, parameterForDocument(doc, spec)] });
 }
 export function updateParameterRange(doc, id, patch) {
   const spec = byId(doc.parameters, id);
   if (Object.hasOwn(patch, 'id')) fail('UNKNOWN_FIELD', 'patch.id', 'parameter ID is fixed');
-  return validateParameters({ ...doc, parameters: upsert(doc.parameters, { ...spec, ...patch }) });
+  if (Object.hasOwn(patch, 'kind') && patch.kind !== spec.kind &&
+      doc.bindings.some(b => b.axes.some(a => a.parameterId === id))) {
+    fail('PARAMETER_KIND', id, 'cannot change the type of a keyed parameter');
+  }
+  return validateParameterState({ ...doc, parameters: upsert(doc.parameters, { ...spec, ...patch }) });
 }
 export function removeParameter(snapshot, id) {
   const doc = snapshot.parameters;
@@ -204,10 +209,10 @@ export function removeParameter(snapshot, id) {
   return finish(snapshot, { parameters: { ...doc, parameters: doc.parameters.filter(p => p.id !== id) } });
 }
 export function setBinding(doc, binding, options) {
-  return validateParameters({ ...doc, bindings: upsert(doc.bindings, binding) }, options);
+  return validateParameterState({ ...doc, bindings: upsert(doc.bindings, binding) }, options);
 }
 export function removeBinding(doc, id) {
-  return validateParameters({ ...doc, bindings: doc.bindings.filter(b => b.id !== id) });
+  return validateParameterState({ ...doc, bindings: doc.bindings.filter(b => b.id !== id) });
 }
 export function setPhysicsGroup(doc, group, parameterDoc) {
   return validatePhysics({ ...doc, groups: upsert(doc.groups, group) }, parameterDoc);
@@ -361,6 +366,32 @@ function checkExteriorSubdivision(form, cols, rows, id) {
   }
 }
 
+// Authoring only. All three shapes are local to the same parent. Never add a
+// world-space delta or copy appearance, visibility, or draw order from a slice.
+export function combineLocalGeometry(snapshot, id, a, b, rest, meshDensity = densityLookup(snapshot)) {
+  const { def, layer } = targetInfo(snapshot, id);
+  const forms = [a, b, rest];
+  if (def?.kind === 'rotation') {
+    const rotations = forms.map(form => form.rotation ?? {});
+    if (rotations.some(r => r.reflectX || r.reflectY)) {
+      fail('INTERPOLATION', id, 'reflections require a manually authored corner');
+    }
+    const [p, q, r] = rotations.map(value => originOf(value, def.pivot));
+    const [x, y, base] = rotations;
+    return { rotation: {
+      origin: [p[0] + q[0] - r[0], p[1] + q[1] - r[1]],
+      angle: (x.angle ?? 0) + (y.angle ?? 0) - (base.angle ?? 0),
+      scale: (x.scale ?? 1) * (y.scale ?? 1) / (base.scale ?? 1),
+    } };
+  }
+  const bbox = def?.bbox ?? layer?.bbox;
+  if (!bbox) fail('GRID', id, 'missing rest bounds');
+  const { cols, rows, points: [p, q, r] } = gridSamples(forms, bbox, def?.quad ?? true,
+    def?.kind === 'warp', layer ? meshDensity(id) : undefined);
+  if (def?.kind === 'warp') for (const form of forms) checkExteriorSubdivision(form, cols, rows, id);
+  return { cols, rows, points: Array.from(p, (v, i) => v + q[i] - r[i]) };
+}
+
 function interpolatePose(snapshot, id, left, right, t, binding, meshDensity, base) {
   const { def, layer, glue } = targetInfo(snapshot, id);
   const pose = {};
@@ -417,6 +448,15 @@ function referencedForms(snapshot, id) {
   }
   return result;
 }
+// Insertion and corner synthesis both resample a whole table. Resolve the
+// render grid once per mesh for this snapshot, independent of traversal order.
+export function densityLookup(snapshot) {
+  const densities = new Map();
+  return node => {
+    if (!densities.has(node)) densities.set(node, resolveRenderDensity(referencedForms(snapshot, node)));
+    return densities.get(node);
+  };
+}
 export function insertKeyform(snapshot, id, axisIndex, keyValue, { posePrefix = id + '_key' } = {}) {
   const b = byId(snapshot.parameters.bindings, id), axis = at(b.axes, axisIndex, 'axisIndex');
   const spec = byId(snapshot.parameters.parameters, axis.parameterId);
@@ -432,11 +472,7 @@ export function insertKeyform(snapshot, id, axisIndex, keyValue, { posePrefix = 
   const t = hi === lo || axis.interpolation === 'step' ? 0 : (keyValue - keys[lo]) / (keys[hi] - keys[lo]);
   const axes = b.axes.with(axisIndex, { ...axis, keys: keys.toSpliced(index, 0, keyValue) });
   const group = resolveGroup(snapshot.forms, b.source), poses = { ...group.poses }, keyforms = {};
-  const densities = new Map();
-  function meshDensity(node) {
-    if (!densities.has(node)) densities.set(node, resolveRenderDensity(referencedForms(snapshot, node)));
-    return densities.get(node);
-  }
+  const meshDensity = densityLookup(snapshot);
   const baseName = b.baseKeyIndex === undefined ? 'rest' : b.keyforms[decodeSlot(b.baseKeyIndex, b.axes).join(',')];
   const base = own(group.poses, baseName);
   const fractionalHideWeight = b.mode === 'blend' && (b.axes.some((a, i) =>
@@ -483,12 +519,18 @@ function interval(keys, value) {
 
 function geometryTerms(snapshot, id, values) {
   const weights = new Map();
+  const authored = snapshot.parameters.version === 2 ? new Set() : undefined;
   const add = (form, w) => { if (form && w) weights.set(form, (weights.get(form) ?? 0) + w); };
   let first;
   for (const b of snapshot.parameters.bindings) {
     const group = resolveGroup(snapshot.forms, b.source);
     const entry = name => own(own(group.poses, name), id);
-    if (!Object.values(b.keyforms).some(name => entry(name)?.points || entry(name)?.rotation)) continue;
+    const names = Object.values(b.keyforms);
+    if (authored) for (const name of names) {
+      const form = entry(name);
+      if (form && Object.keys(form).length) authored.add(form);
+    }
+    if (!names.some(name => entry(name)?.points || entry(name)?.rotation)) continue;
     const blend = b.mode === 'blend';
     if (blend && b.axes.some(axis => (axis.outOfRange ?? 'disable') === 'disable' &&
         (values[axis.parameterId] < axis.keys[0] || values[axis.parameterId] > axis.keys.at(-1)))) continue;
@@ -512,7 +554,7 @@ function geometryTerms(snapshot, id, values) {
       if (blend) add(base, -weight);
     }
   }
-  return { terms: [...weights].filter(([, w]) => w !== 0), first };
+  return { terms: [...weights].filter(([, w]) => w !== 0), first, authored };
 }
 
 const identity = {
@@ -553,9 +595,15 @@ function rotationSpace(def, terms, parent) {
   };
 }
 
-function warpSpace(def, { terms }, parent) {
-  const shapes = terms.filter(([f]) => f.points);
+function warpSpace(def, { terms, authored }, parent) {
+  let shapes = terms.filter(([f]) => f.points);
   const { bbox, quad = true } = def;
+  const density = quad && authored?.size && warpDivisions(authored);
+  if (density && (parent.warp || shapes.some(([f]) => f.cols !== density.cols || f.rows !== density.rows))) {
+    const cage = worldWarpGrid(bbox, quad, density, shapes, (x, y) => parent.point([x, y]));
+    shapes = [[cage, 1]];
+    parent = parent.scale === 1 ? identity : { ...identity, scale: parent.scale };
+  }
   const local = ([x, y]) => {
     let px = x, py = y;
     for (const [f, w] of shapes) {
@@ -566,7 +614,7 @@ function warpSpace(def, { terms }, parent) {
     return [px, py];
   };
   function neutral(f) {
-    const coords = f.points.flat();
+    const coords = Array.isArray(f.points[0]) ? f.points.flat() : f.points;
     for (let row = 0, i = 0; row <= f.rows; row++) {
       for (let col = 0; col <= f.cols; col++) {
         if (coords[i++] !== bbox[0] + (col / f.cols) * (bbox[2] - bbox[0]) ||
@@ -624,7 +672,7 @@ function warpSpace(def, { terms }, parent) {
     fail('INVERSE', def.id, 'inverse does not reproduce the requested point');
   }
   return {
-    point, scale: parent.scale,
+    point, warp: true, scale: parent.scale,
     inverse(world) { const p = parent.inverse(world); return localIdentity ? p : inverseLocal(p); },
     angle(origin) {
       const world = point(origin);
@@ -674,8 +722,15 @@ function spacesAt(snapshot, values, termsAt = id => geometryTerms(snapshot, id, 
 export function rigGeometry(snapshot, params, override) {
   const values = frameParameters(snapshot, params), termsById = new Map();
   function termsAt(id) {
-    if (!termsById.has(id)) termsById.set(id, id === override?.id
-      ? { terms: [[override.form, 1]], first: override.form } : geometryTerms(snapshot, id, values));
+    if (!termsById.has(id)) {
+      const terms = geometryTerms(snapshot, id, values);
+      if (id === override?.id) {
+        terms.terms = [[override.form, 1]];
+        terms.first = override.form;
+        terms.authored?.add(override.form);
+      }
+      termsById.set(id, terms);
+    }
     return termsById.get(id);
   }
   const space = spacesAt(snapshot, values, termsAt);
@@ -708,17 +763,17 @@ export function rigGeometry(snapshot, params, override) {
     return entry.def ? space(id).point(rest) : space(entry.parent).point(localPoint(id, entry, rest));
   }
   function pointBefore(id, ancestor, rest) {
-    let current = id, local = rest, throughRotation = false;
+    let current = id, local = rest, worldSpace = false;
     while (current !== ancestor && current !== null) {
       const entry = target(current);
-      throughRotation ||= entry.def?.kind === 'rotation';
-      if (!throughRotation) local = localPoint(current, entry, local);
+      worldSpace ||= entry.def?.kind === 'rotation' || (entry.def?.kind === 'warp' && snapshot.parameters.version === 2);
+      if (!worldSpace) local = localPoint(current, entry, local);
       current = entry.parent;
     }
     if (current === null) fail('REFERENCE', id, 'trace source is not a descendant of ' + ancestor);
-    // A descendant Rotation is a world-oriented similarity. Recover its
-    // position relative to the ancestor with the ancestor's actual inverse.
-    return throughRotation ? space(ancestor).inverse(point(id, rest)) : local;
+    // Rotations and posed child cages act in world space. Recover the
+    // preimage through the ancestor's actual transform for fitting.
+    return worldSpace ? space(ancestor).inverse(point(id, rest)) : local;
   }
   return {
     point, parentSpace: id => space(target(id).parent), deformerSpace: space, pointBefore,

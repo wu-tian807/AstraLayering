@@ -7,6 +7,7 @@ import { hardwarePreviewArgs, launchPreviewBrowser, previewArgs } from '../chrom
 import sharp from 'sharp';
 import { fromTaskPath, toTaskPathReal } from '../task-paths.ts';
 import { shadowLayerIds, shadowUuid } from '../deformer/shadow-visibility.js';
+import { deformerBrowserModules, threeBrowserModules } from '../deformer/browser-modules.ts';
 import type { Bbox, HostTransform, StepSnapshot, Vec2 } from '../deformer/types.js';
 import { layerSemanticSegments } from '../layer-names.ts';
 import { headAngleDrivenTargets, isNeckSegments, layerPaths, matchesPath, stepPath, type readRig, type RigToolContext } from './rig-context.ts';
@@ -22,9 +23,9 @@ type RenderRig = Pick<Rig, 'snapshot' | 'textures'>;
 
 const origin = 'http://rig-preview.local';
 const modules = new Map([
-  ...['render.js', 'paint.js', 'evaluate.js', 'uv-grid.js', 'validate.js', 'glue.js', 'physics.js', 'motion.js', 'vtube.js', 'shadow-visibility.js'].map(name =>
+  ...deformerBrowserModules.map(name =>
     ['/' + name, new URL('../deformer/' + name, import.meta.url)] as const),
-  ...['three.module.js', 'three.core.js'].map(name =>
+  ...threeBrowserModules.map(name =>
     ['/' + name, new URL(name, import.meta.resolve('three'))] as const),
 ]);
 const html = `<!doctype html><meta charset="utf-8">

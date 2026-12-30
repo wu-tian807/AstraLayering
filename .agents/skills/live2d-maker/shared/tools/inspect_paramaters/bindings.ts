@@ -1,8 +1,10 @@
 import { STANDARD_PARAM_IDS } from '../../deformer/parameter-catalog.js';
 import { resolveGroup } from '../../deformer/mutate.js';
+import { authoredBindings } from '../../deformer/validate.js';
 import type { ParameterBinding, StepSnapshot } from '../../deformer/types.js';
 import { layerPaths, matchesPath } from '../rig-context.ts';
-import { bindingParameterIds, bindingTargetIds, bindingTargetsByNode, summarizeBinding, targetPathMap } from '../rig-bindings.ts';
+import { cornerCoverage } from '../keyform-edit.ts';
+import { bindingCosts, bindingParameterIds, bindingTargetIds, bindingTargetsByNode, targetPathMap } from '../rig-bindings.ts';
 
 type Section = 'layers' | 'deformers' | 'parameters' | 'forms';
 export type BindingQuery = {
@@ -14,23 +16,13 @@ export type BindingQuery = {
   parameterIds?: string[];
 };
 
-export type ParameterBindingSummary = {
-  id: string;
-  mode: ParameterBinding['mode'];
-  axes: string[];
-  shape: number[];
-  constraints?: string[];
-};
-
-/** 供 L0 参数目录使用的轻量绑定指针；同时索引 axes 与 constraints，但不把约束算入网格 shape。 */
-export function parameterBindingSummaries(snapshot: StepSnapshot): Map<string, ParameterBindingSummary[]> {
-  const byParam = new Map<string, ParameterBindingSummary[]>();
+/** Index both drivers and weight controls. */
+export function bindingsByParameter(snapshot: StepSnapshot) {
+  const byParam = new Map<string, ParameterBinding[]>();
   for (const binding of snapshot.parameters.bindings) {
-    const { id, mode, axes, shape, constraints } = summarizeBinding(binding);
-    const summary: ParameterBindingSummary = { id, mode, axes, shape, ...(constraints ? { constraints } : {}) };
     for (const parameterId of bindingParameterIds(binding)) {
       const list = byParam.get(parameterId) ?? [];
-      list.push(summary);
+      list.push(binding);
       byParam.set(parameterId, list);
     }
   }
@@ -102,6 +94,7 @@ export function describeBindings(
       for (const clip of layerOverrides[id]?.clip?.by ?? layers.get(id)?.alphaInheritedFrom ?? []) clipIds.add(clip);
     }
   }
+  if (targetIds && snapshot.parameters.version === 2) result.costs = bindingCosts(snapshot, relevant);
   if (sections.has('layers')) {
     const paths = layerPaths(snapshot);
     result.layers = snapshot.layers.flatMap(layer => {
@@ -143,6 +136,7 @@ export function describeBindings(
     }
 
     if (sections.has('parameters')) {
+      Object.assign(result, cornerCoverage(snapshot, bindings));
       if (hasParamsFilter) {
         const involvedParams = new Set(parameterIds);
         for (const binding of bindings) {
@@ -151,14 +145,17 @@ export function describeBindings(
         const paths = targetPathMap(snapshot);
         const bindingsByTarget = bindingTargetsByNode(snapshot);
         result.parameters = snapshot.parameters.parameters.filter(spec => involvedParams.has(spec.id));
-        result.bindings = bindings.map(binding => expandBindingKeyforms(snapshot, binding, paths, bindingsByTarget));
+        const expanded = bindings.map(binding => expandBindingKeyforms(snapshot, binding, paths, bindingsByTarget));
+        if (snapshot.parameters.version === 1) result.bindings = expanded;
+        else result.slots = Object.fromEntries(expanded.map(b => [b.id, b.keyforms]));
       } else {
         const paramIds = new Set(bindings.flatMap(bindingParameterIds));
         result.parameters = targetIds || sources
           ? snapshot.parameters.parameters.filter(spec => paramIds.has(spec.id))
           : snapshot.parameters.parameters;
-        result.bindings = bindings;
+        if (snapshot.parameters.version === 1) result.bindings = bindings;
       }
+      if (snapshot.parameters.version === 2) Object.assign(result, authoredBindings(bindings));
     }
     if (sections.has('forms')) {
       result.forms = groups.map(([source, group]) => ({

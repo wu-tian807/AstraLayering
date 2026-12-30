@@ -1,13 +1,14 @@
-import { mkdir, realpath } from 'node:fs/promises';
+import { mkdir, readFile, realpath } from 'node:fs/promises';
 import { isAbsolute, join, relative, resolve } from 'node:path';
 import lockfile from 'proper-lockfile';
 import { reserveOutputs } from '../../workflow/executions.ts';
 import { toolDefinition } from '../harness/tool-config.ts';
+import { knowledgeDirectory } from '../knowledge.ts';
 import { textResult, type FunctionTool, type ToolResult } from '../harness/function-tools.ts';
 import { fromTaskPath, toTaskPath } from '../task-paths.ts';
 import { loadRigMaterials, sha256, type RigMaterialOptions } from '../deformer/materials.ts';
 import { POSE_AXES } from '../deformer/parameter-catalog.js';
-import { loadStepSnapshot, saveStepSnapshot } from '../deformer/snapshot.js';
+import { loadStepSnapshot, readStepTable, saveStepSnapshot } from '../deformer/snapshot.js';
 import { validateSnapshot } from '../deformer/mutate.js';
 import type { StepSnapshot } from '../deformer/types.js';
 import { layerSemanticSegments } from '../layer-names.ts';
@@ -78,7 +79,8 @@ export function readRig(context: RigToolContext) {
 }
 
 export function editRig<T extends object>(context: RigToolContext, revision: string, signal: AbortSignal,
-  edit: (rig: Awaited<ReturnType<typeof readRig>>) => { snapshot: StepSnapshot; result: T } | Promise<{ snapshot: StepSnapshot; result: T }>) {
+  edit: (rig: Awaited<ReturnType<typeof readRig>>) => { snapshot: StepSnapshot; result: T } | Promise<{ snapshot: StepSnapshot; result: T }>,
+  { dryRun = false } = {}) {
   if (typeof revision !== 'string' || !revision) throw Error('An inspected rig revision is required');
   return withRigLock(context, async () => {
     signal.throwIfAborted();
@@ -91,6 +93,7 @@ export function editRig<T extends object>(context: RigToolContext, revision: str
     // Detect external artwork or snapshot saves before publishing.
     if ((await loadRig(context)).revision !== revision) throw Error('Stale rig revision; artwork or snapshot changed during the edit');
     signal.throwIfAborted();
+    if (dryRun) return { ...result, revision, dryRun: true };
     await saveStepSnapshot(context.taskRoot, context.stepDir, checked, { beforeWrite: reserveOutputs });
     const saved = await loadAuthoringSnapshot(context, rig);
     return { ...result, revision: revisionOf(rig, saved) };
@@ -100,6 +103,21 @@ export function editRig<T extends object>(context: RigToolContext, revision: str
 export function rigTool<T>(name: string, execute: (args: T, signal: AbortSignal) => Promise<unknown>,
   overrides?: string): FunctionTool {
   return rigResultTool<T>(name, async (args, signal) => textResult(await execute(args, signal)), overrides);
+}
+
+// Select the declared API before registration. Edits still validate the
+// current, locked document, including when a task resumes after a retry.
+export async function parameterTool(context: RigToolContext, tool: FunctionTool, legacy: {
+  schema?: (schema: FunctionTool['inputSchema']) => FunctionTool['inputSchema'];
+  descriptionFile?: FunctionTool['descriptionFile'];
+}): Promise<FunctionTool> {
+  const table = await readStepTable(context.taskRoot, context.stepDir, 'parameters') as { version?: number } | undefined;
+  if (table?.version !== 1) return tool;
+  const inputSchema = legacy.schema ? legacy.schema(tool.inputSchema) : tool.inputSchema;
+  const { descriptionFile } = legacy;
+  if (!descriptionFile) return { ...tool, inputSchema };
+  const description = (await readFile(join(knowledgeDirectory(), 'shared', 'tools', tool.name, descriptionFile), 'utf8')).trim();
+  return { ...tool, inputSchema, descriptionFile, description };
 }
 
 export function rigResultTool<T>(name: string, execute: (args: T, signal: AbortSignal) => Promise<ToolResult>,

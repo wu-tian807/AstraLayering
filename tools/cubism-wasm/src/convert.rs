@@ -1,8 +1,9 @@
 use serde::Deserialize;
+use std::collections::HashMap;
 use zipzi_contract::physics_document::PhysicsAsset;
 use zipzi_core::{
     document::{CdiParameterEntry, CdiParameterGroup, DisplayInfo},
-    state::{AssetContent, AssetRecord, DocumentState, ResourceKey},
+    state::{AssetContent, AssetRecord, DocumentBuilder, DocumentState, ResourceKey},
     types::*,
 };
 
@@ -50,10 +51,27 @@ struct Axis {
 struct Form {
     keys: Vec<f32>,
     positions: Vec<[f32; 2]>,
-    opacity: Option<f32>,
     draw_order: Option<f32>,
+    #[serde(flatten)]
+    appearance: FormAppearance,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct FormAppearance {
+    opacity: Option<f32>,
     multiply_color: Option<[f32; 3]>,
     screen_color: Option<[f32; 3]>,
+}
+
+impl FormAppearance {
+    fn resolve(&self, base: &Appearance) -> Appearance {
+        Appearance {
+            opacity: self.opacity.unwrap_or(base.opacity),
+            multiply: self.multiply_color.unwrap_or(base.multiply),
+            screen: self.screen_color.unwrap_or(base.screen),
+        }
+    }
 }
 
 #[derive(Deserialize)]
@@ -61,6 +79,8 @@ struct RotationForm {
     keys: Vec<f32>,
     #[serde(flatten)]
     pose: RotationValues,
+    #[serde(flatten)]
+    appearance: FormAppearance,
 }
 
 #[derive(Deserialize)]
@@ -84,7 +104,8 @@ struct TransformMorph {
     keys: Vec<f32>,
     base_index: usize,
     deltas: TransformDeltas,
-    opacity_deltas: Option<Vec<f32>>,
+    #[serde(flatten)]
+    channels: MorphChannels,
 }
 
 #[derive(Deserialize)]
@@ -142,9 +163,44 @@ struct Morph {
     keys: Vec<f32>,
     base_index: usize,
     positions: Vec<Vec<[f32; 2]>>,
+    draw_order_deltas: Option<Vec<f32>>,
+    #[serde(flatten)]
+    channels: MorphChannels,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct MorphChannels {
     opacity_deltas: Option<Vec<f32>>,
+    multiply_deltas: Option<Vec<[f32; 3]>>,
+    screen_deltas: Option<Vec<[f32; 3]>>,
     #[serde(default)]
     constraints: Vec<MorphConstraint>,
+}
+
+impl MorphChannels {
+    fn check(&self, count: usize, target: &str) -> Result<(), Status> {
+        if self.opacity_deltas.as_ref().is_some_and(|d| d.len() != count) {
+            return Err(Status::error("INVALID_MORPH_OPACITY_COUNT", target));
+        }
+        if self.multiply_deltas.as_ref().is_some_and(|d| d.len() != count)
+            || self.screen_deltas.as_ref().is_some_and(|d| d.len() != count)
+        {
+            return Err(Status::error("INVALID_MORPH_COLOR_COUNT", target));
+        }
+        Ok(())
+    }
+
+    fn constraints(self, builder: &mut DocumentBuilder) -> Result<Vec<String>, Status> {
+        self.constraints.into_iter().map(|constraint| {
+            let key = id();
+            builder.create_blend_constraint(BlendShapeConstraint {
+                id: key.clone(), parameter_id: constraint.parameter,
+                keys: constraint.keys, weights: constraint.weights, samples: Vec::new(),
+            })?;
+            Ok(key)
+        }).collect()
+    }
 }
 
 #[derive(Deserialize)]
@@ -185,6 +241,43 @@ pub fn describe(status: Status) -> String {
 
 pub fn convert(model: Model) -> Result<DocumentState, String> {
     build(model).map_err(describe)
+}
+
+// The MOC3 writer's default drawing groups include ordinary keyforms only.
+// Core also needs room for simultaneous draw-order deltas on each ArtMesh.
+// Keys on one slider interpolate, while independent sliders add together.
+pub fn runtime_draw_groups(model: DocumentState) -> Result<DocumentState, Status> {
+    let mut offsets: HashMap<&str, (f32, f32)> = HashMap::new();
+    for id in model.blend_binding_order() {
+        let binding = model.blend_binding(id).expect("validated blend binding");
+        let DeltaKeyforms::Mesh(keys) = &binding.keyforms else { continue };
+        let (lo, hi) = keys.iter().filter_map(|key| key.draw_order)
+            .fold((0_f32, 0_f32), |(lo, hi), value| (lo.min(value), hi.max(value)));
+        if lo != 0. || hi != 0. {
+            let span = offsets.entry(&binding.target_id).or_default();
+            span.0 += lo;
+            span.1 += hi;
+        }
+    }
+    if offsets.is_empty() { return Ok(model); }
+    let mut groups = zipzi_core::draw_order::resolved_groups(&model);
+    for group in &mut groups {
+        for id in &group.items {
+            let Some(&(lo, hi)) = offsets.get(id.as_str()) else { continue };
+            let base = model.mesh(id).expect("validated mesh target").draw_order.unwrap_or(0.);
+            let mut extend = |order: f32| {
+                group.min_order = group.min_order.min((order + lo).floor() as i32);
+                group.max_order = group.max_order.max((order + hi).ceil() as i32);
+            };
+            extend(base);
+            if let Some(table) = model.binding_for_mesh(id) {
+                for form in &table.keyforms { extend(form.draw_order.unwrap_or(base)); }
+            }
+        }
+    }
+    let mut builder = model.builder();
+    builder.set_draw_order_groups(Some(groups))?;
+    Ok(builder.freeze()?.state)
 }
 
 fn build(model: Model) -> Result<DocumentState, Status> {
@@ -237,30 +330,31 @@ fn build(model: Model) -> Result<DocumentState, Status> {
     for item in model.deformers {
         let neutral = |keys: &[f32]| keys.len() == item.axes.len() && item.axes.iter().zip(keys)
             .all(|(axis, value)| defaults.get(&axis.parameter) == Some(value));
-        let mut appearance = Appearance::default();
-        let (data, track) = match &item.shapes {
+        let (data, appearance, track) = match &item.shapes {
             Shapes::Rotation { forms } => {
                 let base = forms.iter().find(|form| neutral(&form.keys))
                     .ok_or_else(|| Status::error("MISSING_NEUTRAL_FORM", &item.name))?;
-                (TransformData::Rotation(RotationTransform { base_angle: 0., pose: rotation(base) }),
+                let appearance = base.appearance.resolve(&Appearance::default());
+                (TransformData::Rotation(RotationTransform { base_angle: 0., pose: rotation(base) }), appearance.clone(),
                  SceneTrack::Rotation {
                     target_id: item.id.clone().into(),
                     keyforms: forms.iter().map(|form| RotationKeyform {
-                        keys: form.keys.clone(), rotation: rotation(form), ..Default::default()
+                        keys: form.keys.clone(), rotation: rotation(form),
+                        appearance: form.appearance.resolve(&appearance), ..Default::default()
                     }).collect(),
                 })
             }
             Shapes::Warp { columns, rows, quad, forms } => {
                 let base = forms.iter().find(|form| neutral(&form.keys))
                     .ok_or_else(|| Status::error("MISSING_NEUTRAL_FORM", &item.name))?;
-                appearance.opacity = base.opacity.unwrap_or(1.);
+                let appearance = base.appearance.resolve(&Appearance::default());
                 (TransformData::Warp(WarpTransform {
                     bezier: None, rows: *rows, columns: *columns, quad: *quad, points: points(&base.positions),
-                }), SceneTrack::Warp {
+                }), appearance.clone(), SceneTrack::Warp {
                     target_id: item.id.clone().into(),
                     keyforms: forms.iter().map(|form| WarpKeyform {
                         keys: form.keys.clone(), positions: points(&form.positions),
-                        appearance: Appearance { opacity: form.opacity.unwrap_or(1.), ..Default::default() },
+                        appearance: form.appearance.resolve(&appearance),
                         ..Default::default()
                     }).collect(),
                 })
@@ -275,16 +369,28 @@ fn build(model: Model) -> Result<DocumentState, Status> {
             builder.create_scene_binding(SceneBinding { id: id(), axes: axes(&item.axes), track })?;
         }
         for morph in item.morphs {
+            let n = match &morph.deltas {
+                TransformDeltas::Rotation(values) => values.len(),
+                TransformDeltas::Warp(values) => values.len(),
+            };
+            let channels = morph.channels;
+            channels.check(n, &item.id)?;
             let (target_kind, keyforms) = match morph.deltas {
                 TransformDeltas::Rotation(values) => (BlendShapeTargetKind::Rotation,
-                    DeltaKeyforms::Rotation(values.iter().map(|v| DeltaRotationKeyform {
+                    DeltaKeyforms::Rotation(values.iter().enumerate().map(|(i, v)| DeltaRotationKeyform {
                         origin: Some(Vec2::new(v.origin[0], v.origin[1])),
-                        angle: Some(v.angle), scale: Some(v.scale), ..Default::default()
+                        angle: Some(v.angle), scale: Some(v.scale),
+                        opacity: channels.opacity_deltas.as_ref().map(|d| d[i]),
+                        multiply: channels.multiply_deltas.as_ref().map(|d| d[i]),
+                        screen: channels.screen_deltas.as_ref().map(|d| d[i]),
+                        ..Default::default()
                     }).collect())),
                 TransformDeltas::Warp(values) => (BlendShapeTargetKind::Warp,
                     DeltaKeyforms::Warp(values.iter().enumerate().map(|(i, v)| DeltaWarpKeyform {
                         points: points(v),
-                        opacity: morph.opacity_deltas.as_ref().and_then(|d| d.get(i)).copied(),
+                        opacity: channels.opacity_deltas.as_ref().map(|d| d[i]),
+                        multiply: channels.multiply_deltas.as_ref().map(|d| d[i]),
+                        screen: channels.screen_deltas.as_ref().map(|d| d[i]),
                         ..Default::default()
                     }).collect())),
             };
@@ -293,9 +399,10 @@ fn build(model: Model) -> Result<DocumentState, Status> {
                 id: table.clone(), parameter_id: morph.parameter, keys: morph.keys,
                 base_key_idx: morph.base_index, samples: Default::default(), base_sample_id: Default::default(),
             })?;
+            let constraint_ids = channels.constraints(&mut builder)?;
             builder.create_blend_binding(BlendShapeBinding {
                 id: id(), target_id: item.id.clone(), target_kind, key_table_id: table,
-                constraint_ids: Vec::new(), keyforms,
+                constraint_ids, keyforms,
             })?;
         }
     }
@@ -324,41 +431,34 @@ fn build(model: Model) -> Result<DocumentState, Status> {
                 id: id(), mesh_id: item.id.clone(), axes: axes(&item.axes),
                 keyforms: item.forms.into_iter().map(|form| MeshKeyform {
                     keys: form.keys, positions: points(&form.positions),
-                    appearance: Appearance {
-                        opacity: form.opacity.unwrap_or(item.opacity),
-                        multiply: form.multiply_color.unwrap_or(appearance.multiply),
-                        screen: form.screen_color.unwrap_or(appearance.screen),
-                    },
+                    appearance: form.appearance.resolve(&appearance),
                     draw_order: Some(form.draw_order.unwrap_or(item.draw_order)), ..Default::default()
                 }).collect(),
             })?;
         }
         for morph in item.morphs {
-            if morph.opacity_deltas.as_ref().is_some_and(|d| d.len() != morph.positions.len()) {
-                return Err(Status::error("INVALID_MORPH_OPACITY_COUNT", &item.id));
+            let channels = morph.channels;
+            channels.check(morph.positions.len(), &item.id)?;
+            if morph.draw_order_deltas.as_ref().is_some_and(|d| d.len() != morph.positions.len()) {
+                return Err(Status::error("INVALID_MORPH_DRAW_ORDER_COUNT", &item.id));
             }
             let table = id();
             builder.create_blend_key_table(BlendShapeKeyTable {
                 id: table.clone(), parameter_id: morph.parameter, keys: morph.keys, base_key_idx: morph.base_index,
                 samples: Default::default(), base_sample_id: Default::default(),
             })?;
-            let mut constraint_ids = Vec::new();
-            for constraint in morph.constraints {
-                let key = id();
-                builder.create_blend_constraint(BlendShapeConstraint {
-                    id: key.clone(), parameter_id: constraint.parameter,
-                    keys: constraint.keys, weights: constraint.weights, samples: Vec::new(),
-                })?;
-                constraint_ids.push(key);
-            }
+            let keyforms = DeltaKeyforms::Mesh(morph.positions.iter().enumerate().map(|(i, sample)| DeltaMeshKeyform {
+                positions: points(sample),
+                opacity: channels.opacity_deltas.as_ref().map(|d| d[i]),
+                multiply: channels.multiply_deltas.as_ref().map(|d| d[i]),
+                screen: channels.screen_deltas.as_ref().map(|d| d[i]),
+                draw_order: morph.draw_order_deltas.as_ref().map(|d| d[i]),
+                ..Default::default()
+            }).collect());
+            let constraint_ids = channels.constraints(&mut builder)?;
             builder.create_blend_binding(BlendShapeBinding {
                 id: id(), target_id: item.id.clone(), key_table_id: table,
-                target_kind: BlendShapeTargetKind::Mesh, constraint_ids,
-                keyforms: DeltaKeyforms::Mesh(morph.positions.iter().enumerate().map(|(i, sample)| DeltaMeshKeyform {
-                    positions: points(sample),
-                    opacity: morph.opacity_deltas.as_ref().map(|d| d[i]),
-                    ..Default::default()
-                }).collect()),
+                target_kind: BlendShapeTargetKind::Mesh, constraint_ids, keyforms,
             })?;
         }
     }
@@ -372,4 +472,38 @@ fn build(model: Model) -> Result<DocumentState, Status> {
     }
     builder.replace_physics(model.physics)?;
     Ok(builder.freeze()?.state)
+}
+
+#[test]
+fn runtime_orders_span_joint_forms_and_simultaneous_blend_shapes() {
+    use serde_json::json;
+    let (texture, turn, lift, fold) = (id(), id(), id(), id());
+    let parameter = |id: &str, name: &str, kind: &str| json!({
+        "id": id, "name": name, "runtime_id": name, "kind": kind,
+        "minimum": 0, "maximum": 1, "default_value": 0
+    });
+    let vertices = [[0, 0], [1, 0], [0, 1]];
+    let zeros = [[0, 0]; 3];
+    let morph = |id: &str, offsets: [i32; 3]| json!({
+        "parameter":id, "keys":[0, 0.5, 1], "baseIndex":0,
+        "positions":[zeros, zeros, zeros], "drawOrderDeltas":offsets
+    });
+    let model = serde_json::from_value(json!({
+        "id":id(), "width":64, "height":64, "parts":[], "offscreens":[], "deformers":[],
+        "assets":[{"id":texture, "name":"cloth", "width":64, "height":64, "bytes":0}],
+        "parameters":[parameter(&turn, "Turn", "normal"), parameter(&lift, "Lift", "blend_shape"),
+            parameter(&fold, "Fold", "blend_shape")],
+        "meshes":[{
+            "id":id(), "runtimeId":"Sleeve", "name":"Sleeve", "assetId":texture, "partId":"", "parentId":"",
+            "opacity":1, "blend":"normal", "clipBy":[], "invertMask":false, "drawOrder":200,
+            "vertices":vertices, "uvs":vertices, "triangles":[[0, 1, 2]],
+            "axes":[{"parameter":turn, "keys":[0, 1]}],
+            "forms":[{"keys":[0], "positions":vertices, "drawOrder":200},
+                {"keys":[1], "positions":vertices, "drawOrder":250}],
+            "morphs":[morph(&lift, [0, 71, 52]), morph(&fold, [0, -50, 84])]
+        }]
+    })).unwrap();
+    let runtime = runtime_draw_groups(build(model).unwrap()).unwrap();
+    let group = runtime.drawing_group("").unwrap();
+    assert_eq!(group.max_order, 250 + 71 + 84);
 }

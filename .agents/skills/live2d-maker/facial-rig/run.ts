@@ -155,7 +155,7 @@ async function runFacialSection(task: string, root: string, sectionDir: string, 
             const context = { taskRoot: task, stepDir: task, previewDir: output, exporter };
             await turn(role, title, [createKritaTool(instance, task), bitmap(),
               ...id === 'step05_eye-detail' ? [createUpscaleImageTool()] : [],
-              ...edit ? [createEditShadowsTool(task), createInspectRigTool(context), createInspectParametersTool(context),
+              ...edit ? [createEditShadowsTool(task), createInspectRigTool(context), await createInspectParametersTool(context),
                 createEditDeformerTool(context), createViewRigTool(context)] : []], async () => {
               const { snapshot } = await finalizeFacialArtwork(task, key(id), parent);
               if (!edit || !initial.deformers.deformers.length) return;
@@ -182,8 +182,8 @@ async function runFacialSection(task: string, root: string, sectionDir: string, 
             const model = seed(await readFacialModel(task, rigOptions));
             await saveStepSnapshot(task, '.', model, { beforeWrite: reserveOutputs });
             const context: RigToolContext = { taskRoot: task, stepDir: task, previewDir: output, krita: rigOptions.krita };
-            tools = [createInspectRigTool(context), createEditDeformerTool(context), createEditParameterTool(context), bitmap(),
-              createEditFormTool(context), createInspectParametersTool(context), createViewRigTool(context)];
+            tools = [createInspectRigTool(context), createEditDeformerTool(context), await createEditParameterTool(context), bitmap(),
+              await createEditFormTool(context), await createInspectParametersTool(context), createViewRigTool(context)];
             verify = async () => {
               const snapshot = await readFacialModel(task);
               const authoredPoses = snapshot.parameters.bindings
@@ -199,8 +199,8 @@ async function runFacialSection(task: string, root: string, sectionDir: string, 
             const prepared = await prepareEyePhysics(task, key(id), parent, { ...rigOptions, manifest: data });
             const { context } = prepared;
             context.previewDir = output;
-            tools = [createInspectPhysicsTool(context), createEditPhysicsTool(context), createEditParameterTool(context),
-              createEditFormTool(context), createInspectRigTool(context), createInspectParametersTool(context),
+            tools = [createInspectPhysicsTool(context), createEditPhysicsTool(context), await createEditParameterTool(context),
+              await createEditFormTool(context), createInspectRigTool(context), await createInspectParametersTool(context),
               createViewRigTool(context), bitmap()];
             verify = prepared.verify;
           }
@@ -218,7 +218,7 @@ async function runFacialSection(task: string, root: string, sectionDir: string, 
           context.previewDir = output;
           const edit = vtube ? createEditVTubeTool(context) : createEditExpressionTool(context);
           await turn(role, vtube ? '五官面捕映射' : '基础表情预设', [createInspectRigTool(context),
-            createInspectParametersTool(context), createInspectPhysicsTool(context), createInspectVTubeTool(context), edit, createViewRigTool(context), bitmap()], prepared.verify);
+            await createInspectParametersTool(context), createInspectPhysicsTool(context), createInspectVTubeTool(context), edit, createViewRigTool(context), bitmap()], prepared.verify);
         }
         summary = key(id) + (partialEyeStep ? ' 已保存眼部轮次，等待继续' : ' 已完成');
         progress(summary);

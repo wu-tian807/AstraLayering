@@ -3,15 +3,15 @@ import {
   createPointDeformer, headRollLimit, lattice, nineAxisCapabilities, type HeadDeformer, type Point, type WarpGrid,
 } from '../shared/nine-axis-model.js';
 import type { Sources } from './sources.ts';
-import type { Parameter } from './physics-bake.ts';
+import type { MorphChannels, Parameter } from './physics-bake.ts';
 
 export type Mode = 'hybrid' | 'bake' | 'fit';
 export type Motion = { kind: 'head'; node: HeadDeformer };
 export type Axis = { parameter: string; keys: number[]; native: number[]; index: number };
 export type Form = { keys: number[]; positions: Point[]; opacity?: number; drawOrder?: number;
   multiplyColor?: [number, number, number]; screenColor?: [number, number, number] };
-type RotationForm = { keys: number[]; origin: Point; angle: number; scale: number };
-type DeformerMorph<T> = { parameter: string; keys: number[]; baseIndex: number; deltas: T[]; opacityDeltas?: number[] };
+type RotationForm = Omit<Form, 'positions' | 'drawOrder'> & { origin: Point; angle: number; scale: number };
+type DeformerMorph<T> = MorphChannels & { deltas: T[] };
 type Parent = { id: string; pivot: Point };
 type DeformerBase = { id: string; runtimeId: string; name: string; partId: string; parentId: string; axes: Axis[] };
 export type Deformer = DeformerBase & (

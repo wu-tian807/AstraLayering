@@ -44,7 +44,7 @@ export const PARAMETER_GROUPS = {
 };
 export const BREATH_PARAM_SPEC = { id: 'ParamBreath', name: '呼吸', min: 0, max: 1, default: 0 };
 const definitions = new Map();
-const POSE_AXIS_IDS = new Set();
+export const POSE_AXIS_IDS = new Set();
 for (const { id, description } of face) definitions.set(id, { group: 'face', description });
 for (const [group, axes] of Object.entries(POSE_AXES)) {
   for (const { id, description } of Object.values(axes)) {
@@ -58,6 +58,11 @@ export function parameterDescription(spec) {
   return spec.description ?? definitions.get(spec.id)?.description;
 }
 export const STANDARD_PARAM_IDS = new Set(definitions.keys());
+
+// Later stages must not upgrade a v1 model implicitly.
+export function parameterForDocument(doc, spec) {
+  return doc.version === 2 ? { kind: 'ordinary', ...spec } : { ...spec };
+}
 
 // The registry is searchable before a model uses any of its parameters.
 // Only actual snapshot entries participate in simulation and mapping.

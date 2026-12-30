@@ -245,7 +245,8 @@ export function stepKnowledge(section: string, step: string, root = knowledgeDir
           if (name === 'imagegen') return [];
           throw new Error(`${section}/${step} 的 ${role} 声明了工具 ${name}，但没有提供执行实现`);
         }
-        const paths = [directory, sectionDirectory, join(root, 'shared')].map(base => join(base, 'tools', name, 'description.md'));
+        const paths = [directory, sectionDirectory, join(root, 'shared')].map(base =>
+          join(base, 'tools', name, tool.descriptionFile ?? 'description.md'));
         const own = paths.find(existsSync);
         const description = (own ? read(own) : tool.description).trim();
         if (!description) throw new Error(`工具 ${name} 缺少说明：${paths.join('、')}`);

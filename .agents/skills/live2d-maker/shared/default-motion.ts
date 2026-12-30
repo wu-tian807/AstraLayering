@@ -1,4 +1,5 @@
 import { createFormGroup, validateSnapshot } from './deformer/mutate.js';
+import { parameterForDocument } from './deformer/parameter-catalog.js';
 import type { ParameterSpec, StepSnapshot } from './deformer/types.js';
 
 /** 默认动画与有源物理的独立 section 标识。 */
@@ -140,7 +141,7 @@ export function seedDefaultMotionSnapshot(upstream: StepSnapshot): StepSnapshot 
   const existingBreath = upstream.parameters.parameters.find(spec => spec.id === defaultMotionBreathSpec.id);
   const parameters = existingBreath
     ? upstream.parameters.parameters
-    : [...upstream.parameters.parameters, { ...defaultMotionBreathSpec }];
+    : [...upstream.parameters.parameters, parameterForDocument(upstream.parameters, defaultMotionBreathSpec)];
   const motions = upstream.motions ?? { version: 1 as const, kind: 'motions' as const, motions: [] };
   const animations = new Map(upstream.animations ?? []);
   const physics = upstream.physics ?? { version: 2 as const, kind: 'physics3' as const, fps: 60, groups: [] };

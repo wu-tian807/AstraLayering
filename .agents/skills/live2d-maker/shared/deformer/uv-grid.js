@@ -167,6 +167,47 @@ export function warpPointUV(points, cols, rows, u, v, quad = true) {
 }
 export { warpPointUV as sampleGridUV };
 
+// Cubism uses one cage for all keys of a Warp. Use only this node's authored
+// knot lines, including inactive keys. Parent density never changes the cage.
+export function warpDivisions(forms) {
+  function common(a, b) {
+    let x = a, y = b;
+    while (y) [x, y] = [y, x % y];
+    return a / x * b;
+  }
+  let cols = 1, rows = 1, largest = 4;
+  for (const form of forms) {
+    if (!form.points) continue;
+    cols = common(cols, form.cols);
+    rows = common(rows, form.rows);
+    largest = Math.max(largest, (form.cols + 1) * (form.rows + 1));
+    if ((cols + 1) * (rows + 1) > MAX_GRID_VERTICES) return;
+  }
+  // Match the exporter's existing fallback for mutually prime resolutions.
+  if ((cols + 1) * (rows + 1) <= Math.max(largest, 1024)) return { cols, rows };
+}
+
+// Transform the child's controls once, then interpolate the result. A shape
+// with zero weight still has the same cage as its non-neutral keys.
+export function worldWarpGrid(bbox, quad, { cols, rows }, terms, project) {
+  const fields = terms.map(([f, w]) => [warpGrid(f.points, f.cols, f.rows, quad).sample, w]);
+  const [left, top, right, bottom] = bbox;
+  const points = new Float64Array(2 * (cols + 1) * (rows + 1));
+  let i = 0;
+  for (let row = 0; row <= rows; row++) for (let col = 0; col <= cols; col++) {
+    const u = col / cols, v = row / rows;
+    const x = left + (right - left) * u, y = top + (bottom - top) * v;
+    let px = x, py = y;
+    for (const [sample, weight] of fields) {
+      const [tx, ty] = sample(u, v);
+      px += weight * (tx - x);
+      py += weight * (ty - y);
+    }
+    [points[i++], points[i++]] = project(px, py);
+  }
+  return { cols, rows, points };
+}
+
 function isFlatNumericGrid(points, cols, rows) {
   return points.length === 2 * (cols + 1) * (rows + 1) && typeof points[0] === 'number';
 }
@@ -680,8 +721,12 @@ function orientedArea(a, b, c) {
 }
 
 export function gridMinJacobian(restPoints, posedPoints, cols, rows, quad = true) {
+  return gridJacobianMinimum(restPoints, posedPoints, cols, rows, quad).value;
+}
+
+export function gridJacobianMinimum(restPoints, posedPoints, cols, rows, quad = true) {
   const rest = vertices(restPoints, cols, rows), pose = vertices(posedPoints, cols, rows);
-  let min = Infinity;
+  let min = Infinity, minRow = 0, minCol = 0;
   // The bilinear determinant is affine in cell UV. With positive rest area,
   // the minimum posed/rest ratio is attained at one of the four corners.
   for (let row = 0; row < rows; row++) {
@@ -691,12 +736,12 @@ export function gridMinJacobian(restPoints, posedPoints, cols, rows, quad = true
       for (const [i, j, k] of triangles) {
         const area = orientedArea(rest(i), rest(j), rest(k));
         const ratio = orientedArea(pose(i), pose(j), pose(k)) / area;
-        if (!(area > 0) || !Number.isFinite(ratio)) return -Infinity;
-        min = Math.min(min, ratio);
+        if (!(area > 0) || !Number.isFinite(ratio)) return { value: -Infinity, row, col };
+        if (ratio < min) { min = ratio; minRow = row; minCol = col; }
       }
     }
   }
-  return min;
+  return { value: min, row: minRow, col: minCol };
 }
 
 export function checkGridSafety(restPoints, posedPoints, cols, rows, minJacobian = 0.28, quad = true) {

@@ -7,7 +7,7 @@ import {
 } from '../deformer/uv-grid.js';
 import { evaluateGlues } from '../deformer/glue.js';
 import {
-  DeformerValidationError, validateDeformerTree, validateFormGroup, validateParameters, validatePhysics, validateVTube,
+  DeformerValidationError, parameterFile, validateDeformerTree, validateFormGroup, validateParameters, validatePhysics, validateVTube,
 } from '../deformer/validate.js';
 import type {
   Bbox, DeformerTreeDocument, EvaluatedDrawable, FormGroupDocument, GlueDef, NodePoseForm, ParameterBinding,
@@ -419,6 +419,42 @@ const params: ParameterDocument = { version: 1, kind: 'parameters', parameters: 
 function binding(id: string, source: string): Extract<ParameterBinding, { mode: 'primary' }> {
   return { id, source, mode: 'primary', axes: [{ parameterId: paramId, keys: [0, 1] }], keyforms: { 0: 'rest', 1: 'move' } };
 }
+test('v2 on disk has disjoint ordinary grids and single-driver deltas, independent of parameter names', () => {
+  const grid = { id: 'table', source: 'jaw', axes: [{ parameterId: paramId, keys: [-2, 0, 2] }],
+    keyforms: { 0: 'left', 1: 'rest', 2: 'right' } };
+  const limit = { parameterId: 'Z', keys: [-2, 0, 2], weights: [0, 1, 0] };
+  const shape = { id: 'delta', source: 'jaw', parameterId: 'Y', constraints: [limit],
+    deltas: [{ value: -1, pose: 'frown' }, { value: 2, pose: 'smile' }] };
+  const file = { kind: 'parameters', version: 2,
+    parameters: params.parameters.map(p => ({ ...p, kind: p.id === paramId ? 'ordinary' : 'blend_shape', repeat: false })),
+    grids: [grid], blendShapes: [shape] };
+  const compiled = validateParameters(file);
+  assert.deepEqual(compiled.bindings[1].axes[0].keys, [-1, 0, 2]);
+  assert.deepEqual(compiled.bindings[1].keyforms, { 0: 'frown', 1: 'rest', 2: 'smile' });
+  assert.deepEqual(validateParameters(parameterFile(compiled)), compiled);
+  invalid(() => validateParameters(compiled), 'REQUIRED');
+  invalid(() => validateParameters({ ...file, bindings: [] }), 'UNKNOWN_FIELD');
+  for (const patch of [{ constraints: [limit] }, { mode: 'primary' }, { baseKeyIndex: 1 }]) {
+    invalid(() => validateParameters({ ...file, grids: [{ ...grid, ...patch }] }), 'UNKNOWN_FIELD');
+  }
+  const modified = (patch: object) => validateParameters({ ...file, blendShapes: [{ ...shape, ...patch }] });
+  for (const patch of [{ axes: grid.axes }, { mode: 'blend' }, { baseKeyIndex: 1 }, { keyforms: {} }]) {
+    invalid(() => modified(patch), 'UNKNOWN_FIELD');
+  }
+  invalid(() => modified({ id: grid.id }), 'DUPLICATE');
+  invalid(() => modified({ parameterId: paramId }), 'PARAMETER_KIND');
+  invalid(() => modified({ constraints: [{ ...limit, parameterId: 'Y' }] }), 'CONSTRAINT');
+  invalid(() => modified({ constraints: [{ ...limit, weights: [0, 1.5, 0] }] }), 'CONSTRAINT');
+  invalid(() => modified({ constraints: [limit, limit] }), 'DUPLICATE');
+  invalid(() => modified({ deltas: [{ value: 0, pose: 'neutral' }] }), 'DEFAULT');
+  invalid(() => modified({ deltas: shape.deltas.toReversed() }), 'ORDER');
+  for (const deltas of [[], shape.deltas.slice(0, 1), shape.deltas.slice(1)]) {
+    const oneSide = modified({ deltas });
+    assert.equal(oneSide.bindings[1].axes[0].keys.filter(k => k === 0).length, 1);
+    assert.deepEqual(validateParameters(parameterFile(oneSide)), oneSide);
+  }
+});
+
 test('parameter normalization validates intervals including finite span and preserves input', () => {
   const b = binding('drive', 'face');
   const result = validateParameters({ ...params, bindings: [b] });

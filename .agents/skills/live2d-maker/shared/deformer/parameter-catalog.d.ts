@@ -4,6 +4,8 @@ export const facialParameterSpecs: readonly (ParameterSpec & { name: string })[]
 export const BREATH_PARAM_SPEC: ParameterSpec & { name: string };
 export const FACE_PARAM_GROUPS: { id: string; label: string; ids: string[] }[];
 export const FACE_PARAM_IDS: ReadonlySet<string>;
+export const POSE_AXIS_IDS: ReadonlySet<string>;
+export function parameterForDocument(doc: { version: 1 | 2 }, spec: ParameterSpec): ParameterSpec;
 export const STANDARD_PARAM_IDS: ReadonlySet<string>;
 interface PoseAxis { id: string; label: string; description: string }
 export const POSE_AXES: {

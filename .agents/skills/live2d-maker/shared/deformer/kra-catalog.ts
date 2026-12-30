@@ -126,7 +126,7 @@ export async function isCubismStep(root: string, stepDir: string): Promise<boole
       readFile(paramsPath, 'utf8').then(JSON.parse),
     ]);
     return dJson?.version === 3 && dJson?.kind === 'deformer-tree'
-      && pJson?.version === 1 && pJson?.kind === 'parameters';
+      && pJson?.kind === 'parameters' && (pJson.version === 1 || pJson.version === 2);
   } catch {
     return false;
   }

@@ -3,7 +3,7 @@ import { managedTask, mockRequest } from '../../shared/tests/managed-task.ts';
 import { rounds } from './head-fixture.ts';
 import { videoFiles } from '../../shared/step-deliveries.ts';
 import { writeExecution } from '../../workflow/executions.ts';
-import { initialAngleSnapshot, xyBinding } from './head-fixture.ts';
+import { initialAngleSnapshot, xyGrid } from './head-fixture.ts';
 import assert from 'node:assert/strict';
 import { copyFile, mkdir, mkdtemp, realpath, readFile, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
@@ -103,8 +103,8 @@ test('Step 03 uses one agent session to author and repair the full headXY table'
             assert.equal(await readStep(join(f.nine, angleModelStep)).then(s => s.status), 'running');
             const inspect = tool(task, 'inspect_paramaters'), edit = tool(task, 'edit_form');
             let rig = await call(inspect, { include: ['layers', 'deformers', 'parameters'] });
-            if (!rig.bindings.length) {
-              await call(tool(task, 'edit_parameter'), { revision: rig.revision, operations: [{ op: 'set_binding', binding: xyBinding() }] });
+            if (!rig.grids.length) {
+              await call(tool(task, 'edit_parameter'), { revision: rig.revision, operations: [{ op: 'set_grid', grid: xyGrid() }] });
               rig = await call(inspect, { include: ['layers', 'deformers', 'parameters'] });
             }
             assert.deepEqual(task.tools?.map(tool => tool.name), [
@@ -113,7 +113,7 @@ test('Step 03 uses one agent session to author and repair the full headXY table'
             ]);
             if (state.next === 'xy') {
               const missing = 'right-up';
-              const { axes, keyforms } = rig.bindings[0];
+              const { axes, keyforms } = rig.grids[0];
               const [x, y] = axes.map((axis: { keys: number[] }) => axis.keys);
               rig = await call(edit, formEdit(rig.revision, 'left', -1, 0));
               for (const [slot, pose] of Object.entries(keyforms) as [string, string][]) {
@@ -129,7 +129,7 @@ test('Step 03 uses one agent session to author and repair the full headXY table'
               return finish();
             }
             const deformer = tool(task, 'edit_deformer'), paramsTool = tool(task, 'edit_parameter');
-            const currentBinding = rig.bindings[0];
+            const currentBinding = rig.grids[0];
             if (state.next === 'left') {
               assert.equal(rig.axis, 11);
               assert.deepEqual(currentBinding.axes.map((axis: { keys: number[] }) => axis.keys), [
@@ -161,8 +161,8 @@ test('Step 03 uses one agent session to author and repair the full headXY table'
               rig = await call(paramsTool, {
                 revision: rig.revision,
                 operations: [{
-                  op: 'set_binding',
-                  binding: {
+                  op: 'set_grid',
+                  grid: {
                     ...currentBinding,
                     axes: [
                       { ...currentBinding.axes[0], keys: [scale.x[0], scale.x[0] / 2, 0, scale.x[1]] },
@@ -184,8 +184,8 @@ test('Step 03 uses one agent session to author and repair the full headXY table'
               rig = await call(paramsTool, {
                 revision: rig.revision,
                 operations: [{
-                  op: 'set_binding',
-                  binding: {
+                  op: 'set_grid',
+                  grid: {
                     ...currentBinding,
                     axes: [
                       currentBinding.axes[0],
@@ -253,7 +253,7 @@ test('continue resumes the current round with its thread, resume detaches the th
             const finish = await mockRequest(task, 'left-thread');
             if (task.name === '抬头') throw Error('interrupt up');
             let { revision, layers } = await call(tool(task, 'inspect_rig'), {});
-            ({ revision } = await call(tool(task, 'edit_parameter'), { revision, operations: [{ op: 'set_binding', binding: xyBinding() }] }));
+            ({ revision } = await call(tool(task, 'edit_parameter'), { revision, operations: [{ op: 'set_grid', grid: xyGrid() }] }));
             ({ revision } = await call(tool(task, 'edit_deformer'), { revision,
               operations: [{ op: 'create_warp', id: 'face', bbox: contourBounds, targets: [layers[0].uuid] }] }));
             ({ revision } = await call(tool(task, 'edit_form'), formEdit(revision, 'left', -1, 0)));
@@ -285,7 +285,7 @@ test('delivery checks reject folded primary deformations', async t => {
   const draft = await seedAngleModel(f.context, f.crop);
   await saveStepSnapshot(f.context.taskRoot, f.context.stepDir, initialAngleSnapshot(draft.canvas, draft.layers, draft.deformers.axis));
   const { snapshot, revision, layers } = await readRig(f.context), uuid = layers[0].uuid;
-  const edit = createEditFormTool(f.context);
+  const edit = await createEditFormTool(f.context);
   await assert.rejects(edit.execute({ revision, source: headAngleSource, pose: 'left', operations: [
     { op: 'set_points', targetId: uuid, cols: 1, rows: 1, points: [[23, 5], [4, 5], [23, 17], [4, 17]] },
   ] }, signal), /Inverted, folded or degenerate/);

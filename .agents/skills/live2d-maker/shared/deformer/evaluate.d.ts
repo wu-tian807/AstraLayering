@@ -1,10 +1,12 @@
-import type { StepSnapshot, EvaluatedRigFrame } from './types.js';
+import type { StepSnapshot, EvaluatedRigFrame, EvaluatedDrawable } from './types.js';
 import type { PhysicsRuntime } from './physics.js';
 
 type Definitions = StepSnapshot['deformers']['deformers'];
 export function topologicalOrder(defs: Definitions): Definitions;
 
 type Values = Record<string, number>;
+export function localAppearance(snapshot: Pick<StepSnapshot, 'parameters' | 'forms'>, id: string, layer?: StepSnapshot['layers'][number]):
+  (params: Values) => Pick<EvaluatedDrawable, 'opacity' | 'multiplyColor' | 'screenColor'>;
 export interface EvaluateOptions {
   /** Elapsed seconds. An omitted dt reads a persistent solver's current angles. */
   dt?: number;

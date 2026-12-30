@@ -45,10 +45,11 @@ export async function readAngleSnapshot(task: string) {
 
 export function initialAngleSnapshot(canvas: Vec2, layers: KraLayerSnapshot[], axis = canvas[0] / 2): StepSnapshot {
   const scale = angleScale();
-  const parameters = [scale.x, scale.y].map(([min, max], i) => ({ id: headParameters[i], min, max, default: 0 }));
+  const parameters = [scale.x, scale.y].map(([min, max], i) =>
+    ({ id: headParameters[i], kind: 'ordinary' as const, min, max, default: 0 }));
   return validateSnapshot({
     canvas, layers, deformers: { version: 3, kind: 'deformer-tree', axis, deformers: [], parents: {}, layerOverrides: {} },
-    parameters: { version: 1, kind: 'parameters', parameters, bindings: [] },
+    parameters: { version: 2, kind: 'parameters', parameters, bindings: [] },
     forms: new Map(),
   });
 }

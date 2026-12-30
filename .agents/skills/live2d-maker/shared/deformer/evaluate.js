@@ -1,4 +1,4 @@
-import { validateDeformerTree, validateFormGroup, validateParameters } from './validate.js';
+import { validateDeformerTree, validateFormGroup, validateParameterState } from './validate.js';
 import {
   accumulateBlendedWarp,
   accumulateBlendedWarpBbox,
@@ -7,7 +7,9 @@ import {
   buildRegularMeshTopology,
   buildRestLattice,
   resolveRenderDensity,
+  warpDivisions,
   warpPointUV,
+  worldWarpGrid,
 } from './uv-grid.js';
 import { evaluateGlues } from './glue.js';
 import { createPhysicsRuntime } from './physics.js';
@@ -372,6 +374,19 @@ function evaluateLocal(plan, selections) {
   };
 }
 
+// Sample the supplied local tracks before parent opacity and colors are
+// inherited. An exporter can isolate an additive track from ordinary keys.
+export function localAppearance({ parameters, forms }, id, layer) {
+  const { tracks } = indexBindings(parameters.bindings, forms);
+  const plan = { id, layer, tracks: tracks.get(id) ?? [] };
+  return params => {
+    const values = normalizeParameters(parameters.parameters, params);
+    const { opacity, multiplyColor, screenColor } =
+      evaluateLocal(plan, parameters.bindings.map(b => select(b, values))).appearance;
+    return { opacity, multiplyColor, screenColor };
+  };
+}
+
 function inherit(child, parent) {
   if (!parent) return;
   child.enabled &&= parent.enabled;
@@ -505,10 +520,8 @@ function composeMatrix([a, b, c, d], [e, f, g, h]) {
   return [a * e + b * g, a * f + b * h, c * e + d * g, c * f + d * h];
 }
 
-// Nested Warps compose continuously as parent(local(p)) so cross-density forms
-// and coarse child Warps never lose parent curvature. A future .moc3 exporter
-// targeting Cubism's control-point-only Warp nesting must subdivide any child
-// Warp coarser than its parent (or bake into ArtMesh).
+// Legacy projects compose continuous fields. A v2 child under a Warp
+// inherits its parent at control points, just as the exported cage does.
 function worldTransform(plan, local, parent) {
   inherit(local.appearance, parent?.appearance);
   const neutralParent = !parent || parent.identity;
@@ -522,6 +535,14 @@ function worldTransform(plan, local, parent) {
     const inheritedScale = parent?.inheritedScale ?? 1;
     if (neutralParent && !terms.length) {
       return new IdentityWorld(inheritedScale, local.appearance);
+    }
+    const density = plan.divisions;
+    if (density && (parent?.grid || terms.some(([f]) => f.cols !== density.cols || f.rows !== density.rows))) {
+      const cage = worldWarpGrid(plan.grid.bbox, plan.grid.quad, density, terms,
+        (x, y) => parent ? parent.point(x, y) : [x, y]);
+      const world = new WarpWorld(plan, [[cage, 1]], undefined, local.appearance);
+      world.inheritedScale = inheritedScale;
+      return world;
     }
     return new WarpWorld(plan, terms, parent, local.appearance);
   }
@@ -578,7 +599,7 @@ function prepareEvaluator(snapshot, singleFrame) {
     if (!checked.has(doc)) checked.set(doc, validateFormGroup(doc));
     forms.set(key, checked.get(doc));
   }
-  const parameters = validateParameters(snapshot.parameters, { deformerTree: tree, formGroups: forms, layers });
+  const parameters = validateParameterState(snapshot.parameters, { deformerTree: tree, formGroups: forms, layers });
   // Both serialized lattice formats use the same packed sampling path. Only
   // the evaluator's validated copy is changed, never the author's snapshot.
   for (const doc of checked.values()) {
@@ -604,6 +625,8 @@ function prepareEvaluator(snapshot, singleFrame) {
   const nodes = topologicalOrder(tree.deformers).map(def => ({
     id: def.id, def, tracks: tracks.get(def.id) ?? [], pool: new Map(), childVerts: 0,
     grid: def.kind === 'warp' && prepareGrid(def.bbox, grids.get(def.id), def.quad),
+    divisions: parameters.version === 2 && def.kind === 'warp' && def.quad !== false && tracks.has(def.id)
+      ? warpDivisions(grids.get(def.id) ?? []) : undefined,
   }));
   const nodeById = new Map(nodes.map(n => [n.id, n]));
   const gateIds = new Map();

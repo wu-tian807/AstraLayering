@@ -25,7 +25,7 @@ function fixtureBindings(snapshot: FixtureSnapshot, stage: 'mouth' | 'brows') {
   ] : ['l', 'r'].map(side => ({ source: 'facial-brow-' + (side === 'l' ? 'left' : 'right'),
     id: 'brow-' + side, parameterId: 'ParamBrow' + side.toUpperCase() + 'Y', pose: 'raised' }));
   return plans.map(({ id, source, parameterId, pose }) => {
-    if (!snapshot.parameters.bindings.some(b => b.id === id)) snapshot.parameters.bindings.push({ id, source, mode: 'blend',
+    if (!snapshot.parameters.bindings.some(b => b.id === id)) snapshot.parameters.bindings.push({ id, source, mode: 'primary',
       axes: [{ parameterId, keys: [0, 1], outOfRange: 'clamp' }], keyforms: { 0: 'rest', 1: pose } });
     return { id, source, poses: [pose] };
   });
@@ -373,11 +373,10 @@ test('step03_mouth 可用 edit_parameter 自主调整 ParamMouthOpenY 默认值�
         const freeForm = await editParam.execute({
           revision: inspected.revision,
           operations: [{
-            op: 'set_binding',
-            binding: {
+            op: 'set_grid',
+            grid: {
               id: 'mouth-custom-preview',
               source: 'mouth-shape-custom',
-              mode: 'blend',
               axes: [{ parameterId: 'ParamMouthForm', keys: [0, 1] }],
               keyforms: { '0': 'rest', '1': 'smile' },
             },
@@ -406,11 +405,10 @@ test('step03_mouth 可用 edit_parameter 自主调整 ParamMouthOpenY 默认值�
           operations: [
             { op: 'set_parameter', parameter: { id: 'ParamMouthOpenY', name: '嘴部开合', min: 0, max: 1, default: 0.25 } },
             {
-              op: 'set_binding',
-              binding: {
+              op: 'set_grid',
+              grid: {
                 id: 'mouth-shape',
                 source: 'facial-mouth',
-                mode: 'primary',
                 axes: [
                   { parameterId: 'ParamMouthForm', keys: [-1, 0, 1] },
                   { parameterId: 'ParamMouthOpenY', keys: [0, 0.25, 1] },
@@ -451,7 +449,7 @@ test('step03_mouth 可用 edit_parameter 自主调整 ParamMouthOpenY 默认值�
 
   const savedParams = JSON.parse(await readFile(join(task, 'parameters.json'), 'utf8'));
   assert.equal(savedParams.parameters.find((p: { id: string }) => p.id === 'ParamMouthOpenY').default, 0.25);
-  assert.equal(savedParams.bindings.find((b: { id: string }) => b.id === 'mouth-shape').keyforms['1,1'], 'rest');
+  assert.equal(savedParams.grids.find((b: { id: string }) => b.id === 'mouth-shape').keyforms['1,1'], 'rest');
 });
 
 test('step05_eye-detail 继承 step04_brows 后交接 step06_eyes 三轮自由眼部几何并支持分轮续跑', async t => {
@@ -520,9 +518,9 @@ test('step05_eye-detail 继承 step04_brows 后交接 step06_eyes 三轮自由�
           operations: [
             { op: 'set_parameter', parameter: { id: 'ParamEyeLOpen', name: '左眼开合', min: 0, max: 1.25, default: 1 } },
             {
-              op: 'set_binding',
-              binding: {
-                id: 'eye-l-2d', source: 'facial-eye-left', mode: 'blend',
+              op: 'set_grid',
+              grid: {
+                id: 'eye-l-2d', source: 'facial-eye-left',
                 axes: [
                   { parameterId: 'ParamEyeLOpen', keys: [0, 0.6, 1, 1.25] },
                   { parameterId: 'ParamEyeLSmile', keys: [0, 0.25, 1] },
@@ -560,7 +558,7 @@ test('step05_eye-detail 继承 step04_brows 后交接 step06_eyes 三轮自由�
   assert.equal((await managed.execution(eyeStep)).state, 'completed');
   const params = JSON.parse(await readFile(join(task, 'parameters.json'), 'utf8'));
   assert.equal(params.parameters.find((p: { id: string }) => p.id === 'ParamEyeLOpen').max, 1.25);
-  assert.equal(params.bindings.find((b: { id: string }) => b.id === 'eye-l-2d').keyforms['2,1'], 'rest');
+  assert.equal(params.grids.find((b: { id: string }) => b.id === 'eye-l-2d').keyforms['2,1'], 'rest');
   // 验证消费侧 KRA 与 shadows.json 按步骤阶段正确收束：step04 沿用 step02，step05/step06 指向 step05。
   assert.equal(await resolveStepKraPath(task, 'facial-rig/step04_brows'), join(task, 'character.kra'));
   assert.equal(await resolveStepKraPath(task, 'facial-rig/step05_eye-detail'), join(task, 'character.kra'));
@@ -596,13 +594,12 @@ test('step05_eye-detail 继承 step04_brows 后交接 step06_eyes 三轮自由�
         const paramRes = await editParam.execute({
           revision: inspected.revision,
           operations: [
-            { op: 'create_parameter', parameter: { id: 'ParamEyeSparklePhys', name: '眼部星芒明灭', min: -1, max: 1, default: 0 } },
+            { op: 'create_parameter', parameter: { id: 'ParamEyeSparklePhys', kind: 'blend_shape', name: '眼部星芒明灭', min: -1, max: 1, default: 0 } },
             {
-              op: 'set_binding',
-              binding: {
-                id: 'eye-sparkle-phys', source: 'facial-eye-physics', mode: 'blend',
-                axes: [{ parameterId: 'ParamEyeSparklePhys', keys: [-1, 0, 1] }],
-                keyforms: { '0': 'sparkle-dim', '1': 'rest', '2': 'sparkle-dim' },
+              op: 'set_blend_shape',
+              blendShape: {
+                id: 'eye-sparkle-phys', source: 'facial-eye-physics', parameterId: 'ParamEyeSparklePhys',
+                deltas: [{ value: -1, pose: 'sparkle-dim' }, { value: 1, pose: 'sparkle-dim' }],
               },
             },
           ],
