@@ -16,13 +16,16 @@ export type Crop = 'head' | 'half' | 'full' | Bbox;
 export type Reference = string | { path: string; bounds?: Bbox };
 type FrameAppearance = { opacity: number; parts: [string, number][] };
 export type RenderFrame = { label?: string; params: Record<string, number>; appearance?: FrameAppearance; hostTransform?: HostTransform };
-export type RenderOptions = { background?: string; format?: 'png' | 'jpeg'; jpegQuality?: number };
+export type RenderOptions = {
+  background?: string; format?: 'png' | 'jpeg'; jpegQuality?: number;
+  framing?: 'full' | 'half';
+};
 export type Rig = Awaited<ReturnType<typeof readRig>>;
 type RenderRig = Pick<Rig, 'snapshot' | 'textures'>;
 
 const origin = 'http://rig-preview.local';
 const modules = new Map([
-  ...['render.js', 'paint.js', 'evaluate.js', 'uv-grid.js', 'validate.js', 'glue.js', 'physics.js', 'motion.js', 'vtube.js', 'shadow-visibility.js'].map(name =>
+  ...['render.js', 'paint.js', 'preview-frame.js', 'parameter-catalog.js', 'evaluate.js', 'uv-grid.js', 'validate.js', 'glue.js', 'physics.js', 'motion.js', 'vtube.js', 'shadow-visibility.js'].map(name =>
     ['/' + name, new URL('../deformer/' + name, import.meta.url)] as const),
   ...['three.module.js', 'three.core.js'].map(name =>
     ['/' + name, new URL(name, import.meta.resolve('three'))] as const),
@@ -35,6 +38,7 @@ import { RigRenderer, createRigBitmap } from '/render.js';
 import { createPaintEvaluator } from '/evaluate.js';
 import { applyMotionAppearance } from '/motion.js';
 import { applyPositionMovementRect } from '/vtube.js';
+import { previewFraming } from '/preview-frame.js';
 import { createShadowVisibility } from '/shadow-visibility.js';
 try {
   const { snapshot, forms, baseline, ids, selection, crop, size, shadows } = await (await fetch('/rig.json')).json();
@@ -68,14 +72,30 @@ try {
   };
   applyConfig({ snapshot, forms, baseline, selection, crop, size, shadows });
   window.configureRig = applyConfig;
-  window.drawRig = (params, useBaseline, effects, outputOptions, hostTransform) => {
+  function pose(params, useBaseline, effects) {
     // Single-frame evaluation matches Studio at equilibrium and keeps each
     // contact-sheet cell independent of the order of the sampled parameters.
-    const { snapshot: snap, baseline: base, size: dim, rect, shown, projections, evaluator, baselineEvaluator } = state;
+    const { snapshot: snap, shown, projections, evaluator, baselineEvaluator } = state;
     const source = useBaseline ? baselineEvaluator : evaluator;
     const evaluated = source.evaluate(source.stabilize(params), { applyPhysics: false, includeHiddenGeometry: true, readonlyBuffers: true });
     const painted = applyMotionAppearance(evaluated, snap.layers, effects && { opacity: effects.opacity, parts: new Map(effects.parts) });
-    const frame = projections.apply(painted, { selected: shown });
+    return projections.apply(painted, { selected: shown });
+  }
+  window.fitRig = (draws, framing) => {
+    const framingPlan = previewFraming(state.snapshot, state.evaluator, state.projections, framing, { selected: state.shown });
+    // Retain short contact sheets only. Long recordings reuse the already
+    // solved parameters, without keeping a whole video of meshes in memory.
+    if (draws.length <= 16) state.prepared = [];
+    for (const draw of draws) {
+      const frame = pose(draw.params, draw.useBaseline, draw.appearance);
+      framingPlan.include(frame, draw.hostTransform);
+      state.prepared?.push(frame);
+    }
+    state.rect = framingPlan.fit(...state.size);
+  };
+  window.drawRig = (params, useBaseline, effects, outputOptions, hostTransform) => {
+    const { snapshot: snap, baseline: base, size: dim, rect } = state;
+    const frame = state.prepared?.shift() ?? pose(params, useBaseline, effects);
     const appearance = useBaseline ? base.snapshot.deformers : snap.deformers;
     const viewRect = useBaseline ? rect : applyPositionMovementRect(rect, hostTransform, snap.canvas);
     view.renderFrame(frame, viewRect, snap.layers, appearance.layerOverrides);
@@ -93,6 +113,7 @@ try {
       : outCanvas.toDataURL('image/png');
     return {
       png: dataUrl.split(',')[1],
+      crop: [viewRect.x0, viewRect.y0, viewRect.x0 + viewRect.width, viewRect.y0 + viewRect.height],
       parameters: frame.parameters,
       drawnLayers: frame.drawables.filter(d => d.enabled && d.visible && d.opacity > 0 && view.supportedLayers.has(d.id)).map(d => d.id),
       blendWarnings: [...view.blendWarnings],
@@ -173,8 +194,9 @@ export function selectedLayers(snapshot: StepSnapshot, only?: string[], hidden?:
 type BrowserRig = {
   rigLoaded?: boolean; rigError?: string;
   configureRig(config: unknown): void;
+  fitRig(draws: (RenderFrame & { useBaseline: boolean })[], framing: 'full' | 'half'): void;
   drawRig(params: Record<string, number>, useBaseline: boolean, appearance?: FrameAppearance, outputOptions?: RenderOptions, hostTransform?: HostTransform): {
-    png: string; parameters: Record<string, number>; drawnLayers: string[]; blendWarnings: string[]; webglVersion: string;
+    png: string; crop: Bbox; parameters: Record<string, number>; drawnLayers: string[]; blendWarnings: string[]; webglVersion: string;
   };
 };
 
@@ -327,6 +349,12 @@ export async function* renderSequence(rig: RenderRig, frames: RenderFrame[], sel
     }
     const draws = frames.map(({ params, appearance, hostTransform }) => ({ params, appearance, hostTransform, useBaseline: false }));
     if (baseline) draws.push({ params: {}, appearance: undefined, hostTransform: undefined, useBaseline: true });
+    const framing = outputOptions?.framing;
+    if (framing) {
+      signal.throwIfAborted();
+      await page.evaluate(({ draws, framing }) =>
+        (globalThis as unknown as BrowserRig).fitRig(draws, framing), { draws, framing });
+    }
     for (const draw of draws) {
       signal.throwIfAborted();
       const { png, ...metadata } = await page.evaluate(({ draw: current, opts }) =>

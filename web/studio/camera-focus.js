@@ -28,30 +28,6 @@ export function artworkFullBodyRect(source) {
   };
 }
 
-export function artworkHalfBodyRect(source, { rig, guides, headroom = 0.30 } = {}) {
-  const art = source.contentBounds;
-  const artBottom = art.y + art.height;
-  const center = rig?.pelvis?.[0] ?? guides?.axis ?? art.x + art.width / 2;
-  let bottom;
-  if (rig?.pelvis && rig?.neckBase) {
-    const torso = Math.max(40, rig.pelvis[1] - rig.neckBase[1]);
-    bottom = Math.min(artBottom, rig.pelvis[1] + torso * 0.25);
-  } else if (rig?.pelvis) {
-    bottom = Math.min(artBottom, rig.pelvis[1]);
-  } else if (guides?.waistY) {
-    bottom = Math.min(artBottom, guides.waistY + Math.max(20, (guides.waistY - art.y) * 0.16));
-  } else {
-    const isBustPortrait = art.height / Math.max(1, art.width) < 1.55;
-    bottom = Math.min(artBottom, art.y + art.height * (isBustPortrait ? 0.85 : 0.45));
-  }
-  const span = Math.max(1, bottom - art.y);
-  // Reserve generous headroom above the top of the head/accessories while
-  // anchoring the waist cleanly to the bottom edge of the viewport.
-  const top = art.y - span * headroom;
-  const width = Math.min(art.width, span * 0.62);
-  return { x: center - width / 2, y: top, width, height: bottom - top, anchorBottom: true, margin: 1 };
-}
-
 const duration = 260;
 const FREE_DEFAULT = { zoom: 1, pan: [0, 0] };
 
@@ -66,13 +42,15 @@ export class CameraFocus {
     return [...(this.container?.querySelectorAll?.('[data-framing]') ?? [])];
   }
 
-  configure(scene, presets = {}) {
+  configure(scene, presets = {}, showRig = false) {
     if (this.scene !== scene) {
       this.scene = scene;
       this.move = undefined;
       this.mode = 'free';
+      this.initial = true;
     }
     this.presets = presets ?? {};
+    if (this.initial && showRig && this.presets.full) this.mode = 'full';
     if (this.mode !== 'free' && typeof this.presets[this.mode] !== 'function') {
       this.mode = 'free';
     }
@@ -85,6 +63,11 @@ export class CameraFocus {
     const rect = this.presets[this.mode]?.();
     if (!rect) return;
     const to = this.stage.focusCamera(rect);
+    if (this.initial) {
+      this.initial = false;
+      this.setPosition(to);
+      return;
+    }
     const target = this.move?.to ?? this.position();
     if (to.zoom !== target.zoom || to.pan.some((n, i) => n !== target.pan[i])) this.animate(to);
   }
@@ -113,6 +96,7 @@ export class CameraFocus {
 
   select(mode) {
     if (!this.stage.source) return;
+    this.initial = false;
     if (mode === 'free') {
       this.mode = 'free';
       this.animate({ zoom: FREE_DEFAULT.zoom, pan: [...FREE_DEFAULT.pan] });
@@ -146,6 +130,7 @@ export class CameraFocus {
 
   interrupt(toFree = false) {
     this.move = undefined;
+    if (toFree) this.initial = false;
     if (toFree && this.mode !== 'free') {
       this.mode = 'free';
       this.syncButtons();

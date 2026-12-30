@@ -13,48 +13,12 @@ import { buildParameterCatalog, clampParameter } from './parameter-catalog.js';
 import { RigRenderer, createRigBitmap } from './studio/rig-renderer.js';
 import { followElapsedMs } from './head-motion.js';
 
-import { activeParameterRange, blinkParameterValue, NineAxisFollow, previewInputs } from './studio/nine-axis-follow.js';
+import { blinkParameterValue, NineAxisFollow, previewInputs } from './studio/nine-axis-follow.js';
 import { applyBaseLayersToSnapshot } from './studio/layer-model.js';
 import { HeadVisibility } from './studio/head-visibility.js';
-import { artworkHalfBodyRect } from './studio/camera-focus.js';
 import { createShadowVisibility, includeVisibleShadows } from './studio/deformer/shadow-visibility.js';
+import { previewFraming } from './studio/deformer/preview-frame.js';
 import { artifactResponse } from './studio/project-discovery.js';
-
-// Fit the visible head across its authored poses once per preset. A stable
-// frame leaves the actual head movement visible during mouse follow.
-function previewBounds(evaluator, parameters, projections, selected) {
-  const specs = parameters?.parameters ?? [];
-  const bindings = parameters?.bindings ?? [];
-  const keys = id => {
-    const spec = specs.find(parameter => parameter.id === id);
-    if (!spec) return [0];
-    const range = activeParameterRange({
-      spec,
-      bindings: bindings.filter(b => b.axes?.some(a => a.parameterId === id)),
-    });
-    return [...new Set([range.min, range.default, range.max])];
-  };
-  let left = Infinity, top = Infinity, right = -Infinity, bottom = -Infinity;
-  for (const x of keys('ParamAngleX')) {
-    for (const y of keys('ParamAngleY')) {
-      const frame = evaluator.evaluate({ ParamAngleX: x, ParamAngleY: y }, {
-        applyPhysics: false,
-        readonlyBuffers: true,
-      });
-      const { drawables } = projections.apply(frame, { selected });
-      for (const { positions, visible, enabled, opacity } of drawables) {
-        if (!visible || !enabled || opacity <= 0) continue;
-        for (let i = 0; i < positions.length; i += 2) {
-          left = Math.min(left, positions[i]);
-          top = Math.min(top, positions[i + 1]);
-          right = Math.max(right, positions[i]);
-          bottom = Math.max(bottom, positions[i + 1]);
-        }
-      }
-    }
-  }
-  return right > left && bottom > top ? [left, top, right, bottom] : null;
-}
 
 /**
  * Lightweight inline Cubism v3 preview canvas for workbench workflow cards.
@@ -71,7 +35,7 @@ export class RigPreview {
     this.stepDir = null;
     this.snapshot = null;
     this.renderLayers = null;
-    this.previewBounds = null;
+    this.framing = null;
     this.lastTime = undefined;
     this.physicsRuntime = null;
     this.motionPlayer = null;
@@ -116,7 +80,7 @@ export class RigPreview {
     this.snapshot = null;
     this.evaluator = null;
     this.renderLayers = null;
-    this.previewBounds = null;
+    this.framing = null;
     this.lastTime = undefined;
     this.physicsRuntime = null;
     this.motionPlayer = null;
@@ -315,17 +279,12 @@ export class RigPreview {
     this.renderLayers = map
       ? applyBaseLayersToSnapshot(layers, [...map].map(([uuid, visible]) => ({ uuid, visible })))
       : layers;
-    this.evaluator = createPaintEvaluator({ ...this.snapshot, layers: this.renderLayers });
+    const snapshot = { ...this.snapshot, layers: this.renderLayers };
+    this.evaluator = createPaintEvaluator(snapshot);
     this.projections = createShadowVisibility(this.renderLayers, this.shadows);
     this.selectedLayers = map ? new Set(this.renderLayers.filter(layer => layer.effectiveVisible).map(layer => layer.uuid)) : undefined;
-    this.previewBounds = map ? previewBounds(this.evaluator, this.snapshot.parameters, this.projections, this.selectedLayers) : null;
-    if (this.sectionPrefix === 'facial-rig') {
-      // Use the neutral model's full silhouette so eye motion never changes the framing.
-      const [left, top, right, bottom] = previewBounds(this.evaluator, null, this.projections) ?? [0, 0, ...this.snapshot.canvas];
-      const contentBounds = { x: left, y: top, width: right - left, height: bottom - top };
-      const rect = artworkHalfBodyRect({ contentBounds }, { headroom: 0.09 });
-      this.previewBounds = [rect.x, rect.y, rect.x + rect.width, rect.y + rect.height];
-    }
+    const mode = map ? 'head' : this.sectionPrefix === 'facial-rig' ? 'half' : 'full';
+    this.framing = previewFraming(snapshot, this.evaluator, this.projections, mode, { selected: this.selectedLayers });
   }
 
   configureInputs(keepPose = false) {
@@ -462,14 +421,7 @@ export class RigPreview {
       physicsRuntime: this.physicsRuntime ?? undefined,
       readonlyBuffers: true,
     });
-    let frameRect = null;
-    if (this.previewBounds) {
-      const [left, top, right, bottom] = this.previewBounds;
-      const aspect = w / h;
-      const height = Math.max(bottom - top, (right - left) / aspect) * (this.headVisibility ? 1.2 : 1);
-      const width = height * aspect;
-      frameRect = { x0: (left + right - width) / 2, y0: (top + bottom - height) / 2, width, height };
-    }
+    const frameRect = this.framing.fit(w, h);
     const painted = applyMotionAppearance(frame, this.renderLayers, this.motionPlayer?.appearance());
     this.renderer.renderFrame(this.projections.apply(painted, { selected: this.selectedLayers }), frameRect, this.renderLayers, overrides);
     // A physics document can be present on all three cards. Let secondary

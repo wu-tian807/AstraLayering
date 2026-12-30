@@ -15,7 +15,8 @@ import { RigPanel } from './rig-panel.js';
 import { PhysicsPanel } from './physics-panel.js';
 import { MotionPanel } from './motion-panel.js';
 import { buildDriveGraph } from './drive-graph.js';
-import { CameraFocus, artworkFullBodyRect, artworkHalfBodyRect } from './camera-focus.js';
+import { CameraFocus, artworkFullBodyRect } from './camera-focus.js';
+import { artworkHalfBodyRect } from './deformer/preview-frame.js';
 import { validateVTube } from './deformer/index.js';
 import { createSettings } from '../settings-dialog.js';
 import { openCubismExport } from '../cubism-export-dialog.js';
@@ -770,9 +771,9 @@ function syncMotionPreview() {
   $('#nine-axis-view').hidden = !motionPreview;
 
   cameraFocus.configure(source?.docId, stage.source ? {
-    half: () => artworkHalfBodyRect(stage.source, {}),
-    full: () => artworkFullBodyRect(stage.source),
-  } : {});
+    half: () => ready ? rig.focusRect('half') : artworkHalfBodyRect(stage.source),
+    full: () => ready ? rig.focusRect('full') : artworkFullBodyRect(stage.source),
+  } : {}, plan.mesh);
   const follow = $('#effect-nine-axis');
   const canFollow = rig.mouseMap.size > 0 || rig.hasNineAxisPreset;
   follow.disabled = inPhysics || !ready || !canFollow;

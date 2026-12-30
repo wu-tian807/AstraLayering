@@ -75,7 +75,8 @@ export function createViewRigTool(context: RigToolContext, scope: PreviewScope =
       const shadows = await readShadowBindings(context.taskRoot, context.stepDir);
       const selection = selectedLayers(rig.snapshot, args.only, args.hidden, shadows);
       const reference = mode === 'edge' && args.reference ? await loadReference(context, rig.snapshot, args.reference) : undefined;
-      const refImage = reference && await alignedReference(reference, crop, size);
+      const preset = args.crop ?? 'full';
+      const framing = preset === 'full' || preset === 'half' ? preset : undefined;
       const ids = args.overlayNodes ?? selection.slice(0, 8);
       if (mode === 'wireframe' && (!Array.isArray(ids) || ids.length > 16 || ids.some(id => typeof id !== 'string' || !id))) {
         throw Error('overlayNodes accepts up to 16 Warp, Rotation, or paint layer IDs');
@@ -85,16 +86,23 @@ export function createViewRigTool(context: RigToolContext, scope: PreviewScope =
       const posed = timed || pausePhysics ? { ...rig, snapshot: { ...rig.snapshot, physics: undefined } } : rig;
       const directVideo = timed && mode === 'color';
       async function* draw() {
-        const renderOptions = directVideo ? { background: '#8791a3', format: 'jpeg' as const, jpegQuality: 0.92 } : undefined;
+        const renderOptions = { framing, ...(directVideo && { background: '#8791a3', format: 'jpeg' as const, jpegQuality: 0.92 }) };
+        let refImage: Buffer | undefined, refCrop: Bbox | undefined;
         for await (const frame of renderSequence(posed, frames, selection, crop, size, signal, shadows, undefined, renderOptions)) {
           if (directVideo) {
             yield frame.png;
             continue;
           }
           let image: Buffer = frame.png;
-          if (mode === 'edge') image = await edgeOverlay(image, refImage);
+          if (mode === 'edge') {
+            if (reference && (!refCrop || refCrop.some((v, i) => v !== frame.crop[i]))) {
+              refImage = await alignedReference(reference, frame.crop, size);
+              refCrop = frame.crop;
+            }
+            image = await edgeOverlay(image, refImage);
+          }
           if (mode === 'wireframe') {
-            const grid = wireframe(rig.snapshot, frame.parameters, ids, crop, size);
+            const grid = wireframe(rig.snapshot, frame.parameters, ids, frame.crop, size);
             image = await sharp(image).composite([{ input: grid }]).png().toBuffer();
           }
           yield timed ? await sharp(image).flatten({ background: '#8791a3' }).png().toBuffer() : image;

@@ -2,19 +2,19 @@ import assert from 'node:assert/strict';
 import test, { type TestContext } from 'node:test';
 import { createVTubeMapper } from '../../.agents/skills/live2d-maker/shared/deformer/index.js';
 
-const { CameraFocus, artworkHalfBodyRect } = await import(new URL('../studio/camera-focus.js', import.meta.url).href);
+const { CameraFocus } = await import(new URL('../studio/camera-focus.js', import.meta.url).href);
 const { buildParameterCatalog } = await import(new URL('../parameter-catalog.js', import.meta.url).href);
 const { activeParameterRange, blinkParameterValue, NineAxisFollow, nineAxisPresetEntries, pointerSignal, previewInputs } = await import(new URL('../studio/nine-axis-follow.js', import.meta.url).href);
 
-test('workflow half-body framing includes hair through the waist without changing Studio framing', () => {
+test('workflow half-body framing uses the Studio waist and headroom', async () => {
+  const { artworkHalfBodyRect } = await import(new URL('../../.agents/skills/live2d-maker/shared/deformer/preview-frame.js', import.meta.url).href);
   const source = { contentBounds: { x: 50, y: 100, width: 400, height: 1000 } };
-  const studio = artworkHalfBodyRect(source);
-  const preview = artworkHalfBodyRect(source, { headroom: 0.09 });
-  assert.equal(studio.y, -35);
-  assert.ok(preview.y > studio.y && preview.y < source.contentBounds.y);
-  assert.equal(preview.x + preview.width / 2, 250);
-  assert.equal(preview.y + preview.height, 550);
-  assert.equal(preview.y + preview.height, studio.y + studio.height);
+  const rect = artworkHalfBodyRect(source);
+  assert.equal(rect.y, -35);
+  assert.equal(rect.x + rect.width / 2, 250);
+  assert.equal(rect.y + rect.height, 550);
+  const largeHead = artworkHalfBodyRect(source, { rig: { neckBase: [250, 610] } });
+  assert.ok(largeHead.y + largeHead.height > 610 && largeHead.y + largeHead.height < 1100);
 });
 
 test('progress previews restrict mouse input to authored body axes or eyes, including legacy physics-driven axes', () => {
@@ -94,6 +94,9 @@ test('shared framing eases for 260 ms across free, half and full presets, switch
   assert.equal(fitButton.hidden, false);
   assert.equal(focus.tick(270), false);
   assert.deepEqual(focus.position(), interrupted);
+  focus.configure(scene, { half: () => halfRect, full: () => fullRect }, true);
+  assert.equal(focus.mode, 'free', 'a rig refresh preserves manual framing');
+  assert.deepEqual(focus.position(), interrupted);
   focus.fit();
   focus.tick(300);
   assert.equal(focus.tick(559), true);
@@ -109,6 +112,10 @@ test('shared framing eases for 260 ms across free, half and full presets, switch
   assert.equal(focus.mode, 'free');
   assert.equal(fitButton.hidden, false);
   assert.deepEqual(focus.position(), { zoom: 1, pan: [0, 0] });
+  preference.matches = false;
+  focus.configure('next', { full: () => fullRect }, true);
+  assert.equal(focus.moving, false);
+  assert.deepEqual(focus.position(), fullTarget);
 });
 
 function followFixture(t: TestContext) {

@@ -28,6 +28,7 @@ export interface CatalogEntry {
   mappings: VTubeParameterSetting[];
 }
 interface CatalogGroup { key: ParameterGroup; label: string; items: CatalogEntry[] }
+export function activeParameterRange(entry?: CatalogEntry): ParameterSpec | null;
 export function clampParameter(spec: ParameterSpec, value: number): number;
 export function physicsOutputIds(physics?: PhysicsDocument): Set<string>;
 export function buildParameterCatalog(snapshot: Pick<StepSnapshot, 'parameters' | 'physics' | 'vtube'>,

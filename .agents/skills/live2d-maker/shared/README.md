@@ -187,6 +187,8 @@ step01 绘制与返修对轮廓、隐藏补全、画风和结构负责。读取�
 
 [inspect_rig](../knowledge/shared/tools/inspect_rig/description.md) 查询原始图层和蒙版。[inspect_paramaters](../knowledge/shared/tools/inspect_paramaters/description.md) 与工作台共用可调输入目录，按需返回模型绑定和关键形结构。[view_rig](../knowledge/shared/tools/view_rig/description.md) 统一显示姿势与运动。独立姿势分别求稳，连续片段先映射后求解，将 WebGL 渲染的每帧写入原速视频，保留末键之后的余韵。静态对照仍直接附图。
 
+`view_rig`、流程页和 Studio 共用[全身与半身取景](deformer/preview-frame.js)。三处按同一组可见网格和已绑定的姿势范围预留空间。全身允许越过原画边缘，半身按默认姿势估算腰线和头顶留白。同组对照或整段视频还会纳入实际渲染的各帧，包括插值和收尾，定框后镜头固定。Studio 手动视角、显式局部坐标、配准和导出保留各自的坐标。
+
 连续预览返回完整 MP4，复看时从同一文件选段取帧。仅为 `physicsStats.params` 点名的物理输出计算混合后轨迹及其各来源的限幅数据。`physicsStats.window` 可缩小统计区间，停后衰减仍依据整段停留计算。视觉判断由制作者完成。
 
 头身物理分开编辑加算关键形与[原生摆链](../knowledge/shared/tools/edit_physics/description.md)。输入标准化、权重、方向、多段摆锤、取节、弧度倍率和输出影响度直接写入原生表。多个输出依次与参数当前值混合，调整时序、权重或分组顺序不改网格。投射部件和影层通过共同的父变形器继承姿势与摆动。影层的独立关键形修正落点、形状和浓淡。投影表只记录关系，编辑局部网格不会改写其他层。物理和阴影制作均能隔离物理通道查看静态关键形。连续预览在信号映射或物理求解之前按通道作保形三次 Hermite 插值，同向通过，起止、停留和换向处速度为零。
