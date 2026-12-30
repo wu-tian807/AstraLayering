@@ -20,19 +20,21 @@ pnpm section part-layering --name my-character --knowledge /绝对路径/knowled
 
 ### 单件轮廓调试
 
-先停止同一任务的总调度。在已有参考和分组的任务里，下面的命令只跑当前层的轮廓与补形。若只剩头饰待画，就只派发头饰。若还有身体待画，两者都会派发。已交付的轮廓会复用。
+**试画指定部件**。停止源任务的调度后，从 skill 根目录运行分件 Section 的独立命令。用 `groups.json` 里的完整 ID 指定部件，例如 `head_accessories` 或 `head/pin`。同一深度可以重复传入 `--redraw`。
+
+```sh
+pnpm section part-layering --name my-character --dir /绝对路径/运行根目录 --knowledge /绝对路径/knowledge --redraw head_accessories
+```
+
+每次在 `<dir>/.redraw/<任务名>-<随机后缀>/` 新建副本，保留当前分组、参考图和其他部件的正式稿，只略过指定件的 SVG 和可选 PNG。Step09 把头饰列为 `todo`，把同组已有轮廓列为 `submitted`。重绘子件需要直属父稿来校验边界，其他组可以尚未拆分。指定父组时也只画它自身。
+
+命令打印新 SVG 的路径。只在副本中查看结果，原任务的分组、交付、会话和 Git 历史保持不变。重绘不运行拆分、合并或其他下游。此选项仅供分件 Section CLI 使用，不能和步骤范围、继续、恢复或重试一起使用。
+
+**继续原任务的当前层**。只传 `--from-step step09` 会复用已交付的轮廓，处理当前层所有待画件。如果头饰和身体都没画完，两者都会派发。
 
 ```sh
 pnpm section part-layering --name my-character --dir /绝对路径/运行根目录 --knowledge /绝对路径/knowledge --from-step step09
 ```
-
-如果头饰已经交付，想单独试画另一版，可以直接复用分件 Section 的代码。
-
-1. 从原任务 `step09_outline/depth01` 的 [`baseCommit`](../workflow/README.md#git-与完成状态) 读取 `groups.json` 和 `base-subject.png`，放到独立调试任务的根目录。目标部件须已登记。调试更深层的子件时，使用对应深度的开工版本，并带上已完成的前层轮廓。
-2. 在调试任务的步骤执行环境中调用 [`runSvgLayering`](../shared/part/layer-scheduler.ts)，传入 `groups: { id: 'head_accessories' }` 和 `range: { from: 9, to: 9 }`。参见[指定分支的测试示例](tests/layering.test.ts)。
-3. 在调试任务里查看 `parts/character/head_accessories.svg`。原任务的交付和下游保持不变。
-
-`groups` 是代码接口参数。独立 CLI 按步骤选择范围，没有强制覆盖已交付单件的开关。
 
 ## 参考准备
 

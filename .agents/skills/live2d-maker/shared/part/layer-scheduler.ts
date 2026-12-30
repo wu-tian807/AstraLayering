@@ -20,8 +20,8 @@ import { mergePartSvgs } from './merge-svg.ts';
 import { planPartOcclusion } from './occlusion-agent.ts';
 import { occlusionPath, occlusionSourceHash, restoreOcclusionPlan, validateOcclusionPlan } from './occlusion-plan.ts';
 import { readInitialGroups, reconcileLayer } from './part-steps.ts';
-import { drawSessionScope, openRoleSession, type PartRoleSession } from './role-session.ts';
-import { drawSvgLayer, groupSvgLayer, type PendingOutline } from './svg-layer-agents.ts';
+import { drawSessionScope, openRoleSession } from './role-session.ts';
+import { drawSvgLayer, groupSvgLayer, type LayerEntry, type PendingOutline, type SvgLayerContext } from './svg-layer-agents.ts';
 
 type LayerInput = InitialContext & {
   groups: GroupInput | GroupInput[] | null; mergeSvg?: SvgMerger;
@@ -46,6 +46,37 @@ async function drawRoots(roots: Map<string, PendingOutline[]>, limit: number,
   // Drain already-started roots before propagating a failure or releasing the task lock.
   await Promise.all(Array.from({ length: Math.min(limit, roots.size) }, worker));
   if (failure) throw failure.error;
+}
+
+// Keep the whole layer for sibling context. Only missing outlines in the
+// caller's selection can be submitted, both in the pipeline and in a redraw.
+export async function drawOutlineBatches(context: Omit<SvgLayerContext, 'roleSession'>,
+  selection: { depth: number; layer: LayerEntry[]; scoped: LayerEntry[]; agentConcurrency?: number },
+  agents: Pick<AgentDispatcher, 'createSession'>, environment: WorkflowEnvironment, normalization?: ImageProcessingOptions) {
+  const { directory, signal, canvas } = context;
+  const { depth, layer, scoped, agentConcurrency = defaultAgentConcurrency } = selection;
+  const waiting: PendingOutline[] = [];
+  for (const entry of scoped) {
+    const { status, complete } = await reconcileLayer(directory, entry.group.id, canvas);
+    if (!complete) waiting.push({ entry, status });
+  }
+  if (!waiting.length) return;
+  const rootOf = (id: string) => id.split('/')[0];
+  const totalRoots = new Set(layer.map(entry => rootOf(entry.group.id))).size;
+  const parents = Map.groupBy(layer, entry => entry.parent?.id);
+  const byRoot = Map.groupBy(waiting, item => depth ? rootOf(item.entry.group.id) : '');
+  await drawRoots(byRoot, agentConcurrency, async (rootId, rootWaiting) => {
+    signal?.throwIfAborted();
+    const scope = depth ? drawSessionScope(depth, totalRoots > 1 ? rootId : undefined) : undefined;
+    const role = await openRoleSession(agents, 'draw', scope);
+    try {
+      for (const [parentId, batch] of Map.groupBy(rootWaiting, item => item.entry.parent?.id)) {
+        signal?.throwIfAborted();
+        await drawSvgLayer({ ...context, roleSession: role }, parents.get(parentId)!, batch, depth, environment, normalization,
+          parents.size > 1 ? parentId : undefined);
+      }
+    } finally { await role.close(); }
+  });
 }
 
 export function validateLayeringDepth(maxDepth = Infinity): void {
@@ -123,9 +154,7 @@ export async function runSvgLayering(input: LayerInput, agents: Pick<AgentDispat
   const layerAt = (depth: number) => walkGroups(store.snapshot().groups).filter(entry => entry.depth === depth);
   const { autoOrient } = await sharp(reference).metadata();
   const canvas = { width: autoOrient.width, height: autoOrient.height };
-  const context = (roleSession: PartRoleSession) => ({
-    directory, profile: input.profile, canvas, reference, store, roleSession, signal, progress: input.progress,
-  });
+  const context = { directory, profile: input.profile, canvas, reference, store, signal, progress: input.progress };
   const svg = (id: string) => files.parts + '/' + id + '.svg';
   for (let depth = firstDepth; (mayDraw || mayGroup) && depth < limit; depth++) {
     signal?.throwIfAborted();
@@ -144,29 +173,7 @@ export async function runSvgLayering(input: LayerInput, agents: Pick<AgentDispat
     }
     if (mayDraw && (!complete || outline === 'running')) {
       const done = await stage(partSteps.outline, [image, files.groups, ...sources], [files.groups, ...shapes], async () => {
-        const waiting: PendingOutline[] = [];
-        for (const entry of scoped) {
-          const { status, complete } = await reconcileLayer(directory, entry.group.id, canvas);
-          if (!complete) waiting.push({ entry, status });
-        }
-        if (waiting.length) {
-          const rootOf = (id: string) => id.split('/')[0];
-          const totalRoots = new Set(layer.map(entry => rootOf(entry.group.id))).size;
-          const parents = Map.groupBy(layer, entry => entry.parent?.id);
-          const byRoot = Map.groupBy(waiting, item => depth ? rootOf(item.entry.group.id) : '');
-          await drawRoots(byRoot, agentConcurrency, async (rootId, rootWaiting) => {
-            signal?.throwIfAborted();
-            const scope = depth ? drawSessionScope(depth, totalRoots > 1 ? rootId : undefined) : undefined;
-            const role = await openRoleSession(agents, 'draw', scope);
-            try {
-              for (const [parentId, batch] of Map.groupBy(rootWaiting, item => item.entry.parent?.id)) {
-                signal?.throwIfAborted();
-                await drawSvgLayer(context(role), parents.get(parentId)!, batch, depth, environment, normalization,
-                  parents.size > 1 ? parentId : undefined);
-              }
-            } finally { await role.close(); }
-          });
-        }
+        await drawOutlineBatches(context, { depth, layer, scoped, agentConcurrency }, agents, environment, normalization);
         return layerAt(depth).every(({ group }) => group.steps.outline.status === 'completed');
       }, depth, layer.map(({ group }) => files.parts + '/' + group.id + '.png'));
       if (!done && !selected) break;
@@ -177,7 +184,7 @@ export async function runSvgLayering(input: LayerInput, agents: Pick<AgentDispat
       const split = layerAt(depth).filter(({ group }) => inScope(group.id) && group.steps.children.status !== 'completed');
       if (split.length) {
         const role = await openRoleSession(agents, 'groups');
-        try { await groupSvgLayer(context(role), split, depth); }
+        try { await groupSvgLayer({ ...context, roleSession: role }, split, depth); }
         finally { await role.close(); }
       }
       return layerAt(depth).every(({ group }) => group.steps.children.status === 'completed');
