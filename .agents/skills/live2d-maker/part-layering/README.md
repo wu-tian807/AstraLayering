@@ -6,7 +6,7 @@
 
 ## 单独运行本 section
 
-从 skill 根目录执行，数据位于 `<dir>/<name>/part-layering/`：
+从 skill 根目录执行。正式产物保存在任务根目录 `<dir>/<name>/`。
 
 ```sh
 pnpm part-layering --name my-character --image /绝对路径/角色.png --knowledge /绝对路径/knowledge --no-standard
@@ -17,6 +17,22 @@ pnpm section part-layering --name my-character --knowledge /绝对路径/knowled
 `--jobs`／`-j`（别名 `--agents`／`-a`）设置实际 agent 并发上限，默认 3。首次准备须明确指定 `--standard` 或 `--no-standard`，续跑沿用已保存的选项。通用范围规则见[独立 section](../workflow/README.md#单独运行一个-section)。
 
 回环次数从首个待制作层计算。`0` 停在当前层，`1` 允许再做一层。停点在 `step09` 到 `step12` 时默认回环零次。允许回环时，`step09` 和 `step12` 都须在选定范围内。
+
+### 单件轮廓调试
+
+先停止同一任务的总调度。在已有参考和分组的任务里，下面的命令只跑当前层的轮廓与补形。若只剩头饰待画，就只派发头饰。若还有身体待画，两者都会派发。已交付的轮廓会复用。
+
+```sh
+pnpm section part-layering --name my-character --dir /绝对路径/运行根目录 --knowledge /绝对路径/knowledge --from-step step09
+```
+
+如果头饰已经交付，想单独试画另一版，可以直接复用分件 Section 的代码。
+
+1. 从原任务 `step09_outline/depth01` 的 [`baseCommit`](../workflow/README.md#git-与完成状态) 读取 `groups.json` 和 `base-subject.png`，放到独立调试任务的根目录。目标部件须已登记。调试更深层的子件时，使用对应深度的开工版本，并带上已完成的前层轮廓。
+2. 在调试任务的步骤执行环境中调用 [`runSvgLayering`](../shared/part/layer-scheduler.ts)，传入 `groups: { id: 'head_accessories' }` 和 `range: { from: 9, to: 9 }`。参见[指定分支的测试示例](tests/layering.test.ts)。
+3. 在调试任务里查看 `parts/character/head_accessories.svg`。原任务的交付和下游保持不变。
+
+`groups` 是代码接口参数。独立 CLI 按步骤选择范围，没有强制覆盖已交付单件的开关。
 
 ## 参考准备
 
@@ -58,7 +74,7 @@ preparation 完成后，总控同时推进人物线（本管线逐层制作 → 
 | `step13_merge` 合并 | `preview.svg` |
 | `step14_occlusion` 深度 | `occlusion.json`、`occlusion.svg` |
 
-每层的执行记录按 `depthNN` 区分，工作单元记录批次和成员。分件使用各自的逻辑 ID，工作区按顺序分配编号，并行结果进入同一任务根目录。
+每层的执行记录按 `depthNN` 区分。例如 `step09_outline/depth01` 和 `step12_children/depth01` 分别交付第一层轮廓和第一层直属拆分。工作单元记录本次派发的批次和成员，同一步骤内的部件共用一次 Git 交付。重试已完成的深度步骤会重做该层对应步骤和受影响的下游。
 
 人物、衣服与其他同时执行的管线共用总调度的 `--jobs` 名额。设为 `1` 时串行绘制。一个根组失败后，停止派发新的根组，等已启动的根组收尾后报告失败，保留已提交的节点。全部轮廓完成后才开始本层直属拆分。
 
