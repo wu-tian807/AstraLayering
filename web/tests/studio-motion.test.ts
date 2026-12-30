@@ -19,16 +19,22 @@ test('workflow half-body framing includes hair through the waist without changin
 
 test('progress previews restrict mouse input to authored body axes or eyes, including legacy physics-driven axes', () => {
   const ids = ['ParamAngleX', 'ParamAngleY', 'ParamBodyAngleX', 'ParamBodyPosX', 'ParamEyeBallX', 'ParamEyeLOpen', 'ParamEyeROpen'];
-  const byId = new Map<string, {bindings: string[]; reason?: string; physicsInput?: string; driver?: string}>();
-  for (const id of ids) byId.set(id, {bindings: [id]});
-  byId.set('ParamBodyAngleY', {bindings: []});
-  byId.set('ParamBodyInputX', {bindings: []});
-  byId.set('ParamEyeBallY', {bindings: []});
-  const body = () => previewInputs('body-nine-axis', {byId});
-  assert.deepEqual([...body().keys()], ['ParamBodyAngleX']);
-  byId.set('ParamBodyAngleY', {bindings: ['body-y']});
-  byId.set('ParamBodyAngleZ', {bindings: ['body-z'], reason:'物理输出', driver:'ParamBodyInputZ'});
-  byId.set('ParamBodyInputZ', {bindings: [], physicsInput:'angle'});
+  const all = [...ids, 'ParamBodyAngleY', 'ParamBodyInputX', 'ParamEyeBallY', 'ParamBodyAngleZ', 'ParamBodyInputZ'];
+  const catalog = (withPhysics: boolean) => buildParameterCatalog({
+    parameters: {
+      version: 2, kind: 'parameters',
+      parameters: all.map(id => ({ id, min: -1, default: 0, max: 1, kind: 'ordinary' })),
+      objects: Object.fromEntries(ids.map(parameterId => [parameterId, { grid: {
+        source: 'poses', axes: [{ parameterId, keys: [-1, 0, 1] }], keyforms: { 0: 'low', 1: 'rest', 2: 'high' },
+      } }])),
+    },
+    physics: withPhysics ? { groups: [{ inputs: [{ param: 'ParamBodyInputZ', type: 'angle' }],
+      outputs: [{ param: 'ParamBodyAngleZ' }] }] } : undefined,
+  });
+  assert.deepEqual([...previewInputs('body-nine-axis', catalog(false)).keys()], ['ParamBodyAngleX']);
+  ids.push('ParamBodyAngleY', 'ParamBodyAngleZ');
+  const { byId } = catalog(true);
+  const body = () => previewInputs('body-nine-axis', { byId });
   assert.deepEqual([...body()], [
     ['ParamBodyAngleX', {control:'X',axis:'x'}],
     ['ParamBodyAngleY', {control:'Y',axis:'y'}],

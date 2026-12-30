@@ -73,7 +73,8 @@ function character(parts: string[], corner = false, xpos = true) {
   if (corner && xpos) poses.rightShiftLeft[parts[0]] = move(0, 2);
   const driven = validateSnapshot(finishBodyPose(translated, bodyXposStep));
   assert.deepEqual(driven.vtube, snapshot.vtube);
-  return { ...driven, vtube: fixtureTracking(driven.parameters, { reverseX: false, reverseZ: false, movement: xpos ? 'model' : 'off' }) };
+  assert.equal(driven.parameters.version, 1);
+  return { ...driven, parameters: driven.parameters, vtube: fixtureTracking(driven.parameters, { reverseX: false, reverseZ: false, movement: xpos ? 'model' : 'off' }) };
 }
 
 test('timed signal previews apply the Studio mapper and solver once, through a stop and an explicit return', () => {
@@ -488,6 +489,7 @@ test('skipping body Y, Z, depth or shift keeps built-in parameters unbound and s
     snapshot.parameters.parameters.map(p => p.id),
     ['ParamAngleX', 'ParamAngleY', 'ParamAngleZ', 'ParamBodyAngleX', 'ParamBodyAngleY', 'ParamBodyAngleZ', 'ParamBodyPosZ', 'ParamBodyPosX'],
   );
+  assert.equal(snapshot.parameters.version, 1);
   assert.deepEqual(snapshot.parameters.bindings.map(b => b.id), ['bodyX']);
 
   // VTube verification requires head standard axes and bound body axes only, not skipped Body Y/Z/PosX.
@@ -580,5 +582,6 @@ test('skipping a body pose in round 1 skips self_check while keeping the built-i
   assert.equal(calls, 1, 'unpopulated body pose should skip the self_check round');
   const { snapshot } = await readRig({ taskRoot, stepDir: taskRoot, exporter });
   assert.ok(snapshot.parameters.parameters.some(p => p.id === 'ParamBodyAngleY'));
+  assert.equal(snapshot.parameters.version, 1);
   assert.ok(!snapshot.parameters.bindings.some(b => b.axes.some(a => a.parameterId === 'ParamBodyAngleY')));
 });

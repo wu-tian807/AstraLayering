@@ -10,7 +10,7 @@ import { parseRigCatalog } from '../../shared/deformer/kra-catalog.ts';
 import { saveStepSnapshot } from '../../shared/deformer/snapshot.js';
 import { managedTask } from '../../shared/tests/managed-task.ts';
 import type { Diagnostic } from '../sources.ts';
-import type { NodePoseForm, StepSnapshot } from '../../shared/deformer/types.js';
+import type { LegacySnapshot, NodePoseForm, StepSnapshot } from '../../shared/deformer/types.js';
 import { prepareRigPoses, type BakeTarget } from '../rig-poses.ts';
 import { readCubismSources } from '../sources.ts';
 import { lowerModelForMoc3V5, standardParameterGroups } from '../export-cubism.ts';
@@ -153,7 +153,7 @@ test('incomplete facial-rig snapshots never replace the upstream model in formal
   await mkdir(join(root, sourceStep), { recursive: true });
   const png = await sharp({ create: { width: 64, height: 64, channels: 4, background: '#f8c3aa' } }).png().toBuffer();
   await writeFile(join(root, 'character.kra'), zipSync({ 'maindoc.xml': strToU8(xml), 'mergedimage.png': png }));
-  const base: StepSnapshot = {
+  const base: LegacySnapshot = {
     ...parseRigCatalog(xml),
     deformers: { version: 3, kind: 'deformer-tree', deformers: [], parents: {} },
     parameters: { version: 1, kind: 'parameters', parameters: [{ id: 'ParamAngleX', min: -30, max: 30, default: 0 }], bindings: [] },

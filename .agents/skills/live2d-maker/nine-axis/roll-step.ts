@@ -1,9 +1,9 @@
 import { HEAD_Z_PARAMETER_LIMIT as limit } from '../shared/deformer/parameter-defaults.ts';
-import { parameterForDocument, POSE_AXES } from '../shared/deformer/parameter-catalog.js';
+import { appendParameters, POSE_AXES } from '../shared/deformer/parameter-catalog.js';
 import { loadRigMaterials, type RigMaterialOptions } from '../shared/deformer/materials.ts';
 import { createFormGroup, validateSnapshot } from '../shared/deformer/mutate.js';
 import { openSnapshotStage } from '../shared/deformer/snapshot-chain.ts';
-import type { Bbox, KraLayerSnapshot, StepSnapshot } from '../shared/deformer/types.js';
+import type { Bbox, KeyformGrid, KraLayerSnapshot, StepSnapshot } from '../shared/deformer/types.js';
 import { layerSemanticSegments } from '../shared/layer-names.ts';
 import { HEAD_ROLL_LIMIT } from '../shared/nine-axis-model.js';
 import { headModels, headRollStep } from '../shared/nine-axis.ts';
@@ -26,14 +26,15 @@ function unionBox(layers: readonly KraLayerSnapshot[]): Bbox | undefined {
 }
 
 export function withHeadRoll(base: StepSnapshot): StepSnapshot {
-  if (base.parameters.bindings.some(b => b.id === 'headZ')) return base;
+  const id = 'HeadRoll', source = 'head-z', parameterId = POSE_AXES.head.Z.id;
+  const { deformers: tree, parameters } = base;
+  if (parameters.version === 1 ? parameters.bindings.some(b => b.id === 'headZ') :
+      parameters.objects[id]?.grid?.axes.some(a => a.parameterId === parameterId)) return base;
   const paths = layerPaths(base);
   const paint = base.layers.filter(layer => layer.nodeType === 'paintlayer' && layer.bbox);
   const segmentsByUuid = new Map(paint.map(layer => [layer.uuid, layerSemanticSegments(paths.get(layer.uuid)!, { characterOnly: true })]));
   const neckLayers = paint.filter(layer => isNeckSegments(segmentsByUuid.get(layer.uuid)!));
 
-  const id = 'HeadRoll', source = 'head-z', parameterId = POSE_AXES.head.Z.id;
-  const { deformers: tree, parameters } = base;
   const parents = { ...tree.parents };
   const driven = headAngleDrivenTargets(base, HEAD_XY_PARAMS);
   const roots = new Set(driven.roots);
@@ -79,14 +80,15 @@ export function withHeadRoll(base: StepSnapshot): StepSnapshot {
     negative: { [id]: { rotation: { angle: -HEAD_ROLL_LIMIT } } },
     positive: { [id]: { rotation: { angle: HEAD_ROLL_LIMIT } } },
   }));
+  const grid: KeyformGrid = { source,
+    axes: [{ parameterId, keys: [-limit, 0, limit], interpolation: 'linear', outOfRange: 'clamp' }],
+    keyforms: { '0': 'negative', '1': 'rest', '2': 'positive' } };
+  const doc = appendParameters(parameters, [{ id: parameterId, min: -limit, max: limit, default: 0 }]);
   return validateSnapshot({
     ...base, forms, deformers: { ...tree, deformers, parents },
-    parameters: { ...parameters,
-      parameters: [...parameters.parameters, parameterForDocument(parameters, { id: parameterId, min: -limit, max: limit, default: 0 })],
-      bindings: [...parameters.bindings, { id: 'headZ', mode: 'primary', source,
-        axes: [{ parameterId, keys: [-limit, 0, limit], interpolation: 'linear', outOfRange: 'clamp' }],
-        keyforms: { '0': 'negative', '1': 'rest', '2': 'positive' } }],
-    },
+    parameters: doc.version === 2
+      ? { ...doc, objects: { ...doc.objects, [id]: { grid } } }
+      : { ...doc, bindings: [...doc.bindings, { id: 'headZ', mode: 'primary', ...grid }] },
   });
 }
 

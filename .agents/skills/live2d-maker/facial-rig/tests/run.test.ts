@@ -21,12 +21,13 @@ import { runWorkflow as start } from '../run.ts';
 
 function fixtureBindings(snapshot: FixtureSnapshot, stage: 'mouth' | 'brows') {
   const plans = stage === 'mouth' ? [
-    { source: 'facial-mouth', id: 'mouth-shape', parameterId: 'ParamMouthOpenY', pose: 'mouth-open-a' },
+    { source: 'facial-mouth', id: 'mouth-in', parameterId: 'ParamMouthOpenY', pose: 'mouth-open-a' },
   ] : ['l', 'r'].map(side => ({ source: 'facial-brow-' + (side === 'l' ? 'left' : 'right'),
     id: 'brow-' + side, parameterId: 'ParamBrow' + side.toUpperCase() + 'Y', pose: 'raised' }));
   return plans.map(({ id, source, parameterId, pose }) => {
-    if (!snapshot.parameters.bindings.some(b => b.id === id)) snapshot.parameters.bindings.push({ id, source, mode: 'primary',
-      axes: [{ parameterId, keys: [0, 1], outOfRange: 'clamp' }], keyforms: { 0: 'rest', 1: pose } });
+    assert.equal(snapshot.parameters.version, 2);
+    snapshot.parameters.objects[id] ??= { grid: { source,
+      axes: [{ parameterId, keys: [0, 1], outOfRange: 'clamp' }], keyforms: { 0: 'rest', 1: pose } } };
     return { id, source, poses: [pose] };
   });
 }
@@ -233,7 +234,9 @@ test('同一模型更新嘴部后保留已完成眉毛的关键形', async t => 
   await runWorkflow({ ...taskOptions, selection: { fromStep: 'step01_artwork', toStep: 'step04_brows' } }, { agents });
   const final = 'facial-rig/step04_brows';
   const output = await readFacialSnapshot(task, final, document);
-  const headSource = output.snapshot.parameters.bindings.find(binding => binding.id === 'headXY')!.source;
+  assert.equal(output.snapshot.parameters.version, 2);
+  const headSource = Object.values(output.snapshot.parameters.objects).find(o =>
+    o.grid?.axes.some(a => a.parameterId === 'ParamAngleX'))!.grid!.source;
   assert.equal(headSource, 'head-xy');
   await stat(join(task, 'forms', headSource + '.json'));
 
@@ -373,9 +376,8 @@ test('step03_mouth 可用 edit_parameter 自主调整 ParamMouthOpenY 默认值�
         const freeForm = await editParam.execute({
           revision: inspected.revision,
           operations: [{
-            op: 'set_grid',
+            op: 'set_grid', targetIds: ['mouth-in'],
             grid: {
-              id: 'mouth-custom-preview',
               source: 'mouth-shape-custom',
               axes: [{ parameterId: 'ParamMouthForm', keys: [0, 1] }],
               keyforms: { '0': 'rest', '1': 'smile' },
@@ -386,7 +388,7 @@ test('step03_mouth 可用 edit_parameter 自主调整 ParamMouthOpenY 默认值�
         const freeRevision = JSON.parse((freeForm.contentItems[0] as { text: string }).text).revision;
         const cleaned = await editParam.execute({
           revision: freeRevision,
-          operations: [{ op: 'remove_binding', id: 'mouth-custom-preview' }],
+          operations: [{ op: 'remove_grid', targetIds: ['mouth-in'] }],
         }, signal);
         assert.equal(cleaned.success, true);
         const currentRevision = JSON.parse((cleaned.contentItems[0] as { text: string }).text).revision;
@@ -405,9 +407,8 @@ test('step03_mouth 可用 edit_parameter 自主调整 ParamMouthOpenY 默认值�
           operations: [
             { op: 'set_parameter', parameter: { id: 'ParamMouthOpenY', name: '嘴部开合', min: 0, max: 1, default: 0.25 } },
             {
-              op: 'set_grid',
+              op: 'set_grid', targetIds: ['mouth-in'],
               grid: {
-                id: 'mouth-shape',
                 source: 'facial-mouth',
                 axes: [
                   { parameterId: 'ParamMouthForm', keys: [-1, 0, 1] },
@@ -449,7 +450,7 @@ test('step03_mouth 可用 edit_parameter 自主调整 ParamMouthOpenY 默认值�
 
   const savedParams = JSON.parse(await readFile(join(task, 'parameters.json'), 'utf8'));
   assert.equal(savedParams.parameters.find((p: { id: string }) => p.id === 'ParamMouthOpenY').default, 0.25);
-  assert.equal(savedParams.grids.find((b: { id: string }) => b.id === 'mouth-shape').keyforms['1,1'], 'rest');
+  assert.equal(savedParams.objects['mouth-in'].grid.keyforms['1,1'], 'rest');
 });
 
 test('step05_eye-detail 继承 step04_brows 后交接 step06_eyes 三轮自由眼部几何并支持分轮续跑', async t => {
@@ -518,9 +519,9 @@ test('step05_eye-detail 继承 step04_brows 后交接 step06_eyes 三轮自由�
           operations: [
             { op: 'set_parameter', parameter: { id: 'ParamEyeLOpen', name: '左眼开合', min: 0, max: 1.25, default: 1 } },
             {
-              op: 'set_grid',
+              op: 'set_grid', targetIds: ['eye-l-lid'],
               grid: {
-                id: 'eye-l-2d', source: 'facial-eye-left',
+                source: 'facial-eye-left',
                 axes: [
                   { parameterId: 'ParamEyeLOpen', keys: [0, 0.6, 1, 1.25] },
                   { parameterId: 'ParamEyeLSmile', keys: [0, 0.25, 1] },
@@ -558,7 +559,7 @@ test('step05_eye-detail 继承 step04_brows 后交接 step06_eyes 三轮自由�
   assert.equal((await managed.execution(eyeStep)).state, 'completed');
   const params = JSON.parse(await readFile(join(task, 'parameters.json'), 'utf8'));
   assert.equal(params.parameters.find((p: { id: string }) => p.id === 'ParamEyeLOpen').max, 1.25);
-  assert.equal(params.grids.find((b: { id: string }) => b.id === 'eye-l-2d').keyforms['2,1'], 'rest');
+  assert.equal(params.objects['eye-l-lid'].grid.keyforms['2,1'], 'rest');
   // 验证消费侧 KRA 与 shadows.json 按步骤阶段正确收束：step04 沿用 step02，step05/step06 指向 step05。
   assert.equal(await resolveStepKraPath(task, 'facial-rig/step04_brows'), join(task, 'character.kra'));
   assert.equal(await resolveStepKraPath(task, 'facial-rig/step05_eye-detail'), join(task, 'character.kra'));
@@ -596,9 +597,9 @@ test('step05_eye-detail 继承 step04_brows 后交接 step06_eyes 三轮自由�
           operations: [
             { op: 'create_parameter', parameter: { id: 'ParamEyeSparklePhys', kind: 'blend_shape', name: '眼部星芒明灭', min: -1, max: 1, default: 0 } },
             {
-              op: 'set_blend_shape',
+              op: 'set_blend_shape', targetIds: ['eye-l-iris', 'eye-l-lash'],
               blendShape: {
-                id: 'eye-sparkle-phys', source: 'facial-eye-physics', parameterId: 'ParamEyeSparklePhys',
+                source: 'facial-eye-physics', parameterId: 'ParamEyeSparklePhys',
                 deltas: [{ value: -1, pose: 'sparkle-dim' }, { value: 1, pose: 'sparkle-dim' }],
               },
             },

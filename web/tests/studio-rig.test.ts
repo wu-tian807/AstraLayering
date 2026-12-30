@@ -23,7 +23,7 @@ import { RigMaterials, parseKraCatalog, discoverRigSteps } from '../rig-material
 import { applyBaseLayersToSnapshot } from '../studio/layer-model.js';
 import { createPaintEvaluator, evaluateRig } from '../../.agents/skills/live2d-maker/shared/deformer/index.js';
 import { saveStepSnapshot } from '../../.agents/skills/live2d-maker/shared/deformer/snapshot.js';
-import type { FormGroupDocument, StepSnapshot } from '../../.agents/skills/live2d-maker/shared/deformer/index.js';
+import type { FormGroupDocument, LegacySnapshot } from '../../.agents/skills/live2d-maker/shared/deformer/index.js';
 
 async function pngBytes(color: string, width = 32, height = 32) {
   return sharp({ create: { width, height, channels: 4, background: color } }).png().toBuffer();
@@ -61,7 +61,7 @@ async function createCubismFixture(t: any, options: { withPhysics?: boolean; wit
   await writeFile(join(project, stepDir, 'layers', 'badge-1.png'), badgePng);
 
   const { canvas, layers } = parseKraCatalog(kraBytes);
-  const snapshot: StepSnapshot = {
+  const snapshot: LegacySnapshot = {
     canvas,
     layers,
     deformers: {
@@ -202,12 +202,18 @@ test('Studio and preview load v2 tables and apply a limited BlendShape through t
   if (!page) return;
   const f = await createCubismFixture(t);
   const { parameters } = f.snapshot;
-  parameters.version = 2;
-  for (const p of parameters.parameters) p.kind = p.id === 'ParamBlush' ? 'blend_shape' : 'ordinary';
-  parameters.bindings[1] = { id: 'blushFade', source: 'expr', mode: 'blend',
-    axes: [{ parameterId: 'ParamBlush', keys: [0, 1], interpolation: 'linear', outOfRange: 'clamp' }],
-    keyforms: { 0: 'rest', 1: 'blushOff' }, constraints: [{ parameterId: 'ParamAngleX', keys: [-30, 30], weights: [1, 0] }] };
-  await saveStepSnapshot(f.project, f.stepDir, f.snapshot);
+  const [head, , badge] = parameters.bindings;
+  const { source, axes, keyforms } = head;
+  await saveStepSnapshot(f.project, f.stepDir, { ...f.snapshot, parameters: {
+    version: 2, kind: 'parameters',
+    parameters: parameters.parameters.map(p => ({ ...p, kind: p.id === 'ParamBlush' ? 'blend_shape' : 'ordinary' })),
+    objects: {
+      headWarp: { grid: { source, axes, keyforms } },
+      'badge-1': { grid: { source: badge.source, axes: badge.axes, keyforms: badge.keyforms } },
+      'blush-1': { blendShapes: { ParamBlush: { source: 'expr', deltas: [{ value: 1, pose: 'blushOff' }],
+        constraints: [{ parameterId: 'ParamAngleX', keys: [-30, 30], weights: [1, 0] }] } } },
+    },
+  } });
   const { url } = await startWorkbench(t, { defaultDir: f.dir, settingsPath: join(f.root, 'settings.json') });
   await page.goto(url + '/studio?folder=' + encodeURIComponent(f.project) + '&workspace=rig');
   const response = await page.evaluate(async folder => {
@@ -224,8 +230,8 @@ test('Studio and preview load v2 tables and apply a limited BlendShape through t
   }, f.project);
   assert.deepEqual(response.raw, JSON.parse(await readFile(join(f.project, 'parameters.json'), 'utf8')));
   assert.equal(response.raw.bindings, undefined);
-  assert.equal(response.raw.grids.length, 2);
-  assert.deepEqual(response.raw.blendShapes[0].deltas, [{ value: 1, pose: 'blushOff' }]);
+  assert.deepEqual(Object.keys(response.raw.objects).sort(), ['badge-1', 'blush-1', 'headWarp']);
+  assert.deepEqual(response.raw.objects['blush-1'].blendShapes.ParamBlush.deltas, [{ value: 1, pose: 'blushOff' }]);
   assert.deepEqual(response.opacities, [0.5, 0.75, 1]);
   await page.locator('[data-param-id="ParamBlush"] button[data-key="1"]').click({ timeout: 6000 });
   assert.equal(await page.evaluate(() => (window as any).studioDiagnostics().rig.params.ParamBlush), 1);
@@ -247,7 +253,7 @@ test('Studio and rig tools select the same local shadows and refresh when only t
   const f = await createCubismFixture(t);
   for (const id of ['step04_head-accessories', 'step07_jaw-line']) {
     const step = '.', local = 'shadows.json';
-    await saveStepSnapshot(f.project, step, initialAngleSnapshot([24, 20], []));
+    await saveStepSnapshot(f.project, step, initialAngleSnapshot([24, 20], parseKraCatalog(await readFile(contourKra)).layers));
     await copyFile(contourKra, join(f.project, 'character.kra'));
     const data = { version: 2, shadows: [], excluded: [id] };
     await writeFile(join(f.project, local), JSON.stringify(data));
@@ -272,13 +278,14 @@ test('Studio selects historical forms and KRA from the same execution without to
   const f = await createCubismFixture(t);
   const step = 'nine-axis/step02_angles';
   await copyFile(contourKra, join(f.project, 'character.kra'));
-  await saveStepSnapshot(f.project, '.', initialAngleSnapshot([24, 20], []));
+  await saveStepSnapshot(f.project, '.', initialAngleSnapshot([24, 20], parseKraCatalog(await readFile(contourKra)).layers));
   const manager = await seedModel(t, f.project);
   const materials = new RigMaterials(() => undefined, exportContourLayer);
   t.after(() => materials.dispose());
   const built = await materials.get(f.project, step);
   assert.equal(built.document, 'character.kra');
-  assert.equal(built.snapshot.parameters.bindings[0].id, 'headXY');
+  assert.equal(built.snapshot.parameters.version, 2);
+  assert.equal(Object.values(built.snapshot.parameters.objects)[0].grid?.source, 'head-xy');
   assert.equal(evaluateRig(built.snapshot, { ParamAngleX: 15, ParamAngleY: -5 }).drawables.length, 1);
   await writeFile(join(f.project, 'character.kra'), 'draft');
   await manager.seed('nine-axis', ['deformers.json', 'parameters.json', 'character.kra'], 'step03_hair');

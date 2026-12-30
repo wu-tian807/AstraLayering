@@ -21,7 +21,7 @@ test('v2 preserves distinct limits on a parent Warp and child mesh in preflight,
   catalog.layers[0].bbox = [0, 0, 64, 64];
   const limit = (parameterId: string, weights: number[]) => ({ parameterId, keys: [0, 1], weights });
   const lift = 'Lift', fold = 'Fold', turn = 'Turn';
-  const driver = (id: string, parameterId: string) => ({ id, parameterId, source: 'poses', deltas: [{ value: 1, pose: id }] });
+  const driver = (pose: string) => ({ source: 'poses', deltas: [{ value: 1, pose }] });
   const rig = validateSnapshot({
     ...catalog,
     deformers: { version: 3, kind: 'deformer-tree', deformers: [
@@ -31,12 +31,14 @@ test('v2 preserves distinct limits on a parent Warp and child mesh in preflight,
     parameters: validateParameters({
       version: 2, kind: 'parameters', parameters: [turn, lift, fold].map(id =>
         ({ id, min: 0, default: 0, max: 1, kind: id === turn ? 'ordinary' : 'blend_shape' })),
-      grids: [{ id: 'joint', source: 'poses', axes: [{ parameterId: turn, keys: [0, 1] }], keyforms: { 0: 'rest', 1: 'joint' } }],
-      blendShapes: [
-        { ...driver('shoulder', lift), constraints: [limit(turn, [0, 1])] },
-        { ...driver('sleeve', lift), constraints: [limit(turn, [1, 0]), limit(fold, [1, 0])] },
-        { ...driver('crease', fold), constraints: [limit(lift, [1, 0])] },
-      ],
+      objects: {
+        Joint: { grid: { source: 'poses', axes: [{ parameterId: turn, keys: [0, 1] }], keyforms: { 0: 'rest', 1: 'joint' } } },
+        Shoulder: { blendShapes: { [lift]: { ...driver('shoulder'), constraints: [limit(turn, [0, 1])] } } },
+        [uuid]: { blendShapes: {
+          [lift]: { ...driver('sleeve'), constraints: [limit(turn, [1, 0]), limit(fold, [1, 0])] },
+          [fold]: { ...driver('crease'), constraints: [limit(lift, [1, 0])] },
+        } },
+      },
     }),
     forms: new Map([['poses', { version: 1, kind: 'form-group', id: 'poses', poses: {
       joint: { Joint: { rotation: { translate: [1, 0] } } },
@@ -105,8 +107,10 @@ test('a dark ordinary default never clips exported opacity or color deltas on a 
         { id: 'Light', min: 0, default: 0, max: 1, kind: 'ordinary' },
         { id: 'Shadow', min: 0, default: 0, max: 1, kind: 'blend_shape' },
       ],
-      grids: [{ id: 'light', source: 'poses', axes: [{ parameterId: 'Light', keys: [0, 1] }], keyforms: { 0: 'dark', 1: 'rest' } }],
-      blendShapes: [{ id: 'shadow', source: 'poses', parameterId: 'Shadow', deltas: [{ value: 1, pose: 'shade' }] }],
+      objects: Object.fromEntries(['Arm', layer].map(id => [id, {
+        grid: { source: 'poses', axes: [{ parameterId: 'Light', keys: [0, 1] }], keyforms: { 0: 'dark', 1: 'rest' } },
+        blendShapes: { Shadow: { source: 'poses', deltas: [{ value: 1, pose: 'shade' }] } },
+      }])),
     }),
     forms: new Map([['poses', { version: 1, kind: 'form-group', id: 'poses', poses: {
       dark: { Arm: dark, [layer]: dark }, shade: { Arm: shade, [layer]: shade },
@@ -148,8 +152,10 @@ test('v2 keeps Warp → joint → joint in native coordinates, even with unkeyed
         { id: 'Turn', min: 0, default: 0, max: 1, kind: 'ordinary' },
         { id: 'Flex', min: 0, default: 0, max: 1, kind: 'blend_shape' },
       ],
-      grids: [{ id: 'turn', source: 'poses', axes: [{ parameterId: 'Turn', keys: [0, 1] }], keyforms: { 0: 'rest', 1: 'turn' } }],
-      blendShapes: [{ id: 'flex', source: 'poses', parameterId: 'Flex', deltas: [{ value: 1, pose: 'flex' }] }],
+      objects: {
+        Back: { grid: { source: 'poses', axes: [{ parameterId: 'Turn', keys: [0, 1] }], keyforms: { 0: 'rest', 1: 'turn' } } },
+        Elbow: { blendShapes: { Flex: { source: 'poses', deltas: [{ value: 1, pose: 'flex' }] } } },
+      },
     }),
     forms: new Map([['poses', { version: 1, kind: 'form-group', id: 'poses', poses: {
       turn: { Back: { cols: 2, rows: 2, points: [0,0,32,0,64,0, 0,32,38,35,64,32, 0,64,32,64,64,64] } },

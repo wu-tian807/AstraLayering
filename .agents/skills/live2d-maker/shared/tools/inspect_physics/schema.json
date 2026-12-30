@@ -31,7 +31,7 @@
       "minLength": 1
     },
     "detail": {
-      "description": "展开粒度：summary 仅返回组摘要与摆节数；full 返回完整 normalization、pendulum 逐节参数及 downstream.bindings（无过滤默认 summary，传入任一过滤条件默认 full）。",
+      "description": "展开粒度：summary 仅返回组摘要与摆节数；full 返回完整 normalization、pendulum 逐节参数及下游目标详情（无过滤默认 summary，传入任一过滤条件默认 full）。",
       "type": "string",
       "enum": ["summary", "full"]
     },

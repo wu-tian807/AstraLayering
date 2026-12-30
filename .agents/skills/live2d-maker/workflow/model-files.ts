@@ -4,8 +4,7 @@ import { link, lstat, mkdir, rename, rm } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import { safeTaskPath } from '../shared/task-paths.ts';
 import { writeAtomic } from '../shared/write-atomic.ts';
-import { readStepTable, stepFormSource, stepMotionFiles, stepExpressionFiles } from '../shared/deformer/snapshot.js';
-import { validateParameters } from '../shared/deformer/validate.js';
+import { stepFormFiles, stepMotionFiles, stepExpressionFiles } from '../shared/deformer/snapshot.js';
 import { readExecution, steps } from './executions.ts';
 import { requireCurrentLayout } from './layout.ts';
 import { historyReader, type TaskHistory } from './task-history.ts';
@@ -21,10 +20,7 @@ const present = (path: string) => lstat(path).then(info => info.isFile() && info
 export async function modelInputs(root: string, source: string) {
   const files = new Set(modelTables);
   for (const file of ['shadows.json', 'physics.json', 'vtube.json']) if (await present(join(root, file))) files.add(file);
-  if (await present(join(root, 'parameters.json'))) {
-    const parameters = validateParameters(await readStepTable(root, '.', 'parameters'));
-    for (const binding of parameters.bindings) files.add(stepFormSource('.', binding.source));
-  }
+  for (const file of await stepFormFiles(root, '.')) files.add(file);
   for (const file of [...await stepMotionFiles(root, '.'), ...await stepExpressionFiles(root, '.')]) files.add(file);
   // A missing required table cannot remove itself from the input contract.
   const id = (await requireCurrentLayout(root))?.executions?.[source];

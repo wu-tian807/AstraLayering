@@ -1,8 +1,16 @@
-import type { StepSnapshot, EvaluatedRigFrame, EvaluatedDrawable } from './types.js';
+import type { BindingAxis, BlendShapeConstraint, NodePoseForm, StepSnapshot, EvaluatedRigFrame, EvaluatedDrawable } from './types.js';
 import type { PhysicsRuntime } from './physics.js';
 
 type Definitions = StepSnapshot['deformers']['deformers'];
 export function topologicalOrder(defs: Definitions): Definitions;
+
+/** Preview, world-space editing and export index the same per-object geometry. */
+export interface ParameterCurve { axes: BindingAxis[]; constraints?: BlendShapeConstraint[] }
+export function localPlan(parameters: StepSnapshot['parameters'], forms: StepSnapshot['forms'], only?: string): {
+  curves: ParameterCurve[];
+  tracks: Map<string, { curve: number; channels: Set<string>; poses: (NodePoseForm | undefined)[]; blend: boolean }[]>;
+  grids: Map<string, Set<NodePoseForm>>;
+};
 
 type Values = Record<string, number>;
 export function localAppearance(snapshot: Pick<StepSnapshot, 'parameters' | 'forms'>, id: string, layer?: StepSnapshot['layers'][number]):
@@ -18,6 +26,7 @@ export interface EvaluateOptions {
   readonlyBuffers?: boolean;
 }
 export interface RigEvaluator {
+  gridSizes(): Map<string, { cols: number; rows: number }>;
   /** Drawables are in ascending draw order with stable catalog order on ties. */
   evaluate(params?: Values, options?: EvaluateOptions): EvaluatedRigFrame;
   stabilize(params?: Values): Values;

@@ -1,4 +1,4 @@
-import { POSE_AXES } from '../deformer/parameter-catalog.js';
+import { gridEntries, POSE_AXES } from '../deformer/parameter-catalog.js';
 import type { ParameterDocument, VTubeParameterSetting } from '../deformer/types.js';
 import { validateVTube } from '../deformer/validate.js';
 
@@ -30,7 +30,7 @@ export function fixtureTracking(parameters: ParameterDocument, body: BodyDirecti
   }
   if (body.movement === 'model') {
     const posX = POSE_AXES.position.PosX.id;
-    if (!parameters.bindings.some(b => b.axes.some(a => a.parameterId === posX))) {
+    if (![...gridEntries(parameters)].some(([, grid]) => grid.axes.some(a => a.parameterId === posX))) {
       throw Error('面捕映射缺少横移绑定 ' + posX);
     }
     map('FacePositionX', posX, [-3.5, 3.5], 18);

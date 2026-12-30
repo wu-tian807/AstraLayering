@@ -62,9 +62,9 @@ test('native hair continues the same seven-round snapshot after interruption wit
   const animation = 'nod';
   // This historical workflow intentionally exercises v1 additive body grids
   // across interruption, continuation and retries. Do not auto-upgrade it.
-  const legacy = initialAngleSnapshot(canvas, layers);
-  legacy.parameters.version = 1;
-  for (const spec of legacy.parameters.parameters) delete spec.kind;
+  const seed = initialAngleSnapshot(canvas, layers);
+  const legacy = { ...seed, parameters: { version: 1 as const, kind: 'parameters' as const,
+    parameters: seed.parameters.parameters.map(({ kind, ...spec }) => spec), bindings: [xyBinding()] } };
   await saveStepSnapshot(taskRoot, model, { ...legacy, physics,
     motions: { version: 1, kind: 'motions', motions: [{ id: 'nod', source: 'nod', role: 'trigger' }] },
     animations: new Map([['nod', { Version: 3, Meta: { Duration: 1, Fps: 30, Loop: false, AreBeziersRestricted: true,
@@ -109,7 +109,9 @@ test('native hair continues the same seven-round snapshot after interruption wit
     const edit = task.tools?.find(tool => tool.name === 'edit_form');
     assert.ok(edit);
     const signal = new AbortController().signal;
-    if (!(await readRig(scope)).snapshot.parameters.bindings.some(b => b.source === 'hair-xy')) {
+    const { parameters } = (await readRig(scope)).snapshot;
+    assert.equal(parameters.version, 1);
+    if (!parameters.bindings.some(b => b.source === 'hair-xy')) {
       const result = await task.tools!.find(t => t.name === 'edit_parameter')!.execute({
         revision: (await readRig(scope)).revision, operations: [{ op: 'set_binding', binding: xyBinding('hairXY','hair-xy') }],
       }, signal);
@@ -259,6 +261,7 @@ test('native hair continues the same seven-round snapshot after interruption wit
       if (!first) await writeFile(bindings, document('jaw'));
       if (!first) {
         const { snapshot } = await readRig({ taskRoot, stepDir: dir, exporter });
+        assert.equal(snapshot.parameters.version, 1);
         assert.equal(snapshot.parameters.bindings.find(b => b.id === 'headZ')?.source,
           'head-z');
         assert.ok(snapshot.deformers.deformers.some(node => node.id === 'HeadRoll'));
@@ -268,7 +271,9 @@ test('native hair continues the same seven-round snapshot after interruption wit
             operations: [{ op: 'set_binding', binding: xyBinding('jawXY','jaw-xy') }],
           }, new AbortController().signal);
           assert.equal(made.success, true);
-          const refined = insertKeyform((await readRig({ taskRoot, stepDir: dir, exporter })).snapshot, 'jawXY', 1, 9);
+          const jaw = (await readRig({ taskRoot, stepDir: dir, exporter })).snapshot;
+          assert.equal(jaw.parameters.version, 1);
+          const refined = insertKeyform({ ...jaw, parameters: jaw.parameters }, 'jawXY', 1, 9);
           await saveStepSnapshot(taskRoot, dir, refined);
           throw Error('interrupted jaw');
         }
@@ -487,6 +492,7 @@ test('native hair continues the same seven-round snapshot after interruption wit
     assert.equal(stream.outputs[0].scale, .7 * (180 / Math.PI));
     assert.equal(stream.outputs[0].reflect, true);
     assert.equal(stream.outputs[0].vertexIndex, 5);
+    assert.equal(dynamic.parameters.version, 1);
     assert.equal(dynamic.parameters.bindings.filter(b => b.source === 'head-physics').length, 3);
     assert.equal(planPreview(dynamic, [{ params: { ParamFringe: 16 } }], {}, { physics: false }).frames.length, 1);
     assert.throws(() => planPreview(dynamic, [{ signals: {} }], {}, { physics: false }), /static params/);
@@ -596,6 +602,7 @@ test('native hair continues the same seven-round snapshot after interruption wit
             assert.notEqual(result.success, false, JSON.stringify(result.contentItems));
           }
           const { snapshot, revision } = await readRig({ taskRoot, stepDir: path, exporter: stageDeps.rig.exporter });
+          assert.equal(snapshot.parameters.version, 1);
           const axes = snapshot.parameters.bindings.filter(b => b.source === source).map(b => b.axes[0].parameterId);
           const pose = ++calls === 1 ? negative : positive;
           if (calls > 2) {
@@ -682,6 +689,7 @@ test('native hair continues the same seven-round snapshot after interruption wit
           assert.ok(partial.entries.has('forms/bodyX.json'));
           assert.ok(![...partial.entries.keys()].some(file => file.startsWith('body-nine-axis/' + id + '/')));
           const current = await readCubismSources(taskRoot, { ...run.run, to: 'nine-axis' });
+          assert.equal(current.rig?.parameters.version, 1);
           assert.ok(current.rig?.parameters.bindings.some(b => b.id === 'bodyX'));
           assert.ok(!current.rig?.parameters.bindings.some(b => b.id === 'bodyY' || b.id === 'bodyXY'));
         }
@@ -692,6 +700,7 @@ test('native hair continues the same seven-round snapshot after interruption wit
         assert.equal(await statusOf(id), 'completed');
         const next = await readRig({ taskRoot, stepDir: path, exporter: stageDeps.rig.exporter });
         assert.deepEqual(next.snapshot.physics, upstream.snapshot.physics);
+        assert.equal(next.snapshot.parameters.version, 1);
         const bindings = next.snapshot.parameters.bindings;
         if (id === bodyTurnStep) {
           assert.equal(bindings.find(b => b.id === 'bodyX')?.source, 'bodyX');
@@ -918,6 +927,7 @@ test('native hair continues the same seven-round snapshot after interruption wit
       assert.ok(archive.entries.has('animations/nod.motion3.json'));
       assert.ok(final.rig?.forms.has('depth'));
       assert.ok(final.rig?.forms.has('bodyPosX'));
+      assert.equal(final.rig?.parameters.version, 1);
       assert.equal(final.rig?.parameters.bindings.find(b => b.id === 'bodyPosX')?.source,
         'bodyPosX');
       await rm(join(body, 'forms/cloth-sway.json'));
@@ -950,6 +960,7 @@ test('native hair continues the same seven-round snapshot after interruption wit
       assert.equal(fixedSources.rig.vtube?.ParameterSettings.length, 6);
       assert.deepEqual(fixedSources.rig.parameters.parameters.filter(p => p.id.startsWith('ParamBodyPos')).map(p => p.id),
         ['ParamBodyPosZ', 'ParamBodyPosX']);
+      assert.equal(fixedSources.rig.parameters.version, 1);
       assert.ok(!fixedSources.rig.parameters.bindings.some(b => b.axes.some(a => a.parameterId === 'ParamBodyPosX')));
       assert.ok(fixedSources.rig.forms.has('depth'));
       assert.ok(!fixedSources.rig.parameters.bindings.some(b => b.id === 'bodyShadePosX'));

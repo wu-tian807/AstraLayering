@@ -1,4 +1,4 @@
-import { validateParameterState, validatePhysics } from './validate.js';
+import { validateParameters, validatePhysics } from './validate.js';
 
 const DOWN = [0, 1];
 const TAU = 2 * Math.PI;
@@ -112,7 +112,7 @@ export class PhysicsRuntime {
   #lastAlpha = 1;
 
   constructor(physicsDoc, parameterDoc) {
-    const parameters = validateParameterState(parameterDoc);
+    const parameters = validateParameters(parameterDoc);
     this.#physics = validatePhysics(physicsDoc, parameters);
     this.#specs = new Map(parameters.parameters.map(spec => [spec.id, spec]));
     this.#defaults = Object.fromEntries(parameters.parameters.map(spec => [

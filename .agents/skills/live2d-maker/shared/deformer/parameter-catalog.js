@@ -59,9 +59,62 @@ export function parameterDescription(spec) {
 }
 export const STANDARD_PARAM_IDS = new Set(definitions.keys());
 
+// Shapes omit their fixed neutral key. Sampling and display include it.
+export function blendAxis(parameterId, { deltas }) {
+  const keys = [0, ...deltas.map(d => d.value)].sort((a, b) => a - b);
+  return { parameterId, keys, interpolation: 'linear', outOfRange: 'clamp' };
+}
+
+export function* objectAxes({ grid, blendShapes }) {
+  if (grid) yield* grid.axes;
+  for (const [id, shape] of Object.entries(blendShapes ?? {})) yield blendAxis(id, shape);
+}
+
+// A legacy grid reads every object in its named poses.
+export function* gridEntries(doc) {
+  if (doc.version === 2) {
+    for (const [id, { grid }] of Object.entries(doc.objects)) if (grid) yield [id, grid];
+  } else {
+    for (const binding of doc.bindings ?? []) yield [undefined, binding];
+  }
+}
+
+export function* objectTables({ grid, blendShapes }) {
+  if (grid) yield grid;
+  yield* Object.values(blendShapes ?? {});
+}
+
+export function poseNames(table) {
+  return table.keyforms ? Object.values(table.keyforms) : table.deltas.map(d => d.pose);
+}
+
+export function* formTables(doc) {
+  if (doc.version === 1) yield* doc.bindings;
+  else for (const object of Object.values(doc.objects)) yield* objectTables(object);
+}
+
+// A path selects exactly one file. A bare ID can also refer to a group
+// loaded under its path. Null denotes two different owners of that ID.
+export function findFormGroup(forms, source) {
+  const exact = forms.get(source);
+  if (exact) return exact;
+  if (source.includes('/')) return /^forms\/[^/]+\.json$/.test(source) ? forms.get(source.slice(6, -5)) : undefined;
+  let found;
+  for (const group of forms.values()) if (group.id === source) {
+    if (found && found !== group) return null;
+    found = group;
+  }
+  return found;
+}
+
+export function formSources(doc) {
+  return new Set(Array.from(formTables(doc), table => table.source));
+}
+
 // Later stages must not upgrade a v1 model implicitly.
-export function parameterForDocument(doc, spec) {
-  return doc.version === 2 ? { kind: 'ordinary', ...spec } : { ...spec };
+export function appendParameters(doc, specs) {
+  const added = specs.map(spec => doc.version === 2 ? { kind: 'ordinary', ...spec } : { ...spec });
+  return { ...doc, parameters: [...doc.parameters, ...added] };
 }
 
 // The registry is searchable before a model uses any of its parameters.
@@ -116,20 +169,25 @@ export function buildParameterCatalog({ parameters, physics, vtube }, lockedIds 
     const driver = poseDrivers.get(id);
     byId.set(id, {
       spec, ...(definitions.get(id) ?? { group: 'other' }), ...(driver ? { driver } : {}),
-      description: parameterDescription(spec), reason, keys: new Map(), bindings: [],
+      description: parameterDescription(spec), reason, keys: new Map(), grids: new Map(), axes: [],
       physicsInput: !reason ? inputTypes.get(id) : undefined, mappings: [],
     });
   }
-  for (const binding of parameters.bindings ?? []) {
-    for (const axis of binding.axes) {
-      const entry = byId.get(axis.parameterId);
-      if (!entry) continue;
-      entry.bindings.push(binding);
-      for (const key of axis.keys) {
-        if (!entry.keys.has(key)) entry.keys.set(key, []);
-        entry.keys.get(key).push(binding.id);
-      }
+  function index(id, axis, grid) {
+    const entry = byId.get(axis.parameterId);
+    if (!entry) return;
+    if (grid) entry.grids.set(id, grid);
+    entry.axes.push(axis);
+    for (const key of axis.keys) {
+      if (!entry.keys.has(key)) entry.keys.set(key, []);
+      entry.keys.get(key).push(id);
     }
+  }
+  for (const [id, grid] of gridEntries(parameters)) {
+    for (const axis of grid.axes) index(id ?? grid.id, axis, grid);
+  }
+  for (const [id, object] of Object.entries(parameters.objects ?? {})) {
+    for (const [driver, shape] of Object.entries(object.blendShapes ?? {})) index(id, blendAxis(driver, shape));
   }
   // 已知参数按枚举顺序，其他参数保留模型中的顺序。
   const entries = [];

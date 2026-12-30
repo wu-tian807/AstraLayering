@@ -7,6 +7,11 @@ export function own<T>(entries: Record<string, T> | undefined, key: string): T |
   return entries && Object.hasOwn(entries, key) ? entries[key] : undefined;
 }
 
+/** One private draft for edits that update the key table and its geometry together. */
+export function formDraft({ parameters, forms, ...rest }: StepSnapshot): StepSnapshot {
+  return { ...rest, ...structuredClone({ parameters, forms }) };
+}
+
 export function groupFor(snapshot: StepSnapshot, source: string) {
   return resolveGroup(snapshot.forms, source, { createLocal: true });
 }

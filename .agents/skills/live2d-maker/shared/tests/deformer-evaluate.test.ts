@@ -6,7 +6,7 @@ import { createRigEvaluator, evaluateRig } from '../deformer/evaluate.js';
 import { createVTubeMapper, evaluateVTubeMapping } from '../deformer/vtube.js';
 import type {
   Bbox, BindingAxis, EvaluatedRigFrame, FormGroupDocument, KraLayerSnapshot, NodePoseForm,
-  ParameterBinding, ParameterDocument, PhysicsDocument, PhysicsGroupDef, StepSnapshot, Vec2, VTubeParameterSetting,
+  ParameterBinding, LegacyParameters, PhysicsDocument, PhysicsGroupDef, LegacySnapshot, Vec2, VTubeParameterSetting,
 } from '../deformer/types.js';
 
 function near(actual: number, expected: number, eps = 1e-5) {
@@ -18,10 +18,10 @@ function vector(actual: ArrayLike<number>, expected: ArrayLike<number>, eps = 1e
 }
 
 const degrees = 180 / Math.PI;
-function specs(...ids: string[]): ParameterDocument {
+function specs(...ids: string[]): LegacyParameters {
   return { version: 1, kind: 'parameters', parameters: ids.map(id => ({ id, min: -1, max: 1, default: 0 })), bindings: [] };
 }
-function physicalParams(): ParameterDocument {
+function physicalParams(): LegacyParameters {
   const doc = specs('x', 'y', 'angle', 'swing', 'tip');
   for (const p of doc.parameters.slice(3)) { p.min = -180; p.max = 180; }
   return doc;
@@ -186,12 +186,12 @@ function layer(uuid: string, bbox: Bbox = [0, 0, 10, 10], order = 1): KraLayerSn
   return { uuid, name: uuid, nodeType: 'paintlayer', parentUuid: null, order, visible: true, effectiveVisible: true,
     opacity: 1, effectiveOpacity: 1, blendMode: 'normal', alphaInherit: false, alphaInheritedFrom: [], bbox };
 }
-function rig(...ids: string[]): StepSnapshot {
+function rig(...ids: string[]): LegacySnapshot {
   return { canvas: [100, 100], layers: [layer('mesh')], forms: new Map(), parameters: specs(...ids),
     deformers: { version: 3, kind: 'deformer-tree', deformers: [] } };
 }
 type Poses = FormGroupDocument['poses'];
-function drive(s: StepSnapshot, id: string, poses: Poses, axes: BindingAxis[],
+function drive(s: LegacySnapshot, id: string, poses: Poses, axes: BindingAxis[],
   keyforms: Record<string, string> = { 0: 'rest', 1: 'on' }, blend?: { baseKeyIndex?: number; constraints?: Extract<ParameterBinding, {mode: 'blend'}>['constraints'] }) {
   s.forms.set(id, { version: 1, kind: 'form-group', id, poses });
   const b = { id, source: id, axes, keyforms };

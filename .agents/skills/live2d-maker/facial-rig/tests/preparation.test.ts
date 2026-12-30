@@ -175,6 +175,7 @@ test('finalizeFacialArtwork 在画稿补齐缺失部件后重新解析并刷新�
 
   // 模拟 Krita agent 在 step01_artwork 中补齐所有基础五官部件并保留星星眼。
   const specs = [
+    [layers.find(layer => layer.nodeType === 'paintlayer')!.uuid, 'face/face_base'],
     ['eye-l-lid', 'face/eyes/eye_left/upper_eyelid'],
     ['eye-l-lash', 'face/eyes/eye_left/upper_eyelashes'],
     ['eye-l-crease', 'face/eyes/eye_left/eyelid_crease'],

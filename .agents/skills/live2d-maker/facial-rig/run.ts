@@ -17,7 +17,7 @@ import { createEditPhysicsTool } from '../shared/tools/edit_physics/index.ts';
 import { prepareEyePhysics } from './eye-physics.ts';
 import { prepareFacialVtube } from './facial-vtube.ts';
 import { prepareFacialExpressions } from './expressions.ts';
-import { resolveGroup } from '../shared/deformer/mutate.js';
+import { authoredPoses } from '../shared/tools/rig-context.ts';
 import { artworkRoles, facialFiles, facialManifest as manifest, facialOutputs } from '../shared/model-deliveries.ts';
 import { saveStepSnapshot } from '../shared/deformer/snapshot.js';
 import {
@@ -186,13 +186,7 @@ async function runFacialSection(task: string, root: string, sectionDir: string, 
               await createEditFormTool(context), await createInspectParametersTool(context), createViewRigTool(context)];
             verify = async () => {
               const snapshot = await readFacialModel(task);
-              const authoredPoses = snapshot.parameters.bindings
-                .filter(b => b.axes.some(a => params.includes(a.parameterId)))
-                .flatMap(b => {
-                  const poses = resolveGroup(snapshot.forms, b.source).poses;
-                  return Object.values(b.keyforms).filter(name => Object.keys(poses[name] ?? {}).length);
-                });
-              await writeAtomic(join(output, 'validation.json'), JSON.stringify({ stage, authoredPoses }, null, 2) + '\n');
+              await writeAtomic(join(output, 'validation.json'), JSON.stringify({ stage, authoredPoses: [...authoredPoses(snapshot, params)] }, null, 2) + '\n');
             };
           } else {
             const data: FacialPartsManifest = JSON.parse(await readFile(join(task, manifest), 'utf8'));

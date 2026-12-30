@@ -10,16 +10,12 @@
       "type": "string",
       "minLength": 1
     },
-    "bindingId": {
-      "type": "string", "minLength": 1,
-      "description": "Edit a single ordinary keyform instead of a named pose. Give exact key values in params on all its axes. The current pose is copied only when shared or rest. Returns the resulting pose, keyform.slot and keyform.previousPose. Continuous two-axis tables also report cornerCoverage."
-    },
     "pose": {
       "type": "string",
       "minLength": 1
     },
     "params": {
-      "description": "Parameter values used to evaluate parent geometry when space is \"world\" (and for mirror destination).",
+      "description": "Parameter values for world space and mirror destination. Omit pose to edit each target's ordinary keyform at exact existing keys on all its axes. Shared or rest slots become independent. Each returned node identifies its slot, pose and previousPose.",
       "type": "object",
       "additionalProperties": {
         "type": "number"
@@ -45,11 +41,11 @@
   },
   "required": ["revision", "source"],
   "oneOf": [
-    { "required": ["bindingId", "params", "operations"], "not": { "anyOf": [{ "required": ["pose"] }, { "required": ["poses"] }] } },
-    { "required": ["pose", "operations"], "not": { "anyOf": [{ "required": ["bindingId"] }, { "required": ["poses"] }] } },
+    { "required": ["params", "operations"], "not": { "anyOf": [{ "required": ["pose"] }, { "required": ["poses"] }] } },
+    { "required": ["pose", "operations"], "not": { "anyOf": [{ "required": ["poses"] }] } },
     {
       "required": ["poses"],
-      "not": { "anyOf": [{ "required": ["bindingId"] }, { "required": ["pose"] }, { "required": ["operations"] }, { "required": ["params"] }] }
+      "not": { "anyOf": [{ "required": ["pose"] }, { "required": ["operations"] }, { "required": ["params"] }] }
     }
   ],
   "$defs": {

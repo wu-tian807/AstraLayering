@@ -3,16 +3,16 @@ import { clampParameter, POSE_AXES } from '../parameter-catalog.js';
 
 export const DEFAULT_MOUSE_SMOOTHING = 15;
 
-// Primary bindings with outOfRange: 'disable' hide their targets outside the
+// Ordinary grids with outOfRange: 'disable' hide their targets outside the
 // authored key span. Keep interactive mouse follow within the active span so
 // partially authored stages stay visible instead of vanishing into a blank frame.
 export function activeParameterRange(entry) {
   const spec = entry?.spec;
   if (!spec) return null;
   let min = Infinity, max = -Infinity;
-  for (const binding of entry.bindings ?? []) {
-    if (!binding || binding.mode !== 'primary' || !Array.isArray(binding.axes)) continue;
-    const axis = binding.axes.find(a => a.parameterId === spec.id);
+  for (const grid of entry.grids?.values() ?? []) {
+    if (grid.mode === 'blend') continue;
+    const axis = grid.axes.find(a => a.parameterId === spec.id);
     if (!axis || !axis.keys?.length) continue;
     const disable = (axis.outOfRange ?? 'disable') === 'disable';
     min = Math.min(min, disable ? axis.keys[0] : spec.min);
@@ -57,7 +57,7 @@ export function nineAxisPresetEntries(catalog) {
     if (axis === 'X') {
       const posX = poseInput(catalog, POSE_AXES.position.PosX);
       const posEntry = posX && catalog?.byId.get(posX);
-      if (posEntry && (posEntry.bindings.length || posEntry.physicsInput)) inputs.push(posX);
+      if (posEntry && (posEntry.keys.size || posEntry.physicsInput)) inputs.push(posX);
     }
     const gaze = 'ParamEyeBall' + axis;
     if (controllable(catalog, gaze)) inputs.push(gaze);
@@ -75,7 +75,7 @@ export function previewInputs(section, catalog) {
   const entries = new Map();
   const usable = id => {
     const entry = catalog?.byId.get(id);
-    return entry && !entry.reason && (entry.bindings.length || entry.physicsInput) && hasActiveSpan(entry);
+    return entry && !entry.reason && (entry.keys.size || entry.physicsInput) && hasActiveSpan(entry);
   };
   const add = (id, control, axis) => {
     if (usable(id)) entries.set(id, { control, axis });

@@ -34,10 +34,9 @@ function defaultStar() {
 }
 
 function axisMetadata(entry) {
-  const { spec, bindings, keys } = entry;
+  const { spec, axes, keys } = entry;
   const modes = new Set(), outOfRange = new Set();
-  for (const b of bindings) {
-    const axis = b.axes.find(a => a.parameterId === spec.id);
+  for (const axis of axes) {
     modes.add(axis.interpolation ?? 'linear');
     if (axis.keys[0] > spec.min || axis.keys.at(-1) < spec.max) outOfRange.add(axis.outOfRange ?? 'disable');
   }
@@ -698,7 +697,7 @@ export class RigPanel {
     pad.append(crossH, crossV, handle, star);
 
     // Project actual slots, never the Cartesian product of unrelated one-axis keys.
-    const tracks = this.catalog.byId.get(px.id).bindings.filter(b => b.axes.some(a => a.parameterId === py.id));
+    const tracks = [...this.catalog.byId.get(px.id).grids].filter(([, b]) => b.axes.some(a => a.parameterId === py.id));
     const TRACK_COLORS = ['#62dcff', '#ffcb73', '#abf89a', '#eea9ff', '#ff8da1', '#8ab4ff'];
     const multiTrack = tracks.length > 1;
     const tooltip = document.createElement('div');
@@ -734,7 +733,7 @@ export class RigPanel {
     };
     const keyButtons = [];
     const positions = new Map();
-    for (const [trackIndex, b] of tracks.entries()) {
+    for (const [trackIndex, [id, b]] of tracks.entries()) {
       const color = multiTrack ? TRACK_COLORS[trackIndex % TRACK_COLORS.length] : null;
       const ix = b.axes.findIndex(a => a.parameterId === px.id);
       const iy = b.axes.findIndex(a => a.parameterId === py.id);
@@ -744,7 +743,7 @@ export class RigPanel {
         const key = x + ',' + y;
         if (!positions.has(key)) positions.set(key, { x, y, items: [], seen: new Set() });
         const entry = positions.get(key);
-        const label = b.id + ' · ' + pose;
+        const label = id + ' · ' + pose;
         if (!entry.seen.has(label)) {
           entry.seen.add(label);
           entry.items.push({ label, color });

@@ -1,6 +1,6 @@
-import { parameterForDocument, FACE_PARAM_GROUPS, facialParameterSpecs, FACE_PARAM_IDS as facialParameterIds } from './deformer/parameter-catalog.js';
+import { appendParameters, FACE_PARAM_GROUPS, facialParameterSpecs, FACE_PARAM_IDS as facialParameterIds } from './deformer/parameter-catalog.js';
 import { createFormGroup, validateSnapshot } from './deformer/mutate.js';
-import type { BindingAxis, ParameterBinding, ParameterSpec, StepSnapshot } from './deformer/types.js';
+import type { BindingAxis, ParameterSpec, StepSnapshot } from './deformer/types.js';
 
 /** 五官绑定的独立 section 标识。 */
 export const facialRigSection = 'facial-rig' as const;
@@ -73,11 +73,9 @@ export function facialScope(stage: keyof typeof facialScopes): { forms: string[]
 // Materialize only the standard parameter definitions. Forms and bindings belong to the artist.
 function seedFacial(upstream: StepSnapshot, stage: keyof typeof facialScopes): StepSnapshot {
   const scope = facialScope(stage);
-  const parameters = [...upstream.parameters.parameters];
-  for (const spec of facialParameterSpecs) {
-    if (scope.params.includes(spec.id) && !parameters.some(p => p.id === spec.id)) parameters.push(parameterForDocument(upstream.parameters, spec));
-  }
-  return validateSnapshot({ ...upstream, parameters: { ...upstream.parameters, parameters } });
+  const missing = facialParameterSpecs.filter(spec => scope.params.includes(spec.id)
+    && !upstream.parameters.parameters.some(p => p.id === spec.id));
+  return validateSnapshot({ ...upstream, parameters: appendParameters(upstream.parameters, missing) });
 }
 
 export const seedFacialMouth = (base: StepSnapshot) => seedFacial(base, 'mouth');
@@ -103,7 +101,9 @@ export function seedFacialSpecialOverlays(
 
   const existingSpecs = new Map(snapshot.parameters.parameters.map(spec => [spec.id, spec]));
   const addedSpecs: ParameterSpec[] = [];
-  const bindings: ParameterBinding[] = [...snapshot.parameters.bindings];
+  const doc = snapshot.parameters.version === 1
+    ? { ...snapshot.parameters, bindings: [...snapshot.parameters.bindings] }
+    : { ...snapshot.parameters, objects: { ...snapshot.parameters.objects } };
   const forms = new Map(snapshot.forms);
   const existingGroup = forms.get(facialFormGroups.specialOverlays);
   const poses = { ...(existingGroup?.poses ?? {}) };
@@ -118,7 +118,7 @@ export function seedFacialSpecialOverlays(
         throw Error(`特殊表情开关参数 ${spec.parameterId} 已存在但范围不一致`);
       }
     } else {
-      addedSpecs.push(parameterForDocument(snapshot.parameters, { id: spec.parameterId, name: spec.name, min: 0, max: 1, default: 0 }));
+      addedSpecs.push({ id: spec.parameterId, name: spec.name, min: 0, max: 1, default: 0 });
     }
 
     const hiddenPose = `${kind}-hidden`;
@@ -132,15 +132,17 @@ export function seedFacialSpecialOverlays(
     poses[hiddenPose] = hiddenEntries;
     poses[shownPose] = shownEntries;
 
-    const bindingId = `special-${kind}`;
-    if (!bindings.some(binding => binding.id === bindingId)) {
-      bindings.push({
-        id: bindingId,
-        source: facialFormGroups.specialOverlays,
-        mode: 'primary',
-        axes: [openAxis(spec.parameterId)],
-        keyforms: { '0': hiddenPose, '1': shownPose },
-      });
+    const grid = { source: facialFormGroups.specialOverlays, axes: [openAxis(spec.parameterId)],
+      keyforms: { '0': hiddenPose, '1': shownPose } };
+    if (doc.version === 1) {
+      const id = `special-${kind}`;
+      if (!doc.bindings.some(b => b.id === id)) doc.bindings.push({ id, mode: 'primary', ...grid });
+    } else for (const uuid of uuids) {
+      const current = doc.objects[uuid];
+      if (!current?.grid) doc.objects[uuid] = { ...current, grid: structuredClone(grid) };
+      else if (current.grid.source !== grid.source || !current.grid.axes.some(a => a.parameterId === spec.parameterId)) {
+        throw Error(`特殊表情图层 ${uuid} 已有其他关键形表`);
+      }
     }
   }
 
@@ -148,10 +150,6 @@ export function seedFacialSpecialOverlays(
   return validateSnapshot({
     ...snapshot,
     forms,
-    parameters: {
-      ...snapshot.parameters,
-      parameters: [...snapshot.parameters.parameters, ...addedSpecs],
-      bindings,
-    },
+    parameters: appendParameters(doc, addedSpecs),
   });
 }

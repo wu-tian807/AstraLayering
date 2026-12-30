@@ -101,38 +101,44 @@ export interface BlendShapeConstraint {
   keys: number[];
   weights: number[];
 }
-/** The two authoring records in a v2 parameters.json. */
+/** Ownership is the object ID. A slot points at that object's geometry in a named pose. */
 export interface KeyformGrid {
-  id: string;
   source: string;
   axes: BindingAxis[];
   keyforms: Record<string, string>;
 }
 export interface BlendShape {
-  id: string;
   source: string;
-  parameterId: string;
   deltas: { value: number; pose: string }[];
   constraints?: BlendShapeConstraint[];
 }
-export interface ParameterFileV2 {
+export interface ObjectForms {
+  grid?: KeyformGrid;
+  blendShapes?: Record<string, BlendShape>;
+}
+export type TypedParameter = ParameterSpec & { kind: 'ordinary' | 'blend_shape' };
+export interface ObjectParameters {
   version: 2;
   kind: 'parameters';
-  parameters: (ParameterSpec & { kind: 'ordinary' | 'blend_shape' })[];
-  grids: KeyformGrid[];
-  blendShapes: BlendShape[];
+  parameters: TypedParameter[];
+  /** Indexed by deformer ID, paint layer UUID or Glue ID. */
+  objects: Record<string, ObjectForms>;
 }
-/** Normalized evaluation state. Only v1 files expose the evaluator's mode. */
-export type ParameterBinding = KeyformGrid & (
+
+/** Legacy named groups and bindings belong only to v1 projects. */
+export type ParameterBinding = KeyformGrid & { id: string } & (
   | { mode: 'primary'; constraints?: never; baseKeyIndex?: never }
   | { mode: 'blend'; constraints?: BlendShapeConstraint[]; baseKeyIndex?: number }
 );
-export interface ParameterDocument {
-  version: 1 | 2;
+export interface LegacyParameters {
+  version: 1;
   kind: 'parameters';
   parameters: ParameterSpec[];
   bindings: ParameterBinding[];
 }
+export type ParameterDocument = ObjectParameters | LegacyParameters;
+export type LegacySnapshot = StepSnapshot<LegacyParameters>;
+export type ObjectSnapshot = StepSnapshot<ObjectParameters>;
 
 export interface PhysicsRange { minimum: number; maximum: number; default: number }
 export interface PhysicsInputDef {
@@ -256,12 +262,12 @@ export interface EvaluatedRigFrame {
   parameters: Record<string, number>;
   drawables: EvaluatedDrawable[];
 }
-export interface StepSnapshot {
+export interface StepSnapshot<P extends ParameterDocument = ParameterDocument> {
   canvas: Vec2;
   layers: KraLayerSnapshot[];
   deformers: DeformerTreeDocument;
   forms: Map<string, FormGroupDocument>;
-  parameters: ParameterDocument;
+  parameters: P;
   physics?: PhysicsDocument;
   vtube?: VTubeDocument;
   motions?: MotionDocument;

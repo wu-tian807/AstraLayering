@@ -2,10 +2,10 @@ import { modelVersion } from '../.agents/skills/live2d-maker/workflow/model-file
 import { shadowBindingsPath } from '../.agents/skills/live2d-maker/nine-axis/angle-artwork.ts';
 import { isCubismStep, resolveStepKraPath } from '../.agents/skills/live2d-maker/shared/deformer/kra-catalog.ts';
 import { createKritaRigExporter, loadRigMaterials, normalizeUuid, sha256, type RigLayerExporter } from '../.agents/skills/live2d-maker/shared/deformer/materials.ts';
-import { lstat, readFile } from 'node:fs/promises';
+import { lstat } from 'node:fs/promises';
 import { posix } from 'node:path';
 import type { SectionKrita } from '../.agents/skills/live2d-maker/shared/krita/section-krita.ts';
-import { loadStepSnapshot, stepExpressionFiles, stepMotionFiles, stepFormSource, STEP_FILES } from '../.agents/skills/live2d-maker/shared/deformer/snapshot.js';
+import { loadStepSnapshot, stepExpressionFiles, stepMotionFiles, stepFormFiles, STEP_FILES } from '../.agents/skills/live2d-maker/shared/deformer/snapshot.js';
 import type { StepSnapshot, Vec2 } from '../.agents/skills/live2d-maker/shared/deformer/index.js';
 import { safePath, webFilePath } from './files.ts';
 export { discoverRigSteps, resolveStepKraPath } from '../.agents/skills/live2d-maker/shared/deformer/kra-catalog.ts';
@@ -33,11 +33,7 @@ export async function computeRigVersion(root: string, stepDir: string, kraPath: 
     kraPath, shadowBindingsPath(root, stepDir),
   ]);
   try {
-    const paramsPath = await safePath(root, posix.join(stepDir, STEP_FILES.parameters));
-    const paramsDoc = JSON.parse(await readFile(paramsPath, 'utf8'));
-    for (const binding of paramsDoc?.bindings ?? []) {
-      files.add(stepFormSource(stepDir, binding.source));
-    }
+    for (const file of await stepFormFiles(root, stepDir)) files.add(file);
   } catch {
     // Validation errors surface on snapshot load.
   }

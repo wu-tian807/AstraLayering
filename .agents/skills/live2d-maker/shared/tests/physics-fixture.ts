@@ -28,6 +28,7 @@ export function authorPhysics(context: PhysicsContext & { angleRange: number }, 
   const scene: PhysicsScene = { canvas: base.canvas, parts, parameters,
     headRoll: { pivot: [base.deformers.axis ?? base.canvas[0] / 2, 0] } };
   const fps = base.physics?.fps || 60;
+  if (base.parameters.version !== 1) throw Error('The recipe fixture requires legacy parameters');
   const bindings = [...base.parameters.bindings];
   const physicsGroups = [...base.physics?.groups ?? []];
   const poses: ReturnType<typeof compilePhysics>['physPoses'] = {};

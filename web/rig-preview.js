@@ -22,16 +22,10 @@ import { artifactResponse } from './studio/project-discovery.js';
 
 // Fit the visible head across its authored poses once per preset. A stable
 // frame leaves the actual head movement visible during mouse follow.
-function previewBounds(evaluator, parameters, projections, selected) {
-  const specs = parameters?.parameters ?? [];
-  const bindings = parameters?.bindings ?? [];
+function previewBounds(evaluator, catalog, projections, selected) {
   const keys = id => {
-    const spec = specs.find(parameter => parameter.id === id);
-    if (!spec) return [0];
-    const range = activeParameterRange({
-      spec,
-      bindings: bindings.filter(b => b.axes?.some(a => a.parameterId === id)),
-    });
+    const range = activeParameterRange(catalog?.byId.get(id));
+    if (!range) return [0];
     return [...new Set([range.min, range.default, range.max])];
   };
   let left = Infinity, top = Infinity, right = -Infinity, bottom = -Infinity;
@@ -318,7 +312,7 @@ export class RigPreview {
     this.evaluator = createPaintEvaluator({ ...this.snapshot, layers: this.renderLayers });
     this.projections = createShadowVisibility(this.renderLayers, this.shadows);
     this.selectedLayers = map ? new Set(this.renderLayers.filter(layer => layer.effectiveVisible).map(layer => layer.uuid)) : undefined;
-    this.previewBounds = map ? previewBounds(this.evaluator, this.snapshot.parameters, this.projections, this.selectedLayers) : null;
+    this.previewBounds = map ? previewBounds(this.evaluator, this.catalog, this.projections, this.selectedLayers) : null;
     if (this.sectionPrefix === 'facial-rig') {
       // Use the neutral model's full silhouette so eye motion never changes the framing.
       const [left, top, right, bottom] = previewBounds(this.evaluator, null, this.projections) ?? [0, 0, ...this.snapshot.canvas];

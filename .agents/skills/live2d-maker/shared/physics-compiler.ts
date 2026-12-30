@@ -1,5 +1,5 @@
 import { buildRestLattice } from './deformer/index.js';
-import type { Bbox, FormGroupDocument, ParameterBinding, ParameterDocument, PhysicsDocument } from './deformer/types.js';
+import type { Bbox, FormGroupDocument, ParameterBinding, LegacyParameters, PhysicsDocument } from './deformer/types.js';
 import { CUSHION_ANGLE, createPhysicsEvaluator, jointChannel, verticalChannel, squashChannel,
   type PhysicsRecipe as Recipe, type PhysicsScene, type PoseDeformer } from './physics.js';
 
@@ -14,7 +14,7 @@ export function sampled(bbox: Bbox, cols: number, rows: number, transform: (rest
 
 export type LegacyChainAdapter = (data: {
   doc: PhysicsScene; rawPhy: Recipe; g: Recipe['groups'][number]; fps: number;
-  swingGroup: PhysicsDocument['groups'][number]; physParams: ParameterDocument['parameters'];
+  swingGroup: PhysicsDocument['groups'][number]; physParams: LegacyParameters['parameters'];
 }) => void;
 
 // A shared projection is one surface. Blend displacements from the same rest
@@ -52,7 +52,7 @@ export function sharedProjection(rest: Float32Array, casters: string[], boxes: R
 export function compilePhysics(doc: PhysicsScene, rawPhy: Recipe | undefined, rollRange: number,
   partBboxByUuid: ReadonlyMap<string, Bbox>, neutral: PoseDeformer = (_, points) => points, source = 'physics',
   fps: number = rawPhy?.fps ?? 60, migrate?: LegacyChainAdapter) {
-  const physParams: ParameterDocument['parameters'] = [];
+  const physParams: LegacyParameters['parameters'] = [];
   const physBindings: ParameterBinding[] = [];
   const physPoses: FormGroupDocument['poses'] = {};
   const physicsGroups: PhysicsDocument['groups'] = [];

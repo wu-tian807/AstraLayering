@@ -11,20 +11,21 @@ export const headPoseNames = {
   '0,2': 'left-up', '1,2': 'up', '2,2': 'right-up',
 };
 
-export const xyGrid = (id = 'headXY', source = 'head-xy'): KeyformGrid => ({
-  id, source,
+export const xyGrid = (source = 'head-xy'): KeyformGrid => ({
+  source,
   axes: ['ParamAngleX','ParamAngleY'].map((parameterId, i) => ({
     parameterId, keys: i ? [-25, 0, 25] : [-30, 0, 30], interpolation: 'linear', outOfRange: 'clamp',
   })),
   keyforms: { ...headPoseNames },
 });
-export const xyBinding = (id?: string, source?: string): ParameterBinding => ({ ...xyGrid(id, source), mode: 'primary' });
+export const xyBinding = (id = 'headXY', source?: string): ParameterBinding => ({ id, ...xyGrid(source), mode: 'primary' });
 
 export function initialAngleSnapshot(...args: Parameters<typeof seed>) {
-  const snap = seed(...args), b = xyBinding();
+  const snap = seed(...args), b = xyGrid();
   snap.forms.set(b.source, createFormGroup(b.source, Object.fromEntries(
     Object.values(b.keyforms).filter(k => k !== 'rest').map(k => [k, {}]))));
-  snap.parameters.bindings.push(b);
+  const target = snap.layers.find(layer => layer.nodeType === 'paintlayer')!;
+  snap.parameters.objects[target.uuid] = { grid: b };
   return validateSnapshot(snap);
 }
 

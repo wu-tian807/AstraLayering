@@ -1,7 +1,7 @@
 import { readShadowBindings } from '../../deformer/materials.ts';
 import type { PhysicsGroupDef, StepSnapshot } from '../../deformer/types.js';
 import { matchesPath, readRig, rigTool, type RigToolContext } from '../rig-context.ts';
-import { bindingParameterIds, bindingTargetIds, targetPathMap } from '../rig-bindings.ts';
+import { parameterTargets, targetPathMap } from '../rig-bindings.ts';
 import { physicsParts, type PhysicsContext } from '../edit_physics/author.ts';
 
 export type PhysicsInspectArgs = {
@@ -28,28 +28,11 @@ type DownstreamEntry = {
 /** 建立参数到下游绑定与图层/变形器目标的反查表（同时覆盖 axes 与 constraints）。 */
 export function buildPhysicsOutputMap(snapshot: StepSnapshot): Map<string, OutputBindingSummary> {
   const paths = targetPathMap(snapshot);
-  const byParam = new Map<string, { bindings: Set<string>; targets: Map<string, string> }>();
-  const ensure = (param: string) => {
-    let entry = byParam.get(param);
-    if (!entry) {
-      entry = { bindings: new Set(), targets: new Map() };
-      byParam.set(param, entry);
-    }
-    return entry;
-  };
-  for (const binding of snapshot.parameters.bindings) {
-    const targetIds = bindingTargetIds(snapshot, binding);
-    for (const parameterId of bindingParameterIds(binding)) {
-      const entry = ensure(parameterId);
-      entry.bindings.add(binding.id);
-      for (const id of targetIds) entry.targets.set(id, paths.get(id) ?? id);
-    }
-  }
   const result = new Map<string, OutputBindingSummary>();
-  for (const [param, entry] of byParam) {
+  for (const [param, { bindings, targetIds }] of parameterTargets(snapshot)) {
     result.set(param, {
-      bindings: [...entry.bindings],
-      targets: [...entry.targets.entries()].map(([id, path]) => ({ id, path })),
+      bindings: bindings.map(b => b.id),
+      targets: Array.from(targetIds, id => ({ id, path: paths.get(id) ?? id })),
     });
   }
   return result;

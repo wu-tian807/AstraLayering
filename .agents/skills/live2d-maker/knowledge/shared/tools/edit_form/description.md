@@ -1,6 +1,4 @@
-Edit one or more named poses in a `forms/<source>.json` file (created automatically when introducing a new `source` ID; prefer one form file per deformation application). Use the revision from the last rig edit or inspection. Source IDs and relative form paths select a form file. A local draft can be edited before it is bound to parameters.
-
-Editing a named pose changes every key that refers to it.
+Edit geometry and appearance in `forms/<source>.json`. Supply the latest rig `revision` and a source ID or relative form path. A new local ID creates a draft file. Edit one named `pose` or batch distinct `poses` in one revision. A named edit updates that object's shape at every key referring to the pose. Other objects sharing the name keep their shapes.
 
 - `set_points` replaces the full lattice in row-major order or applies zero-based `(row, col)` updates. `cols` and `rows` count cells (a 2×2 lattice has 9 control points).
 - `drag` applies circular Gaussian falloff around one `(row, col)` control point. `brush` applies a soft brush across `targetId`/`targetIds`, with optional `pinEdge`/`pinInset` and `pinContour: { svg, bounds? }` to lock outer boundaries while nudging interior detail. `transform` applies scale, rotation, then translation. Local coordinates are in parent space; `space: "world"` converts canvas coordinates through the parent geometry at `params`.

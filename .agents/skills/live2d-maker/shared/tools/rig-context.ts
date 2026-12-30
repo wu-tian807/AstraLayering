@@ -7,9 +7,9 @@ import { knowledgeDirectory } from '../knowledge.ts';
 import { textResult, type FunctionTool, type ToolResult } from '../harness/function-tools.ts';
 import { fromTaskPath, toTaskPath } from '../task-paths.ts';
 import { loadRigMaterials, sha256, type RigMaterialOptions } from '../deformer/materials.ts';
-import { POSE_AXES } from '../deformer/parameter-catalog.js';
+import { gridEntries, POSE_AXES } from '../deformer/parameter-catalog.js';
 import { loadStepSnapshot, readStepTable, saveStepSnapshot } from '../deformer/snapshot.js';
-import { validateSnapshot } from '../deformer/mutate.js';
+import { resolveGroup, validateSnapshot } from '../deformer/mutate.js';
 import type { StepSnapshot } from '../deformer/types.js';
 import { layerSemanticSegments } from '../layer-names.ts';
 
@@ -132,6 +132,13 @@ export function rigResultTool<T>(name: string, execute: (args: T, signal: AbortS
   };
 }
 
+// Reject misplaced fields even when a provider skips additionalProperties.
+export function checkFields(value: object, fields: object, label: string) {
+  for (const field of Object.keys(value)) {
+    if (!Object.hasOwn(fields, field)) throw Error(label + ' 不接受字段 ' + field);
+  }
+}
+
 export function operations<T>(value: T[]): T[] {
   if (!Array.isArray(value) || !value.length) throw Error('At least one operation is required');
   return value;
@@ -161,17 +168,24 @@ export function isNeckSegments(segments: readonly string[]): boolean {
   return segments.includes('neck') || segments.at(-1) === 'neck_base';
 }
 
+/** Named poses that actually contribute to these ordinary parameters. */
+export function* authoredPoses(snapshot: StepSnapshot, ids: readonly string[]) {
+  for (const [target, grid] of gridEntries(snapshot.parameters)) {
+    if (!grid.axes.some(a => ids.includes(a.parameterId))) continue;
+    const { poses } = resolveGroup(snapshot.forms, grid.source);
+    for (const name of Object.values(grid.keyforms)) {
+      const pose = poses[name];
+      if (pose && (target === undefined ? Object.keys(pose).length : Object.hasOwn(pose, target))) yield name;
+    }
+  }
+}
+
 export function headAngleDrivenTargets(snapshot: StepSnapshot, parameterIds: ReadonlySet<string> = HEAD_ANGLE_PARAMS) {
   const targets = new Set<string>();
-  const sources = new Set(
-    snapshot.parameters.bindings
-      .filter(b => b.axes.some(a => parameterIds.has(a.parameterId)))
-      .map(b => b.source),
-  );
-  for (const source of sources) {
-    const group = snapshot.forms.get(source);
-    if (!group) continue;
-    for (const pose of Object.values(group.poses)) {
+  for (const [target, grid] of gridEntries(snapshot.parameters)) {
+    if (!grid.axes.some(a => parameterIds.has(a.parameterId))) continue;
+    if (target !== undefined) targets.add(target);
+    else for (const pose of Object.values(resolveGroup(snapshot.forms, grid.source).poses)) {
       for (const targetId of Object.keys(pose)) targets.add(targetId);
     }
   }

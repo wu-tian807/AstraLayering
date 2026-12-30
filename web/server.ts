@@ -12,7 +12,6 @@ import { referencePath } from '../.agents/skills/live2d-maker/shadow/preparation
 import { encodePng } from '../.agents/skills/live2d-maker/shared/png.ts';
 import { runsDirectory, workflowsDirectory } from '../.agents/skills/live2d-maker/shared/paths.ts';
 import { deformerBrowserModules, threeBrowserModules } from '../.agents/skills/live2d-maker/shared/deformer/browser-modules.ts';
-import { parameterFile } from '../.agents/skills/live2d-maker/shared/deformer/validate.js';
 import { modelSectionViews, sectionVideo } from '../.agents/skills/live2d-maker/shared/model-sections.ts';
 import { sectionIds } from '../.agents/skills/live2d-maker/shared/workflow-graph.ts';
 import { visibleTaskFile } from '../.agents/skills/live2d-maker/shared/run-layout.ts';
@@ -565,7 +564,7 @@ export async function createWorkbench({ settingsPath = join(root, '.web/settings
               canvas: built.canvas,
               layers: built.snapshot.layers,
               deformers: built.snapshot.deformers,
-              parameters: parameterFile(built.snapshot.parameters),
+              parameters: built.snapshot.parameters,
               forms: Object.fromEntries(built.snapshot.forms),
               physics: built.snapshot.physics ?? null,
               vtube: built.snapshot.vtube ?? null,

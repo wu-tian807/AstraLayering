@@ -103,8 +103,8 @@ test('Step 03 uses one agent session to author and repair the full headXY table'
             assert.equal(await readStep(join(f.nine, angleModelStep)).then(s => s.status), 'running');
             const inspect = tool(task, 'inspect_paramaters'), edit = tool(task, 'edit_form');
             let rig = await call(inspect, { include: ['layers', 'deformers', 'parameters'] });
-            if (!rig.grids.length) {
-              await call(tool(task, 'edit_parameter'), { revision: rig.revision, operations: [{ op: 'set_grid', grid: xyGrid() }] });
+            if (!Object.keys(rig.objects).length) {
+              await call(tool(task, 'edit_parameter'), { revision: rig.revision, operations: [{ op: 'set_grid', targetIds: [rig.layers[0].uuid], grid: xyGrid() }] });
               rig = await call(inspect, { include: ['layers', 'deformers', 'parameters'] });
             }
             assert.deepEqual(task.tools?.map(tool => tool.name), [
@@ -113,7 +113,7 @@ test('Step 03 uses one agent session to author and repair the full headXY table'
             ]);
             if (state.next === 'xy') {
               const missing = 'right-up';
-              const { axes, keyforms } = rig.grids[0];
+              const { axes, keyforms } = rig.objects.face.grid;
               const [x, y] = axes.map((axis: { keys: number[] }) => axis.keys);
               rig = await call(edit, formEdit(rig.revision, 'left', -1, 0));
               for (const [slot, pose] of Object.entries(keyforms) as [string, string][]) {
@@ -129,13 +129,13 @@ test('Step 03 uses one agent session to author and repair the full headXY table'
               return finish();
             }
             const deformer = tool(task, 'edit_deformer'), paramsTool = tool(task, 'edit_parameter');
-            const currentBinding = rig.grids[0];
+            const currentGrid = (rig.objects.face ?? rig.objects[rig.layers[0].uuid]).grid;
             if (state.next === 'left') {
               assert.equal(rig.axis, 11);
-              assert.deepEqual(currentBinding.axes.map((axis: { keys: number[] }) => axis.keys), [
+              assert.deepEqual(currentGrid.axes.map((axis: { keys: number[] }) => axis.keys), [
                 [scale.x[0], 0, scale.x[1]], [scale.y[0], 0, scale.y[1]],
               ]);
-              assert.deepEqual(currentBinding.keyforms, {
+              assert.deepEqual(currentGrid.keyforms, {
                 '0,0': 'left-down', '1,0': 'down', '2,0': 'right-down', '0,1': 'left', '1,1': 'rest', '2,1': 'right',
                 '0,2': 'left-up', '1,2': 'up', '2,2': 'right-up',
               });
@@ -161,12 +161,12 @@ test('Step 03 uses one agent session to author and repair the full headXY table'
               rig = await call(paramsTool, {
                 revision: rig.revision,
                 operations: [{
-                  op: 'set_grid',
+                  op: 'set_grid', targetIds: ['face'],
                   grid: {
-                    ...currentBinding,
+                    ...currentGrid,
                     axes: [
-                      { ...currentBinding.axes[0], keys: [scale.x[0], scale.x[0] / 2, 0, scale.x[1]] },
-                      currentBinding.axes[1],
+                      { ...currentGrid.axes[0], keys: [scale.x[0], scale.x[0] / 2, 0, scale.x[1]] },
+                      currentGrid.axes[1],
                     ],
                     keyforms: {
                       '0,0': 'left-down', '1,0': 'x_1', '2,0': 'down', '3,0': 'right-down',
@@ -184,12 +184,12 @@ test('Step 03 uses one agent session to author and repair the full headXY table'
               rig = await call(paramsTool, {
                 revision: rig.revision,
                 operations: [{
-                  op: 'set_grid',
+                  op: 'set_grid', targetIds: ['face'],
                   grid: {
-                    ...currentBinding,
+                    ...currentGrid,
                     axes: [
-                      currentBinding.axes[0],
-                      { ...currentBinding.axes[1], keys: [scale.y[0], 0, scale.y[1] / 2, scale.y[1]] },
+                      currentGrid.axes[0],
+                      { ...currentGrid.axes[1], keys: [scale.y[0], 0, scale.y[1] / 2, scale.y[1]] },
                     ],
                     keyforms: {
                       '0,0': 'left-down', '1,0': 'x_1', '2,0': 'down', '3,0': 'right-down',
@@ -253,9 +253,10 @@ test('continue resumes the current round with its thread, resume detaches the th
             const finish = await mockRequest(task, 'left-thread');
             if (task.name === '抬头') throw Error('interrupt up');
             let { revision, layers } = await call(tool(task, 'inspect_rig'), {});
-            ({ revision } = await call(tool(task, 'edit_parameter'), { revision, operations: [{ op: 'set_grid', grid: xyGrid() }] }));
+            ({ revision } = await call(tool(task, 'edit_parameter'), { revision, operations: [{ op: 'set_grid', targetIds: [layers[0].uuid], grid: xyGrid() }] }));
             ({ revision } = await call(tool(task, 'edit_deformer'), { revision,
               operations: [{ op: 'create_warp', id: 'face', bbox: contourBounds, targets: [layers[0].uuid] }] }));
+            ({ revision } = await call(tool(task, 'edit_parameter'), { revision, operations: [{ op: 'set_grid', targetIds: ['face'], grid: xyGrid() }] }));
             ({ revision } = await call(tool(task, 'edit_form'), formEdit(revision, 'left', -1, 0)));
             await call(tool(task, 'edit_form'), formEdit(revision, 'right', 1, 0));
             return finish();
@@ -279,7 +280,7 @@ test('continue resumes the current round with its thread, resume detaches the th
   assert.equal(await readFile(join(f.video, 'left-up.mp4'), 'utf8'), 'completed video');
 });
 
-test('delivery checks reject folded primary deformations', async t => {
+test('delivery checks ignore unkeyed draft density and reject folded primary deformations', async t => {
   const f = await fixture(t);
   await mkdir(f.context.stepDir, { recursive: true });
   const draft = await seedAngleModel(f.context, f.crop);
@@ -289,7 +290,9 @@ test('delivery checks reject folded primary deformations', async t => {
   await assert.rejects(edit.execute({ revision, source: headAngleSource, pose: 'left', operations: [
     { op: 'set_points', targetId: uuid, cols: 1, rows: 1, points: [[23, 5], [4, 5], [23, 17], [4, 17]] },
   ] }, signal), /Inverted, folded or degenerate/);
-  const group = resolveGroup(snapshot.forms, headAngleSource);
+  const group = setNodePose(resolveGroup(snapshot.forms, headAngleSource), 'denseDraft', uuid, {
+    cols: 3, rows: 3, points: Array.from(buildRestLattice(contourBounds, 3, 3)),
+  });
   const identity = { cols: 1, rows: 1, points: Array.from(buildRestLattice(contourBounds, 1, 1)) };
   snapshot.forms.set(headAngleSource, setNodePose(setNodePose(group, 'left', uuid, identity), 'right', uuid, identity));
   await saveStepSnapshot(f.context.taskRoot, f.context.stepDir, snapshot);
@@ -299,5 +302,5 @@ test('delivery checks reject folded primary deformations', async t => {
   await saveStepSnapshot(f.context.taskRoot, f.context.stepDir, snapshot);
   await assert.rejects(verifyAngleRound(f.context, 'left'), /Inverted, folded or degenerate/);
   const loaded = await loadStepSnapshot(f.context.taskRoot, f.context.stepDir, layers, { canvas: snapshot.canvas });
-  assert.deepEqual(loaded.parameters.bindings, snapshot.parameters.bindings);
+  assert.deepEqual(loaded.parameters, snapshot.parameters);
 });

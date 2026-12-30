@@ -10,7 +10,7 @@ import { defineSnapshotChain, openSnapshotStage, snapshotFiles } from '../deform
 import { inheritStepSnapshot, loadStepSnapshot, saveStepSnapshot, STEP_FILES } from '../deformer/snapshot.js';
 import type {
 Bbox, BindingAxis, FormGroupDocument, NodePoseForm, ParameterBinding, PhysicsDocument, PhysicsGroupDef,
-StepSnapshot, VTubeParameterSetting, Vec2
+LegacySnapshot, ObjectSnapshot, StepSnapshot, VTubeParameterSetting, Vec2
 } from '../deformer/index.js';
 
 function freeze<T>(value: T): T {
@@ -35,7 +35,7 @@ const axis = (parameterId: string): BindingAxis => ({ parameterId, keys: [0, 1] 
 const binding = (id: string, param = 'x'): ParameterBinding => ({
   id, source: id, mode: 'primary', axes: [axis(param)], keyforms: { 0: 'rest', 1: 'on' },
 });
-function rig(): StepSnapshot {
+function rig(): LegacySnapshot {
   return { canvas: [16, 16], deformers: { version: 3, kind: 'deformer-tree', deformers: [] }, forms: new Map(),
     parameters: { version: 1, kind: 'parameters', parameters: ['x', 'y', 'z'].map(spec), bindings: [] },
     layers: [{ uuid: 'mesh', name: 'mesh', nodeType: 'paintlayer', parentUuid: null, order: 2, visible: true,
@@ -44,6 +44,7 @@ function rig(): StepSnapshot {
   };
 }
 function drive(s: StepSnapshot, b: ParameterBinding, poses: FormGroupDocument['poses']) {
+  assert.equal(s.parameters.version, 1);
   s.parameters.bindings.push(b);
   s.forms.set(b.source, k.createFormGroup(b.id, poses));
 }
@@ -117,7 +118,25 @@ test('reference checks and cascade preserve surviving parents, poses and group i
   assert.equal(s.deformers.deformers[2].parent, 'turn');
 });
 
-function parentRig(): StepSnapshot {
+test('v2 removal cascades to the deleted owner and leaves its pose siblings intact', () => {
+  const grid = { source: 'move', axes: [axis('x')], keyforms: { 0: 'rest', 1: 'on' } };
+  const s: ObjectSnapshot = { ...rig(),
+    parameters: { version: 2, kind: 'parameters', parameters: [{ ...spec('x'), kind: 'ordinary' }],
+      objects: { turn: { grid }, seam: { grid }, mesh: { grid } } },
+    forms: new Map([['move', k.createFormGroup('move', { on: {
+      turn: { rotation: { angle: 30 } }, seam: { glueIntensity: 1 }, mesh: meshPose,
+    } })]]),
+  };
+  s.deformers = { ...s.deformers, deformers: [turn], glues: [glue] };
+  freeze(s);
+  assert.throws(() => k.removeGlue(s, 'seam'), code('REFERENCE'));
+  const next = k.removeDeformer(k.removeGlue(s, 'seam', { cascade: true }), 'turn', { cascade: true });
+  assert.deepEqual(next.parameters.objects, { mesh: { grid } });
+  assert.deepEqual(next.forms.get('move')!.poses.on, { mesh: meshPose });
+  assert.ok(s.parameters.objects.turn.grid);
+});
+
+function parentRig(): LegacySnapshot {
   const s = rig();
   s.deformers = { ...s.deformers, deformers: [warp, { ...turn, baseAngle: 23 }], parents: { mesh: 'warp' } };
   drive(s, binding('parents'), { on: { warp: bend, turn: { rotation: { origin: [6, 5], angle: 35, scale: 1.2, reflectX: true } } } });
@@ -153,7 +172,9 @@ test('v2 interpolates a child Warp from its posed controls at rest and in motion
   drive(s, binding('outer'), { on: { warp: curve } });
   drive(s, binding('inner', 'y'), { on: { inner: coarse } });
   drive(s, binding('detail', 'z'), { on: { mesh: grid(2, 2, (u, v) => [16 * u, 16 * v]) } });
-  const v2 = freeze({ ...s, parameters: { ...s.parameters, version: 2 as const,
+  const table = (source: string, param: string) => ({ grid: { source, axes: [axis(param)], keyforms: { 0: 'rest', 1: 'on' } } });
+  const v2 = freeze({ ...s, parameters: { kind: 'parameters' as const, version: 2 as const,
+    objects: { warp: table('outer', 'x'), inner: table('inner', 'y'), mesh: table('detail', 'z') },
     parameters: s.parameters.parameters.map(p => ({ ...p, kind: 'ordinary' as const })) } });
   const center = (model: StepSnapshot, y: number) => {
     const params = { x: 1, y, z: 0 };
@@ -346,6 +367,8 @@ test('step files inherit upstream forms by reference and round-trip optional doc
   const source = 'step01/forms/face.json', hair = 'forms/hair.json';
   const inherited = await inheritStepSnapshot(root, join(root, 'step01'), freeze(upstream));
   assert.deepEqual([...inherited.forms.keys()], [source]);
+  assert.equal(upstream.parameters.version, 1);
+  assert.equal(inherited.parameters.version, 1);
   assert.equal(upstream.parameters.bindings[0].source, 'face');
   const both = { ...inherited, forms: new Map([...inherited.forms,
     [hair, k.createFormGroup('hair', { on: { mesh: { drawOrder: 22 } } })]]),
@@ -370,6 +393,7 @@ test('step files inherit upstream forms by reference and round-trip optional doc
   await saveStepSnapshot(root, 'step03', await inheritStepSnapshot(root, 'step02', saved));
   const child = await loadStepSnapshot(root, 'step03', s.layers);
   assert.deepEqual([...child.forms.keys()], [source, moved]);
+  assert.equal(child.parameters.version, 1);
   assert.deepEqual(child.parameters.bindings.map(b => b.source), [source, moved]);
   assert.deepEqual(child.vtube, extras.vtube);
   assert.deepEqual(child.physics, extras.physics);
@@ -430,6 +454,36 @@ test('independent stages retain original owners and accumulate optional tables a
   await assert.rejects(openSnapshotStage(root, last, s), /vtube.json/);
 });
 
+test('v2 shared sources keep object ownership across two handoffs and reload', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'rig-owners-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const grid = { source: 'pose', axes: [axis('x')], keyforms: { 0: 'rest', 1: 'on' } };
+  const shape = { source: 'forms/pose.json', deltas: [{ value: 1, pose: 'lift' }] };
+  const s: ObjectSnapshot = { ...rig(),
+    parameters: { version: 2, kind: 'parameters', parameters: [
+      { ...spec('x'), kind: 'ordinary' }, { ...spec('z'), kind: 'blend_shape' },
+    ], objects: { turn: { grid }, mesh: { grid, blendShapes: { z: shape } } } },
+    forms: new Map([['pose', k.createFormGroup('pose', {
+      on: { turn: { rotation: { angle: 15 } }, mesh: meshPose },
+      lift: { mesh: { opacity: 0.6 }, turn: { rotation: { angle: 80 } } },
+    })]]),
+  };
+  s.deformers = { ...s.deformers, deformers: [turn], parents: { mesh: 'turn' } };
+  await saveStepSnapshot(root, 'start', freeze(s));
+  const next = await inheritStepSnapshot(root, 'start', s);
+  assert.equal(grid.source, 'pose');
+  await saveStepSnapshot(root, 'mid', next);
+  await saveStepSnapshot(root, 'end', await inheritStepSnapshot(root, 'mid', next));
+  const loaded = await loadStepSnapshot(root, 'end', s.layers, { canvas: s.canvas });
+  assert.equal(loaded.parameters.version, 2);
+  assert.deepEqual([...loaded.forms.keys()], ['start/forms/pose.json']);
+  const { mesh, turn: parent } = loaded.parameters.objects;
+  assert.equal(mesh.blendShapes!.z.source, mesh.grid!.source);
+  assert.equal(parent.grid!.source, mesh.grid!.source);
+  assert.notEqual(parent.grid, mesh.grid);
+  assert.deepEqual(k.evaluateRig(loaded, { x: 1, z: 1 }), k.evaluateRig(s, { x: 1, z: 1 }));
+});
+
 test('source aliases share an on-disk document and conflicting writes are rejected before mkdir', async t => {
   const root = await mkdtemp(join(tmpdir(), 'deformer-alias-'));
   t.after(() => rm(root, { recursive: true, force: true }));
@@ -442,6 +496,7 @@ test('source aliases share an on-disk document and conflicting writes are reject
   assert.equal(result.forms.get('g'), result.forms.get('forms/g.json'));
   const inherited = await inheritStepSnapshot(root, 'step', result);
   assert.deepEqual([...inherited.forms.keys()], ['step/forms/g.json']);
+  assert.equal(inherited.parameters.version, 1);
   assert.deepEqual(inherited.parameters.bindings.map(b => b.source), ['step/forms/g.json', 'step/forms/g.json']);
   await assert.rejects(inheritStepSnapshot(root, '../step', result), code('PATH'));
   const conflict = new Map(s.forms).set('forms/g.json', k.createFormGroup('other', { on: {} }));

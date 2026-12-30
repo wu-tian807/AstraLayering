@@ -1,3 +1,4 @@
+import { findFormGroup, gridEntries } from '../parameter-catalog.js';
 import { t, escapeHtml } from '../i18n.js';
 import { normalizeLayerUuid } from './layer-model.js';
 
@@ -23,11 +24,24 @@ const COMPONENT_SET = new Set(HEAD_VISIBILITY_COMPONENTS);
 const presetIndex = id => HEAD_VISIBILITY_PRESETS.findIndex(preset => preset.id === id);
 
 function authoredHair(snapshot) {
-  const bindings = snapshot?.parameters.bindings.filter(b => b.source === 'hair-xy' ||
-    b.source.endsWith('/forms/hair-xy.json') || b.source === 'hair-x' || b.source.endsWith('/forms/hair-x.json'));
-  if (!bindings?.length) return null;
-  const targets = new Set(bindings.flatMap(b => Object.values(b.keyforms)
-    .flatMap(name => Object.keys(snapshot.forms.get(b.source)?.poses[name] ?? {}))));
+  if (!snapshot) return null;
+  const rest = snapshot.parameters.parameters.find(spec => spec.id === 'ParamAngleY')?.default;
+  const targets = new Set();
+  let fullTurn = false;
+  for (const [id, grid] of gridEntries(snapshot.parameters)) {
+    if (!/^(?:hair-xy?|(?:.*\/)?forms\/hair-xy?\.json)$/.test(grid.source)) continue;
+    const group = findFormGroup(snapshot.forms, grid.source);
+    const index = grid.axes.findIndex(axis => axis.parameterId === 'ParamAngleY');
+    for (const [slot, name] of Object.entries(grid.keyforms)) {
+      const pose = group?.poses[name];
+      if (!pose || (id !== undefined && !Object.hasOwn(pose, id))) continue;
+      for (const target of id === undefined ? Object.keys(pose) : [id]) {
+        targets.add(target);
+        if (index >= 0 && grid.axes[index].keys[Number(slot.split(',')[index])] !== rest) fullTurn = true;
+      }
+    }
+  }
+  if (!targets.size) return null;
   const parents = new Map(snapshot.deformers.deformers.map(deformer => [deformer.id, deformer.parent]));
   const ids = new Set(snapshot.layers.filter(layer => {
     for (let id = layer.uuid; id; id = parents.get(id) ?? snapshot.deformers.parents?.[id]) {
@@ -35,13 +49,6 @@ function authoredHair(snapshot) {
     }
     return false;
   }).map(layer => normalizeLayerUuid(layer.uuid)));
-  const rest = snapshot.parameters.parameters.find(spec => spec.id === 'ParamAngleY')?.default;
-  const fullTurn = bindings.some(b => {
-    const index = b.axes.findIndex(axis => axis.parameterId === 'ParamAngleY');
-    return index >= 0 && Object.entries(b.keyforms).some(([slot, name]) =>
-      b.axes[index].keys[Number(slot.split(',')[index])] !== rest &&
-      Object.keys(snapshot.forms.get(b.source)?.poses[name] ?? {}).length);
-  });
   const pitch = fullTurn ? undefined : rest;
   return { ids, pitch };
 }

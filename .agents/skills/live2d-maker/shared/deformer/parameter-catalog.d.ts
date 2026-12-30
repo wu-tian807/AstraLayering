@@ -1,11 +1,19 @@
-import type { ParameterSpec, PhysicsDocument, PhysicsInputDef, StepSnapshot, VTubeModelPositionMovement, VTubeParameterSetting } from './types.js';
+import type { BlendShape, BindingAxis, FormGroupDocument, KeyformGrid, ObjectForms, ParameterDocument, ParameterSpec, PhysicsDocument, PhysicsInputDef, StepSnapshot, VTubeModelPositionMovement, VTubeParameterSetting } from './types.js';
 
+export function blendAxis(parameterId: string, shape: BlendShape): BindingAxis;
+export function objectAxes(object: ObjectForms): IterableIterator<BindingAxis>;
+export function gridEntries(doc: ParameterDocument): IterableIterator<[string | undefined, KeyformGrid]>;
+export function objectTables(object: ObjectForms): IterableIterator<KeyformGrid | BlendShape>;
+export function poseNames(table: KeyformGrid | BlendShape): string[];
+export function formTables(doc: ParameterDocument): IterableIterator<KeyformGrid | BlendShape>;
+export function findFormGroup(forms: ReadonlyMap<string, FormGroupDocument>, source: string): FormGroupDocument | null | undefined;
+export function formSources(doc: ParameterDocument): Set<string>;
 export const facialParameterSpecs: readonly (ParameterSpec & { name: string })[];
 export const BREATH_PARAM_SPEC: ParameterSpec & { name: string };
 export const FACE_PARAM_GROUPS: { id: string; label: string; ids: string[] }[];
 export const FACE_PARAM_IDS: ReadonlySet<string>;
 export const POSE_AXIS_IDS: ReadonlySet<string>;
-export function parameterForDocument(doc: { version: 1 | 2 }, spec: ParameterSpec): ParameterSpec;
+export function appendParameters<P extends ParameterDocument>(doc: P, specs: readonly ParameterSpec[]): P;
 export const STANDARD_PARAM_IDS: ReadonlySet<string>;
 interface PoseAxis { id: string; label: string; description: string }
 export const POSE_AXES: {
@@ -20,7 +28,8 @@ export function parameterDescription(spec: ParameterSpec): string | undefined;
 export interface CatalogEntry {
   description?: string;
   spec: ParameterSpec;
-  bindings: StepSnapshot['parameters']['bindings'];
+  grids: Map<string, KeyformGrid>;
+  axes: BindingAxis[];
   keys: Map<number, string[]>;
   group: ParameterGroup;
   driver?: string;

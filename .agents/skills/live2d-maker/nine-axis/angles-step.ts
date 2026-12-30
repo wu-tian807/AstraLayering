@@ -1,4 +1,4 @@
-import { POSE_AXES } from '../shared/deformer/parameter-catalog.js';
+import { buildParameterCatalog, POSE_AXES } from '../shared/deformer/parameter-catalog.js';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { parseKraCatalog } from '../shared/deformer/materials.ts';
@@ -7,8 +7,8 @@ import { angleArtwork } from './angle-artwork.ts';
 import { createRigEvaluator } from '../shared/deformer/evaluate.js';
 import { rigGeometry, validateSnapshot } from '../shared/deformer/mutate.js';
 import { loadStepSnapshot, saveStepSnapshot } from '../shared/deformer/snapshot.js';
-import type { NodePoseForm, KraLayerSnapshot, StepSnapshot, Vec2 } from '../shared/deformer/types.js';
-import { buildRestLattice, checkGridSafety, resolveRenderDensity } from '../shared/deformer/uv-grid.js';
+import type { KraLayerSnapshot, ObjectSnapshot, StepSnapshot, Vec2 } from '../shared/deformer/types.js';
+import { buildRestLattice, checkGridSafety } from '../shared/deformer/uv-grid.js';
 import { headAngleModelStep, headAngleSource } from '../shared/nine-axis.ts';
 import { hasFile } from '../shared/step-section.ts';
 import { latticeTarget, pairs } from '../shared/tools/rig-form-state.ts';
@@ -43,13 +43,13 @@ export async function readAngleSnapshot(task: string) {
   return snapshot;
 }
 
-export function initialAngleSnapshot(canvas: Vec2, layers: KraLayerSnapshot[], axis = canvas[0] / 2): StepSnapshot {
+export function initialAngleSnapshot(canvas: Vec2, layers: KraLayerSnapshot[], axis = canvas[0] / 2): ObjectSnapshot {
   const scale = angleScale();
   const parameters = [scale.x, scale.y].map(([min, max], i) =>
     ({ id: headParameters[i], kind: 'ordinary' as const, min, max, default: 0 }));
   return validateSnapshot({
     canvas, layers, deformers: { version: 3, kind: 'deformer-tree', axis, deformers: [], parents: {}, layerOverrides: {} },
-    parameters: { version: 2, kind: 'parameters', parameters, bindings: [] },
+    parameters: { version: 2, kind: 'parameters', parameters, objects: {} },
     forms: new Map(),
   });
 }
@@ -77,18 +77,10 @@ export async function seedAngleModel(context: RigToolContext, cropFile: string) 
 
 function angleGeometryCheck(snapshot: StepSnapshot) {
   const evaluator = createRigEvaluator(snapshot);
-  const forms = new Map<string, NodePoseForm[]>();
-  for (const group of snapshot.forms.values()) {
-    for (const pose of Object.values(group.poses)) for (const [id, form] of Object.entries(pose)) {
-      if (!form.points) continue;
-      const list = forms.get(id) ?? [];
-      list.push(form);
-      forms.set(id, list);
-    }
-  }
+  const sizes = evaluator.gridSizes();
   const grid = (id: string) => {
     const { bbox, quad } = latticeTarget(snapshot, id);
-    const { cols, rows } = resolveRenderDensity(forms.get(id) ?? []);
+    const { cols, rows } = sizes.get(id)!;
     return { id, cols, rows, quad, rest: buildRestLattice(bbox, cols, rows) };
   };
   const warps = snapshot.deformers.deformers.filter(node => node.kind === 'warp').map(({ id }) => grid(id));
@@ -120,9 +112,9 @@ export async function verifyAngleRound(context: RigToolContext, round: AxisRound
   const spec = (id: string) => snapshot.parameters.parameters.find(p => p.id === id)!;
   const x = spec(xId), y = spec(yId);
   const check = angleGeometryCheck(snapshot);
+  const catalog = buildParameterCatalog(snapshot);
   for (const id of round === 'xy' ? headParameters : [round === 'left' ? xId : yId]) {
-    const tracks = snapshot.parameters.bindings.filter(b => b.axes.some(a => a.parameterId === id));
-    const keys = new Set(tracks.flatMap(b => b.axes.filter(a => a.parameterId === id).flatMap(a => a.keys)));
+    const keys = new Set(catalog.byId.get(id)!.keys.keys());
     const values = [...keys.add(spec(id).default)].sort((a,b) => a-b);
     for (const value of [...values, ...values.slice(1).map((v,i) => (values[i] + v) / 2)]) {
       check(id === xId ? value : x.default, id === yId ? value : y.default);

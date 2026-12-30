@@ -1,5 +1,5 @@
 import type { DeformerTreeDocument, Expression3Document, ExpressionDocument, FormGroupDocument, KraLayerSnapshot, MotionDocument, Motion3Counts, Motion3Curve, Motion3Document,
-  NormalizedMotion3Document, ParameterDocument, ParameterBinding, ParameterFileV2, PhysicsDocument, VTubeDocument } from './types.js';
+  NormalizedMotion3Document, ParameterDocument, ObjectParameters, LegacyParameters, PhysicsDocument, VTubeDocument } from './types.js';
 
 export class DeformerValidationError extends Error {
   readonly code: string;
@@ -14,12 +14,9 @@ interface ParameterOptions {
   deformerTree?: DeformerTreeDocument;
   layers?: LayerCatalog;
 }
-export function compileGrid(value: unknown, path?: string): Extract<ParameterBinding, { mode: 'primary' }>;
-export function compileBlendShape(value: unknown, path?: string): Extract<ParameterBinding, { mode: 'blend' }>;
-export function authoredBindings(bindings: readonly ParameterBinding[]): Pick<ParameterFileV2, 'grids' | 'blendShapes'>;
-export function parameterFile(state: ParameterDocument): ParameterFileV2 | (ParameterDocument & { version: 1 });
+export function validateParameters(doc: ObjectParameters, options?: ParameterOptions): ObjectParameters;
+export function validateParameters(doc: LegacyParameters, options?: ParameterOptions): LegacyParameters;
 export function validateParameters(doc: unknown, options?: ParameterOptions): ParameterDocument;
-export function validateParameterState(state: unknown, options?: ParameterOptions): ParameterDocument;
 export function validatePhysics(doc: unknown, parameterDoc?: ParameterDocument): PhysicsDocument;
 export function validateVTube(doc: unknown, parameterDoc?: ParameterDocument): VTubeDocument;
 

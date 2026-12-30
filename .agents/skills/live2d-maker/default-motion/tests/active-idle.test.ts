@@ -157,6 +157,7 @@ test('step02_active-idle enforces static blend/idle boundaries while keeping loc
 
   // Creating a free-named form file for a new deformation application is allowed.
   const customForm = structuredClone(base);
+  assert.equal(customForm.parameters.version, 1);
   customForm.parameters.bindings.push({
     id: 'breath_chest',
     source: 'breath-chest',

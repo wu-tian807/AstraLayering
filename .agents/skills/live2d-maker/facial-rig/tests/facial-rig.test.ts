@@ -53,6 +53,7 @@ function mesh(bbox: [number, number, number, number], corner: Partial<Record<'tl
 
 test('嘴部只初始化参数与姿势组，保留作者选择的范围和原画默认值', () => {
   const mouth = seedFacialMouth(baseSnapshot());
+  assert.equal(mouth.parameters.version, 1);
   assert.deepEqual(mouth.parameters.bindings, []);
   assert.deepEqual(mouth.parameters.parameters.map(spec => spec.id), ['ParamMouthOpenY', 'ParamMouthForm']);
   Object.assign(mouth.parameters.parameters[0], { max: 2, default: 1.25 });
@@ -64,6 +65,7 @@ test('眉毛六轴与眼部六参种子函数幂等且互不干扰', () => {
   const withBrows = seedFacialBrows(withMouth);
   assert.deepEqual(seedFacialBrows(withBrows), withBrows);
   assert.equal(withBrows.parameters.parameters.filter(spec => spec.id.startsWith('ParamBrow')).length, 6);
+  assert.equal(withBrows.parameters.version, 1);
   assert.deepEqual(withBrows.parameters.bindings, []);
 
   const withEyes = seedFacialEyes(withBrows);
@@ -119,8 +121,10 @@ test('上游步骤重跑后，下游继承快照会刷新', async t => {
   const { canvas, layers } = parseKraCatalog(await readFile(contourKra));
   const base = initialAngleSnapshot(canvas, layers);
   const seeded = seedFacialMouth(base);
-  seeded.parameters.bindings.push({ id: 'smile', source: 'facial-mouth', mode: 'primary',
-    axes: [{ parameterId: 'ParamMouthForm', keys: [0, 1] }], keyforms: { '0': 'rest', '1': 'mouth-closed-smile' } });
+  assert.equal(seeded.parameters.version, 2);
+  const target = layers.find(layer => layer.nodeType === 'paintlayer')!.uuid;
+  seeded.parameters.objects[target] = { grid: { source: 'facial-mouth',
+    axes: [{ parameterId: 'ParamMouthForm', keys: [0, 1] }], keyforms: { '0': 'rest', '1': 'mouth-closed-smile' } } };
   const initialGroup = resolveGroup(seeded.forms, 'facial-mouth', { createLocal: true });
   initialGroup.poses['mouth-closed-smile'] = {};
   seeded.forms.set('facial-mouth', initialGroup);
@@ -128,7 +132,6 @@ test('上游步骤重跑后，下游继承快照会刷新', async t => {
 
 
   // 上游（step03_mouth）在本步继承之后重跑：追加一个嘴部姿势。
-  const target = layers.find(layer => layer.nodeType === 'paintlayer')!.uuid;
   const group = resolveGroup(seeded.forms, 'facial-mouth');
   const poses = { ...group.poses, 'mouth-closed-smile': { [target]: mesh([0, 0, 10, 10], { tl: [1, 0] }) } };
   const updated = validateSnapshot({ ...seeded, forms: new Map(seeded.forms).set('facial-mouth', { ...group, poses }) });

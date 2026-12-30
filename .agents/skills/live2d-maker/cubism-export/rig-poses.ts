@@ -1,16 +1,16 @@
 import { randomUUID } from 'node:crypto';
 import { constants } from 'node:buffer';
 import { isDeepStrictEqual } from 'node:util';
-import { createRigEvaluator, localAppearance, topologicalOrder } from '../shared/deformer/evaluate.js';
-import { resolveGroup, rigGeometry } from '../shared/deformer/mutate.js';
-import type { Bbox, Color, EvaluatedDrawable, ParameterBinding, StepSnapshot, Vec2 } from '../shared/deformer/types.js';
+import { createRigEvaluator, localAppearance, localPlan, topologicalOrder, type ParameterCurve } from '../shared/deformer/evaluate.js';
+import { rigGeometry } from '../shared/deformer/mutate.js';
+import type { Bbox, Color, EvaluatedDrawable, ObjectSnapshot, StepSnapshot, Vec2 } from '../shared/deformer/types.js';
 import { buildParameterCatalog, FACE_PARAM_GROUPS, PARAMETER_GROUPS } from '../shared/deformer/parameter-catalog.js';
 import { groupMaskGeometry, inverseWarpPoint, warpDivisions, warpPointUV } from '../shared/deformer/uv-grid.js';
 import type { Mesh } from './ir-builder.ts';
 import type { Bounds, Triangle } from './mesh-trim.ts';
 import { rigPhysics, type Morph, type MorphChannels, type Parameter } from './physics-bake.ts';
 import type { Deformer, Mode } from './poses.ts';
-import { gridSamples, gridWeighted, splitPhysicsBindings } from './rig-constraints.ts';
+import { gridSamples, legacyExport } from './rig-constraints.ts';
 import { completeAxisKeys, gridSize } from '../shared/deformer/parameter-grid.ts';
 import type { Diagnostic } from './sources.ts';
 
@@ -90,103 +90,49 @@ function parameterGroups(snapshot: StepSnapshot) {
   return result;
 }
 
+// Cubism applies native limits at runtime. Sample unweighted deltas, even
+// when a controller has zero weight at its default.
+function objectExport(snapshot: ObjectSnapshot) {
+  const doc = snapshot.parameters;
+  const objects = Object.fromEntries(Object.entries(doc.objects).map(([id, object]) => {
+    if (!object.blendShapes) return [id, object];
+    const shapes = Object.entries(object.blendShapes).map(([driver, { source, deltas }]) => [driver, { source, deltas }]);
+    return [id, { ...object, blendShapes: Object.fromEntries(shapes) }];
+  }));
+  return { snapshot, plan: localPlan(doc, snapshot.forms), samplingParameters: { ...doc, objects }, legacy: undefined };
+}
+
 export function prepareRigPoses(source: StepSnapshot, diagnostics: Diagnostic[], mode: Mode) {
   const deformers: Deformer[] = [];
-  const typed = source.parameters.version === 2;
-  const primaryIds = new Set(source.parameters.bindings.filter(track => track.mode === 'primary')
-    .flatMap(track => track.axes.map(axis => axis.parameterId)));
-  // Only v1 needs to infer model-wide parameter kinds from the bindings.
-  const ordinary = new Set(primaryIds);
-  if (!typed) for (const track of source.parameters.bindings) {
-    if (track.axes.length > 1) for (const axis of track.axes) ordinary.add(axis.parameterId);
-  }
-  const snapshot = typed ? source : splitPhysicsBindings(source, ordinary);
+  const { snapshot, plan, samplingParameters, legacy } = source.parameters.version === 1
+    ? legacyExport({ ...source, parameters: source.parameters }, mode, diagnostics)
+    : objectExport({ ...source, parameters: source.parameters });
+  const doc = snapshot.parameters;
   const outputs = new Set(snapshot.physics?.groups.flatMap(group => group.outputs.map(output => output.param)));
-  const specs = snapshot.parameters.parameters;
-  const bindings = snapshot.parameters.bindings;
-  const blendIds = new Set<string>();
-  // Independent opacity tracks on the same ArtMesh are additive. Keeping them all
-  // on the primary grid multiplies unrelated key counts (e.g. sleeve shadows).
-  // Parent opacity is multiplicative, so it still needs ordinary sampled forms.
-  const meshes = new Set(snapshot.layers.filter(l => l.nodeType === 'paintlayer').map(l => l.uuid));
-  const opacityByMesh = new Map<string, Set<string>>();
-  const appearanceParamIds = new Set<string>();
-  const tracksByNode = new Map<string, Set<ParameterBinding>>();
-  const geometryTracks = new Map<string, Set<ParameterBinding>>();
+  const definitions = new Map(snapshot.deformers.deformers.map(node => [node.id, node]));
+  const tracksByNode = new Map<string, Set<ParameterCurve>>();
+  const geometryTracks = new Map<string, Set<ParameterCurve>>();
   const visibilityNodes = new Set<string>();
   const appearanceAxes = new Map<string, Set<string>>();
-  const targetsByBinding = new Map<ParameterBinding, Set<string>>();
-  for (const binding of bindings) {
-    const targets = typed ? undefined : new Set<string>();
-    if (targets) targetsByBinding.set(binding, targets);
-    if (!typed && binding.mode === 'blend') for (const axis of binding.axes) blendIds.add(axis.parameterId);
-    const group = resolveGroup(snapshot.forms, binding.source);
-    for (const name of new Set(Object.values(binding.keyforms))) {
-      for (const [id, form] of Object.entries(group.poses[name] ?? {})) {
-        targets?.add(id);
-        if (!tracksByNode.has(id)) tracksByNode.set(id, new Set());
-        tracksByNode.get(id)!.add(binding);
-        if (form.points || form.rotation || form.glueIntensity !== undefined) {
-          if (!geometryTracks.has(id)) geometryTracks.set(id, new Set());
-          geometryTracks.get(id)!.add(binding);
-        }
-        if (form.visible !== undefined) visibilityNodes.add(id);
-        if (form.visible !== undefined || form.opacity !== undefined || form.drawOrder !== undefined
-          || form.multiplyColor || form.screenColor) {
-          if (!appearanceAxes.has(id)) appearanceAxes.set(id, new Set());
-          for (const { parameterId } of binding.axes) {
-            appearanceAxes.get(id)!.add(parameterId);
-          }
-        }
-        if (binding.mode !== 'blend') continue;
-        if (form.visible !== undefined || form.drawOrder !== undefined || form.multiplyColor || form.screenColor ||
-          (form.opacity !== undefined && !meshes.has(id))) {
-          for (const axis of binding.axes) appearanceParamIds.add(axis.parameterId);
-        } else if (form.opacity !== undefined) {
-          if (!opacityByMesh.has(id)) opacityByMesh.set(id, new Set());
-          for (const axis of binding.axes) opacityByMesh.get(id)!.add(axis.parameterId);
-        }
+  for (const [id, tracks] of plan.tracks) {
+    const local = new Set<ParameterCurve>(), geometry = new Set<ParameterCurve>(), paint = new Set<string>();
+    for (const { curve, channels } of tracks) {
+      const control = plan.curves[curve];
+      local.add(control);
+      if (channels.has('geometry') || channels.has('glueIntensity')) geometry.add(control);
+      if (channels.has('visible')) visibilityNodes.add(id);
+      if (channels.has('visible') || channels.has('color') || channels.has('drawOrder') || channels.has('opacity')) {
+        for (const a of control.axes) paint.add(a.parameterId);
       }
     }
+    tracksByNode.set(id, local);
+    if (geometry.size) geometryTracks.set(id, geometry);
+    if (paint.size) appearanceAxes.set(id, paint);
   }
-  if (!typed) {
-    const separateOpacity = new Set([...opacityByMesh.values()].filter(ids => ids.size > 1).flatMap(ids => [...ids]));
-    for (const track of bindings) {
-      if (track.constraints?.length && track.axes.length === 1) separateOpacity.add(track.axes[0].parameterId);
-    }
-    for (const ids of opacityByMesh.values()) {
-      for (const id of ids) if (!separateOpacity.has(id)) appearanceParamIds.add(id);
-    }
-  }
-  const definitions = new Map(snapshot.deformers.deformers.map(node => [node.id, node]));
-  // A constrained rotation needs its weight in local space, before the next
-  // joint rotates. Use the joint's own existing grid when it covers every
-  // controlling axis. Leave shared mesh/physics BlendShapes unchanged.
-  const localConstraints = new Set<ParameterBinding>();
-  if (!typed && mode === 'hybrid' && !snapshot.deformers.glues?.length) {
-    const shared = new Set<string>();
-    for (const [id, tracks] of tracksByNode) {
-      if (definitions.get(id)?.kind === 'rotation') continue;
-      for (const track of tracks) for (const axis of track.axes) shared.add(axis.parameterId);
-    }
-    for (const [track, targets] of targetsByBinding) {
-      if (!track.constraints?.length || track.axes.length !== 1 || !targets.size) continue;
-      const driver = track.axes[0].parameterId;
-      if (shared.has(driver)) continue;
-      const covered = track.constraints.every(c => ordinary.has(c.parameterId) && [...targets].every(id =>
-        [...tracksByNode.get(id)!].some(t => t.axes.some(a => a.parameterId === c.parameterId))));
-      if (covered) localConstraints.add(track);
-    }
-    for (const track of localConstraints) ordinary.add(track.axes[0].parameterId);
-  }
-  const parameters = specs.map((spec): Parameter => ({
+  const parameters = doc.parameters.map((spec): Parameter => ({
     id: randomUUID(), runtime_id: spec.id, name: spec.name ?? spec.id,
     minimum: spec.min, maximum: spec.max, default_value: spec.default, repeat: spec.repeat,
-    // Cubism BlendShapes use a neutral key at zero. An ordinary key grid can
-    // retain the source parameter's nonzero default and its geometry or appearance.
-    kind: typed ? (spec.kind === 'blend_shape' ? 'blend_shape' : undefined)
-      : spec.default === 0 && blendIds.has(spec.id) && !ordinary.has(spec.id) && !appearanceParamIds.has(spec.id)
-      ? 'blend_shape' : undefined,
+    kind: (legacy ? legacy.blendIds.has(spec.id) : spec.kind === 'blend_shape') ? 'blend_shape' : undefined,
   }));
   const byParameter = new Map(parameters.map(parameter => [parameter.runtime_id, parameter]));
   const layers = new Map(snapshot.layers.map(layer => [layer.uuid, layer]));
@@ -202,20 +148,11 @@ export function prepareRigPoses(source: StepSnapshot, diagnostics: Diagnostic[],
   const animatedVisibility = new Set(snapshot.layers.filter(layer => visibilityNodes.has(layer.uuid)).map(layer => layer.uuid));
   if (mode === 'fit') diagnostics.push({ severity: 'loss', code: 'RIG_V3_FIT_UNSUPPORTED',
     message: 'v3 快照使用 ArtMesh 烘焙，Warp 拟合仅适用于旧版九轴模型。' });
-  // Sample full-strength deltas. Cubism applies the live constraint once,
-  // including when its weight at the controlling parameter's default is zero.
-  function withoutNativeLimits(track: ParameterBinding): ParameterBinding {
-    if (!track.constraints?.length) return track;
-    if (track.axes.length !== 1 || byParameter.get(track.axes[0].parameterId)?.kind !== 'blend_shape') {
-      // Grid constraints are sampled by the original evaluator, exactly once.
-      if (gridWeighted(track) || localConstraints.has(track)) return track;
-      diagnostics.push({ severity: 'loss', code: 'RIG_V3_BLEND_CONSTRAINT', objectId: track.id,
-        message: `${track.id} 无法作为原生单轴 BlendShape 保留约束。` });
-      return track;
-    }
-    return { ...track, constraints: [] };
+  function deltaParameters(id: string) {
+    if (samplingParameters.version === 1) return samplingParameters;
+    const blendShapes = samplingParameters.objects[id]?.blendShapes;
+    return { ...samplingParameters, objects: blendShapes ? { [id]: { blendShapes } } : {} };
   }
-  const samplingBindings = bindings.map(withoutNativeLimits);
   if (Object.values(snapshot.deformers.layerOverrides ?? {}).some(override => override.textureRepeat)) {
     diagnostics.push({ severity: 'loss', code: 'RIG_V3_TEXTURE_REPEAT', message: '贴图图集使用 Clamp，省略 v3 贴图重复设置。' });
   }
@@ -229,7 +166,7 @@ export function prepareRigPoses(source: StepSnapshot, diagnostics: Diagnostic[],
     geometryOnly = false) {
     const index = geometryOnly ? geometryTracks : tracksByNode;
     const visited = new Set<string>();
-    const tracks = new Set<ParameterBinding>();
+    const tracks = new Set<ParameterCurve>();
     const pending: [string, number][] = [[id, 0]];
     while (pending.length) {
       const [node, depth] = pending.pop()!;
@@ -253,14 +190,14 @@ export function prepareRigPoses(source: StepSnapshot, diagnostics: Diagnostic[],
 
   function axesFor(id: string, tracks = relevantTracks(id)) {
     const byId = Map.groupBy(tracks.flatMap(track => track.axes.map(axis => ({
-      keys: byParameter.get(axis.parameterId)!.kind === 'blend_shape' ? axis.keys : gridSamples(track, axis),
+      keys: legacy && byParameter.get(axis.parameterId)!.kind !== 'blend_shape' ? gridSamples(track, axis) : axis.keys,
       parameterId: axis.parameterId, outOfRange: axis.outOfRange, constraints: track.constraints ?? [],
     }))), axis => axis.parameterId);
     return [...byId].map(([runtimeId, axes]): SampleAxis => {
       const parameter = byParameter.get(runtimeId)!;
       // Corrective tracks may introduce their own transition keys between primary poses.
       const keys = new Set(axes.flatMap(axis => axis.keys));
-      for (const track of tracks) if (localConstraints.has(track)) {
+      for (const track of tracks) if (legacy?.localConstraints.has(track)) {
         for (const c of track.constraints!) if (c.parameterId === runtimeId) for (const k of c.keys) keys.add(k);
       }
       const result: SampleAxis = { parameter, keys: completeAxisKeys(keys, parameter.minimum,
@@ -283,7 +220,7 @@ export function prepareRigPoses(source: StepSnapshot, diagnostics: Diagnostic[],
   // Sample each joint once in its parent's rest space. Baking a chain
   // into additive per-mesh offsets loses rotation of child translations.
   function extractNativeDeformers(targets: Map<string, BakeTarget>) {
-    if (mode !== 'hybrid' || (!typed && glues.length)) return;
+    if (mode !== 'hybrid' || (legacy && glues.length)) return;
     const children = new Map<string, number>();
     for (const [id, target] of targets) {
       if (glueByMesh.has(target.anchor ?? id)) continue;
@@ -294,42 +231,37 @@ export function prepareRigPoses(source: StepSnapshot, diagnostics: Diagnostic[],
     // Definitions can be authored child first. Stop at the first ancestor
     // that must stay baked. Never skip a moving node or apply a parent twice.
     for (const def of topologicalOrder(snapshot.deformers.deformers)) {
-      if (!children.has(def.id) || (typed ? visibilityNodes.has(def.id) : appearanceAxes.has(def.id))) continue;
+      if (!children.has(def.id) || (legacy ? appearanceAxes.has(def.id) : visibilityNodes.has(def.id))) continue;
       let ancestor = def.parent;
       while (ancestor && !roots.has(ancestor) && !tracksByNode.has(ancestor) &&
-        (typed || definitions.get(ancestor)?.kind === 'rotation')) {
+        (!legacy || definitions.get(ancestor)?.kind === 'rotation')) {
         ancestor = definitions.get(ancestor)!.parent;
       }
       const parent = ancestor ? roots.get(ancestor) : undefined;
-      if (ancestor && (!parent || (!typed && definitions.get(ancestor)?.kind !== 'rotation'))) continue;
+      if (ancestor && (!parent || (legacy && definitions.get(ancestor)?.kind !== 'rotation'))) continue;
       const tracks = [...tracksByNode.get(def.id) ?? []];
       // Even an unkeyed rotation under a Warp transfers only its pivot and
       // orientation, not the curvature of its parent, to the subtree.
-      const staticJoint = typed && def.kind === 'rotation' && parent?.warpAxes;
-      if ((!tracks.length && !staticJoint) || tracks.some(track => (!typed && track.constraints?.length && !localConstraints.has(track))
+      const staticJoint = !legacy && def.kind === 'rotation' && parent?.warpAxes;
+      if ((!tracks.length && !staticJoint) || tracks.some(track => (legacy && track.constraints?.length && !legacy.localConstraints.has(track))
         || track.axes.some(axis => axis.interpolation === 'step'))) continue;
-      const authored = tracks.flatMap(track => {
-        const { poses } = resolveGroup(snapshot.forms, track.source);
-        return [...new Set(Object.values(track.keyforms))].map(name => poses[name]?.[def.id]).filter(Boolean);
-      });
+      const authored = (plan.tracks.get(def.id) ?? []).flatMap(t => t.poses).filter(f => f !== undefined);
       if (authored.some(f => f.rotation?.reflectX || f.rotation?.reflectY)) continue;
       const axes = axesFor(def.id);
       const ordinary = axes.filter(a => a.parameter.kind !== 'blend_shape');
       const additive = axes.filter(a => a.parameter.kind === 'blend_shape');
       // v2 samples the actual default slice, even between non-zero keys.
       // Legacy inferred deltas still use the previous bake fallback.
-      if (!typed && (!axes.length || gridSize(ordinary) > 4096 || tracks.some(track => track.axes.some(axis => {
+      if (legacy && (!axes.length || gridSize(ordinary) > 4096 || tracks.some(track => track.axes.some(axis => {
         const value = byParameter.get(axis.parameterId)!.default_value;
-        return value !== 0 && (track.mode !== 'primary' || !axis.keys.includes(value));
+        return value !== 0 && (legacy.blendCurves.has(track) || !axis.keys.includes(value));
       })))) continue;
 
-      const local = { ...snapshot, physics: undefined, parameters: { ...snapshot.parameters,
-        bindings: typed ? tracks.map(withoutNativeLimits) : tracks },
+      const local: StepSnapshot = { ...snapshot, physics: undefined,
+        parameters: doc.version === 2 ? samplingParameters : { ...doc, bindings: doc.bindings.filter(b => tracks.includes(b)) },
         deformers: { ...snapshot.deformers, deformers: [{ ...def, parent: null }] } };
-      // A clipped combined pose cannot recover an authored delta. Sample each
-      // native morph from rest without the ordinary table or live constraints.
-      const delta = typed && additive.length ? { ...local,
-        parameters: { ...local.parameters, bindings: local.parameters.bindings.filter(t => t.mode === 'blend') } } : local;
+      // Isolate full-strength deltas before clipping the combined appearance.
+      const delta = !legacy && additive.length ? { ...local, parameters: deltaParameters(def.id) } : local;
       const space = (values: Pose, source = local) => rigGeometry(source, values).deformerSpace(def.id);
       const paint = appearanceAxes.has(def.id) ? localAppearance(local, def.id) : undefined;
       const paintDelta = paint && localAppearance(delta, def.id);
@@ -377,7 +309,7 @@ export function prepareRigPoses(source: StepSnapshot, diagnostics: Diagnostic[],
         // A blended lattice offset belongs on the parent controls, not in
         // the child's (possibly rotated) UV frame. Preserve all knot lines.
         // Keep a single, unshared top-level grid directly editable on its mesh.
-        if (def.quad === false || (!typed && !parent && !additive.length && children.get(def.id) === 1)) continue;
+        if (def.quad === false || (legacy && !parent && !additive.length && children.get(def.id) === 1)) continue;
         const divisions = warpDivisions(authored);
         if (!divisions) continue;
         const { cols: columns, rows } = divisions;
@@ -401,7 +333,7 @@ export function prepareRigPoses(source: StepSnapshot, diagnostics: Diagnostic[],
     if (!targets.size) return;
     // Preflight and writing must agree on where native v2 limits live. Flattening
     // a parent and child here would spuriously merge their distinct curves.
-    if (materialized || typed) extractNativeDeformers(targets);
+    if (materialized || !legacy) extractNativeDeformers(targets);
     // A joint under a curved warp inherits its pivot and local angle, not
     // curvature over the whole limb. Bake those branches up to the nearest
     // native rotation, leaving other children attached to the shared warp.
@@ -409,8 +341,8 @@ export function prepareRigPoses(source: StepSnapshot, diagnostics: Diagnostic[],
     const seams = new Map<string, BakeTarget>();
     for (const [id, target] of targets) {
       // Glue is solved on both endpoints in canvas space. Only its endpoints
-      // and their masks need this path, not every mesh in a typed project.
-      if (typed && glueByMesh.has(target.anchor ?? id)) {
+      // and their masks need this path, not every mesh in a v2 project.
+      if (!legacy && glueByMesh.has(target.anchor ?? id)) {
         seams.set(id, target);
         continue;
       }
@@ -435,7 +367,7 @@ export function prepareRigPoses(source: StepSnapshot, diagnostics: Diagnostic[],
 
   function bakeBatch(targets: Map<string, BakeTarget>, materialized: boolean, active: typeof roots) {
     if (!targets.size) return;
-    if (typed && materialized) {
+    if (!legacy && materialized) {
       const baked = new Set<string>();
       for (const [id, target] of targets) {
         for (let p = parents(target.anchor ?? id); p && !active.has(p); p = parents(p)) {
@@ -458,7 +390,7 @@ export function prepareRigPoses(source: StepSnapshot, diagnostics: Diagnostic[],
       parents: Object.fromEntries(Object.entries(tree.parents ?? {}).filter(([, p]) => !p || !active.has(p))),
     } : tree;
     const evaluator = createRigEvaluator({ ...snapshot, deformers: localTree, layers: catalog,
-      parameters: { ...snapshot.parameters, bindings: samplingBindings } });
+      parameters: samplingParameters });
     const evaluate = (pose?: Pose) => evaluator.evaluate(pose, { applyPhysics: false, includeHiddenGeometry: true });
     const base = new Map(evaluate().drawables.map(drawable => [drawable.id, drawable]));
     const finishCorrections: (() => void)[] = [];
@@ -528,9 +460,10 @@ export function prepareRigPoses(source: StepSnapshot, diagnostics: Diagnostic[],
       // A parameter's Cubism type is model-wide, but only a joint physics
       // track on this mesh or its ancestors requires a split. An unrelated
       // track sharing its view axis must not flatten a curved local grid.
-      const hasMultiAxisDriven = tracks.some(t => t.mode === 'blend' && t.axes.length > 1 &&
+      const hasMultiAxisDriven = legacy && tracks.some(t => legacy.blendCurves.has(t) && t.axes.length > 1 &&
         t.axes.some(a => outputs.has(a.parameterId)));
-      if (!typed && materialized && !unusedHidden && primary.length > 1 && (hasMultiAxisDriven || (mode !== 'bake' && totalForms > 64))) {
+      if (legacy && materialized && !unusedHidden && primary.length > 1 && (hasMultiAxisDriven || (mode !== 'bake' && totalForms > 64))) {
+        const { primaryIds, blendCurves, localConstraints } = legacy;
         const groups = primary.map(a => [a]);
         for (const track of tracks) {
           const ids = new Set(track.axes.map(a => a.parameterId));
@@ -568,7 +501,7 @@ export function prepareRigPoses(source: StepSnapshot, diagnostics: Diagnostic[],
               const uses = tracks.filter(t => t.axes.some(a => a.parameterId === id));
               const others = new Set(uses.flatMap(t => t.axes.map(a => a.parameterId)).filter(key => key !== id));
               const view = grid.find(a => others.has(a.parameter.runtime_id) && primaryIds.has(a.parameter.runtime_id));
-              if (!view || others.size !== 1 || uses.some(t => t.mode !== 'blend')) continue;
+              if (!view || others.size !== 1 || uses.some(t => !blendCurves.has(t))) continue;
               if (!byView.has(view)) byView.set(view, []);
               byView.get(view)!.push(driver);
             }
@@ -706,24 +639,24 @@ export function prepareRigPoses(source: StepSnapshot, diagnostics: Diagnostic[],
       }
       // Isolate local additive paint before clamping. Baked parent appearance
       // must still be evaluated together in the flattened branch.
-      const localPaint = typed && rest && !hidden && !groupMask && meshParams.size &&
-        tracks.some(t => t.mode === 'blend' && meshParams.has(t.axes[0].parameterId)) &&
+      const localPaint = !legacy && rest && !hidden && !groupMask && meshParams.size &&
+        axes.some(a => a.parameter.kind === 'blend_shape' && meshParams.has(a.parameter.runtime_id)) &&
         tracks.every(t => tracksByNode.get(id)?.has(t));
-      const paintDelta = localPaint ? localAppearance({ forms: snapshot.forms, parameters: { ...snapshot.parameters,
-        bindings: tracks.filter(t => t.mode === 'blend').map(withoutNativeLimits) } }, id, paintLayers.get(id)) : undefined;
+      const paintDelta = localPaint ? localAppearance({ forms: snapshot.forms, parameters: deltaParameters(id) },
+        id, paintLayers.get(id)) : undefined;
       const neutralPaint = paintDelta?.({});
       if (!unusedHidden) for (const { parameter, keys, constraints } of axes.filter(axis => axis.parameter.kind === 'blend_shape')) {
         const morph: Morph = { parameter: parameter.id, keys, baseIndex: keys.indexOf(parameter.default_value), positions: [], constraints };
         mesh.morphs.push(morph);
         keys.forEach((value, index) => enqueue([[parameter.runtime_id, value]], frame => {
-          if (rest && typed && meshParams.has(parameter.runtime_id)) {
+          if (rest && !legacy && meshParams.has(parameter.runtime_id)) {
             const key = appearance(frame.get(id)!);
             if (paintDelta && neutralPaint) {
               recordAppearance(morph, index, paintDelta({ [parameter.runtime_id]: value }), neutralPaint);
             } else recordAppearance(morph, index, key, appearance(rest));
             const order = key.drawOrder - mesh.drawOrder;
             if (order) (morph.drawOrderDeltas ??= keys.map(() => 0))[index] = order;
-          } else if (rest && opacityByMesh.get(id)?.has(parameter.runtime_id)) {
+          } else if (rest && legacy?.opacityByMesh.get(id)?.has(parameter.runtime_id)) {
             const delta = appearance(frame.get(id)!).opacity - mesh.opacity;
             if (delta) (morph.opacityDeltas ??= keys.map(() => 0))[index] = delta;
           }

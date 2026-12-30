@@ -1,10 +1,10 @@
-import { DeformerValidationError, validateDeformerTree, validateFormGroup, validateParameterState,
+import { DeformerValidationError, validateDeformerTree, validateFormGroup, validateParameters, validateRig,
   validatePhysics, validateMotionDocument, validateMotion3Document, validateExpressionDocument,
   validateExpression3Document, validateVTube } from './validate.js';
 import { assertGridCapacity, buildRestLattice, evaluateWarpPoint, inverseWarpPoint, resampleGrid,
   resolveRenderDensity, warpDivisions, warpExtrapBasis, worldWarpGrid } from './uv-grid.js';
-import { evaluateRig } from './evaluate.js';
-import { parameterForDocument } from './parameter-catalog.js';
+import { evaluateRig, frameParameters, geometryTerms, localPlan, meshDensity } from './evaluate.js';
+import { appendParameters, findFormGroup } from './parameter-catalog.js';
 
 function fail(code, path, message) {
   throw new DeformerValidationError(code, path, message);
@@ -40,14 +40,7 @@ function at(items, index, path) {
 export function validateSnapshot(snapshot) {
   if (!Array.isArray(snapshot.canvas) || snapshot.canvas.length !== 2 ||
       !snapshot.canvas.every(n => Number.isFinite(n) && n > 0)) fail('RANGE', 'canvas', 'expected two positive dimensions');
-  const { layers } = snapshot;
-  const deformers = validateDeformerTree(snapshot.deformers, { layers });
-  const checked = new Map(), forms = new Map();
-  for (const [source, group] of snapshot.forms) {
-    if (!checked.has(group)) checked.set(group, validateFormGroup(group));
-    forms.set(source, checked.get(group));
-  }
-  const parameters = validateParameterState(snapshot.parameters, { formGroups: forms, deformerTree: deformers, layers });
+  const { deformers, forms, parameters } = validateRig(snapshot);
   const motions = snapshot.motions === undefined ? undefined : validateMotionDocument(snapshot.motions);
   const animations = new Map();
   if (!motions && snapshot.animations?.size) fail('REFERENCE', 'animations', 'missing motions manifest');
@@ -119,13 +112,8 @@ export function resampleNodePose(group, poseName, nodeId, toCols, toRows, option
 
 export function resolveGroup(forms, source, { createLocal = false } = {}) {
   if (typeof source !== 'string' || !source.trim()) fail('SOURCE', 'forms', 'expected a form source');
-  let group = forms.get(source);
-  if (!group && !source.includes('/')) {
-    const matching = new Set(Array.from(forms.values()).filter(g => g.id === source));
-    if (matching.size > 1) fail('REFERENCE', source, 'ambiguous form group');
-    group = matching.values().next().value;
-  }
-  if (!group && /^forms\/[^/]+\.json$/.test(source)) group = forms.get(source.slice(6, -5));
+  const group = findFormGroup(forms, source);
+  if (group === null) fail('REFERENCE', source, 'ambiguous form group');
   if (!group && createLocal) {
     const id = source.startsWith('forms/') && source.endsWith('.json') ? source.slice(6, -5) : source;
     if (id && id !== '.' && id !== '..' && !/[\\/\0]/.test(id) && !/^[A-Za-z]:/.test(id)) return createFormGroup(id);
@@ -160,6 +148,13 @@ function editTarget(forms, id, edit) {
 function checkCascade(cascade, id) {
   if (cascade !== true) fail('REFERENCE', id, 'target is still referenced');
 }
+function removeTarget({ forms, parameters }, id, cascade) {
+  if (parameters.version === 2 && Object.hasOwn(parameters.objects, id)) {
+    checkCascade(cascade, id);
+    parameters = { ...parameters, objects: without(parameters.objects, id) };
+  }
+  return { parameters, forms: editTarget(forms, id, () => { checkCascade(cascade, id); }) };
+}
 export function removeDeformer(snapshot, id, { cascade } = {}) {
   const tree = snapshot.deformers;
   const { parent } = byId(tree.deformers, id);
@@ -178,30 +173,23 @@ export function removeDeformer(snapshot, id, { cascade } = {}) {
     if (parent === null) delete parents[layer];
     else parents[layer] = parent;
   }
-  const forms = editTarget(snapshot.forms, id, () => { checkCascade(cascade, id); });
-  return finish(snapshot, { deformers: { ...tree, deformers, ...(tree.parents && { parents }) }, forms });
+  return finish(snapshot, { deformers: { ...tree, deformers, ...(tree.parents && { parents }) },
+    ...removeTarget(snapshot, id, cascade) });
 }
 export function removeGlue(snapshot, id, { cascade } = {}) {
   const tree = snapshot.deformers;
   byId(tree.glues ?? [], id);
-  const forms = editTarget(snapshot.forms, id, pose => {
-    if (pose.glueIntensity !== undefined) checkCascade(cascade, id);
-    return undefined;
-  });
-  return finish(snapshot, { deformers: { ...tree, glues: tree.glues.filter(g => g.id !== id) }, forms });
+  return finish(snapshot, { deformers: { ...tree, glues: tree.glues.filter(g => g.id !== id) },
+    ...removeTarget(snapshot, id, cascade) });
 }
 
 export function defineParameter(doc, spec) {
-  return validateParameterState({ ...doc, parameters: [...doc.parameters, parameterForDocument(doc, spec)] });
+  return validateParameters(appendParameters(doc, [spec]));
 }
 export function updateParameterRange(doc, id, patch) {
   const spec = byId(doc.parameters, id);
   if (Object.hasOwn(patch, 'id')) fail('UNKNOWN_FIELD', 'patch.id', 'parameter ID is fixed');
-  if (Object.hasOwn(patch, 'kind') && patch.kind !== spec.kind &&
-      doc.bindings.some(b => b.axes.some(a => a.parameterId === id))) {
-    fail('PARAMETER_KIND', id, 'cannot change the type of a keyed parameter');
-  }
-  return validateParameterState({ ...doc, parameters: upsert(doc.parameters, { ...spec, ...patch }) });
+  return validateParameters({ ...doc, parameters: upsert(doc.parameters, { ...spec, ...patch }) });
 }
 export function removeParameter(snapshot, id) {
   const doc = snapshot.parameters;
@@ -209,10 +197,10 @@ export function removeParameter(snapshot, id) {
   return finish(snapshot, { parameters: { ...doc, parameters: doc.parameters.filter(p => p.id !== id) } });
 }
 export function setBinding(doc, binding, options) {
-  return validateParameterState({ ...doc, bindings: upsert(doc.bindings, binding) }, options);
+  return validateParameters({ ...doc, bindings: upsert(doc.bindings, binding) }, options);
 }
 export function removeBinding(doc, id) {
-  return validateParameterState({ ...doc, bindings: doc.bindings.filter(b => b.id !== id) });
+  return validateParameters({ ...doc, bindings: doc.bindings.filter(b => b.id !== id) });
 }
 export function setPhysicsGroup(doc, group, parameterDoc) {
   return validatePhysics({ ...doc, groups: upsert(doc.groups, group) }, parameterDoc);
@@ -294,14 +282,20 @@ export function removeKeyform(snapshot, id, axisIndex, keyIndex) {
   if (b.baseKeyIndex !== undefined && decodeSlot(b.baseKeyIndex, b.axes)[axisIndex] === keyIndex) {
     fail('REFERENCE', id, 'slice contains the blend base');
   }
-  const axes = b.axes.with(axisIndex, { ...axis, keys: axis.keys.toSpliced(keyIndex, 1) });
+  const { axes, keyforms, shift } = removeSlice(b, axisIndex, keyIndex);
+  return replaceSlots(snapshot, b, axes, keyforms, shift);
+}
+
+export function removeSlice(grid, axisIndex, keyIndex) {
+  const axis = grid.axes[axisIndex];
+  const axes = grid.axes.with(axisIndex, { ...axis, keys: axis.keys.toSpliced(keyIndex, 1) });
   const shift = tuple => tuple.with(axisIndex, tuple[axisIndex] - Number(tuple[axisIndex] > keyIndex));
   const keyforms = {};
-  for (const [slot, name] of Object.entries(b.keyforms)) {
+  for (const [slot, name] of Object.entries(grid.keyforms)) {
     const tuple = slot.split(',').map(Number);
     if (tuple[axisIndex] !== keyIndex) keyforms[shift(tuple).join(',')] = name;
   }
-  return replaceSlots(snapshot, b, axes, keyforms, shift);
+  return { axes, keyforms, shift };
 }
 
 function targetInfo(snapshot, id) {
@@ -392,7 +386,7 @@ export function combineLocalGeometry(snapshot, id, a, b, rest, meshDensity = den
   return { cols, rows, points: Array.from(p, (v, i) => v + q[i] - r[i]) };
 }
 
-function interpolatePose(snapshot, id, left, right, t, binding, meshDensity, base) {
+export function interpolatePose(snapshot, id, left, right, t, meshDensity, additive = false, base) {
   const { def, layer, glue } = targetInfo(snapshot, id);
   const pose = {};
   if (left.points || right.points) {
@@ -427,9 +421,9 @@ function interpolatePose(snapshot, id, left, right, t, binding, meshDensity, bas
   }
   if ('visible' in left || 'visible' in right) {
     const rest = layer?.effectiveVisible ?? true;
-    const a = left.visible ?? (binding.mode === 'blend' ? true : rest);
-    const b = right.visible ?? (binding.mode === 'blend' ? true : rest);
-    if (a !== b && !(binding.mode === 'blend' && base?.visible === false)) {
+    const a = left.visible ?? (additive ? true : rest);
+    const b = right.visible ?? (additive ? true : rest);
+    if (a !== b && !(additive && base?.visible === false)) {
       fail('INTERPOLATION', id + '.visible', 'subdivision would move the visibility transition');
     }
     pose.visible = t > 0.5 ? b : a;
@@ -438,28 +432,20 @@ function interpolatePose(snapshot, id, left, right, t, binding, meshDensity, bas
 }
 
 function referencedForms(snapshot, id) {
-  const result = new Set();
-  for (const binding of snapshot.parameters.bindings) {
-    const g = resolveGroup(snapshot.forms, binding.source);
-    for (const name of new Set(Object.values(binding.keyforms))) {
-      const form = own(own(g.poses, name), id);
-      if (form?.points) result.add(form);
-    }
-  }
-  return result;
+  return localPlan(snapshot.parameters, snapshot.forms, id).grids.get(id);
 }
+
 // Insertion and corner synthesis both resample a whole table. Resolve the
 // render grid once per mesh for this snapshot, independent of traversal order.
 export function densityLookup(snapshot) {
   const densities = new Map();
   return node => {
-    if (!densities.has(node)) densities.set(node, resolveRenderDensity(referencedForms(snapshot, node)));
+    if (!densities.has(node)) densities.set(node, meshDensity(referencedForms(snapshot, node)));
     return densities.get(node);
   };
 }
-export function insertKeyform(snapshot, id, axisIndex, keyValue, { posePrefix = id + '_key' } = {}) {
-  const b = byId(snapshot.parameters.bindings, id), axis = at(b.axes, axisIndex, 'axisIndex');
-  const spec = byId(snapshot.parameters.parameters, axis.parameterId);
+export function insertion(axis, keyValue, spec) {
+  const id = axis.parameterId;
   if (!Number.isFinite(keyValue) || keyValue < spec.min || keyValue > spec.max) fail('RANGE', id, 'key outside parameter range');
   if (axis.keys.includes(keyValue)) fail('DUPLICATE', id, 'axis already contains key');
   const { keys } = axis;
@@ -470,8 +456,27 @@ export function insertKeyform(snapshot, id, axisIndex, keyValue, { posePrefix = 
     fail('INTERPOLATION', id, 'extending a disabled interval would change binding activation');
   }
   const t = hi === lo || axis.interpolation === 'step' ? 0 : (keyValue - keys[lo]) / (keys[hi] - keys[lo]);
-  const axes = b.axes.with(axisIndex, { ...axis, keys: keys.toSpliced(index, 0, keyValue) });
-  const group = resolveGroup(snapshot.forms, b.source), poses = { ...group.poses }, keyforms = {};
+  return { index, lo, hi, t, keys: keys.toSpliced(index, 0, keyValue) };
+}
+
+export function insertSlice(grid, axisIndex, { index, lo, hi, keys }, synthesize) {
+  const axes = grid.axes.with(axisIndex, { ...grid.axes[axisIndex], keys }), keyforms = {};
+  const shift = tuple => tuple.with(axisIndex, tuple[axisIndex] + Number(tuple[axisIndex] >= index));
+  for (const [slot, name] of Object.entries(grid.keyforms)) {
+    const tuple = slot.split(',').map(Number);
+    keyforms[shift(tuple).join(',')] = name;
+    if (tuple[axisIndex] === lo) {
+      keyforms[tuple.with(axisIndex, index).join(',')] = synthesize(name, grid.keyforms[tuple.with(axisIndex, hi).join(',')]);
+    }
+  }
+  return { axes, keyforms, shift };
+}
+
+export function insertKeyform(snapshot, id, axisIndex, keyValue, { posePrefix = id + '_key' } = {}) {
+  const b = byId(snapshot.parameters.bindings, id), axis = at(b.axes, axisIndex, 'axisIndex');
+  const spec = byId(snapshot.parameters.parameters, axis.parameterId);
+  const atKey = insertion(axis, keyValue, spec), { t } = atKey;
+  const group = resolveGroup(snapshot.forms, b.source), poses = { ...group.poses };
   const meshDensity = densityLookup(snapshot);
   const baseName = b.baseKeyIndex === undefined ? 'rest' : b.keyforms[decodeSlot(b.baseKeyIndex, b.axes).join(',')];
   const base = own(group.poses, baseName);
@@ -495,66 +500,12 @@ export function insertKeyform(snapshot, id, axisIndex, keyValue, { posePrefix = 
     let name;
     do { name = posePrefix + '_' + (++serial); } while (Object.hasOwn(poses, name));
     poses[name] = copy ? structuredClone(a) : Object.fromEntries(Array.from(new Set([...Object.keys(a), ...Object.keys(c)]), node =>
-      [node, interpolatePose(snapshot, node, own(a, node) ?? {}, own(c, node) ?? {}, t, b, meshDensity, own(base, node))]));
+      [node, interpolatePose(snapshot, node, own(a, node) ?? {}, own(c, node) ?? {}, t, meshDensity, b.mode === 'blend', own(base, node))]));
     return name;
   }
-  const shift = tuple => tuple.with(axisIndex, tuple[axisIndex] + Number(tuple[axisIndex] >= index));
-  for (const [slot, name] of Object.entries(b.keyforms)) {
-    const tuple = slot.split(',').map(Number);
-    keyforms[shift(tuple).join(',')] = name;
-    if (tuple[axisIndex] === lo) {
-      keyforms[tuple.with(axisIndex, index).join(',')] = synthesize(name, b.keyforms[tuple.with(axisIndex, hi).join(',')]);
-    }
-  }
+  const { axes, keyforms, shift } = insertSlice(b, axisIndex, atKey, synthesize);
   const forms = serial ? editGroups(snapshot.forms, g => g === group ? { ...g, poses } : g) : snapshot.forms;
   return replaceSlots(snapshot, b, axes, keyforms, shift, forms);
-}
-
-function interval(keys, value) {
-  const upper = keys.findIndex(k => k > value);
-  if (upper === 0) return [0, 0];
-  if (upper < 0) return [keys.length - 1, 0];
-  return [upper - 1, (value - keys[upper - 1]) / (keys[upper] - keys[upper - 1])];
-}
-
-function geometryTerms(snapshot, id, values) {
-  const weights = new Map();
-  const authored = snapshot.parameters.version === 2 ? new Set() : undefined;
-  const add = (form, w) => { if (form && w) weights.set(form, (weights.get(form) ?? 0) + w); };
-  let first;
-  for (const b of snapshot.parameters.bindings) {
-    const group = resolveGroup(snapshot.forms, b.source);
-    const entry = name => own(own(group.poses, name), id);
-    const names = Object.values(b.keyforms);
-    if (authored) for (const name of names) {
-      const form = entry(name);
-      if (form && Object.keys(form).length) authored.add(form);
-    }
-    if (!names.some(name => entry(name)?.points || entry(name)?.rotation)) continue;
-    const blend = b.mode === 'blend';
-    if (blend && b.axes.some(axis => (axis.outOfRange ?? 'disable') === 'disable' &&
-        (values[axis.parameterId] < axis.keys[0] || values[axis.parameterId] > axis.keys.at(-1)))) continue;
-    let strength = 1;
-    for (const c of b.constraints ?? []) {
-      const [i, t] = interval(c.keys, values[c.parameterId]);
-      strength = Math.min(strength, t ? lerp(c.weights[i], c.weights[i + 1], t) : c.weights[i]);
-    }
-    const base = b.baseKeyIndex === undefined ? undefined : entry(b.keyforms[decodeSlot(b.baseKeyIndex, b.axes).join(',')]);
-    const segments = b.axes.map(axis => {
-      const [i, t] = interval(axis.keys, values[axis.parameterId]);
-      return [i, axis.interpolation === 'step' ? 0 : t];
-    });
-    if (!blend) first = entry(b.keyforms[segments.map(([i]) => i).join(',')]);
-    for (const [slot, name] of Object.entries(b.keyforms)) {
-      const weight = slot.split(',').reduce((w, key, i) => {
-        const [lo, t] = segments[i];
-        return w * (+key === lo ? 1 - t : +key === lo + 1 ? t : 0);
-      }, strength);
-      add(entry(name), weight);
-      if (blend) add(base, -weight);
-    }
-  }
-  return { terms: [...weights].filter(([, w]) => w !== 0), first, authored };
 }
 
 const identity = {
@@ -685,15 +636,6 @@ function warpSpace(def, { terms, authored }, parent) {
       return 0;
     },
   };
-}
-
-function frameParameters(snapshot, params) {
-  // Use the evaluator's own normalization, wrap and single-frame physics solve.
-  // Only parameter outputs are needed, so omit mesh and binding evaluation.
-  return evaluateRig({ ...snapshot, layers: [], forms: new Map(),
-    deformers: { kind: 'deformer-tree', version: 3, deformers: [] },
-    parameters: { ...snapshot.parameters, bindings: [] },
-  }, params).parameters;
 }
 
 function spacesAt(snapshot, values, termsAt = id => geometryTerms(snapshot, id, values)) {
@@ -879,7 +821,7 @@ function compensateMesh(next, layer, values, to, params, before) {
     }
   }
   if (!changed) return next.forms;
-  const { cols, rows } = resolveRenderDensity(referencedForms(next, layer.uuid));
+  const { cols, rows } = meshDensity(referencedForms(next, layer.uuid), own(next.deformers.layerOverrides, layer.uuid)?.mesh);
   return adjustActivePose(next, layer.uuid, geometryTerms(next, layer.uuid, values).terms, 'points', (pose, weight) => {
     const grid = resampleGrid(pose.points, pose.cols, pose.rows, cols, rows);
     return { ...pose, cols, rows, points: Array.from(grid, (v, i) => v + corrections[i] / weight) };

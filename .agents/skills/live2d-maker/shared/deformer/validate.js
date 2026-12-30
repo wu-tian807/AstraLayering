@@ -1,5 +1,5 @@
 import { assertGridCapacity } from './uv-grid.js';
-import { POSE_AXIS_IDS } from './parameter-catalog.js';
+import { findFormGroup, POSE_AXIS_IDS } from './parameter-catalog.js';
 
 export class DeformerValidationError extends Error {
   constructor(code, path, message) {
@@ -147,9 +147,14 @@ const tree = shape({
   }),
 }, { axis: finite, parents: record(id), layerOverrides: record(layerOverride), glues: identified(glue) });
 
-function layerCatalog(layers) {
-  return layers === undefined ? undefined : new Set(Array.from(layers, layer =>
-    typeof layer === 'string' ? layer : layer.uuid));
+function layerCatalog(layers, paintOnly = false) {
+  if (layers === undefined) return;
+  const ids = new Set();
+  for (const layer of layers) {
+    if (typeof layer === 'string') ids.add(layer);
+    else if (!paintOnly || !layer.nodeType || layer.nodeType === 'paintlayer') ids.add(layer.uuid);
+  }
+  return ids;
 }
 
 export function validateDeformerTree(doc, { layers } = {}) {
@@ -290,108 +295,25 @@ const axis = shape({ parameterId: id, keys: orderedKeys }, {
   interpolation: oneOf('linear', 'step'), outOfRange: oneOf('disable', 'clamp'),
 });
 const constraint = shape({ parameterId: id, keys: orderedKeys, weights: list(range(0, Infinity)) });
-const gridFields = { id, source: id, axes: list(axis), keyforms: record(id) };
-const binding = shape({ ...gridFields, mode: oneOf('primary', 'blend') }, {
+const gridFields = { source: id, axes: list(axis), keyforms: record(id) };
+const binding = shape({ id, ...gridFields, mode: oneOf('primary', 'blend') }, {
   baseKeyIndex: integer, constraints: list(constraint),
 });
 const parameters = shape({
   version: oneOf(1), kind: oneOf('parameters'), parameters: identified(parameterSpec), bindings: identified(binding),
 });
-const typedFields = {
+const objectParameters = shape({
   version: oneOf(2), kind: oneOf('parameters'),
   parameters: identified((value, path) => parameterSpec(value, path, typedParameter)),
-};
-const gridRecord = shape(gridFields);
-const shapeRecord = shape({
-  id, source: id, parameterId: id, deltas: list(shape({ value: finite, pose: id })),
-}, { constraints: list(constraint) });
+  objects: record(shape({}, {
+    grid: shape(gridFields),
+    blendShapes: record(shape({
+      source: id, deltas: list(shape({ value: finite, pose: id })),
+    }, { constraints: list(constraint) })),
+  })),
+});
 
-// Tools and files use the same closed records. The zero key and the evaluation
-// mode exist only in compiled state, never as a second authoring choice.
-export function compileGrid(value, path = 'grid') {
-  return { ...gridRecord(value, path), mode: 'primary' };
-}
-
-export function compileBlendShape(value, path = 'blendShape') {
-  const { id, source, parameterId, deltas, constraints } = shapeRecord(value, path);
-  const keys = [], keyforms = {};
-  function append(key, pose) {
-    keyforms[keys.length] = pose;
-    keys.push(key);
-  }
-  for (const [i, { value, pose }] of deltas.entries()) {
-    const field = path + '.deltas[' + i + '].value';
-    if (value === 0) fail('DEFAULT', field, 'zero is always rest');
-    if (i && value <= deltas[i - 1].value) fail('ORDER', field, 'keys must strictly increase');
-    if (value > 0 && (!i || deltas[i - 1].value < 0)) append(0, 'rest');
-    append(value, pose);
-  }
-  if (!keys.length || keys.at(-1) < 0) append(0, 'rest');
-  return { id, source, mode: 'blend', keyforms, ...(constraints && { constraints }),
-    axes: [{ parameterId, keys, interpolation: 'linear', outOfRange: 'clamp' }] };
-}
-
-const typedFile = shape({ ...typedFields, grids: list(compileGrid), blendShapes: list(compileBlendShape) });
-const typedState = shape({ ...typedFields, bindings: identified(binding) });
-
-// Project validated evaluator state back to exactly the input accepted by the
-// corresponding v2 editor. Do not serialize mode, the zero key or axis options
-// for a BlendShape. The order within each family is preserved.
-export function authoredBindings(bindings) {
-  const grids = [], blendShapes = [];
-  for (const { id, source, mode, axes, keyforms, constraints } of bindings) {
-    if (mode === 'primary') {
-      grids.push({ id, source, axes, keyforms });
-    } else {
-      const [{ parameterId, keys }] = axes;
-      const deltas = keys.flatMap((value, i) => value === 0 ? [] : [{ value, pose: keyforms[i] }]);
-      blendShapes.push({ id, source, parameterId, deltas, ...(constraints && { constraints }) });
-    }
-  }
-  return { grids, blendShapes };
-}
-
-export function parameterFile(state) {
-  if (state.version === 1) return state;
-  return { version: 2, kind: 'parameters', parameters: state.parameters, ...authoredBindings(state.bindings) };
-}
-
-// v2 mode is the evaluator's representation of the declared parameter type.
-// Only legacy documents may use a normal driver as a weighted delta.
-function checkParameterKinds(b, specs, path) {
-  const label = b.id + ' (' + b.axes.map(a => a.parameterId).join(', ') + ')';
-  if (b.mode === 'primary') {
-    if (b.axes.some(a => specs.get(a.parameterId).kind !== 'ordinary') || b.constraints || b.baseKeyIndex !== undefined) {
-      fail('PARAMETER_KIND', path, label + ' requires ordinary axes without weights or a custom base');
-    }
-    return;
-  }
-  const [driver] = b.axes;
-  if (b.axes.length !== 1 || specs.get(driver.parameterId).kind !== 'blend_shape') {
-    fail('PARAMETER_KIND', path, label + ' requires one dedicated blend_shape parameter');
-  }
-  const base = driver.keys.indexOf(0);
-  if (base < 0 || b.keyforms[base] !== 'rest' || b.baseKeyIndex !== undefined) {
-    fail('DEFAULT', path, label + ' must bind 0 to rest without baseKeyIndex');
-  }
-  const spec = specs.get(driver.parameterId);
-  if (driver.interpolation !== 'linear' || (driver.outOfRange === 'disable' &&
-      (driver.keys[0] > spec.min || driver.keys.at(-1) < spec.max))) {
-    fail('INTERPOLATION', path, label + ' requires continuous BlendShape keys. Cover the range or use clamp');
-  }
-  driver.outOfRange = 'clamp';
-  const controllers = new Set();
-  for (const c of b.constraints ?? []) {
-    unique(controllers, c.parameterId, path + '.constraints');
-    // Cubism reads the other parameter's value, even for two BlendShapes.
-    // Reciprocal limits are independent lookups, not feedback between weights.
-    if (c.parameterId === driver.parameterId || c.weights.some(w => w > 1)) {
-      fail('CONSTRAINT', path, label + ' needs a different parameter and weights in [0,1]');
-    }
-  }
-}
-
-function validateBinding(b, path, specs, typed) {
+function checkGrid(b, path, specs, ordinary) {
   if (!b.axes.length) fail('LENGTH', path + '.axes', 'expected at least one axis');
   const seen = new Set();
   let combinations = 1;
@@ -400,6 +322,7 @@ function validateBinding(b, path, specs, typed) {
     unique(seen, a.parameterId, field + '.parameterId');
     requireRef(specs, a.parameterId, field + '.parameterId');
     const spec = specs.get(a.parameterId);
+    if (ordinary && spec.kind !== 'ordinary') fail('PARAMETER_KIND', field, a.parameterId + ' is not an ordinary axis');
     a.keys.forEach((key, j) => range(spec.min, spec.max)(key, field + '.keys[' + j + ']'));
     combinations *= a.keys.length;
     a.interpolation ??= 'linear';
@@ -417,18 +340,27 @@ function validateBinding(b, path, specs, typed) {
   }
   if (slots.length !== combinations) fail('COVERAGE', path + '.keyforms', 'incomplete Cartesian keyforms');
   if (b.baseKeyIndex !== undefined || b.constraints !== undefined) {
-    if (!typed && b.mode !== 'blend') fail('MODE', path, 'baseKeyIndex and constraints require blend mode');
+    if (b.mode !== 'blend') fail('MODE', path, 'baseKeyIndex and constraints require blend mode');
     if (b.baseKeyIndex !== undefined) range(0, combinations - 1)(b.baseKeyIndex, path + '.baseKeyIndex');
   }
-  for (const [i, c] of (b.constraints ?? []).entries()) {
+  checkDefaultSlots(b, specs, path);
+}
+
+function checkConstraints(constraints, path, specs, driver) {
+  const controllers = new Set();
+  for (const [i, c] of (constraints ?? []).entries()) {
     const field = path + '.constraints[' + i + ']';
     requireRef(specs, c.parameterId, field + '.parameterId');
     const spec = specs.get(c.parameterId);
     c.keys.forEach((key, j) => range(spec.min, spec.max)(key, field + '.keys[' + j + ']'));
     if (c.keys.length !== c.weights.length) fail('LENGTH', field + '.weights', 'expected one weight per key');
+    if (driver !== undefined) {
+      unique(controllers, c.parameterId, field);
+      if (c.parameterId === driver || c.weights.some(w => w > 1)) {
+        fail('CONSTRAINT', field, 'use a different parameter and weights in [0,1]');
+      }
+    }
   }
-  if (typed) checkParameterKinds(b, specs, path);
-  checkDefaultSlots(b, specs, path);
 }
 
 // Each axis contributes at most two positive weights. Inspect the already
@@ -471,7 +403,7 @@ function checkDefaultSlots(b, specs, path) {
 }
 
 // A path selects exactly one task source. A bare group ID must be unambiguous.
-function formResolver(groups) {
+function formResolver(groups, validate = true) {
   const byId = new Map();
   for (const g of groups.values()) {
     if (byId.has(g.id) && byId.get(g.id) !== g) byId.set(g.id, null);
@@ -482,10 +414,9 @@ function formResolver(groups) {
     if (!source.includes('/') && byId.get(source) === null) {
       fail('REFERENCE', path, 'ambiguous form source ' + source);
     }
-    let g = groups.get(source);
-    if (!g && !source.includes('/')) g = byId.get(source);
-    if (!g && /^forms\/[^/]+\.json$/.test(source)) g = groups.get(source.slice(6, -5));
+    const g = findFormGroup(groups, source);
     if (!g) fail('REFERENCE', path, 'unknown or ambiguous form source ' + source);
+    if (!validate) return g;
     if (!checked.has(g)) checked.set(g, validateFormGroup(g));
     return checked.get(g);
   };
@@ -498,7 +429,7 @@ function checkSource(source, path) {
   }
 }
 
-const channels = {
+export const channelFields = {
   geometry: ['points', 'rotation'], visible: ['visible'], opacity: ['opacity'], drawOrder: ['drawOrder'],
   color: ['multiplyColor', 'screenColor'], glueIntensity: ['glueIntensity'],
 };
@@ -526,7 +457,7 @@ export function validatePoseTarget(snapshot, node, fields) {
   checkTargetFields(kind, fields, node, node);
 }
 
-function checkTargets(b, form, owners, targetKinds, layers, path, typed) {
+function checkTargets(b, form, owners, targetKinds, layers, path) {
   for (const pose of new Set(Object.values(b.keyforms))) {
     if (pose === 'rest') continue;
     if (!Object.hasOwn(form.poses, pose)) fail('REFERENCE', path + '.keyforms', 'missing pose ' + pose + ' in ' + b.source);
@@ -536,26 +467,10 @@ function checkTargets(b, form, owners, targetKinds, layers, path, typed) {
         if (kind === 'mesh' && layers) requireRef(layers, node, path + '.keyforms');
         if (kind) checkTargetFields(kind, fields, node, path + '.keyforms.' + pose);
       }
-      if (typed && b.mode === 'blend') {
-        // Switches and reflections have no continuous delta. This exporter
-        // bakes glue into vertices rather than exporting native glue tracks.
-        if (fields.visible !== undefined || fields.glueIntensity !== undefined ||
-            fields.rotation?.reflectX || fields.rotation?.reflectY) {
-          fail('BLEND_CHANNEL', path, b.id + '/' + node + ' requires ordinary keys for this channel');
-        }
-        const key = b.axes[0].parameterId;
-        if (!owners.has(node)) owners.set(node, new Map());
-        const claimed = owners.get(node);
-        const previous = claimed.get('blend:' + key);
-        if (previous && previous !== b.id) {
-          fail('BLEND_CONFLICT', path, node + '/' + key + ' already driven by ' + previous);
-        }
-        claimed.set('blend:' + key, b.id);
-      }
       if (b.mode !== 'primary') continue;
       if (!owners.has(node)) owners.set(node, new Map());
       const claimed = owners.get(node);
-      for (const [channel, keys] of Object.entries(channels)) {
+      for (const [channel, keys] of Object.entries(channelFields)) {
         if (!keys.some(key => Object.hasOwn(fields, key))) continue;
         const owner = claimed.get(channel);
         if (owner !== undefined && owner !== b.id) {
@@ -566,34 +481,84 @@ function checkTargets(b, form, owners, targetKinds, layers, path, typed) {
     }
   }
 }
-/** Read the authoring format. Never accept an evaluator snapshot as a v2 file. */
-export function validateParameters(doc, options) {
-  if (doc?.version !== 2) return checkParameters(parameters(doc, '$'), options);
-  const { grids, blendShapes, ...header } = typedFile(doc, '$');
-  return checkParameters({ ...header, bindings: [...grids, ...blendShapes] }, options, grids.length);
+function checkObject(node, { grid, blendShapes }, specs, resolve, kinds, layers) {
+  const path = '$.objects[' + JSON.stringify(node) + ']';
+  const kind = kinds?.get(node) ?? (layers?.has(node) ? 'mesh' : undefined);
+  if (kinds && layers && !kind) fail('REFERENCE', path, 'unknown object ' + node);
+  function checkForms(source, names, field, additive) {
+    checkSource(source, field + '.source');
+    if (!resolve) return;
+    const group = resolve(source, field + '.source');
+    for (const name of new Set(names)) {
+      if (name === 'rest') continue;
+      if (!Object.hasOwn(group.poses, name)) fail('REFERENCE', field, 'missing pose ' + name + ' in ' + source);
+      const pose = group.poses[name];
+      if (!Object.hasOwn(pose, node)) continue;
+      const fields = pose[node];
+      if (kind) checkTargetFields(kind, fields, node, field);
+      if (additive && (fields.visible !== undefined || fields.glueIntensity !== undefined ||
+          fields.rotation?.reflectX || fields.rotation?.reflectY)) {
+        fail('BLEND_CHANNEL', field, 'switches, reflections and Glue require ordinary keys');
+      }
+    }
+  }
+  if (grid) {
+    checkGrid(grid, path + '.grid', specs, true);
+    checkForms(grid.source, Object.values(grid.keyforms), path + '.grid', false);
+  }
+  for (const [driver, shape] of Object.entries(blendShapes ?? {})) {
+    const field = path + '.blendShapes[' + JSON.stringify(driver) + ']';
+    requireRef(specs, driver, field);
+    const spec = specs.get(driver);
+    if (spec.kind !== 'blend_shape') fail('PARAMETER_KIND', field, driver + ' requires a dedicated blend_shape parameter');
+    let previous = -Infinity;
+    for (const { value } of shape.deltas) {
+      range(spec.min, spec.max)(value, field);
+      if (value === 0) fail('DEFAULT', field, 'zero is always rest');
+      if (value <= previous) fail('ORDER', field, 'delta keys must strictly increase');
+      previous = value;
+    }
+    checkConstraints(shape.constraints, field, specs, driver);
+    checkForms(shape.source, shape.deltas.map(d => d.pose), field, true);
+  }
 }
 
-/** Check in-memory state after edits or before evaluation. */
-export function validateParameterState(state, options) {
-  return checkParameters((state?.version === 2 ? typedState : parameters)(state, '$'), options);
+// Snapshot editing and preview validate one private copy of each form file.
+// Bare IDs and task-relative aliases still point to the same group.
+export function validateRig(snapshot) {
+  const { layers } = snapshot;
+  const deformers = validateDeformerTree(snapshot.deformers, { layers });
+  const forms = new Map(), checked = new Map();
+  for (const [source, group] of snapshot.forms) {
+    if (!checked.has(group)) checked.set(group, validateFormGroup(group));
+    forms.set(source, checked.get(group));
+  }
+  const parameters = checkParameters(snapshot.parameters, deformers, layers, formResolver(forms, false));
+  return { deformers, forms, parameters };
 }
 
-function checkParameters(result, { formGroups, deformerTree, layers } = {}, gridCount) {
+export function validateParameters(doc, { formGroups, deformerTree, layers } = {}) {
+  return checkParameters(doc, deformerTree, layers, formGroups && formResolver(formGroups));
+}
+
+function checkParameters(doc, deformerTree, layers, resolve) {
+  const result = (doc?.version === 2 ? objectParameters : parameters)(doc, '$');
   const specs = new Map(result.parameters.map(p => [p.id, p]));
-  const resolve = formGroups && formResolver(formGroups);
   const targetKinds = deformerTree && new Map(deformerTree.deformers.map(d => [d.id, d.kind]));
   for (const g of deformerTree?.glues ?? []) targetKinds.set(g.id, 'glue');
-  const catalog = layerCatalog(layers);
-  const owners = new Map(), ids = new Set();
-  for (const [i, b] of result.bindings.entries()) {
-    const path = gridCount === undefined ? '$.bindings[' + i + ']'
-      : i < gridCount ? '$.grids[' + i + ']' : '$.blendShapes[' + (i - gridCount) + ']';
-    if (gridCount !== undefined) unique(ids, b.id, path + '.id');
-    checkSource(b.source, path + '.source');
-    validateBinding(b, path, specs, result.version === 2);
-    if (resolve) {
-      const form = resolve(b.source, path + '.source');
-      checkTargets(b, form, owners, targetKinds, catalog, path, result.version === 2);
+  const catalog = layerCatalog(layers, result.version === 2);
+  if (result.version === 2) {
+    for (const [node, object] of Object.entries(result.objects)) {
+      checkObject(node, object, specs, resolve, targetKinds, catalog);
+    }
+  } else {
+    const owners = new Map();
+    for (const [i, b] of result.bindings.entries()) {
+      const path = '$.bindings[' + i + ']';
+      checkSource(b.source, path + '.source');
+      checkGrid(b, path, specs, false);
+      checkConstraints(b.constraints, path, specs);
+      if (resolve) checkTargets(b, resolve(b.source, path + '.source'), owners, targetKinds, catalog, path);
     }
   }
   return result;

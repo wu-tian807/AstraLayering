@@ -2,7 +2,9 @@ import { constants, lstat, mkdir, open, readdir, realpath, rename, unlink } from
 import { randomUUID } from 'node:crypto';
 import { dirname, isAbsolute, join, posix, relative, resolve, sep } from 'node:path';
 import { equalJson, resolveGroup, validateSnapshot } from './mutate.js';
-import { DeformerValidationError, animationSource, expressionSource, parameterFile, validateExpression3Document, validateExpressionDocument, validateFormGroup, validateMotion3Document, validateMotionDocument, validateParameters } from './validate.js';
+import { DeformerValidationError, animationSource, expressionSource, validateExpression3Document, validateExpressionDocument, validateFormGroup, validateMotion3Document, validateMotionDocument, validateParameters } from './validate.js';
+
+import { formSources, formTables } from './parameter-catalog.js';
 
 export const STEP_FILES = Object.freeze({
   deformers: 'deformers.json', parameters: 'parameters.json', physics: 'physics.json', vtube: 'vtube.json',
@@ -113,19 +115,20 @@ export async function inheritStepSnapshot(taskRoot, fromStep, snapshot) {
   const { root, step } = await layout(taskRoot, fromStep);
   await inspect(root, step, 'directory');
   const forms = new Map();
-  const bindings = snapshot.parameters.bindings.map(binding => {
-    const source = stepFormSource(relative(root, step), binding.source);
+  const parameters = validateParameters(snapshot.parameters);
+  for (const table of formTables(parameters)) {
+    const source = stepFormSource(relative(root, step), table.source);
     if (step === root && source.startsWith('forms/')) fail('SOURCE', source, 'cannot reference a root-local form from another step');
-    const group = resolveGroup(snapshot.forms, binding.source);
+    const group = resolveGroup(snapshot.forms, table.source);
     if (forms.has(source) && !equalJson(forms.get(source), group)) fail('POLICY', source, 'conflicting aliases of one file');
     forms.set(source, group);
-    return { ...binding, source };
-  });
+    table.source = source;
+  }
   return validateSnapshot({
     ...snapshot,
     ...inheritMotions(relative(root, step), snapshot),
     ...inheritExpressions(relative(root, step), snapshot),
-    parameters: { ...snapshot.parameters, bindings },
+    parameters,
     forms,
   });
 }
@@ -140,7 +143,7 @@ export async function readStepTable(taskRoot, stepDir, key) {
 export async function stepFormFiles(taskRoot, stepDir) {
   const parameters = await readStepTable(taskRoot, stepDir, 'parameters');
   if (parameters === undefined) return [];
-  const sources = validateParameters(parameters).bindings.map(binding => stepFormSource(stepDir, binding.source));
+  const sources = Array.from(formSources(validateParameters(parameters)), source => stepFormSource(stepDir, source));
   return [...new Set(sources)];
 }
 
@@ -232,10 +235,10 @@ export async function loadStepSnapshot(taskRoot, stepDir, layers, { canvas = inf
     read('deformers', allowEmpty), read('parameters', allowEmpty), read('physics', true), read('vtube', true), read('motions', true), read('expressions', true),
   ]);
   const parameters = validateParameters(allowEmpty && !deformers && !paramDoc
-    ? { version: 2, kind: 'parameters', parameters: [], grids: [], blendShapes: [] } : paramDoc);
+    ? { version: 2, kind: 'parameters', parameters: [], objects: {} } : paramDoc);
   const tree = allowEmpty && !deformers ? { version: 3, kind: 'deformer-tree', deformers: [] } : deformers;
   const forms = new Map(), byFile = new Map();
-  const sources = new Set(parameters.bindings.map(b => b.source));
+  const sources = formSources(parameters);
   if (includeLocalForms && await inspect(root, paths.formsDir, 'directory', true)) {
     const entries = await readdir(paths.formsDir);
     const referenced = new Set(Array.from(sources, source => fileKey(formPath(paths, source))));
@@ -302,7 +305,7 @@ export async function saveStepSnapshot(taskRoot, stepDir, snapshot, { beforeWrit
       writes.set(path, doc);
     }
   }
-  for (const { source } of checked.parameters.bindings) {
+  for (const source of formSources(checked.parameters)) {
     if (!equalJson(byFile.get(fileKey(formPath(paths, source))), resolveGroup(checked.forms, source))) {
       fail('REFERENCE', source, 'binding would resolve to a different or missing file on reload');
     }
@@ -346,7 +349,7 @@ export async function saveStepSnapshot(taskRoot, stepDir, snapshot, { beforeWrit
       if (!exists && !writeExpressions && !checked.expressions?.expressions.length) continue;
       if (!checked.expressions && writeExpressions) checked.expressions = { version: 1, kind: 'expressions', expressions: [] };
     }
-    if (checked[key] !== undefined) writes.set(path, key === 'parameters' ? parameterFile(checked.parameters) : checked[key]);
+    if (checked[key] !== undefined) writes.set(path, checked[key]);
     else if (exists) removals.push(path);
   }
   // Complete all permission checks and serialization before creating directories.

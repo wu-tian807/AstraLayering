@@ -1,36 +1,30 @@
 import { insertKeyform, removeKeyform } from '../../deformer/mutate.js';
-import { parameterForDocument, STANDARD_PARAM_IDS } from '../../deformer/parameter-catalog.js';
+import { appendParameters, formTables, objectTables, poseNames, STANDARD_PARAM_IDS } from '../../deformer/parameter-catalog.js';
 import { standardParameter } from '../../deformer/parameter-defaults.ts';
-import { compileBlendShape, compileGrid } from '../../deformer/validate.js';
-import type { BlendShape, KeyformGrid, ParameterBinding, ParameterSpec, StepSnapshot } from '../../deformer/types.js';
+import type { BindingAxis, BlendShape, KeyformGrid, LegacySnapshot, ObjectSnapshot, ParameterBinding, ParameterSpec, StepSnapshot } from '../../deformer/types.js';
 import legacySchema from './schema.v1.json' with { type: 'json' };
 import schema from './schema.json' with { type: 'json' };
-import { editRig, operations, parameterTool, rigTool, type RigToolContext } from '../rig-context.ts';
-import { bindingCosts, bindingParameterIds, bindingTargetIds, summarizeBindings } from '../rig-bindings.ts';
-import { withGroup } from '../rig-form-state.ts';
-import { cornerCoverage, expandAxis, synthesizeCorners, type Expansion, type Synthesis } from '../keyform-edit.ts';
+import { checkFields, editRig, operations, parameterTool, rigTool, type RigToolContext } from '../rig-context.ts';
+import { bindingCosts, bindingParameterIds, objectParameterIds, summarizeBindings, summarizeObject } from '../rig-bindings.ts';
+import { formDraft, groupFor, own } from '../rig-form-state.ts';
+import { cornerCoverage, editKey, expandAxis, synthesizeCorners, type KeyEdit, type Synthesis } from '../keyform-edit.ts';
 
-type Operation =
-  | Expansion | Synthesis
-  | { op: 'create_parameter' | 'set_parameter'; parameter: ParameterSpec }
-  | { op: 'remove_parameter'; id: string }
+type ObjectEdit = { targetIds: string[] } & (
   | { op: 'set_grid'; grid: KeyformGrid }
-  | { op: 'set_blend_shape'; blendShape: BlendShape }
-  | { op: 'set_binding'; binding: ParameterBinding }
-  | { op: 'insert_key' | 'remove_key' | 'move_key'; id: string; parameterId: string; value: number; to?: number }
-  | { op: 'remove_binding'; id: string };
+  | { op: 'set_blend_shape'; blendShape: BlendShape & { parameterId: string } }
+  | { op: 'remove_grid' }
+  | { op: 'remove_blend_shape'; parameterId: string }
+  | { op: 'expand_axis'; axis: BindingAxis }
+  | Synthesis | KeyEdit
+);
+type LegacyEdit = { op: 'set_binding'; binding: ParameterBinding } | { op: 'remove_binding'; id: string } | (KeyEdit & { id: string });
+type Operation = ObjectEdit | LegacyEdit
+  | { op: 'create_parameter' | 'set_parameter'; parameter: ParameterSpec }
+  | { op: 'remove_parameter'; id: string };
 
-// Some providers pass tool arguments through without enforcing additionalProperties.
-// Use the registered operation fields, so a misplaced option never vanishes on save.
-const fieldsByOp = new Map<string, object>();
-for (const { properties } of schema.properties.operations.items.oneOf) {
-  for (const op of properties.op.enum ?? [properties.op.const]) fieldsByOp.set(op, properties);
-}
-
-function checkFields(value: object, fields: object, label: string) {
-  for (const field of Object.keys(value)) {
-    if (!Object.hasOwn(fields, field)) throw Error(label + ' 不接受字段 ' + field);
-  }
+const fieldsByOp = new Map<string, { properties: object; required: string[] }>();
+for (const { properties, required } of schema.properties.operations.items.oneOf) {
+  for (const op of properties.op.enum ?? [properties.op.const]) fieldsByOp.set(op, { properties, required });
 }
 
 function upsertById<T extends { id: string }>(items: readonly T[], next: T): T[] {
@@ -44,23 +38,32 @@ function localGroup(snapshot: StepSnapshot, source: string) {
   return id.includes('/') ? snapshot.forms.get(source) : snapshot.forms.get(id) ?? snapshot.forms.get('forms/' + id + '.json');
 }
 
-// Resolve removed references only after the whole transaction. A later
-// operation can reuse the same geometry under another table or source alias.
-function removeUnused(snapshot: StepSnapshot, candidates: Set<ParameterBinding>): StepSnapshot {
-  if (!candidates.size) return snapshot;
-  for (const previous of candidates) {
-    const id = localId(previous.source);
-    if (id.includes('/')) continue;
-    const existing = localGroup(snapshot, id);
-    if (!existing) continue;
-    const keep = new Set(snapshot.parameters.bindings.filter(b => localId(b.source) === id).flatMap(b => Object.values(b.keyforms)));
-    const poses = { ...existing.poses };
-    for (const name of Object.values(previous.keyforms)) {
-      if (name !== 'rest' && !keep.has(name)) delete poses[name];
-    }
-    snapshot = withGroup(snapshot, id, existing, { ...existing, poses });
+// A named group can be shared by many targets. Remove only the orphaned
+// geometry of a deleted key, after subsequent edits have reused any poses.
+type Removed = { source: string; names: string[]; target?: string };
+function removeUnused(snapshot: StepSnapshot, removed: Removed[]) {
+  if (!removed.length) return;
+  const referenced = new Map<string, Set<string>>();
+  for (const table of formTables(snapshot.parameters)) {
+    const source = localId(table.source);
+    if (!referenced.has(source)) referenced.set(source, new Set());
+    for (const name of poseNames(table)) referenced.get(source)!.add(name);
   }
-  return snapshot;
+  for (const { source, names, target } of removed) {
+    const group = localGroup(snapshot, source);
+    if (!group || localId(source).includes('/')) continue;
+    const keep = new Set<string>();
+    if (snapshot.parameters.version === 2 && target) {
+      for (const table of objectTables(own(snapshot.parameters.objects, target) ?? {})) {
+        if (localId(table.source) === localId(source)) for (const name of poseNames(table)) keep.add(name);
+      }
+    }
+    for (const name of names) {
+      if (name === 'rest' || !Object.hasOwn(group.poses, name)) continue;
+      if (target && !keep.has(name)) delete group.poses[name][target];
+      if (!referenced.get(localId(source))?.has(name) && (!target || !Object.keys(group.poses[name]).length)) delete group.poses[name];
+    }
+  }
 }
 
 function changes(before: StepSnapshot, after: StepSnapshot) {
@@ -82,7 +85,104 @@ function unknownParameter(id: string): never {
   throw Error(`参数 ${id} 未注册，请检查 ID，或先用 create_parameter 创建自定义参数`);
 }
 
-function edit(snapshot: StepSnapshot, operation: Exclude<Operation, Synthesis>): StepSnapshot {
+function ensureParameters({ parameters: doc }: StepSnapshot, ids: Iterable<string>) {
+  for (const id of ids) {
+    if (doc.parameters.some(p => p.id === id)) continue;
+    const spec = standardParameter(id, doc.parameters);
+    if (!spec) unknownParameter(id);
+    doc.parameters = appendParameters(doc, [spec]).parameters;
+  }
+}
+
+function ensurePoses(snapshot: StepSnapshot, table: KeyformGrid | BlendShape) {
+  const source = localId(table.source);
+  if (source.includes('/')) return;
+  const group = groupFor(snapshot, source);
+  if (!localGroup(snapshot, source)) snapshot.forms.set(source, group);
+  const added = poseNames(table).filter(p => p !== 'rest' && !Object.hasOwn(group.poses, p));
+  if (added.length) group.poses = { ...group.poses, ...Object.fromEntries(added.map(name => [name, {}])) };
+}
+
+function editLegacy(snapshot: LegacySnapshot, op: LegacyEdit, removed: Removed[], touched: Set<string>): LegacySnapshot {
+  const doc = snapshot.parameters;
+  const id = op.op === 'set_binding' ? op.binding.id : op.id;
+  const previous = doc.bindings.find(b => b.id === id);
+  if (previous && (op.op === 'set_binding' || op.op === 'remove_binding' || op.op === 'remove_key')) {
+    removed.push({ source: previous.source, names: poseNames(previous) });
+  }
+  touched.add(id);
+  if (op.op === 'set_binding') {
+    ensureParameters(snapshot, bindingParameterIds(op.binding));
+    ensurePoses(snapshot, op.binding);
+    doc.bindings = upsertById(doc.bindings, op.binding);
+  } else if (op.op === 'remove_binding') doc.bindings = doc.bindings.filter(b => b.id !== id);
+  else {
+    const index = previous?.axes.findIndex(a => a.parameterId === op.parameterId) ?? -1;
+    if (!previous || index < 0) throw Error('绑定中找不到指定轴 ' + id + '/' + op.parameterId);
+    if (op.op !== 'move_key' && op.to !== undefined) throw Error('只有 move_key 接受 to');
+    if (op.op === 'insert_key') return insertKeyform(snapshot, id, index, op.value);
+    const axis = previous.axes[index], key = axis.keys.indexOf(op.value);
+    if (key < 0) throw Error('找不到键值 ' + op.value);
+    if (op.op === 'remove_key') return removeKeyform(snapshot, id, index, key);
+    if (op.to === undefined || !Number.isFinite(op.to)) throw Error('move_key 需要目标键值 to');
+    axis.keys[key] = op.to;
+  }
+  return snapshot;
+}
+
+function editObjects(snapshot: ObjectSnapshot, op: ObjectEdit, removed: Removed[], floors?: ReadonlyMap<string, number>) {
+  const ids = op.targetIds, { objects } = snapshot.parameters;
+  if (!Array.isArray(ids) || !ids.length || ids.some(id => typeof id !== 'string' || !id.trim()) ||
+      ids.length !== new Set(ids).size) throw Error('targetIds 需要非空、不重复的对象 ID');
+  function target(id: string) {
+    if (!Object.hasOwn(objects, id)) {
+      Object.defineProperty(objects, id, { value: {}, configurable: true, enumerable: true, writable: true });
+    }
+    return objects[id];
+  }
+  switch (op.op) {
+    case 'set_grid':
+      ensureParameters(snapshot, op.grid.axes.map(a => a.parameterId));
+      ensurePoses(snapshot, op.grid);
+      for (const id of ids) target(id).grid = structuredClone(op.grid);
+      break;
+    case 'set_blend_shape': {
+      const { parameterId, ...shape } = op.blendShape;
+      ensureParameters(snapshot, [parameterId, ...(shape.constraints ?? []).map(c => c.parameterId)]);
+      ensurePoses(snapshot, shape);
+      for (const id of ids) {
+        const object = target(id);
+        object.blendShapes = { ...object.blendShapes, [parameterId]: structuredClone(shape) };
+      }
+      break;
+    }
+    case 'remove_grid':
+    case 'remove_blend_shape':
+      for (const id of ids) {
+        const object = own(objects, id);
+        if (!object) continue;
+        if (op.op === 'remove_grid') delete object.grid;
+        else delete object.blendShapes?.[op.parameterId];
+        if (!Object.keys(object.blendShapes ?? {}).length) delete object.blendShapes;
+        if (!object.grid && !object.blendShapes) delete objects[id];
+      }
+      break;
+    case 'expand_axis':
+      ensureParameters(snapshot, [op.axis.parameterId]);
+      for (const id of ids) expandAxis(snapshot, id, op.axis);
+      break;
+    case 'synthesize_corners':
+      return ids.map(targetId => ({ targetId, slots: synthesizeCorners(snapshot, targetId, op, floors) }));
+    default:
+      for (const id of ids) {
+        const deleted = editKey(snapshot, id, op);
+        if (deleted) removed.push(deleted);
+      }
+  }
+  return [];
+}
+
+function editSpec(snapshot: StepSnapshot, operation: Exclude<Operation, ObjectEdit | LegacyEdit>) {
   const doc = snapshot.parameters;
   switch (operation.op) {
     case 'create_parameter':
@@ -93,17 +193,16 @@ function edit(snapshot: StepSnapshot, operation: Exclude<Operation, Synthesis>):
         if (known) throw Error(`参数 ${id} 已定义，请用 set_parameter 编辑`);
       } else if (!known) unknownParameter(id);
       const existing = doc.parameters.find(p => p.id === id);
-      const spec = parameterForDocument(doc, { ...existing, ...operation.parameter });
-      if (existing && spec.kind !== existing.kind && doc.bindings.some(b => b.axes.some(a => a.parameterId === id))) {
-        throw Error(id + ' 已设键，不能更改参数类型');
-      }
-      return { ...snapshot, parameters: { ...doc, parameters: upsertById(doc.parameters, spec) } };
+      doc.parameters = existing ? upsertById(doc.parameters, { ...existing, ...operation.parameter })
+        : appendParameters(doc, [operation.parameter]).parameters;
+      break;
     }
     case 'remove_parameter': {
       const id = operation.id;
       if (STANDARD_PARAM_IDS.has(id)) throw Error(`内置标准参数 ${id} 不可删除`);
       if (!doc.parameters.some(item => item.id === id)) throw Error(`当前快照中没有参数 ${id}`);
-      const usedInBindings = doc.bindings.some(binding => bindingParameterIds(binding).includes(id));
+      const usedInBindings = doc.version === 1 ? doc.bindings.some(b => bindingParameterIds(b).includes(id))
+        : Object.values(doc.objects).some(object => objectParameterIds(object).has(id));
       if (usedInBindings) throw Error(`参数 ${id} 仍被绑定引用，不能删除`);
       const usedInPhysics = snapshot.physics?.groups.some(group =>
         group.inputs.some(input => input.param === id) || group.outputs.some(output => output.param === id));
@@ -113,122 +212,54 @@ function edit(snapshot: StepSnapshot, operation: Exclude<Operation, Synthesis>):
       const usedInExpressions = [...(snapshot.expressionDocs?.values() ?? [])].some(exp =>
         exp.Parameters.some(param => param.Id === id));
       if (usedInExpressions) throw Error(`参数 ${id} 仍被 expressions 引用，不能删除`);
-      return { ...snapshot, parameters: { ...doc, parameters: doc.parameters.filter(item => item.id !== id) } };
+      doc.parameters = doc.parameters.filter(item => item.id !== id);
+      break;
     }
-    case 'expand_axis': {
-      const id = operation.axis.parameterId;
-      if (!doc.parameters.some(spec => spec.id === id)) {
-        const spec = standardParameter(id, doc.parameters);
-        if (!spec) unknownParameter(id);
-        snapshot = edit(snapshot, { op: 'set_parameter', parameter: spec });
-      }
-      return expandAxis(snapshot, operation);
-    }
-    case 'insert_key':
-    case 'remove_key':
-    case 'move_key': {
-      const { id, parameterId, value, to } = operation;
-      const b = doc.bindings.find(item => item.id === id);
-      const axisIndex = b?.axes.findIndex(a => a.parameterId === parameterId) ?? -1;
-      if (!b || axisIndex < 0) throw Error('绑定中找不到指定轴 ' + id + '/' + parameterId);
-      if (operation.op !== 'move_key' && to !== undefined) throw Error('只有 move_key 接受 to');
-      if (operation.op === 'insert_key') return insertKeyform(snapshot, id, axisIndex, value);
-      const axis = b.axes[axisIndex], index = axis.keys.indexOf(value);
-      if (index < 0) throw Error('找不到键值 ' + value);
-      if (operation.op === 'move_key') {
-        if (to === undefined || !Number.isFinite(to)) throw Error('move_key 需要目标键值 to');
-        const axes = b.axes.with(axisIndex, { ...axis, keys: axis.keys.with(index, to) });
-        return { ...snapshot, parameters: { ...doc, bindings: upsertById(doc.bindings, { ...b, axes }) } };
-      }
-      return removeKeyform(snapshot, id, axisIndex, index);
-    }
-    case 'set_grid':
-    case 'set_blend_shape':
-    case 'set_binding': {
-      if ((doc.version === 1) !== (operation.op === 'set_binding')) {
-        throw Error(operation.op + ' 不属于当前 v' + doc.version + ' 工程');
-      }
-      const binding = operation.op === 'set_grid' ? compileGrid(operation.grid)
-        : operation.op === 'set_blend_shape' ? compileBlendShape(operation.blendShape)
-        : operation.binding;
-      const parameters = [...doc.parameters];
-      for (const { parameterId } of [...binding.axes, ...(binding.constraints ?? [])]) {
-        if (parameters.some(p => p.id === parameterId)) continue;
-        const spec = standardParameter(parameterId, parameters);
-        if (!spec) unknownParameter(parameterId);
-        parameters.push(parameterForDocument(doc, spec));
-      }
-      const bindings = upsertById(doc.bindings, binding);
-      const sourceId = binding.source;
-      const id = localId(sourceId);
-      if (!id.includes('/')) {
-        const existing = localGroup(snapshot, id) ?? { version: 1 as const, kind: 'form-group' as const, id, poses: {} };
-        const poses = { ...existing.poses };
-        for (const poseName of Object.values(binding.keyforms)) {
-          if (poseName !== 'rest' && !Object.hasOwn(poses, poseName)) {
-            Object.defineProperty(poses, poseName, { value: {}, enumerable: true, writable: true, configurable: true });
-          }
-        }
-        snapshot = withGroup(snapshot, sourceId, existing, { ...existing, poses });
-      }
-      return { ...snapshot, parameters: { ...doc, parameters, bindings } };
-    }
-    case 'remove_binding': {
-      const bindings = doc.bindings.filter(item => item.id !== operation.id);
-      return { ...snapshot, parameters: { ...doc, bindings } };
-    }
-    default:
-      throw Error('Unknown parameter operation');
   }
 }
 
 export async function createEditParameterTool(context: RigToolContext) {
   const base = rigTool<{ revision: string; operations: Operation[]; dryRun?: boolean }>('edit_parameter', (args, signal) =>
-    editRig(context, args.revision, signal, rig => {
+    editRig<object>(context, args.revision, signal, rig => {
       const edits = operations(args.operations);
-      if (rig.snapshot.parameters.version === 2) {
-        checkFields(args, schema.properties, 'edit_parameter');
-        for (const op of edits) {
-          const fields = fieldsByOp.get(op.op);
-          if (!fields) throw Error('当前工程不支持操作 ' + op.op);
-          checkFields(op, fields, op.op);
-        }
-      }
-      const synthesized: { id: string; slots: string[] }[] = [];
-      const candidates = new Set<ParameterBinding>();
-      const edited = edits.reduce((current, op) => {
-        // A v2 replacement or unbind never deletes the author's named drafts.
-        if (op.op === 'remove_key' || (current.parameters.version === 1 && (op.op === 'set_binding' || op.op === 'remove_binding'))) {
-          const id = op.op === 'set_binding' ? op.binding.id : op.id;
-          const previous = current.parameters.bindings.find(b => b.id === id);
-          if (previous) candidates.add(previous);
-        }
-        if (op.op !== 'synthesize_corners') return edit(current, op);
-        const { snapshot, updated } = synthesizeCorners(current, op, context.latticeJacobianFloors);
-        synthesized.push({ id: op.id, slots: updated });
-        return snapshot;
-      }, rig.snapshot);
-      const snapshot = removeUnused(edited, candidates);
-      const touchedBindings = new Set<string>();
-      const touchedParams = new Set<string>();
+      let snapshot = formDraft(rig.snapshot);
+      const synthesized: { targetId: string; slots: string[] }[] = [];
+      const removed: Removed[] = [];
+      const touched = new Set<string>(), params = new Set<string>();
+      if (snapshot.parameters.version === 2) checkFields(args, schema.properties, 'edit_parameter');
       for (const operation of edits) {
-        if (operation.op === 'set_grid') touchedBindings.add(operation.grid.id);
-        else if (operation.op === 'set_blend_shape') touchedBindings.add(operation.blendShape.id);
-        else if (operation.op === 'set_binding') touchedBindings.add(operation.binding.id);
-        else if (operation.op === 'expand_axis' || operation.op === 'synthesize_corners') {
-          touchedBindings.add(operation.id);
-          if (operation.op === 'expand_axis' && operation.newId) touchedBindings.add(operation.newId);
-        } else if ('parameterId' in operation) touchedBindings.add(operation.id);
-        else if (operation.op === 'create_parameter' || operation.op === 'set_parameter') touchedParams.add(operation.parameter.id);
+        const doc = snapshot.parameters;
+        if (doc.version === 2) {
+          const fields = fieldsByOp.get(operation.op);
+          if (!fields) throw Error('当前工程不支持操作 ' + operation.op);
+          checkFields(operation, fields.properties, operation.op);
+          for (const key of fields.required) if (!Object.hasOwn(operation, key)) throw Error(operation.op + ' 缺少 ' + key);
+        }
+        if ('parameter' in operation || operation.op === 'remove_parameter') {
+          editSpec(snapshot, operation);
+          if ('parameter' in operation) params.add(operation.parameter.id);
+        } else if ('targetIds' in operation && doc.version === 2) {
+          const results = editObjects({ ...snapshot, parameters: doc }, operation, removed, context.latticeJacobianFloors);
+          for (const targetId of operation.targetIds) touched.add(targetId);
+          for (const result of results) synthesized.push(result);
+        } else if (!('targetIds' in operation) && doc.version === 1) {
+          snapshot = editLegacy({ ...snapshot, parameters: doc }, operation, removed, touched);
+        } else throw Error(operation.op + ' 不属于当前工程');
       }
-      const touched = snapshot.parameters.bindings
-        .filter(binding => touchedBindings.has(binding.id) || bindingParameterIds(binding).some(id => touchedParams.has(id)));
-      const costs = snapshot.parameters.version === 2 && touched.length
-        ? bindingCosts(snapshot, touched.flatMap(b => bindingTargetIds(snapshot, b))) : undefined;
-      return { snapshot, result: { [args.dryRun ? 'planned' : 'applied']: edits.map(operation => operation.op),
-        ...(snapshot.parameters.version === 2 && changes(rig.snapshot, snapshot)),
-        ...(touched.length ? { ...summarizeBindings(touched, snapshot.parameters.version), costs, ...cornerCoverage(snapshot, touched) } : {}),
-        ...(synthesized.length ? { synthesized } : {}) } };
+      removeUnused(snapshot, removed);
+      const doc = snapshot.parameters;
+      const applied = { [args.dryRun ? 'planned' : 'applied']: edits.map(operation => operation.op) };
+      if (doc.version === 1) {
+        const bindings = doc.bindings.filter(b => touched.has(b.id) || bindingParameterIds(b).some(id => params.has(id)));
+        return { snapshot, result: { ...applied, ...(bindings.length && summarizeBindings(bindings)) } };
+      }
+      const objects = Object.entries(doc.objects).filter(([id, object]) => touched.has(id) ||
+        (params.size && [...objectParameterIds(object)].some(p => params.has(p))));
+      for (const [id] of objects) touched.add(id);
+      return { snapshot, result: { ...applied, ...changes(rig.snapshot, snapshot),
+        ...(touched.size && { objects: Object.fromEntries(objects.map(([id, obj]) => [id, summarizeObject(obj)])),
+          costs: bindingCosts(snapshot, touched), ...cornerCoverage(snapshot, touched) }),
+        ...(synthesized.length && { synthesized }) } };
     }, { dryRun: args.dryRun }));
   return parameterTool(context, {
     ...base,

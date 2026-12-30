@@ -1,12 +1,14 @@
 import { readFile } from 'node:fs/promises';
 import { isAbsolute } from 'node:path';
 import * as mutate from '../../deformer/mutate.js';
+import { formTables, poseNames } from '../../deformer/parameter-catalog.js';
 import { cornerCoverage, editKeyform } from '../keyform-edit.ts';
 import { buildRestLattice, resampleGrid, warpPointUV } from '../../deformer/uv-grid.js';
 import type { Bbox, NodePoseForm, RotationPoseForm, StepSnapshot, Vec2 } from '../../deformer/types.js';
 import { fromTaskPath } from '../../task-paths.ts';
-import { editRig, operations, parameterTool, rigTool, stepPath, type RigToolContext } from '../rig-context.ts';
-import { checkLattice, groupFor, latticeTarget, own, pairs, poseAt, putPose, vector, withGroup } from '../rig-form-state.ts';
+import schema from './schema.json' with { type: 'json' };
+import { checkFields, editRig, operations, parameterTool, rigTool, stepPath, type RigToolContext } from '../rig-context.ts';
+import { checkLattice, formDraft, groupFor, latticeTarget, own, pairs, poseAt, putPose, vector, withGroup } from '../rig-form-state.ts';
 
 type Appearance = Pick<NodePoseForm, 'visible' | 'opacity' | 'drawOrder' | 'multiplyColor' | 'screenColor' | 'glueIntensity'>;
 type Space = { space?: 'local' | 'world' };
@@ -49,7 +51,8 @@ type Operation =
   | BrushOp;
 type Args = { revision: string; source: string; pose: string; params?: Record<string, number>; operations: Operation[] };
 type Batch = { revision: string; source: string; poses: Omit<Args, 'revision' | 'source'>[] };
-type ByKey = Omit<Args, 'pose'> & { bindingId: string; params: Record<string, number> };
+type ByKey = Omit<Args, 'pose'> & { params: Record<string, number> };
+type Destination = (state: StepSnapshot, targetId: string) => Args;
 type GridOperation = Extract<Operation, { op: 'set_points' | 'drag' | 'transform' }>;
 
 function index(row: number, col: number, cols: number, rows: number) {
@@ -171,7 +174,7 @@ function brushTargets(op: BrushOp): string[] {
   return [...new Set(list)];
 }
 
-function applyBrush(snapshot: StepSnapshot, args: Args, op: BrushOp, contours: Map<BrushOp, Vec2[]>): StepSnapshot {
+function applyBrush(snapshot: StepSnapshot, destination: Destination, op: BrushOp, contours: Map<BrushOp, Vec2[]>): StepSnapshot {
   const [cx, cy] = vector(op.center, 'center');
   const [dx, dy] = vector(op.delta, 'delta');
   const [rx, ry] = vector(typeof op.radius === 'number' ? [op.radius, op.radius] : op.radius, 'radius');
@@ -180,10 +183,10 @@ function applyBrush(snapshot: StepSnapshot, args: Args, op: BrushOp, contours: M
   if (!Number.isFinite(pinEdge) || pinEdge < 0) throw Error('pinEdge must be finite and nonnegative');
   if (!Number.isFinite(pinInset) || pinInset < 0) throw Error('pinInset must be finite and nonnegative');
   const contour = contours.get(op);
-  const group = groupFor(snapshot, args.source);
   let next = snapshot;
   for (const targetId of brushTargets(op)) {
-    const previous = own(own(group.poses, args.pose), targetId) ?? {};
+    const args = destination(next, targetId);
+    const previous = poseAt(next, args.source, args.pose, targetId) ?? {};
     const { bbox } = latticeTarget(next, targetId);
     const structuralMesh = own(next.deformers.layerOverrides, targetId)?.mesh;
     const cols = op.cols ?? previous.cols ?? structuralMesh?.[0] ?? 2;
@@ -295,8 +298,7 @@ function mirrorPose(snapshot: StepSnapshot, args: Args, op: Extract<Operation, {
   return putPose(snapshot, source, args.pose, targetId, form);
 }
 
-function applyDeformation(snapshot: StepSnapshot, args: Args, op: ApplyDeformationOp, touched: Set<string>) {
-  const { source, pose } = args;
+function applyDeformation(snapshot: StepSnapshot, source: string, destination: Destination, op: ApplyDeformationOp) {
   const { factor = 1 } = op;
   if (!Number.isFinite(factor)) throw Error('Expected a finite deformation factor');
   const forms = own(groupFor(snapshot, source).poses, op.sourcePose);
@@ -308,12 +310,12 @@ function applyDeformation(snapshot: StepSnapshot, args: Args, op: ApplyDeformati
 
   let next = snapshot;
   for (const [id, from] of entries) {
+    const { pose } = destination(next, id);
     const current = poseAt(next, source, pose, id) ?? {};
     const form = from.points
       ? addLatticeDeformation(snapshot, id, current, from, factor)
       : { ...current, rotation: addRotationDeformation(snapshot, id, current.rotation, from.rotation!, factor) };
     next = putPose(next, source, pose, id, form);
-    touched.add(id);
   }
   return next;
 }
@@ -352,14 +354,12 @@ function addRotationDeformation(snapshot: StepSnapshot, id: string, current: Rot
   };
 }
 
-function apply(snapshot: StepSnapshot, args: Args, op: Operation, contours: Map<BrushOp, Vec2[]>, touched: Set<string>): StepSnapshot {
-  if (op.op === 'apply_deformation') return applyDeformation(snapshot, args, op, touched);
-  if (op.op === 'brush') {
-    for (const id of brushTargets(op)) touched.add(id);
-    return applyBrush(snapshot, args, op, contours);
-  }
-  const { source, pose, params } = args, { targetId } = op;
-  touched.add(targetId);
+function apply(snapshot: StepSnapshot, source: string, destination: Destination, op: Operation, contours: Map<BrushOp, Vec2[]>): StepSnapshot {
+  if (op.op === 'apply_deformation') return applyDeformation(snapshot, source, destination, op);
+  if (op.op === 'brush') return applyBrush(snapshot, destination, op, contours);
+  const { targetId } = op;
+  const args = destination(snapshot, targetId);
+  const { pose, params } = args;
   const group = groupFor(snapshot, source);
   const previous = own(own(group.poses, pose), targetId) ?? {};
   switch (op.op) {
@@ -407,8 +407,8 @@ function apply(snapshot: StepSnapshot, args: Args, op: Operation, contours: Map<
     case 'remove_pose': {
       if (!own(own(group.poses, pose), targetId)) throw Error('No node form to remove: ' + targetId);
       const removed = mutate.removeNodePose(group, pose, targetId);
-      const referenced = snapshot.parameters.bindings.some(b =>
-        mutate.resolveGroup(snapshot.forms, b.source) === group && Object.values(b.keyforms).includes(pose));
+      const referenced = Array.from(formTables(snapshot.parameters)).some(table =>
+        mutate.resolveGroup(snapshot.forms, table.source) === group && poseNames(table).includes(pose));
       if (referenced && !own(removed.poses, pose)) removed.poses = { ...removed.poses, [pose]: {} };
       return withGroup(snapshot, source, group, removed);
     }
@@ -418,54 +418,54 @@ function apply(snapshot: StepSnapshot, args: Args, op: Operation, contours: Map<
 
 export function createEditFormTool(context: RigToolContext) {
   const tool = rigTool<Args | Batch | ByKey>('edit_form', async (args, signal) => {
-    if ('bindingId' in args && ('pose' in args || 'poses' in args || !args.params)) {
-      throw Error('Choose bindingId and exact params, or use named poses');
-    }
+    checkFields(args, schema.properties, 'edit_form');
+    const byKey = !('poses' in args) && !('pose' in args);
+    if (byKey && !args.params) throw Error('Choose named poses or exact params');
     if ('poses' in args && ('pose' in args || 'operations' in args || 'params' in args)) {
       throw Error('Use either one pose or the poses batch');
     }
     const requested = 'poses' in args ? operations(args.poses).map(pose => ({ ...pose, source: args.source, revision: args.revision })) : [args];
-    if (requested.length > 16 || new Set(requested.map(item => 'pose' in item ? item.pose : item.bindingId)).size !== requested.length) {
+    if (requested.length > 16 || new Set(requested.map(item => 'pose' in item ? item.pose : null)).size !== requested.length) {
       throw Error('A batch accepts up to 16 distinct poses');
     }
     const contours = new Map<BrushOp, Vec2[]>();
     for (const item of requested) {
-      if (!('bindingId' in item) && (typeof item.pose !== 'string' || !item.pose || item.pose === 'rest')) throw Error('Choose a named pose other than rest');
+      if (!byKey && (!('pose' in item) || typeof item.pose !== 'string' || !item.pose || item.pose === 'rest')) throw Error('Choose a named pose other than rest');
       for (const op of operations(item.operations)) {
         if (op.op === 'brush' && op.pinContour) contours.set(op, await loadContourPolygon(context, op.pinContour));
       }
     }
     return editRig(context, args.revision, signal, rig => {
-      let snapshot = rig.snapshot;
+      let snapshot = byKey ? formDraft(rig.snapshot) : rig.snapshot;
+      const keys = new Map<string, ReturnType<typeof editKeyform>>();
       const results = requested.map(request => {
-        let item: Args;
-        let keyform;
-        if ('bindingId' in request) {
-          const key = editKeyform(snapshot, request.bindingId, request.source, request.params);
-          snapshot = key.snapshot;
-          keyform = { id: request.bindingId, slot: key.slot, previousPose: key.previousPose };
-          item = { ...request, pose: key.pose };
-        } else item = request;
-        const touched = new Set<string>();
-        snapshot = item.operations.reduce((state, op) => apply(state, item, op, contours, touched), snapshot);
-        const nodes = Array.from(touched, targetId => {
-          const form = poseAt(snapshot, item.source, item.pose, targetId);
+        const touched = new Map<string, string>();
+        const destination: Destination = (state, target) => {
+          if (!('pose' in request) && !keys.has(target)) keys.set(target, editKeyform(state, target, args.source, request.params));
+          const pose = 'pose' in request ? request.pose : keys.get(target)!.pose;
+          touched.set(target, pose);
+          return { ...request, pose };
+        };
+        for (const op of request.operations) snapshot = apply(snapshot, args.source, destination, op, contours);
+        const nodes = Array.from(touched, ([targetId, pose]) => {
+          const form = poseAt(snapshot, args.source, pose, targetId);
           if (form) checkLattice(snapshot, targetId, form, context.latticeJacobianFloors?.get(targetId));
+          const node = { targetId, ...(byKey && keys.get(targetId)) };
           if (form?.points) {
             const { points, ...properties } = form;
-            return { targetId, form: properties, pointCount: (form.cols! + 1) * (form.rows! + 1) };
+            return { ...node, form: properties, pointCount: (form.cols! + 1) * (form.rows! + 1) };
           }
-          return { targetId, form: form ?? null };
+          return { ...node, form: form ?? null };
         });
-        return { pose: item.pose, keyform, nodes };
+        return { ...('pose' in request && { pose: request.pose }), nodes };
       });
-      const coverage = 'bindingId' in args
-        ? cornerCoverage(snapshot, snapshot.parameters.bindings.filter(b => b.id === args.bindingId)) : {};
-      return { snapshot, result: { source: args.source, ...coverage, ...('poses' in args ? { poses: results } : results[0]) } };
+      return { snapshot, result: { source: args.source, ...cornerCoverage(snapshot, keys.keys()),
+        ...('poses' in args ? { poses: results } : results[0]) } };
     });
   });
   return parameterTool(context, tool, { schema: schema => {
-    const { bindingId, ...properties } = schema.properties as Record<string, unknown>;
+    const properties = structuredClone(schema.properties) as Record<string, unknown>;
+    properties.params = { type: 'object', additionalProperties: { type: 'number' } };
     return { ...schema, properties, oneOf: [
       { required: ['pose', 'operations'], not: { required: ['poses'] } },
       { required: ['poses'], not: { anyOf: ['pose', 'operations', 'params'].map(key => ({ required: [key] })) } },
