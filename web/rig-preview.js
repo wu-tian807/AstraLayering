@@ -215,7 +215,7 @@ export class RigPreview {
       }));
       if (epoch !== this.epoch) return;
 
-      this.snapshot = { canvas: data.canvas, layers: data.layers, deformers, parameters, forms };
+      this.snapshot = { canvas: data.canvas, layers: data.layers, deformers, parameters, forms, vtube: data.vtube };
       if (this.headVisibility) {
         const rows = data.layers.map(layer => ({
           id: layer.uuid,
@@ -283,8 +283,8 @@ export class RigPreview {
     this.evaluator = createPaintEvaluator(snapshot);
     this.projections = createShadowVisibility(this.renderLayers, this.shadows);
     this.selectedLayers = map ? new Set(this.renderLayers.filter(layer => layer.effectiveVisible).map(layer => layer.uuid)) : undefined;
-    const mode = map ? 'head' : this.sectionPrefix === 'facial-rig' ? 'half' : 'full';
-    this.framing = previewFraming(snapshot, this.evaluator, this.projections, mode, { selected: this.selectedLayers });
+    this.frameMode = map ? 'head' : this.sectionPrefix === 'facial-rig' ? 'half' : 'full';
+    this.framing = previewFraming(snapshot, this.evaluator, this.projections, { selected: this.selectedLayers });
   }
 
   configureInputs(keepPose = false) {
@@ -421,7 +421,7 @@ export class RigPreview {
       physicsRuntime: this.physicsRuntime ?? undefined,
       readonlyBuffers: true,
     });
-    const frameRect = this.framing.fit(w, h);
+    const frameRect = this.framing.fit(w, h, { framing: this.frameMode });
     const painted = applyMotionAppearance(frame, this.renderLayers, this.motionPlayer?.appearance());
     this.renderer.renderFrame(this.projections.apply(painted, { selected: this.selectedLayers }), frameRect, this.renderLayers, overrides);
     // A physics document can be present on all three cards. Let secondary

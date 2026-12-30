@@ -139,13 +139,12 @@
       "maxItems": 16
     },
     "crop": {
-      "description": "默认 full 完整展示模型。同组姿势或整段运动共用固定取景。局部可用原画像素边界 [左, 上, 右, 下]。",
+      "description": "与工作台共用固定镜头。默认 full。也可直接给原画像素边界 [左, 上, 右, 下]，此时不另设 zoom 和 center。",
       "anyOf": [
         {
-          "description": "head 看头部，half 看上半身，full 展示包含画布外动作的全身。",
+          "description": "full 全身，half 半身。",
           "type": "string",
           "enum": [
-            "head",
             "half",
             "full"
           ]
@@ -159,6 +158,19 @@
           "maxItems": 4
         }
       ]
+    },
+    "zoom": {
+      "description": "相对全身或半身的缩放倍数。默认 1，2 表示放大两倍。",
+      "type": "number",
+      "minimum": 0.25,
+      "maximum": 40
+    },
+    "center": {
+      "description": "全身或半身镜头的中心 [x, y]，单位为原画像素，原点在左上。省略时沿用预设中心。",
+      "type": "array",
+      "items": { "type": "number" },
+      "minItems": 2,
+      "maxItems": 2
     },
     "size": {
       "description": "单格输出像素分辨率：最长边整数或 [宽, 高]（默认 640，单边最大 2048）。",

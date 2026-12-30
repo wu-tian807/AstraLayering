@@ -14,6 +14,7 @@ import { createCoreLocator, readMoc } from '../moc3.ts';
 import { isStudioPath, studioProject } from '../studio-project.ts';
 import { initialAngleSnapshot } from '../../.agents/skills/live2d-maker/nine-axis/tests/head-fixture.ts';
 import { createViewRigTool } from '../../.agents/skills/live2d-maker/shared/tools/view_rig/index.ts';
+import { closePreviewBrowser } from '../../.agents/skills/live2d-maker/shared/tools/rig-preview.ts';
 import { buildParameterCatalog } from '../../.agents/skills/live2d-maker/shared/deformer/parameter-catalog.js';
 import { fixtureTracking } from '../../.agents/skills/live2d-maker/shared/tests/tracking-fixture.ts';
 import { readCubismSources } from '../../.agents/skills/live2d-maker/cubism-export/sources.ts';
@@ -944,7 +945,9 @@ test('Web Studio loads unified Cubism v3 rig, shows step/linear chips, physics3,
 test('Studio and view_rig paint the same mapped pose through a translucent KRA group', async t => {
   const page = await openPage(t);
   if (!page) return;
+  t.after(closePreviewBrowser);
   const f = await createCubismFixture(t, { withVTube: true, withPhysics: true, groupOpacity: 128 });
+  f.snapshot.vtube!.ModelPositionMovement = { Use: true, X: 2, Y: 0, Z: -2, SmoothingX: 0, SmoothingY: 0, SmoothingZ: 0 };
   const settings = f.snapshot.vtube!.ParameterSettings;
   settings.push(
     { ...settings[0], Name: 'Blush', OutputLive2D: 'ParamBlush', OutputRangeLower: 0, OutputRangeUpper: .5 },
@@ -955,6 +958,8 @@ test('Studio and view_rig paint the same mapped pose through a translucent KRA g
   await page.goto(`${url}/studio?folder=${encodeURIComponent(f.project)}&workspace=rig`);
   await page.click('#rig-signals > summary');
   await page.locator('#rig-signal-FaceAngleX').press('End');
+  await page.locator('#rig-signal-FacePositionX').press('End');
+  await page.locator('#rig-signal-FacePositionZ').press('Home');
   await page.waitForFunction(() => {
     const { presentation, rig } = (window as any).studioDiagnostics();
     return presentation === 'rig' && rig.params.ParamAngleX === 30
@@ -968,17 +973,22 @@ test('Studio and view_rig paint the same mapped pose through a translucent KRA g
     const i = 4 * (Math.floor(info.height / 2) * info.width + Math.floor(info.width / 2));
     return { center: [...data.subarray(i, i + 4)], bounds: computeAlphaBounds(data, info.width, info.height) };
   }
-  for (const crop of ['full', 'half']) {
-    if (crop === 'half') await page.locator('[data-framing="half"]').click();
+  for (const [crop, zoom] of [['full', 1], ['half', 1], ['half', 2], ['full', 1]] as const) {
+    if (zoom === 1) await page.locator(`[data-framing="${crop}"]`).click();
+    else {
+      await page.locator('#stage').hover();
+      await page.mouse.wheel(0, -Math.log(zoom) * 1000);
+    }
     await page.waitForFunction(mode => {
       const camera = (window as any).studioDiagnostics().camera;
       return camera.mode === mode && !camera.moving;
-    }, crop, { timeout: 10_000 });
+    }, zoom === 1 ? crop : 'free', { timeout: 10_000 });
     const { urlData, size } = await page.locator('#stage').evaluate(el => {
       const canvas = el as HTMLCanvasElement;
       return { urlData: canvas.toDataURL(), size: [canvas.width, canvas.height] };
     });
-    const result = await view.execute({ frames: [{ signals: { FaceAngleX: 30 } }], crop, size }, t.signal);
+    const signals = { FaceAngleX: 30, FacePositionX: 10, FacePositionZ: -10 };
+    const result = await view.execute({ frames: [{ signals }], crop, zoom, size }, t.signal);
     const item = result.contentItems[0];
     assert.equal(item.type, 'inputText');
     const studio = await measure(Buffer.from(urlData.split(',')[1], 'base64'));
@@ -987,7 +997,7 @@ test('Studio and view_rig paint the same mapped pose through a translucent KRA g
     assert.ok(studio.center.every((v, i) => Math.abs(v - preview.center[i]) <= 2), crop);
     for (const side of ['x', 'y', 'width', 'height']) {
       assert.ok(Math.abs(studio.bounds[side] - preview.bounds[side]) <= 1,
-        JSON.stringify({ crop, side, studio, preview }));
+        JSON.stringify({ crop, zoom, side, studio, preview }));
     }
   }
 });

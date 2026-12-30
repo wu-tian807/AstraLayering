@@ -651,23 +651,26 @@ test('view_rig fits visible paint and host movement around a fixed center and ke
   assert.deepEqual(paintBounds(frame, snapshot), [24, 24, 104, 116]);
   const evaluator = createPaintEvaluator(snapshot);
   const shadows = createShadowVisibility(snapshot.layers, null);
-  const half = previewFraming(snapshot, evaluator, shadows, 'half');
-  const upper = half.fit(128, 64), narrow = half.fit(64, 128);
+  const plan = previewFraming(snapshot, evaluator, shadows);
+  const upper = plan.fit(128, 64, { framing: 'half' }), narrow = plan.fit(64, 128, { framing: 'half' });
   assert.ok(upper.y0 < 24 && upper.y0 + upper.height < 116, 'half keeps the top and crops below the waist');
   assert.ok(Math.abs(upper.y0 + upper.height - narrow.y0 - narrow.height) < 1e-6);
-  const plan = previewFraming(snapshot, evaluator, shadows);
-  const host = { x: 0.5, y: -0.5, scale: 1.5 };
-  plan.include(frame);
-  plan.include(frame, host);
-  const shot = plan.fit(240, 120);
+  const vtube = { ParameterSettings: [], ModelPositionMovement: {
+    Use: true, X: 5, Y: -5, Z: -10, SmoothingX: 0, SmoothingY: 0, SmoothingZ: 0,
+  } };
+  const host = createPositionMovementMapper(vtube).map({ FacePositionX: 10, FacePositionY: 10, FacePositionZ: -10 });
+  const shot = plan.fit(240, 120, { vtube });
   assert.equal(shot.width, 2 * shot.height);
   assert.equal(shot.x0 + shot.width / 2, 64);
   assert.equal(shot.y0 + shot.height / 2, 64);
   const view = applyPositionMovementRect(shot, host, snapshot.canvas);
   assert.ok(view.x0 < 24 && view.x0 + view.width > 104 && view.y0 < 24 && view.y0 + view.height > 116);
   assert.ok(Math.abs((116 - view.y0) / view.height * 120 - 119) < 1e-6, 'host zoom is included exactly once');
-  plan.include({ ...frame, modelOpacity: 0 }, { ...host, scale: 4 });
-  assert.deepEqual(plan.fit(240, 120), shot);
+  const zoom = plan.fit(240, 120, { vtube, zoom: 2, center: [11, 30] });
+  assert.equal(zoom.width, shot.width / 2);
+  assert.equal(zoom.x0 + zoom.width / 2, 11);
+  assert.equal(zoom.y0 + zoom.height / 2, 30);
+  assert.deepEqual(plan.fit(240, 120, { vtube }), shot);
   snapshot.layers.find(layer => layer.uuid === 'face')!.visible = false;
   assert.deepEqual(paintBounds(frame, snapshot), boxes.body, 'a hidden ancestor excludes its children');
 });
@@ -688,7 +691,8 @@ test('view_rig and live framing cover a lean with the face still pointing forwar
   const plan = previewFraming(base, evaluator, createShadowVisibility(base.layers, null));
   const live = plan.fit(128, 128);
   assert.ok(live.x0 + live.width > 174);
-  plan.include(evaluator.evaluate({ ParamBodyAngleX: 10, ParamAngleZ: 10 }));
+  const lean = evaluator.evaluate({ ParamBodyAngleX: 10, ParamAngleZ: 10 });
+  assert.ok(paintBounds(lean, base)![2] < live.x0 + live.width);
   assert.deepEqual(plan.fit(128, 128), live);
 });
 
@@ -710,11 +714,20 @@ test('view_rig keeps both sides of a roll in a single fixed shot, including betw
   // The green square rotates entirely outside [0,128]. The red square stays
   // still and must keep the same screen position throughout the take.
   const sheet = await call(view, { frames: poses, size: 128 });
-  assert.ok((await alphaAt(sheet.savedPath, 10, 24 + 78))[1] > 180);
-  assert.ok((await alphaAt(sheet.savedPath, 128 + 118, 24 + 118))[1] > 180);
+  const single = await call(view, { frames: [poses[0]], crop: 'full', size: 128 });
+  const cell = await sharp(sheet.savedPath).extract({ left: 0, top: 24, width: 128, height: 128 }).removeAlpha().raw().toBuffer();
+  const separate = await sharp(single.savedPath).flatten({ background: '#20242b' }).raw().toBuffer();
+  assert.ok(separate.equals(cell));
+  assert.ok((await alphaAt(sheet.savedPath, 20, 24 + 76))[1] > 180);
+  assert.ok((await alphaAt(sheet.savedPath, 128 + 108, 24 + 108))[1] > 180);
   for (const x of [0, 128]) assert.ok((await alphaAt(sheet.savedPath, x + 50, 24 + 50))[0] > 200);
   const local = await call(view, { frames: [poses[0]], crop: [0, 0, 128, 128], only: ['right'], size: 128 });
   assert.equal((await sharp(local.savedPath).stats()).channels[3].max, 0);
+  const enlarged = await call(view, { frames: [poses[0]], crop: 'half', zoom: 3, center: [-12, 84], size: 128 });
+  assert.ok((await alphaAt(enlarged.savedPath, 64, 32))[1] > 180);
+  for (const input of [{ crop: 'head' }, { zoom: 0 }, { center: [1] }, { crop: [0, 0, 64, 64], zoom: 2 }]) {
+    await assert.rejects(view.execute({ frames: poses, ...input }, signal));
+  }
   const motion = await call(view, { crop: 'full', size: 128, frames: [
     { time: 0, params: { ParamAngleZ: 0 } }, { time: 2 / fps, params: { ParamAngleZ: 30 } },
   ] });
@@ -722,9 +735,16 @@ test('view_rig keeps both sides of a roll in a single fixed shot, including betw
   const attachment = page.contentItems[1];
   assert.equal(attachment.type, 'inputImage');
   const video = Buffer.from(attachment.imageUrl.split(',')[1], 'base64');
-  assert.ok((await alphaAt(video, 128 + 10, 24 + 78))[1] > 180);
+  assert.ok((await alphaAt(video, 128 + 20, 24 + 76))[1] > 180);
   for (const x of [0, 128]) assert.ok((await alphaAt(video, x + 50, 24 + 50))[0] > 200);
   assert.deepEqual((await readSnapshot(context)).deformers, base.deformers);
+
+  // Both endpoints coincide, but the interpolated mesh swings well below the canvas.
+  base.forms.get('roll')!.poses.left.neck.rotation!.angle = 360;
+  const evaluator = createPaintEvaluator(base);
+  const shot = previewFraming(base, evaluator, createShadowVisibility(base.layers, null)).fit(240, 120);
+  const halfway = paintBounds(evaluator.evaluate({ ParamAngleZ: 7.5 }), base)!;
+  assert.ok(halfway[3] > 190 && halfway[3] < shot.y0 + shot.height);
 });
 
 test('view_rig composites KRA group opacity and inherited alpha once, as in Studio', async t => {

@@ -1,6 +1,5 @@
-import { activeParameterRange, buildParameterCatalog, POSE_AXES } from './parameter-catalog.js';
 import { paintStack } from './paint.js';
-import { applyPositionMovementRect } from './vtube.js';
+import { createPositionMovementMapper } from './vtube.js';
 
 // Use the same painted layers as RigRenderer. Mask-only meshes, disabled
 // parts and invisible ancestors must not pull the camera away from the model.
@@ -27,112 +26,113 @@ export function paintBounds(frame, snapshot) {
   return right > left && bottom > top ? [left, top, right, bottom] : null;
 }
 
-export function artworkHalfBodyRect(source, { rig, guides, headroom = 0.30 } = {}) {
-  const art = source.contentBounds;
-  const artBottom = art.y + art.height;
-  const center = rig?.pelvis?.[0] ?? guides?.axis ?? art.x + art.width / 2;
-  let bottom;
-  if (rig?.pelvis && rig?.neckBase) {
-    const torso = Math.max(40, rig.pelvis[1] - rig.neckBase[1]);
-    bottom = Math.min(artBottom, rig.pelvis[1] + torso * 0.25);
-  } else if (rig?.pelvis) {
-    bottom = Math.min(artBottom, rig.pelvis[1]);
-  } else if (guides?.waistY) {
-    bottom = Math.min(artBottom, guides.waistY + Math.max(20, (guides.waistY - art.y) * 0.16));
-  } else {
-    // Include the entire head before estimating how much torso to show.
-    // Measuring from the top of a large head can put the waist above the chin.
-    const neck = Math.max(art.y, Math.min(artBottom, rig?.neckBase?.[1] ?? art.y));
-    const isBustPortrait = art.height / Math.max(1, art.width) < 1.55;
-    bottom = neck + (artBottom - neck) * (isBustPortrait ? 0.85 : 0.45);
-  }
-  const span = Math.max(1, bottom - art.y);
-  // Reserve generous headroom above the top of the head/accessories while
-  // anchoring the waist cleanly to the bottom edge of the viewport.
-  const top = art.y - span * headroom;
+export function artworkHalfBodyRect({ contentBounds: art }, neckY = art.y) {
+  // Estimate the waist below the neck, so a large head stays in the shot.
+  const foot = art.y + art.height;
+  const neck = Math.max(art.y, Math.min(foot, neckY));
+  const bust = art.height / Math.max(1, art.width) < 1.55;
+  const waist = neck + (foot - neck) * (bust ? 0.85 : 0.45);
+  const span = Math.max(1, waist - art.y);
   const width = Math.min(art.width, span * 0.62);
-  return { x: center - width / 2, y: top, width, height: bottom - top, anchorBottom: true, margin: 1 };
+  return { x: art.x + (art.width - width) / 2, y: art.y - span * 0.30,
+    width, height: span * 1.30, anchorBottom: true, margin: 1 };
 }
 
-// Probe the same authored travel in Studio, the workflow and view_rig.
-// Body turn and lean can be enabled separately or together. The samples
-// read the geometry directly and never advance the live physics solver.
-function framingPoses(parameters) {
-  const { byId } = buildParameterCatalog({ parameters });
-  const { head, body, position } = POSE_AXES;
-  function ends(...axes) {
-    const spans = axes.map(({ id }) => byId.get(id)).filter(e => e?.bindings.length)
-      .map(activeParameterRange).filter(s => s.min < s.max);
-    return spans.length ? ['min', 'max'].map(key => Object.fromEntries(spans.map(s => [s.id, s[key]]))) : [];
-  }
-  const poses = new Map();
-  function add(xs, ys = []) {
-    for (const x of [{}, ...xs]) for (const y of [{}, ...ys]) {
-      const pose = { ...x, ...y };
-      poses.set(JSON.stringify(pose), pose);
+// Pack compatible keyforms into one evaluation, including intermediate keys
+// and joint poses that would be missed by just moving each axis to its ends.
+function* framingPoses({ bindings, parameters }) {
+  const poses = [];
+  for (const { axes, keyforms, constraints = [] } of bindings) {
+    const gates = constraints.map(c => [c.parameterId, c.keys[c.weights.indexOf(Math.max(...c.weights))]]);
+    function add(values) {
+      const pose = Object.fromEntries([...gates, ...values]);
+      const ids = Object.keys(pose);
+      const row = poses.find(p => ids.every(id => !Object.hasOwn(p, id) || p[id] === pose[id]));
+      if (row) Object.assign(row, pose);
+      else poses.push(pose);
+    }
+    for (const [tuple, name] of Object.entries(keyforms)) {
+      if (name === 'rest') continue;
+      const indices = tuple.split(',');
+      add(axes.map(({ parameterId, keys }, i) => [parameterId, keys[indices[i]]]));
+    }
+    // An interpolated roll can sweep past both of its endpoints.
+    const [{ parameterId, keys, interpolation }] = axes;
+    if (axes.length === 1 && interpolation !== 'step') {
+      for (let i = 1; i < keys.length; i++) for (const t of [0.25, 0.5, 0.75]) {
+        add([[parameterId, keys[i - 1] * (1 - t) + keys[i] * t]]);
+      }
     }
   }
-  // A forward-facing head can extend farther than one turned with the body.
-  const lean = ends(body.X, body.Z, head.Z);
-  const pitch = ends(head.Y, body.Y);
-  add([...ends(head.X), ...ends(head.X, body.X, position.PosX)], pitch);
-  add([...ends(body.X), ...ends(body.Z), ...ends(body.X, body.Z), ...lean], ends(body.Y));
-  add([...ends(body.Z, head.Z), ...lean, ...ends(head.X, body.X, body.Z, head.Z)], pitch);
-  poses.delete('{}');
-  return poses.values();
+  yield* poses;
+  // Every pair of controls gets all four combinations of endpoints. Each
+  // pair differs in at least one index bit. The last bit puts all on one side.
+  if (!poses.length || parameters.length < 2) return;
+  for (let bit = 1; bit < parameters.length * 2; bit *= 2) {
+    for (const high of [false, true]) {
+      yield Object.fromEntries(parameters.map(({ id, min, max }, i) => [id, Boolean(i & bit) === high ? max : min]));
+    }
+  }
 }
 
-export function previewFraming(snapshot, evaluator, projections, mode = 'full', visibility) {
+// Measure once per rig, independently of the clip and the live physics clock.
+export function previewFraming(snapshot, evaluator, projections, visibility) {
   const [width, height] = snapshot.canvas;
   const measure = params => paintBounds(projections.apply(evaluator.evaluate(params, {
     applyPhysics: false, readonlyBuffers: true,
   }), visibility), snapshot);
   const rest = measure({}) ?? [0, 0, width, height];
-  const [x, y, right, bottom] = rest;
-  let base = { x: 0, y: 0, width, height };
-  if (mode === 'half') {
-    const neckBase = snapshot.deformers.deformers.find(d => d.id === 'HeadRoll' && d.kind === 'rotation')?.pivot;
-    const contentBounds = { x, y, width: right - x, height: bottom - y };
-    base = artworkHalfBodyRect({ contentBounds }, { rig: { neckBase } });
+  let [left, top, right, bottom] = rest;
+  for (const params of framingPoses(snapshot.parameters)) {
+    const box = measure(params);
+    if (!box) continue;
+    left = Math.min(left, box[0]); top = Math.min(top, box[1]);
+    right = Math.max(right, box[2]); bottom = Math.max(bottom, box[3]);
   }
-  const cx = base.x + base.width / 2, cy = base.y + base.height / 2;
-  const rect = { x0: base.x, y0: base.y, width: base.width, height: base.height };
-  let left = x, top = y, end = right, foot = bottom;
-  function include(bounds, host) {
-    if (!bounds) return;
-    let [l, t, r, b] = bounds;
-    if (host) {
-      const view = applyPositionMovementRect(rect, host, snapshot.canvas);
-      const scale = base.width / view.width;
-      l = base.x + (l - view.x0) * scale;
-      r = base.x + (r - view.x0) * scale;
-      t = base.y + (t - view.y0) * scale;
-      b = base.y + (b - view.y0) * scale;
-    }
-    left = Math.min(left, l);
-    top = Math.min(top, t);
-    end = Math.max(end, r);
-    foot = Math.max(foot, b);
-  }
-  for (const params of framingPoses(snapshot.parameters)) include(measure(params));
+  const [x, y, r, b] = rest;
+  const neckBase = snapshot.deformers.deformers.find(d => d.id === 'HeadRoll' && d.kind === 'rotation')?.pivot;
+  const half = artworkHalfBodyRect({ contentBounds: { x, y, width: r - x, height: b - y } }, neckBase?.[1]);
+  // Leave space for curved paths and combinations between sampled poses.
+  // Bound the extra margin so long accessories don't dwarf the character.
+  const travel = Math.max(x - left, y - top, right - r, bottom - b);
+  const pad = Math.min(travel / 2, Math.max(width, height) / 10);
+  const xSpan = Math.max(width / 2 - left, right - width / 2) + pad;
+  const ySpan = Math.max(height / 2 - top, bottom - height / 2) + pad;
+  const defaultHost = movementRange(snapshot.vtube);
   return {
-    include(frame, host) { include(paintBounds(frame, snapshot), host); },
-    fit(w, h) {
-      // Preserve the actual movement around a fixed center. Only an isolated
-      // head is centered on the union of its visible poses.
-      if (mode === 'head') {
-        const scale = 1.2 * Math.max((end - left) / w, (foot - top) / h);
-        return { x0: (left + end - w * scale) / 2, y0: (top + foot - h * scale) / 2,
-          width: w * scale, height: h * scale };
+    fit(w, h, { framing = 'full', zoom = 1, center, vtube } = {}) {
+      let cx = width / 2, cy = height / 2, scale;
+      if (framing === 'head') {
+        // Workflow cards with only the selected head layers visible.
+        cx = (left + right) / 2;
+        cy = (top + bottom) / 2;
+        scale = 1.2 * Math.max((right - left) / w, (bottom - top) / h);
+      } else if (framing === 'half') {
+        // Anchor the waist. The reach of the arms or tail shouldn't shrink a bust shot.
+        const waist = half.y + half.height;
+        scale = Math.max(half.width / w, half.height / h, (waist - top) / Math.max(1, h - 1));
+        cx = half.x + half.width / 2;
+        cy = waist - h * scale / 2;
+      } else {
+        const host = vtube === undefined ? defaultHost : movementRange(vtube);
+        scale = Math.max(width / w, height / h,
+          2 * (xSpan + Math.abs(host.x) * width) * host.scale / Math.max(1, w - 2),
+          2 * (ySpan + Math.abs(host.y) * height) * host.scale / Math.max(1, h - 2));
       }
-      // Keep the waist at the bottom even when the viewport is narrow.
-      const waist = base.y + base.height;
-      const vertical = base.anchorBottom ? (waist - top) / Math.max(1, h - 1)
-        : 2 * Math.max(cy - top, foot - cy) / Math.max(1, h - 2);
-      const scale = Math.max(base.width / w, base.height / h, vertical,
-        2 * Math.max(cx - left, end - cx) / Math.max(1, w - 2));
-      const y0 = base.anchorBottom ? waist - h * scale : cy - h * scale / 2;
-      return { x0: cx - w * scale / 2, y0, width: w * scale, height: h * scale };
+      const [u, v] = center ?? [cx, cy];
+      const dx = w * scale / zoom, dy = h * scale / zoom;
+      return { x0: u - dx / 2, y0: v - dy / 2, width: dx, height: dy };
     },
   };
+}
+
+function movementRange(vtube) {
+  const movement = createPositionMovementMapper(vtube);
+  const limits = { FacePositionX: 10, FacePositionY: 10, FacePositionZ: 10 };
+  for (const row of vtube?.ParameterSettings ?? []) {
+    if (Object.hasOwn(limits, row.Input)) limits[row.Input] = Math.max(limits[row.Input],
+      Math.abs(row.InputRangeLower), Math.abs(row.InputRangeUpper));
+  }
+  if (movement.config.Z < 0) limits.FacePositionZ *= -1;
+  return movement.map(limits);
 }

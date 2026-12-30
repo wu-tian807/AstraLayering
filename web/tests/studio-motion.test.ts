@@ -13,7 +13,7 @@ test('workflow half-body framing uses the Studio waist and headroom', async () =
   assert.equal(rect.y, -35);
   assert.equal(rect.x + rect.width / 2, 250);
   assert.equal(rect.y + rect.height, 550);
-  const largeHead = artworkHalfBodyRect(source, { rig: { neckBase: [250, 610] } });
+  const largeHead = artworkHalfBodyRect(source, 610);
   assert.ok(largeHead.y + largeHead.height > 610 && largeHead.y + largeHead.height < 1100);
 });
 

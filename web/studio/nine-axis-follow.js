@@ -1,8 +1,28 @@
 import { headPointerPosition, headRollInputBlocked } from '../head-motion.js';
-export { activeParameterRange } from '../parameter-catalog.js';
-import { activeParameterRange, clampParameter, POSE_AXES } from '../parameter-catalog.js';
+import { clampParameter, POSE_AXES } from '../parameter-catalog.js';
 
 export const DEFAULT_MOUSE_SMOOTHING = 15;
+
+// Primary bindings with outOfRange: 'disable' hide their targets outside the
+// authored key span. Keep interactive mouse follow within the active span so
+// partially authored stages stay visible instead of vanishing into a blank frame.
+export function activeParameterRange(entry) {
+  const spec = entry?.spec;
+  if (!spec) return null;
+  let min = Infinity, max = -Infinity;
+  for (const binding of entry.bindings ?? []) {
+    if (!binding || binding.mode !== 'primary' || !Array.isArray(binding.axes)) continue;
+    const axis = binding.axes.find(a => a.parameterId === spec.id);
+    if (!axis || !axis.keys?.length) continue;
+    const disable = (axis.outOfRange ?? 'disable') === 'disable';
+    min = Math.min(min, disable ? axis.keys[0] : spec.min);
+    max = Math.max(max, disable ? axis.keys.at(-1) : spec.max);
+  }
+  if (!Number.isFinite(min) || min > spec.default || max < spec.default) return spec;
+  min = Math.max(spec.min, min);
+  max = Math.min(spec.max, max);
+  return min === spec.min && max === spec.max ? spec : { ...spec, min, max };
+}
 
 function hasActiveSpan(entry) {
   const range = activeParameterRange(entry);

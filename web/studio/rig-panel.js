@@ -856,6 +856,7 @@ export class RigPanel {
     this.buildControls();
     for (const [id, value] of this.trialSignals) this.previewSignal(id, value);
     this.syncTrialHostTransform();
+    this.stage.viewportChanged?.();
     this.requestDraw?.();
   }
 
@@ -865,6 +866,7 @@ export class RigPanel {
     this.positionMapper = createPositionMovementMapper(this.vtubeDoc);
     this.buildControls();
     this.syncTrialHostTransform();
+    this.stage.viewportChanged?.();
     this.requestDraw?.();
   }
 
@@ -881,6 +883,7 @@ export class RigPanel {
     this.syncMouseMapUI();
     if (this.trialSignals.has(id)) this.previewSignal(id, this.trialSignals.get(id));
     else this.syncControlValues();
+    if (id.startsWith('FacePosition')) this.stage.viewportChanged?.();
     this.requestDraw?.();
   }
 
@@ -1884,16 +1887,11 @@ export class RigPanel {
     return { evaluator: this.evaluator, baseLayers: this.evaluatorLayers };
   }
 
-  focusRect(mode) {
+  focusRect(framing) {
     const { evaluator, baseLayers } = this.ensureEvaluator();
-    if (this.framing?.mode !== mode) {
-      const plan = previewFraming({ ...this.snapshot, layers: baseLayers }, evaluator, this.projections, mode,
-        { selected: this.selectedLayers, enabled: this.shadowsEnabled });
-      this.framing = { mode, plan };
-    }
-    const { viewport, pixelRatio } = this.stage;
-    const { x0: x, y0: y, width, height } = this.framing.plan.fit(
-      Math.round(viewport.width * pixelRatio), Math.round(viewport.height * pixelRatio));
+    this.framing ??= previewFraming({ ...this.snapshot, layers: baseLayers }, evaluator, this.projections,
+      { selected: this.selectedLayers, enabled: this.shadowsEnabled });
+    const { x0: x, y0: y, width, height } = this.framing.fit(...this.stage.viewportPixels(), { framing, vtube: this.vtubeDoc });
     return { x, y, width, height, margin: 1 };
   }
 
