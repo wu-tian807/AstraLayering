@@ -2,7 +2,7 @@ import { lstat, mkdir, readFile, realpath } from 'node:fs/promises';
 import { dirname, extname, isAbsolute, join } from 'node:path';
 import lockfile from 'proper-lockfile';
 import { fromTaskPath, toTaskPath } from '../task-paths.ts';
-import { closedPathPoints, svgHeader } from './alpha-trace.ts';
+import { svgHeader } from './alpha-trace.ts';
 import type { Canvas } from './svg-render.ts';
 
 export type ContourPaths = { taskRoot: string; stepDir: string };
@@ -42,23 +42,7 @@ export async function withContourSvg<T>({ taskRoot, stepDir }: ContourPaths, pat
   } finally { await release(); }
 }
 
-export function simplifyTolerance(value: number | undefined) {
-  const tolerance = value ?? 0.75;
-  if (!Number.isFinite(tolerance) || tolerance < 0) throw Error('simplifyPx must be nonnegative');
-  return tolerance;
-}
-
-export function contourMetadata(d: string) {
-  if (!d) throw Error('The contour has no filled pixels');
-  const paths = closedPathPoints(d);
-  let left = Infinity, top = Infinity, right = -Infinity, bottom = -Infinity, vertices = 0;
-  for (const points of paths) for (const [x, y] of points) {
-    left = Math.min(left, x); top = Math.min(top, y);
-    right = Math.max(right, x); bottom = Math.max(bottom, y);
-    vertices++;
-  }
-  return { d, bounds: [left, top, right, bottom], subpaths: paths.length, vertices };
-}
+export { contourMetadata, simplifyTolerance } from './vector-regions.ts';
 
 export function contourSvg(canvas: Canvas, d: string) {
   return `${svgHeader(canvas)}<path fill="#5797d8" fill-rule="evenodd" d="${d}"/></svg>\n`;

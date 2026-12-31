@@ -13,7 +13,7 @@ import { toolDefinition } from '../../shared/harness/tool-config.ts';
 import { stepKnowledge } from '../../shared/knowledge.ts';
 import { artifactPath } from '../../shared/part/artifact-facts.ts';
 import { writeAtomic } from '../../shared/part/groups.ts';
-import { blankPartition, editPartition, readPartition, traceAlpha } from '../../shared/part/layer-geometry.ts';
+import { editPartition, readPartition, traceAlpha } from '../../shared/part/layer-geometry.ts';
 import { runSvgLayering } from '../../shared/tests/isolated.ts';
 import { groupStep, readStepTree, reconcileLayer } from '../../shared/part/part-steps.ts';
 import { missingDeliveries, stepDeliveries } from '../../shared/step-deliveries.ts';
@@ -56,13 +56,17 @@ test('透明边界描边保留轮廓内部的孔和分离岛', async () => {
   assert.deepEqual(await sharp(png).ensureAlpha().extractChannel('alpha').raw().toBuffer(), alpha);
 });
 
-test('贯穿线只修改 seed 一侧，跨过边界的端点不入选，外侧补形可以借用现有边界闭合', async () => {
+test('贯穿线只修改 seed 一侧，跨过边界的端点不入选，外侧补形可以借用现有边界闭合', async t => {
   const canvas = { width: 40, height: 40 };
-  const partition = await editPartition(blankPartition(canvas), { preserve: [box(9, 7, 20, 24)], regenerate: [box(18, 7, 4, 24)] }, canvas);
-  await editPartition(partition, {
+  const base = await editPartition('test', canvas, undefined, { preserve: [box(9, 7, 20, 24)], regenerate: [box(18, 7, 4, 24)] });
+  const svg = await editPartition('test', canvas, base, {
     erase: [{ d: 'M3 17H36', seed: [14, 12] }],
     regenerate: [{ d: 'M26 20H34V26H26', seed: [31, 23] }],
-  }, canvas);
+  });
+  const { directory } = await fixture(t);
+  const file = join(directory, 'test.svg');
+  await writeFile(file, svg);
+  const partition = await readPartition(file, canvas);
   const pixel = (x: number, y: number) => y * canvas.width + x;
   assert.equal(partition.preserve[pixel(14, 12)], 0);
   assert.equal(partition.preserve[pixel(14, 24)], 255);
@@ -72,14 +76,18 @@ test('贯穿线只修改 seed 一侧，跨过边界的端点不入选，外侧�
   assert.equal(partition.regenerate[pixel(26, 23)], 0);
   assert.equal(partition.regenerate[pixel(33, 29)], 0);
   const before = Buffer.from(partition.preserve);
-  await assert.rejects(editPartition(partition, { erase: [{ d: 'M0 34H32', seed: [10, 36] }] }, canvas), /未与轮廓闭合/);
-  assert.deepEqual(partition.preserve, before);
+  await assert.rejects(editPartition('test', canvas, svg, { erase: [{ d: 'M0 34H32', seed: [10, 36] }] }), /未与轮廓闭合/);
+  assert.deepEqual((await readPartition(file, canvas)).preserve, before);
 });
 
-test('Agent 给出的开放 SVG 贝塞尔路径按曲线分隔选区', async () => {
+test('Agent 给出的开放 SVG 贝塞尔路径按曲线分隔选区', async t => {
   const canvas = { width: 40, height: 40 };
-  const partition = await editPartition(blankPartition(canvas), { preserve: [box(5, 6, 30, 28)] }, canvas);
-  await editPartition(partition, { erase: [{ d: 'M0 15Q20 33 40 15', seed: [20, 10] }] }, canvas);
+  const base = await editPartition('test', canvas, undefined, { preserve: [box(5, 6, 30, 28)] });
+  const svg = await editPartition('test', canvas, base, { erase: [{ d: 'M0 15Q20 33 40 15', seed: [20, 10] }] });
+  const { directory } = await fixture(t);
+  const file = join(directory, 'test.svg');
+  await writeFile(file, svg);
+  const partition = await readPartition(file, canvas);
   const pixel = (x: number, y: number) => y * canvas.width + x;
   assert.equal(partition.preserve[pixel(20, 21)], 0);
   assert.equal(partition.preserve[pixel(6, 21)], 255);

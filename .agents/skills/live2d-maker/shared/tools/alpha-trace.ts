@@ -143,39 +143,6 @@ export function selectionPaths(value: unknown, canvas: Canvas) {
   return { closed, open };
 }
 
-// Flood within the cell bounded by the existing region edges and the drawn
-// curves. A curve may continue past its intersections with another edge.
-export function markEnclosedArea(seed: number, strokes: Buffer, result: Buffer, { width }: Canvas, boundary: (index: number) => number) {
-  if (strokes[seed] >= 64) throw new Error('seed 须位于选区内部，避开新画的边线。');
-  const filled = Buffer.alloc(result.length);
-  const queue = new Int32Array(result.length);
-  const area = boundary(seed);
-  let size = 1, touchesStroke = false;
-  queue[0] = seed;
-  filled[seed] = 1;
-  const visit = (index: number) => {
-    if (boundary(index) !== area || filled[index]) return;
-    if (strokes[index] >= 64) { touchesStroke = true; return; }
-    filled[index] = 1;
-    queue[size++] = index;
-  };
-  for (let head = 0; head < size; head++) {
-    const index = queue[head], x = index % width;
-    if (x === 0 || x === width - 1 || index < width || index >= result.length - width) {
-      throw new Error('开放选区未与轮廓闭合至 seed，请让曲线跨过交点，或把 seed 放到封闭侧。');
-    }
-    visit(index - 1); visit(index + 1); visit(index - width); visit(index + width);
-  }
-  if (!touchesStroke) throw new Error('seed 所在区域与新曲线不相邻，请确认曲线和选区内部坐标。');
-  const markEdge = (index: number) => {
-    if (boundary(index) === area && strokes[index] >= 64) result[index] = 255;
-  };
-  for (const index of queue.subarray(0, size)) {
-    result[index] = 255;
-    markEdge(index - 1); markEdge(index + 1); markEdge(index - width); markEdge(index + width);
-  }
-}
-
 export type CompletionPath = { d: string; fillRule?: 'nonzero' | 'evenodd' };
 export function completionPaths(value: unknown): CompletionPath[] {
   if (!Array.isArray(value) || value.length > 256) throw new Error('补全 paths 须为数组，最多 256 条');
@@ -193,42 +160,9 @@ export function completionPaths(value: unknown): CompletionPath[] {
   });
 }
 
-// Both authoring modes use the same path rasterization and flood fill.
-// The caller supplies the region boundaries that a cut is allowed to follow.
-export async function selectionMasks(values: unknown[], canvas: Canvas,
-  boundaries: (masks: Buffer[]) => (index: number, selection: number) => number): Promise<Buffer[]> {
-  const selections = values.map(value => selectionPaths(value === undefined ? [] : value, canvas));
-  const masks = await Promise.all(selections.map(({ closed }) => pathMask(closed, canvas)));
-  const open = selections.flatMap(selection => selection.open);
-  if (open.length) {
-    const strokes = await alpha(svgHeader(canvas) + open.map(({ d }) => `<path d="${d}" fill="none" stroke="#000"
-      stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>`).join('') + '</svg>');
-    const boundary = boundaries(masks);
-    selections.forEach((selection, index) => {
-      for (const { seed } of selection.open) markEnclosedArea(seed, strokes, masks[index], canvas, i => boundary(i, index));
-    });
-  }
-  return masks;
-}
-
-export async function editBinaryMask(base: Buffer, edits: { add?: unknown; erase?: unknown }, canvas: Canvas): Promise<Buffer> {
-  if (base.length !== canvas.width * canvas.height) throw Error('Mask size does not match the canvas');
-  const result = Buffer.from(base);
-  for (let i = 0; i < result.length; i++) result[i] = result[i] >= 128 ? 255 : 0;
-  for (const [value, fill] of [[edits.add, 255], [edits.erase, 0]] as const) {
-    if (value === undefined) continue;
-    const [mask] = await selectionMasks([value], canvas, ([closed]) => {
-      const areas = result.map((alpha, i) => Number(alpha >= 128) | (Number(closed[i] >= 128) << 1));
-      return i => areas[i];
-    });
-    for (let i = 0; i < mask.length; i++) if (mask[i] >= 128) result[i] = fill;
-  }
-  return result;
-}
-
 type Point = [number, number];
 
-export function closedPathPoints(d: string): Point[][] {
+function closedPathPoints(d: string): Point[][] {
   return Array.from(d.matchAll(/M([^Z]+)Z/g), ([, path]) => path.split('L').map(point => point.trim().split(/[\s,]+/).map(Number) as Point));
 }
 
@@ -242,21 +176,25 @@ function segmentDistance([x, y]: Point, [ax, ay]: Point, [bx, by]: Point) {
 export function simplifyClosedPath(d: string, tolerancePx = 0): string {
   if (!(tolerancePx > 0)) return d;
   return closedPathPoints(d).map(points => {
-    const ring = [...points, points[0]];
-    const keep = new Set([0]), stack = [[0, points.length]];
-    while (stack.length) {
-      const [start, end] = stack.pop()!;
-      let furthest = -1, distance = tolerancePx ** 2;
-      for (let i = start + 1; i < end; i++) {
-        const candidate = segmentDistance(ring[i], ring[start], ring[end]);
-        if (candidate > distance) { distance = candidate; furthest = i; }
-      }
-      if (furthest !== -1) {
-        keep.add(furthest);
-        stack.push([start, furthest], [furthest, end]);
-      }
-    }
-    const simplified = keep.size >= 3 ? points.filter((_, i) => keep.has(i)) : points;
+    const simplified = simplifyPolygon(points, tolerancePx);
     return simplified.map(([x, y], i) => `${i ? 'L' : 'M'}${x} ${y}`).join('') + 'Z';
   }).join('');
+}
+
+export function simplifyPolygon(points: Point[], tolerancePx: number): Point[] {
+  const ring = [...points, points[0]];
+  const keep = new Set([0]), stack = [[0, points.length]];
+  while (stack.length) {
+    const [start, end] = stack.pop()!;
+    let furthest = -1, distance = tolerancePx ** 2;
+    for (let i = start + 1; i < end; i++) {
+      const candidate = segmentDistance(ring[i], ring[start], ring[end]);
+      if (candidate > distance) { distance = candidate; furthest = i; }
+    }
+    if (furthest !== -1) {
+      keep.add(furthest);
+      stack.push([start, furthest], [furthest, end]);
+    }
+  }
+  return keep.size >= 3 ? points.filter((_, i) => keep.has(i)) : points;
 }

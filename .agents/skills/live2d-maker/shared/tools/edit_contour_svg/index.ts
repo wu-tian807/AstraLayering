@@ -3,13 +3,30 @@ import { toolDefinition } from '../../harness/tool-config.ts';
 import { textResult, type FunctionTool } from '../../harness/function-tools.ts';
 import { fromTaskPath } from '../../task-paths.ts';
 import { writeAtomic } from '../../write-atomic.ts';
-import { editBinaryMask, emptyMask, simplifyClosedPath, traceAlpha } from '../alpha-trace.ts';
-import { contourMetadata, contourSvg, simplifyTolerance, withContourSvg, type ContourPaths } from '../contour-svg.ts';
+import sharp from 'sharp';
+import { editContour } from '../vector-regions.ts';
+import { traceAlpha } from '../alpha-trace.ts';
+import { contourMetadata, contourSvg, withContourSvg, type ContourPaths } from '../contour-svg.ts';
 import { createSvgPreviewTool } from '../preview_svg/index.ts';
-import { renderSvgAlpha, type Canvas } from '../svg-render.ts';
+import { svgDocument, type Canvas } from '../svg-render.ts';
 
 type Args = { path: string; add?: unknown; erase?: unknown; simplifyPx?: number;
   preview?: 'svg' | 'blend' | 'edge'; reference?: string };
+
+async function contourPaths(file: string, canvas: Canvas) {
+  const { bytes, elements, root } = await svgDocument(file, canvas);
+  const paths = elements.slice(1).map(({ element }) => element);
+  const plain = Array.from(root.element.attributes).every(attr => ['width', 'height', 'viewBox', 'xmlns', 'id'].includes(attr.name)) &&
+    paths.every(path => path.localName === 'path' && /[zZ]\s*$/.test(path.getAttribute('d') ?? '') &&
+      Array.from(path.attributes).every(attr => ['d', 'id', 'fill', 'fill-rule', 'stroke'].includes(attr.name)) &&
+      (path.getAttribute('stroke') ?? 'none') === 'none' && /^#(?:[\da-f]{3}|[\da-f]{6})$/i.test(path.getAttribute('fill') ?? '#000'));
+  if (plain) return paths.map(path => ({ d: path.getAttribute('d'), fillRule: path.getAttribute('fill-rule') ?? 'nonzero' }));
+
+  // Import legacy SVG with transforms, strokes or clipping from its visible coverage once.
+  const mask = await sharp(bytes).ensureAlpha().extractChannel('alpha').raw().toBuffer();
+  const d = traceAlpha(mask, canvas);
+  return d ? [{ d, fillRule: 'evenodd' }] : [];
+}
 
 export function createEditContourSvgTool(options: ContourPaths & { canvas: Canvas; reference?: string;
   observationDirectory?: string; previewTool?: FunctionTool }): FunctionTool {
@@ -22,22 +39,24 @@ export function createEditContourSvgTool(options: ContourPaths & { canvas: Canva
     ...toolDefinition('edit_contour_svg'),
     async execute(value, signal, context) {
       if (!value || typeof value !== 'object' || Array.isArray(value)) throw Error('Expected a tool argument object');
-      const args = value as Args, tolerance = simplifyTolerance(args.simplifyPx);
-      const { path, add, erase, preview } = args;
+      const args = value as Args;
+      const { path, add, preview } = args;
       if (preview !== undefined && !['svg', 'blend', 'edge'].includes(preview)) throw Error('Unknown SVG preview mode');
       if (args.reference !== undefined && (!preview || preview === 'svg')) throw Error('reference requires blend or edge preview');
       if (preview && preview !== 'svg' && !args.reference && !reference && !options.previewTool) throw Error('Preview requires a reference PNG');
       signal.throwIfAborted();
       return withContourSvg(options, path, async file => {
-        const base = await renderSvgAlpha(file, canvas).catch(error => {
+        const base = await contourPaths(file, canvas).catch(error => {
           if (error.code !== 'ENOENT' || add === undefined) throw error;
-          return emptyMask(canvas);
+          return [];
         });
-        const mask = await editBinaryMask(base, { add, erase }, canvas);
-        const d = simplifyClosedPath(traceAlpha(mask, canvas), tolerance);
+        const d = editContour(base, args, canvas);
         const result = { path: file, ...contourMetadata(d) };
+        const svg = contourSvg(canvas, d);
+        const alpha = await sharp(Buffer.from(svg)).ensureAlpha().extractChannel('alpha').raw().toBuffer();
+        if (!alpha.some(value => value >= 128)) throw Error('The contour has no filled pixels');
         signal.throwIfAborted();
-        await writeAtomic(file, contourSvg(canvas, d));
+        await writeAtomic(file, svg);
         if (!preview) return textResult(result);
         const shown = await previewTool.execute({ path: file, mode: preview,
           ...(args.reference === undefined ? {} : { reference: args.reference }) }, signal,

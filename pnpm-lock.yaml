@@ -54,6 +54,9 @@ importers:
       google-auth-library:
         specifier: 10.9.1
         version: 10.9.1
+      paper:
+        specifier: 0.12.18
+        version: 0.12.18
       playwright:
         specifier: 1.60.0
         version: 1.60.0
@@ -563,6 +566,10 @@ packages:
   pako@2.1.0:
     resolution: {integrity: sha512-w+eufiZ1WuJYgPXbV/PO3NCMEc3xqylkKHzp8bxp1uW4qaSNQUkwmLLEc3kKsfz8lpV1F8Ht3U1Cm+9Srog2ug==}
 
+  paper@0.12.18:
+    resolution: {integrity: sha512-ZSLIEejQTJZuYHhSSqAf4jXOnii0kPhCJGAnYAANtdS72aNwXJ9cP95tZHgq1tnNpvEwgQhggy+4OarviqTCGw==}
+    engines: {node: '>=8.0.0'}
+
   path-key@3.1.1:
     resolution: {integrity: sha512-ojmeN0qd+y0jszEtoY48r0Peq5dwMEkIlCOu6Q5f41lfkswXuKtYrhgoTpLnyIcHm24Uhqx+5Tqm2InSwLhE6Q==}
     engines: {node: '>=8'}
@@ -990,6 +997,8 @@ snapshots:
       formdata-polyfill: 4.0.10
 
   pako@2.1.0: {}
+
+  paper@0.12.18: {}
 
   path-key@3.1.1: {}
 

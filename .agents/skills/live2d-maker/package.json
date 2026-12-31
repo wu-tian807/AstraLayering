@@ -38,6 +38,7 @@
     "cross-spawn": "7.0.6",
     "fflate": "0.8.2",
     "google-auth-library": "10.9.1",
+    "paper": "0.12.18",
     "playwright": "1.60.0",
     "proper-lockfile": "4.1.2",
     "sharp": "0.35.5",

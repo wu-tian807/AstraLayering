@@ -24,8 +24,8 @@ import type { PartRoleSession } from './role-session.ts';
 import type { PartProfile } from './profile.ts';
 import { groupStep, layerTaskName } from './part-steps.ts';
 import {
-alignPartPngToCanvas, blankPartition, edgeFitLevels, editPartition, fitPartImage, pathMask, readPartition, tracePartImage, tracePartition,
-type EdgeFit, type ImageAlignment
+  alignPartPngToCanvas, edgeFitLevels, editPartition, fitPartImage, readPartition, tracePartImage,
+  type EdgeFit, type ImageAlignment,
 } from './layer-geometry.ts';
 import { checkParentBounds, validateGroupSvg, type Canvas } from '../tools/svg-render.ts';
 import { createSvgPreviewTool } from '../tools/preview_svg/index.ts';
@@ -321,12 +321,8 @@ export async function drawSvgLayer(context: SvgLayerContext, layer: LayerEntry[]
     const hasDraft = existsSync(paths.draft), mode = input.preview;
     if (mode !== undefined && mode !== 'svg' && mode !== 'blend' && mode !== 'edge') throw new Error('无效的预览模式。');
     if (Object.values(edits).some(value => value !== undefined)) {
-      const base = hasDraft ? await readPartition(paths.draft, context.canvas) : blankPartition(context.canvas);
-      const edited = await editPartition(base, edits, context.canvas);
-      if (!edited.preserve.some(value => value >= 128) && !edited.regenerate.some(value => value >= 128)) {
-        throw new Error('编辑结果没有任何形体，请保留当前部件的有效区域。');
-      }
-      await saveDraft(paths, tracePartition(group.id, context.canvas, edited));
+      const source = hasDraft ? await readFile(paths.draft, 'utf8') : undefined;
+      await saveDraft(paths, await editPartition(group.id, context.canvas, source, edits));
     } else if (!mode || !hasDraft) throw new Error('请提供区域路径，或预览已经保存的草稿。');
     if (!mode) return textResult({ path: paths.draft });
     const shown = await preview.execute({ path: paths.draft, mode }, signal);
@@ -336,20 +332,8 @@ export async function drawSvgLayer(context: SvgLayerContext, layer: LayerEntry[]
     grouped(['source', 'keep', 'directReason'], async ({ group, parent }, paths, { source = 'parent', keep }) => {
       if ((source !== 'parent' && source !== 'candidate') || source === 'parent' && !parent) throw new Error('须有可裁取的父稿或本组提取稿。');
       const sourcePath = source === 'candidate' ? paths.draft : artifactPath(context.directory, parent!.id, 'completion');
-      const [base, mask] = await Promise.all([readPartition(sourcePath, context.canvas), pathMask(keep, context.canvas)]);
-      const smooth = Math.max(context.canvas.width, context.canvas.height) >= 512;
-      for (let i = 0; i < mask.length; i++) {
-        if (smooth) {
-          base.preserve[i] = Math.min(base.preserve[i], mask[i]);
-          base.regenerate[i] = Math.min(base.regenerate[i], mask[i]);
-        } else if (mask[i] < 128) {
-          base.preserve[i] = base.regenerate[i] = 0;
-        }
-      }
-      if (!base.preserve.some(pixel => pixel >= 128) && !base.regenerate.some(pixel => pixel >= 128)) {
-        throw new Error('裁取范围与部件无交集，请调整选区。');
-      }
-      return saveDraft(paths, tracePartition(group.id, context.canvas, base));
+      const svg = await readFile(sourcePath, 'utf8');
+      return saveDraft(paths, await editPartition(group.id, context.canvas, svg, { keep }));
     }));
   const groupNote = knownTool('update_group_note', grouped(['oldText', 'newText'], (entry, _paths, { oldText, newText }, signal) =>
       groupNoteTool({ group: entry.group, store: context.store })
