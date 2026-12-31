@@ -356,15 +356,30 @@ function addRotationDeformation(snapshot: StepSnapshot, id: string, current: Rot
 }
 
 function resampleWarp(snapshot: StepSnapshot, op: Extract<Operation, { op: 'resample' }>, floor?: number) {
-  const { targetId, cols, rows, exact = true } = op;
-  if (typeof exact !== 'boolean') throw Error('exact must be a boolean');
+  const { targetId, cols, rows } = op;
+  if ('exact' in op) throw Error('Whole-Warp resampling does not accept exact. Omit it to resize the Warp.');
   const draft = formDraft(snapshot);
   const { quad } = latticeTarget(draft, targetId);
   const sources = new Map<string, number>();
+  let maxControlPointErrorPx = 0;
+  let worst: { source: string; pose: string; col: number; row: number } | undefined;
   for (const { group, pose, form } of warpLattices(draft, targetId)) {
     if (form.cols === cols && form.rows === rows) continue;
     try {
-      form.points = Array.from(resampleGrid(form.points!, form.cols!, form.rows!, cols, rows, { quad, exact }));
+      const oldCols = form.cols!, oldRows = form.rows!;
+      const resized = resampleGrid(form.points!, oldCols, oldRows, cols, rows, quad);
+      // Sample back at the original controls. New knots alone always match by construction.
+      const original = pairs(form.points!);
+      for (const [i, [x, y]] of original.entries()) {
+        const col = i % (oldCols + 1), row = Math.floor(i / (oldCols + 1));
+        const [u, v] = warpPointUV(resized, cols, rows, col / oldCols, row / oldRows, quad);
+        const error = Math.hypot(u - x, v - y);
+        if (error > maxControlPointErrorPx) {
+          maxControlPointErrorPx = error;
+          worst = { source: group.id, pose, col, row };
+        }
+      }
+      form.points = Array.from(resized);
       form.cols = cols;
       form.rows = rows;
       checkLattice(draft, targetId, form, floor);
@@ -373,7 +388,7 @@ function resampleWarp(snapshot: StepSnapshot, op: Extract<Operation, { op: 'resa
     }
     sources.set(group.id, (sources.get(group.id) ?? 0) + 1);
   }
-  return { draft, summary: { targetId, cols, rows, exact, changedPosesBySource: Object.fromEntries(sources) } };
+  return { draft, summary: { targetId, cols, rows, maxControlPointErrorPx, worst, changedPosesBySource: Object.fromEntries(sources) } };
 }
 
 function apply(snapshot: StepSnapshot, source: string, destination: Destination, op: Operation, contours: Map<BrushOp, Vec2[]>): StepSnapshot {
@@ -506,8 +521,9 @@ export function createEditFormTool(context: RigToolContext) {
   return parameterTool(context, tool, { schema: schema => {
     const properties = structuredClone(schema.properties) as Record<string, unknown>;
     properties.params = { type: 'object', additionalProperties: { type: 'number' } };
-    const defs = structuredClone(schema.$defs) as { resample: { properties: Record<string, unknown> } };
+    const defs = structuredClone(schema.$defs) as { resample: { properties: Record<string, unknown>; not?: object } };
     delete defs.resample.properties.scope;
+    delete defs.resample.not;
     return { ...schema, $defs: defs, properties, oneOf: [
       { required: ['pose', 'operations'], not: { required: ['poses'] } },
       { required: ['poses'], not: { anyOf: ['pose', 'operations', 'params'].map(key => ({ required: [key] })) } },

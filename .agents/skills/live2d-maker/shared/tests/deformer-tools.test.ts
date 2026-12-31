@@ -1201,13 +1201,16 @@ test('v2 Warp shares divisions across sources and explicitly resamples every key
   assert.equal(saved.nodes[0].pointCount, 12);
   revision = saved.revision;
   const resize = { op: 'resample', targetId, cols: 6, rows: 4 };
-  for (const op of [resize, { ...resize, scope: 'warp', cols: 4 }, { ...resize, scope: 'warp', targetId: 'left' }]) {
-    await assert.rejects(form.execute({ revision, source, pose, operations: [op] }, signal), /one grid|Exact resampling|v2 Warp/);
+  for (const op of [resize, { ...resize, scope: 'warp', targetId: 'left' },
+    ...[true, false].map(exact => ({ ...resize, scope: 'warp', exact }))]) {
+    await assert.rejects(form.execute({ revision, source, pose, operations: [op] }, signal), /one grid|does not accept exact|v2 Warp/);
     assert.equal((await readRig(context)).revision, revision);
   }
   const before = await readSnapshot(context);
   const changed = await call(form, { revision, source, pose, operations: [{ ...resize, scope: 'warp' }] });
-  assert.deepEqual(changed.resampled[0].changedPosesBySource, { [source]: 1, wind: 1 });
+  assert.deepEqual(changed.resampled[0], {
+    targetId, cols: 6, rows: 4, changedPosesBySource: { [source]: 1, wind: 1 }, maxControlPointErrorPx: 0,
+  });
   const after = await readSnapshot(context);
   assert.deepEqual(after.parameters, before.parameters);
   const turn = resolveGroup(after.forms, source).poses.turn;
@@ -1217,7 +1220,10 @@ test('v2 Warp shares divisions across sources and explicitly resamples every key
   }
   const sample = (s: StepSnapshot) => evaluateRig(s, { ParamAngleX: 5, HairWave: .7 }).drawables.find(d => d.id === 'left')!.positions;
   assert.deepEqual(sample(after), sample(before));
-  await call(form, { revision: changed.revision, source, pose, operations: [{ ...resize, scope: 'warp', cols: 2, exact: false }] });
+  const reduced = await call(form, { revision: changed.revision, source, pose, operations: [{ ...resize, scope: 'warp', cols: 2 }] });
+  // The old peak was +1px at u=1/3. Its new height interpolates from 0 to +0.5 at u=1/2.
+  assert.ok(Math.abs(reduced.resampled[0].maxControlPointErrorPx - 2 / 3) < 1e-5);
+  assert.deepEqual(reduced.resampled[0].worst, { source: 'wind', pose: 'wave', col: 2, row: 2 });
   assert.equal(resolveGroup((await readSnapshot(context)).forms, 'wind').poses.wave.hair.cols, 2);
 
   // An existing mixed draft stays readable. Changing an unrelated mesh leaves it intact.

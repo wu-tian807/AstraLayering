@@ -418,6 +418,7 @@
     },
     "resample": {
       "type": "object",
+      "not": { "required": ["scope", "exact"] },
       "additionalProperties": false,
       "properties": {
         "op": {
@@ -446,7 +447,7 @@
           "description": "Explicitly resize all lattices of this v2 Warp across every source. Anchor with an existing named pose. Omit for the addressed pose only."
         },
         "exact": {
-          "description": "Require exact lattice interpolation. Defaults to true for the whole Warp and false for one pose.",
+          "description": "Single pose only. Require exact lattice interpolation (default false). Omit for whole-Warp resizing.",
           "type": "boolean"
         }
       },
