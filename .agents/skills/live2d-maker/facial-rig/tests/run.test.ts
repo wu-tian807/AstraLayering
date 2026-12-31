@@ -1,4 +1,5 @@
 import { seedModel, mockRequest } from '../../shared/tests/managed-task.ts';
+import { delivery } from '../../workflow/delivery.ts';
 import assert from 'node:assert/strict';
 import { mkdir, mkdtemp, realpath, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -813,7 +814,12 @@ test('step05_eye-detail 继承 step04_brows 后交接 step06_eyes 三轮自由�
   const inheritedVtube = JSON.parse(await readFile(join(task, 'vtube.json'), 'utf8'));
   assert.equal(inheritedVtube.ParameterSettings.length, 3);
   assert.equal(shadowBindingsPath(task, exprStep), 'shadows.json');
-  assert.deepEqual(await managed.history.read(await managed.history.head(), eyeKra), grouped);
+  // A later draft must not replace the committed eye groups in either export path.
+  await writeFile(join(task, eyeKra), 'uncommitted draft');
+  const published = await managed.run(() => delivery(task, { ...managed.state, from: 'facial-rig', to: 'facial-rig' }));
+  assert.deepEqual(await published.read(eyeKra), grouped);
+  assert.deepEqual(await readFile(join(published.modelRoot, eyeKra)), grouped);
+  await writeFile(join(task, eyeKra), grouped);
   await managed.recover(eyeStep, 'retry');
   assert.deepEqual(await readFile(join(task, eyeKra)), originalKra);
   assert.deepEqual(await managed.history.read(eyesCommit, eyeKra), grouped);
