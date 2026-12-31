@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { test, type TestContext } from 'node:test';
 import sharp from 'sharp';
 import type { FunctionTool } from '../harness/function-tools.ts';
+import { editPartition, pathMask } from '../part/layer-geometry.ts';
 import { readRig } from '../tools/rig-context.ts';
 import { createEditContourSvgTool, createTraceAlphaContourTool } from '../tools/rig.ts';
 import { renderSvgAlpha } from '../tools/svg-render.ts';
@@ -184,3 +185,21 @@ test('legacy transforms are respected when importing the visible silhouette', as
   const edited = await call(edit, { path, erase: [rect(14, 6, 6, 14)] });
   assert.deepEqual(edited.data.bounds, [6, 8, 14, 18]);
 });
+
+for (const fillRule of [undefined, 'nonzero', 'evenodd'] as const) {
+  test(`self-crossing paths retain ${fillRule ?? 'default'} fill in partitions and head contours`, async t => {
+    const options = await fixture(t), canvas = { width: 100, height: 100 };
+    // A single pentagram winds twice around the center.
+    const d = 'M50 5L76 86L7 36L93 36L24 86Z';
+    const paths = [fillRule ? { d, fillRule } : { d }];
+    const expected = await pathMask(paths, canvas);
+    const partition = await editPartition('star', canvas, undefined, { preserve: paths });
+    const edit = createEditContourSvgTool({ ...options, canvas });
+    const { data } = await call(edit, { path: 'star.svg', add: paths });
+    for (const svg of [Buffer.from(partition), await readFile(data.path)]) {
+      const actual = await alpha(svg);
+      assert.equal(actual[50 * canvas.width + 50], fillRule === 'evenodd' ? 0 : 255);
+      assert.ok(actual.every((value, i) => Math.abs(value - expected[i]) < 128));
+    }
+  });
+}

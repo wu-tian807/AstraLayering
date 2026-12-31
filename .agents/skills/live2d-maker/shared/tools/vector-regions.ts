@@ -27,8 +27,12 @@ function filled(value: unknown, tolerance = 0): Shape {
     if (!shape.closed) throw Error('每段选区路径须以 Z 闭合。');
     simplifyPolygons(shape, tolerance);
     shape.fillRule = fillRule ?? 'nonzero';
-    // The saved partition always uses evenodd, including nonzero input with nested rings.
-    if (fillRule === 'evenodd' || shape.children.length === 1) return union(result, shape);
+    if (fillRule === 'evenodd') return union(result, shape);
+    // Both SVG writers use evenodd. Resolve crossings under nonzero first:
+    // even a single contour can wind more than once around a filled area.
+    if (shape.children.length === 1) {
+      return union(result, shape.getCrossings(shape).length ? shape.unite(empty()) : shape);
+    }
     const rings = shape.children as paper.Path[];
     if (rings.every(ring => ring.clockwise === rings[0].clockwise)) {
       return (shape.removeChildren() as paper.Path[]).reduce<Shape>(union, result);
