@@ -143,6 +143,16 @@ test('parameter registry is visible before use and custom IDs require explicit c
   assert.equal((await readRig(context)).revision, saved.revision);
 });
 
+test('an existing unversioned or unknown parameter table never registers either editing API', async t => {
+  const { context, step } = await fixture(t);
+  for (const table of [{ bindings: [] }, { version: 3, objects: {} }]) {
+    await writeFile(join(step, 'parameters.json'), JSON.stringify(table));
+    for (const make of [createEditFormTool, createEditParameterTool, createInspectParametersTool]) {
+      await assert.rejects(make(context), /parameters\.json/);
+    }
+  }
+});
+
 test('hair, jaw and body register the project-specific edit vocabulary and v1 round-trips its own weighted keys', async t => {
   const next = await fixture(t), old = await legacyFixture(t);
   const v2 = await createEditParameterTool(next.context), v1 = await createEditParameterTool(old.context);

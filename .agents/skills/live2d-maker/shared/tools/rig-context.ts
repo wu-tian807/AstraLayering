@@ -112,7 +112,8 @@ export async function parameterTool(context: RigToolContext, tool: FunctionTool,
   descriptionFile?: FunctionTool['descriptionFile'];
 }): Promise<FunctionTool> {
   const table = await readStepTable(context.taskRoot, context.stepDir, 'parameters') as { version?: number } | undefined;
-  if (table?.version !== 1) return tool;
+  if (table === undefined || table?.version === 2) return tool;
+  if (table?.version !== 1) throw Error('parameters.json 必须明确声明 version 1 或 2');
   const inputSchema = legacy.schema ? legacy.schema(tool.inputSchema) : tool.inputSchema;
   const { descriptionFile } = legacy;
   if (!descriptionFile) return { ...tool, inputSchema };
