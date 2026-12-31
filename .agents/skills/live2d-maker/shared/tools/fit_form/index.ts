@@ -4,7 +4,7 @@ import { fitFormToTraces, projectTraces, type FitOptions } from '../../deformer/
 import { rigGeometry } from '../../deformer/mutate.js';
 import type { Vec2 } from '../../deformer/types.js';
 import { editRig, readRig, rigTool, type RigToolContext } from '../rig-context.ts';
-import { poseAt, putPose } from '../rig-form-state.ts';
+import { latticeDensity, poseAt, putPose } from '../rig-form-state.ts';
 import { alignedReference, labeledSheet, previewSize, project, renderRigFrames, savePreview, selectedLayers } from '../rig-preview.ts';
 import { alphaOutlines, traceOverlays } from './overlay.ts';
 import { traceInput, type TraceArgs } from './trace.ts';
@@ -37,10 +37,9 @@ export function createFitFormTool(context: RigToolContext) {
       if (completionMismatch.length) throw Error('completionMismatch: contours differ by more than 2 canvas pixels: ' +
         JSON.stringify(completionMismatch));
       return editRig(context, rig.revision, signal, ({ snapshot }) => {
-        const structuralMesh = Object.hasOwn(snapshot.deformers.layerOverrides ?? {}, targetId)
-          ? snapshot.deformers.layerOverrides![targetId]?.mesh : undefined;
-        const fitCols = args.cols ?? structuralMesh?.[0];
-        const fitRows = args.rows ?? structuralMesh?.[1];
+        const density = latticeDensity(snapshot, targetId);
+        const fitCols = args.cols ?? density?.[0];
+        const fitRows = args.rows ?? density?.[1];
         const fit = fitFormToTraces(snapshot, { ...args, ...(fitCols !== undefined && { cols: fitCols }), ...(fitRows !== undefined && { rows: fitRows }), source, pose, targetId, features });
         const { points, ...summary } = fit;
         const previous = poseAt(snapshot, source, pose, targetId);

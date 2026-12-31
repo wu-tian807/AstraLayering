@@ -1,6 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { isAbsolute } from 'node:path';
 import * as mutate from '../../deformer/mutate.js';
+import { warpLattices } from '../../deformer/snapshot.js';
 import { formTables, poseNames } from '../../deformer/parameter-catalog.js';
 import { cornerCoverage, editKeyform } from '../keyform-edit.ts';
 import { buildRestLattice, resampleGrid, warpPointUV } from '../../deformer/uv-grid.js';
@@ -8,7 +9,7 @@ import type { Bbox, NodePoseForm, RotationPoseForm, StepSnapshot, Vec2 } from '.
 import { fromTaskPath } from '../../task-paths.ts';
 import schema from './schema.json' with { type: 'json' };
 import { checkFields, editRig, operations, parameterTool, rigTool, stepPath, type RigToolContext } from '../rig-context.ts';
-import { checkLattice, formDraft, groupFor, latticeTarget, own, pairs, poseAt, putPose, vector, withGroup } from '../rig-form-state.ts';
+import { checkLattice, formDraft, groupFor, latticeDensity, latticeTarget, own, pairs, poseAt, putPose, vector, withGroup } from '../rig-form-state.ts';
 
 type Appearance = Pick<NodePoseForm, 'visible' | 'opacity' | 'drawOrder' | 'multiplyColor' | 'screenColor' | 'glueIntensity'>;
 type Space = { space?: 'local' | 'world' };
@@ -35,7 +36,7 @@ type Operation =
     | (Space & Density & { op: 'transform'; translate?: Vec2; scale?: Vec2 | number; rotateDeg?: number; origin?: Vec2 })
     | (Space & { op: 'set_rotation'; rotation: RotationPoseForm })
     | { op: 'set_appearance'; appearance: Appearance }
-    | { op: 'resample'; cols: number; rows: number; exact?: boolean }
+    | { op: 'resample'; cols: number; rows: number; exact?: boolean; scope?: 'warp' }
     | {
       op: 'mirror';
       sourcePose: string;
@@ -64,7 +65,7 @@ function index(row: number, col: number, cols: number, rows: number) {
 
 function gridEdit(snapshot: StepSnapshot, args: Args, op: GridOperation, previous: NodePoseForm) {
   const { bbox } = latticeTarget(snapshot, op.targetId);
-  const structuralMesh = own(snapshot.deformers.layerOverrides, op.targetId)?.mesh;
+  const structuralMesh = latticeDensity(snapshot, op.targetId);
   const cols = op.cols ?? previous.cols ?? structuralMesh?.[0] ?? 2;
   const rows = op.rows ?? previous.rows ?? structuralMesh?.[1] ?? 2;
   const old = previous.cols === cols && previous.rows === rows ? previous.points : undefined;
@@ -188,7 +189,7 @@ function applyBrush(snapshot: StepSnapshot, destination: Destination, op: BrushO
     const args = destination(next, targetId);
     const previous = poseAt(next, args.source, args.pose, targetId) ?? {};
     const { bbox } = latticeTarget(next, targetId);
-    const structuralMesh = own(next.deformers.layerOverrides, targetId)?.mesh;
+    const structuralMesh = latticeDensity(next, targetId);
     const cols = op.cols ?? previous.cols ?? structuralMesh?.[0] ?? 2;
     const rows = op.rows ?? previous.rows ?? structuralMesh?.[1] ?? 2;
     const old = previous.cols === cols && previous.rows === rows ? previous.points : undefined;
@@ -354,6 +355,27 @@ function addRotationDeformation(snapshot: StepSnapshot, id: string, current: Rot
   };
 }
 
+function resampleWarp(snapshot: StepSnapshot, op: Extract<Operation, { op: 'resample' }>, floor?: number) {
+  const { targetId, cols, rows, exact = true } = op;
+  if (typeof exact !== 'boolean') throw Error('exact must be a boolean');
+  const draft = formDraft(snapshot);
+  const { quad } = latticeTarget(draft, targetId);
+  const sources = new Map<string, number>();
+  for (const { group, pose, form } of warpLattices(draft, targetId)) {
+    if (form.cols === cols && form.rows === rows) continue;
+    try {
+      form.points = Array.from(resampleGrid(form.points!, form.cols!, form.rows!, cols, rows, { quad, exact }));
+      form.cols = cols;
+      form.rows = rows;
+      checkLattice(draft, targetId, form, floor);
+    } catch (error) {
+      throw Error(`${targetId} at ${group.id}/${pose}: ${(error as Error).message}`);
+    }
+    sources.set(group.id, (sources.get(group.id) ?? 0) + 1);
+  }
+  return { draft, summary: { targetId, cols, rows, exact, changedPosesBySource: Object.fromEntries(sources) } };
+}
+
 function apply(snapshot: StepSnapshot, source: string, destination: Destination, op: Operation, contours: Map<BrushOp, Vec2[]>): StepSnapshot {
   if (op.op === 'apply_deformation') return applyDeformation(snapshot, source, destination, op);
   if (op.op === 'brush') return applyBrush(snapshot, destination, op, contours);
@@ -438,6 +460,7 @@ export function createEditFormTool(context: RigToolContext) {
     return editRig(context, args.revision, signal, rig => {
       let snapshot = byKey ? formDraft(rig.snapshot) : rig.snapshot;
       const keys = new Map<string, ReturnType<typeof editKeyform>>();
+      const resampled: ReturnType<typeof resampleWarp>['summary'][] = [];
       const results = requested.map(request => {
         const touched = new Map<string, string>();
         const destination: Destination = (state, target) => {
@@ -446,7 +469,24 @@ export function createEditFormTool(context: RigToolContext) {
           touched.set(target, pose);
           return { ...request, pose };
         };
-        for (const op of request.operations) snapshot = apply(snapshot, args.source, destination, op, contours);
+        for (const op of request.operations) {
+          if (op.op !== 'resample' || op.scope === undefined) {
+            snapshot = apply(snapshot, args.source, destination, op, contours);
+            continue;
+          }
+          const id = op.targetId;
+          if (op.scope !== 'warp' || snapshot.parameters.version !== 2 ||
+              !snapshot.deformers.deformers.some(d => d.id === id && d.kind === 'warp')) {
+            throw Error('scope "warp" requires a v2 Warp deformer');
+          }
+          if (!('pose' in request) || !poseAt(snapshot, args.source, request.pose, id)?.points) {
+            throw Error('Choose an existing named lattice on ' + id + ' for whole-Warp resampling');
+          }
+          const { draft, summary } = resampleWarp(snapshot, op, context.latticeJacobianFloors?.get(id));
+          snapshot = draft;
+          touched.set(id, request.pose);
+          resampled.push(summary);
+        }
         const nodes = Array.from(touched, ([targetId, pose]) => {
           const form = poseAt(snapshot, args.source, pose, targetId);
           if (form) checkLattice(snapshot, targetId, form, context.latticeJacobianFloors?.get(targetId));
@@ -459,14 +499,16 @@ export function createEditFormTool(context: RigToolContext) {
         });
         return { ...('pose' in request && { pose: request.pose }), nodes };
       });
-      return { snapshot, result: { source: args.source, ...cornerCoverage(snapshot, keys.keys()),
+      return { snapshot, result: { source: args.source, ...(resampled.length && { resampled }), ...cornerCoverage(snapshot, keys.keys()),
         ...('poses' in args ? { poses: results } : results[0]) } };
     });
   });
   return parameterTool(context, tool, { schema: schema => {
     const properties = structuredClone(schema.properties) as Record<string, unknown>;
     properties.params = { type: 'object', additionalProperties: { type: 'number' } };
-    return { ...schema, properties, oneOf: [
+    const defs = structuredClone(schema.$defs) as { resample: { properties: Record<string, unknown> } };
+    delete defs.resample.properties.scope;
+    return { ...schema, $defs: defs, properties, oneOf: [
       { required: ['pose', 'operations'], not: { required: ['poses'] } },
       { required: ['poses'], not: { anyOf: ['pose', 'operations', 'params'].map(key => ({ required: [key] })) } },
     ] };

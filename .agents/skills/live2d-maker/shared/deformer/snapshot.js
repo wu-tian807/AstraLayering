@@ -286,6 +286,18 @@ async function stageWrite(root, path, json) {
   }
 }
 
+// A v2 Warp has one control lattice across ordinary keys, deltas and drafts.
+// Source IDs and their path aliases may name the same form group.
+export function* warpLattices(snapshot, id) {
+  if (snapshot.parameters.version !== 2 ||
+      !snapshot.deformers.deformers.some(d => d.id === id && d.kind === 'warp')) return;
+  for (const group of new Set(snapshot.forms.values())) {
+    for (const [pose, entries] of Object.entries(group.poses)) {
+      if (Object.hasOwn(entries, id) && entries[id].points) yield { group, pose, form: entries[id] };
+    }
+  }
+}
+
 export async function saveStepSnapshot(taskRoot, stepDir, snapshot, { beforeWrite, writeMotions, writeExpressions } = {}) {
   const checked = validateSnapshot(snapshot);
   const paths = await layout(taskRoot, stepDir), { root, step, formsDir } = paths;
@@ -354,11 +366,30 @@ export async function saveStepSnapshot(taskRoot, stepDir, snapshot, { beforeWrit
   }
   // Complete all permission checks and serialization before creating directories.
   const files = [];
+  const changedGrids = new Map();
   for (const [path, doc] of writes) {
     const existing = await readDocument(root, path, true).catch(error => {
       if (!(error instanceof SyntaxError)) throw error;
     });
-    if (!equalJson(existing, doc)) files.push([path, JSON.stringify(doc, null, 2) + '\n']);
+    if (equalJson(existing, doc)) continue;
+    files.push([path, JSON.stringify(doc, null, 2) + '\n']);
+    // Earlier v2 drafts may contain mixed grids. Do not migrate or reject
+    // unrelated saves. Check the final state before reserving any outputs.
+    if (checked.parameters.version !== 2 || doc.kind !== 'form-group') continue;
+    for (const [pose, entries] of Object.entries(doc.poses)) {
+      for (const [id, form] of Object.entries(entries)) {
+        if (!form.points) continue;
+        const old = existing?.poses?.[pose]?.[id];
+        if (old?.cols !== form.cols || old?.rows !== form.rows) changedGrids.set(id, form);
+      }
+    }
+  }
+  for (const [id, changed] of changedGrids) {
+    for (const { group, pose, form } of warpLattices(checked, id)) {
+      if (form.cols !== changed.cols || form.rows !== changed.rows) {
+        fail('WARP_GRID', id, `Warp ${id} requires one grid. ${group.id}/${pose} uses ${form.cols}x${form.rows}, conflicting with ${changed.cols}x${changed.rows}. Use matching divisions or explicitly resample the whole Warp.`);
+      }
+    }
   }
   if (beforeWrite) await beforeWrite(files.map(([path]) => relative(root, path).split(sep).join('/')));
   for (const dir of new Set(files.map(([path]) => dirname(path)))) {

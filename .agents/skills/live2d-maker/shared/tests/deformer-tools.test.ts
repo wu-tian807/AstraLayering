@@ -155,6 +155,8 @@ test('hair, jaw and body register the project-specific edit vocabulary and v1 ro
         [editor, form, inspect].find(tool => tool.name === name) ?? { ...form, name }));
       const formInputs = registered.find(t => t.name === form.name)!.inputSchema.properties as object;
       assert.equal('bindingId' in formInputs, false);
+      const defs = form.inputSchema.$defs as { resample: { properties: object } };
+      assert.equal('scope' in defs.resample.properties, editor === v2);
       for (const tool of [editor, inspect]) {
         assert.equal(registered.find(t => t.name === tool.name)!.descriptionFile, editor === v1 ? 'description.v1.md' : undefined);
       }
@@ -1175,6 +1177,61 @@ test('view_rig clips a linked shadow to its receiver and removes it with either 
   assert.deepEqual(await sample(['left']), [255, 255, 255, 255], 'shadow hidden');
 });
 
+test('v2 Warp shares divisions across sources and explicitly resamples every key and delta together', async t => {
+  const { context } = await fixture(t);
+  const form = await createEditFormTool(context), edit = await createEditParameterTool(context);
+  const targetId = 'hair', ids = [targetId], pose = 'turn';
+  let { revision } = await call(createEditDeformerTool(context), { revision: (await readRig(context)).revision, operations: [
+    { op: 'create_warp', id: targetId, bbox: boxes.left, targets: ['left'] },
+  ] });
+  ({ revision } = await call(edit, { revision, operations: [
+    { op: 'set_grid', targetIds: ids, grid: { source, axes: [axis('ParamAngleX', [0, 10])], keyforms: { 0: 'rest', 1: pose } } },
+    { op: 'create_parameter', parameter: { id: 'HairWave', kind: 'blend_shape', min: 0, default: 0, max: 1 } },
+    { op: 'set_blend_shape', targetIds: ids, blendShape: { parameterId: 'HairWave', source: 'wind', deltas: [{ value: 1, pose: 'wave' }] } },
+  ] }));
+  ({ revision } = await call(form, { revision, source, pose, operations: [
+    { op: 'transform', targetId, cols: 3, rows: 2, translate: [2, 0] },
+    { op: 'transform', targetId: 'left', cols: 1, rows: 1, translate: [0, 1] },
+  ] }));
+  const wave = { source: 'wind', pose: 'wave' };
+  const bend = { op: 'drag', targetId, col: 1, row: 1, delta: [0, 1], radius: 0.4 };
+  await assert.rejects(form.execute({ ...wave, revision, operations: [{ ...bend, cols: 2, rows: 2 }] }, signal), /3x2/);
+  assert.equal((await readRig(context)).revision, revision);
+  const saved = await call(form, { ...wave, revision, operations: [bend] });
+  assert.equal(saved.nodes[0].pointCount, 12);
+  revision = saved.revision;
+  const resize = { op: 'resample', targetId, cols: 6, rows: 4 };
+  for (const op of [resize, { ...resize, scope: 'warp', cols: 4 }, { ...resize, scope: 'warp', targetId: 'left' }]) {
+    await assert.rejects(form.execute({ revision, source, pose, operations: [op] }, signal), /one grid|Exact resampling|v2 Warp/);
+    assert.equal((await readRig(context)).revision, revision);
+  }
+  const before = await readSnapshot(context);
+  const changed = await call(form, { revision, source, pose, operations: [{ ...resize, scope: 'warp' }] });
+  assert.deepEqual(changed.resampled[0].changedPosesBySource, { [source]: 1, wind: 1 });
+  const after = await readSnapshot(context);
+  assert.deepEqual(after.parameters, before.parameters);
+  const turn = resolveGroup(after.forms, source).poses.turn;
+  assert.deepEqual(turn.left, resolveGroup(before.forms, source).poses.turn.left);
+  for (const f of [turn.hair, resolveGroup(after.forms, 'wind').poses.wave.hair]) {
+    assert.deepEqual([f.cols, f.rows, f.points!.flat().length], [6, 4, 70]);
+  }
+  const sample = (s: StepSnapshot) => evaluateRig(s, { ParamAngleX: 5, HairWave: .7 }).drawables.find(d => d.id === 'left')!.positions;
+  assert.deepEqual(sample(after), sample(before));
+  await call(form, { revision: changed.revision, source, pose, operations: [{ ...resize, scope: 'warp', cols: 2, exact: false }] });
+  assert.equal(resolveGroup((await readSnapshot(context)).forms, 'wind').poses.wave.hair.cols, 2);
+
+  // An existing mixed draft stays readable. Changing an unrelated mesh leaves it intact.
+  const path = join(context.taskRoot, 'forms', 'wind.json');
+  const mixed = JSON.stringify(resolveGroup(before.forms, 'wind'));
+  await writeFile(path, mixed);
+  const other = await call(form, { revision: (await readRig(context)).revision, source, pose, operations: [
+    { op: 'transform', targetId: 'left', translate: [0, 1] },
+  ] });
+  assert.equal(await readFile(path, 'utf8'), mixed);
+  await call(form, { revision: other.revision, source, pose, operations: [{ ...resize, scope: 'warp' }] });
+  assert.equal(resolveGroup((await readSnapshot(context)).forms, 'wind').poses.wave.hair.cols, 6);
+});
+
 test('edit_form applies existing geometry to a pose before local refinements', async t => {
   const { context } = await fixture(t);
   const inspect = createInspectRigTool(context), deform = createEditDeformerTool(context), form = await createEditFormTool(context);
@@ -1189,7 +1246,7 @@ test('edit_form applies existing geometry to a pose before local refinements', a
     { op: 'set_appearance', targetId: 'left', appearance: { opacity: 0.2 } },
   ] }));
   ({ revision } = await call(form, { revision, source, pose: 'up-tilt', operations: [
-    { op: 'transform', targetId: 'warp', cols: 1, rows: 1, translate: [0, -3] },
+    { op: 'transform', targetId: 'warp', translate: [0, -3] },
     { op: 'set_rotation', targetId: 'pivot', rotation: { origin: [60, 39], angle: -3, scale: 2 } },
   ] }));
   const saved = async () => resolveGroup((await readSnapshot(context)).forms, source).poses;
@@ -1634,7 +1691,7 @@ test('ArtMesh mesh override, curved-Warp auto density floor, asymmetric/self mir
   ] });
   rev = freeSetup.revision;
   const asymSource = await call(form, { revision: rev, source: 'head', pose: 'pose-a', params: { ParamX: 1 }, operations: [
-    { op: 'transform', targetId: 'eyeL', cols: 2, rows: 2, translate: [-6, 2] },
+    { op: 'transform', targetId: 'eyeL', cols: 2, rows: 4, translate: [-6, 2] },
     { op: 'transform', targetId: 'freeA', cols: 2, rows: 2, translate: [-4, 3] },
   ] });
   rev = asymSource.revision;
@@ -1665,7 +1722,7 @@ test('ArtMesh mesh override, curved-Warp auto density floor, asymmetric/self mir
   await writeFile(contourPath, '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128"><path d="M24 24 L48 24 L48 48 L24 48 Z"/></svg>');
   const brushed = await call(form, { revision: rev, source: 'head', pose: 'brush-draft', params: { ParamX: 0 }, operations: [
     // Shared horizontal band shift across two asymmetric targets with different bboxes
-    { op: 'brush', targetIds: ['eyeL', 'eyeR'], space: 'world', center: [64, 36], radius: [200, 10], delta: [0, 3], cols: 2, rows: 4 },
+    { op: 'brush', targetIds: ['eyeL', 'eyeR'], space: 'world', center: [64, 36], radius: [200, 10], delta: [0, 3] },
     // Contour-pinned interior brush on 'left' (bbox [24, 24, 48, 48]): outer border stays frozen, interior center moves!
     { op: 'brush', targetId: 'left', center: [36, 36], radius: [8, 8], delta: [0, -2.5], cols: 6, rows: 6,
       pinEdge: 6, pinInset: 1, pinContour: { svg: 'face-contour.svg' } },

@@ -1,4 +1,5 @@
-import type { FormGroupDocument, KraLayerSnapshot, StepSnapshot, Vec2 } from './types.js';
+import type { FormGroupDocument, KraLayerSnapshot, NodePoseForm, StepSnapshot, Vec2 } from './types.js';
+export function warpLattices(snapshot: StepSnapshot, id: string): Generator<{ group: FormGroupDocument; pose: string; form: NodePoseForm }>;
 export const STEP_FILES: Readonly<{
   deformers: 'deformers.json'; parameters: 'parameters.json'; physics: 'physics.json';
   vtube: 'vtube.json'; motions: 'motions.json'; expressions: 'expressions.json';

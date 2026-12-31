@@ -440,8 +440,13 @@
           "minimum": 1,
           "maximum": 65535
         },
+        "scope": {
+          "type": "string",
+          "enum": ["warp"],
+          "description": "Explicitly resize all lattices of this v2 Warp across every source. Anchor with an existing named pose. Omit for the addressed pose only."
+        },
         "exact": {
-          "description": "Require lossless reproduction of the existing lattice (default false; true fails unless exact match or integer quad subdivision).",
+          "description": "Require exact lattice interpolation. Defaults to true for the whole Warp and false for one pose.",
           "type": "boolean"
         }
       },

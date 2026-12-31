@@ -1,4 +1,5 @@
 import { resolveGroup, setNodePose } from '../deformer/mutate.js';
+import { warpLattices } from '../deformer/snapshot.js';
 import { validatePoseTarget } from '../deformer/validate.js';
 import { buildRestLattice, gridJacobianMinimum } from '../deformer/uv-grid.js';
 import type { Bbox, FormGroupDocument, NodePoseForm, StepSnapshot, Vec2 } from '../deformer/types.js';
@@ -38,6 +39,12 @@ export function putPose(snapshot: StepSnapshot, source: string, pose: string, ta
   validatePoseTarget(snapshot, target, form);
   const group = groupFor(snapshot, source);
   return withGroup(snapshot, source, group, setNodePose(group, pose, target, form));
+}
+
+export function latticeDensity(snapshot: StepSnapshot, id: string): Vec2 | undefined {
+  const first = warpLattices(snapshot, id).next().value;
+  if (first) return [first.form.cols!, first.form.rows!];
+  return own(snapshot.deformers.layerOverrides, id)?.mesh;
 }
 
 export function latticeTarget(snapshot: StepSnapshot, id: string): { bbox: Bbox; quad: boolean } {
