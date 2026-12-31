@@ -4,7 +4,7 @@ import { mkdir, mkdtemp, realpath, readFile, rm, stat, writeFile } from 'node:fs
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { strToU8, zipSync } from 'fflate';
+import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import { kraTaskPaths } from '../../shared/kra-paths.ts';
 import { parseKraCatalog, resolveStepKraPath } from '../../shared/deformer/materials.ts';
 import { resolveGroup } from '../../shared/deformer/mutate.js';
@@ -497,12 +497,21 @@ test('step05_eye-detail 继承 step04_brows 后交接 step06_eyes 三轮自由�
 
   const eyeStep = 'facial-rig/step06_eyes';
   const eyeKra = 'character.kra';
+  const detailCommit = await managed.history.head();
+  const originalKra = await managed.history.read(detailCommit, eyeKra);
+  const entries = unzipSync(originalKra);
+  const xml = strFromU8(entries['maindoc.xml']).replace(/<layer uuid="\{eye-([lr])-sclera\}"[^>]*\/>/g,
+    '<layer uuid="{group-$1}" name="eye-$1" nodetype="grouplayer"><layers>$&</layers></layer>');
+  assert.equal(parseKraCatalog(originalKra).layers.filter(layer => layer.uuid.startsWith('group-')).length, 0);
+  const grouped = Buffer.from(zipSync({ ...entries, 'maindoc.xml': strToU8(xml) }));
+  assert.equal(parseKraCatalog(grouped).layers.filter(layer => layer.uuid.startsWith('group-')).length, 2);
   const roundNames: string[] = [];
   const eyeAgents = {
     async run(agent: AgentTask) {
       roundNames.push(agent.name);
       const signal = new AbortController().signal;
       if (roundNames.length === 1) {
+        await writeFile(join(task, eyeKra), grouped);
         const layersDir = join(task, 'layers');
         await mkdir(layersDir, { recursive: true });
         const png1x1 = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8/5+hHgAHggJ/PchI7wAAAABJRU5ErkJggg==', 'base64');
@@ -560,7 +569,9 @@ test('step05_eye-detail 继承 step04_brows 后交接 step06_eyes 三轮自由�
   const params = JSON.parse(await readFile(join(task, 'parameters.json'), 'utf8'));
   assert.equal(params.parameters.find((p: { id: string }) => p.id === 'ParamEyeLOpen').max, 1.25);
   assert.equal(params.objects['eye-l-lid'].grid.keyforms['2,1'], 'rest');
-  // 验证消费侧 KRA 与 shadows.json 按步骤阶段正确收束：step04 沿用 step02，step05/step06 指向 step05。
+  const eyesCommit = await managed.history.head();
+  assert.deepEqual(await managed.history.read(eyesCommit, eyeKra), grouped);
+  assert.deepEqual(await managed.history.read(detailCommit, eyeKra), originalKra);
   assert.equal(await resolveStepKraPath(task, 'facial-rig/step04_brows'), join(task, 'character.kra'));
   assert.equal(await resolveStepKraPath(task, 'facial-rig/step05_eye-detail'), join(task, 'character.kra'));
   assert.equal(await resolveStepKraPath(task, 'facial-rig/step06_eyes'), join(task, 'character.kra'));
@@ -802,4 +813,8 @@ test('step05_eye-detail 继承 step04_brows 后交接 step06_eyes 三轮自由�
   const inheritedVtube = JSON.parse(await readFile(join(task, 'vtube.json'), 'utf8'));
   assert.equal(inheritedVtube.ParameterSettings.length, 3);
   assert.equal(shadowBindingsPath(task, exprStep), 'shadows.json');
+  assert.deepEqual(await managed.history.read(await managed.history.head(), eyeKra), grouped);
+  await managed.recover(eyeStep, 'retry');
+  assert.deepEqual(await readFile(join(task, eyeKra)), originalKra);
+  assert.deepEqual(await managed.history.read(eyesCommit, eyeKra), grouped);
 });
