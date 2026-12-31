@@ -6,7 +6,8 @@ import { zipSync, type Zippable } from 'fflate';
 import { acquireTaskLock, directoryFor, readRun, type TaskRun } from '../workflow/state.ts';
 import { assertExportReady, exportableRun, exportDestination, sourceFile } from '../workflow/export.ts';
 import { workflowKrita } from '../workflow/krita.ts';
-import { canAppear, lowerShadowMasks } from './shadow-masks.ts';
+import { adaptMoc3V5 } from './moc3-v5.ts';
+export { lowerModelForMoc3V5 } from './moc3-v5.ts';
 import { buildCubismIR } from './ir-builder.ts';
 import { readCubismSources, type Diagnostic } from './sources.ts';
 import { runCubismWasm, type Format } from './wasm-runner.ts';
@@ -64,16 +65,10 @@ async function withTask<T>(options: CubismOptions, action: (root: string, run: T
 const mergeDiagnostics = (source: Diagnostic[], codec: (Diagnostic & { object_id?: string })[] = []) =>
   [...source, ...codec.map(item => ({ severity: item.severity, code: item.code, message: item.message, objectId: item.object_id }))];
 
-function lowerRuntime(ir: RuntimeIR, sources: Awaited<ReturnType<typeof readCubismSources>>, format: Format) {
-  if (format !== 'moc3') return;
-  lowerModelForMoc3V5(ir.model);
-  if (sources.rig) lowerShadowMasks(ir.model, sources.rig.layers, sources.shadows, ir.diagnostics);
-}
-
 async function inspect(root: string, run: TaskRun, options: CubismOptions) {
   const sources = await readCubismSources(root, run);
   const draft = await buildCubismIR(sources, options.deformerMode, Boolean(options.keepNativeRanges));
-  lowerRuntime(draft, sources, options.format);
+  if (options.format === 'moc3') await adaptMoc3V5(draft, sources);
   // Inspect the actual runtime sidecars too. The binary codec never sees these.
   if (options.format === 'moc3') runtimeSidecars(options.name, draft, {}, draft.diagnostics);
   const result = draft.diagnostics.some(item => item.severity === 'blocker') ? undefined : await processModel('inspect', options, draft);
@@ -85,66 +80,6 @@ export const inspectCubism = (options: CubismOptions) => withTask(options, async
 type Package = { files: Record<string, Uint8Array>; bytes: Uint8Array; report: Report };
 
 export { standardParameterGroups };
-
-const ALPHA_COMPOSITION_ATOP = 0x100;
-
-/** Lower Cubism 5.3 Offscreen / rawBlend features into VTube Studio-compatible MOC3 v5. */
-export function lowerModelForMoc3V5(model: Awaited<ReturnType<typeof buildCubismIR>>['model']) {
-  const partParents = new Map(model.parts.map(p => [p.id, p.parent_id]));
-  const masksByPart = new Map<string, string[]>();
-  for (const off of model.offscreens) {
-    if (off.masks?.length) masksByPart.set(off.part_id, [...(masksByPart.get(off.part_id) ?? []), ...off.masks]);
-  }
-  const groupMaskIds = new Set<string>();
-  for (const masks of masksByPart.values()) for (const id of masks) groupMaskIds.add(id);
-  const owners = new Map(model.meshes.map(mesh => [mesh.id, mesh.partId]));
-  function inGroup(id: string, group: string) {
-    for (let part = owners.get(id); part; part = partParents.get(part)) if (part === group) return true;
-    return false;
-  }
-
-  // A visible base can supply both an explicit clipBy and the inherited alpha
-  // of other shadows in its own group or any enclosing group.
-  const basesByPart = new Map<string, typeof model.meshes>();
-  for (const mesh of model.meshes) {
-    const raw = (mesh as { rawBlend?: number }).rawBlend ?? 0;
-    if (groupMaskIds.has(mesh.id) || !canAppear(mesh) || (raw & ALPHA_COMPOSITION_ATOP) !== 0) continue;
-    let cur = mesh.partId;
-    while (cur) {
-      let list = basesByPart.get(cur);
-      if (!list) { list = []; basesByPart.set(cur, list); }
-      list.push(mesh);
-      cur = partParents.get(cur) ?? '';
-    }
-  }
-  for (const list of basesByPart.values()) list.sort((a, b) => a.drawOrder - b.drawOrder);
-
-  for (const mesh of model.meshes) {
-    const raw = mesh.rawBlend ?? 0;
-    const inherits = (raw & ALPHA_COMPOSITION_ATOP) !== 0;
-    let cur = mesh.partId;
-    while (cur) {
-      const extra = masksByPart.get(cur);
-      if (extra && !groupMaskIds.has(mesh.id)) {
-        // Cubism combines the raw mask textures by union. A receiver inside
-        // this group is itself clipped by the group aperture. Adding its raw
-        // silhouette would reopen the aperture as the receiver moves behind it.
-        if (inherits && !mesh.invertMask && mesh.clipBy.every(id => inGroup(id, cur))) {
-          mesh.clipBy = [...extra];
-        } else {
-          for (const m of extra) if (!mesh.clipBy.includes(m)) mesh.clipBy.push(m);
-        }
-      }
-      cur = partParents.get(cur) ?? '';
-    }
-    if (inherits && mesh.clipBy.length === 0 && !groupMaskIds.has(mesh.id)) {
-      const bases = (basesByPart.get(mesh.partId) ?? []).filter(s => s.id !== mesh.id && s.drawOrder <= mesh.drawOrder);
-      for (const base of bases) if (!mesh.clipBy.includes(base.id)) mesh.clipBy.push(base.id);
-    }
-    delete mesh.rawBlend;
-  }
-  model.offscreens = [];
-}
 
 type RuntimeIR = Awaited<ReturnType<typeof buildCubismIR>>;
 type RuntimeMotions = { idle?: string; triggers: { file: string; name: string; fade?: number; fadeOut?: number; ref?: MotionRef }[] };
@@ -292,7 +227,11 @@ async function encode(root: string, run: TaskRun, options: CubismOptions): Promi
     const upstream = reportFor(ir.diagnostics, ir.model);
     if (!upstream.ok) throw new CubismPolicyError(upstream);
     const layers = ir.model.assets.length;
-    lowerRuntime(ir, sources, options.format);
+    if (options.format === 'moc3') {
+      await adaptMoc3V5(ir, sources);
+      const compatible = reportFor(ir.diagnostics, ir.model);
+      if (!compatible.ok) throw new CubismPolicyError(compatible);
+    }
     await packCubismTextures(ir);
     const result = await processModel('encode', options, ir);
     const final = reportFor(mergeDiagnostics(ir.diagnostics, result.diagnostics), ir.model, layers);

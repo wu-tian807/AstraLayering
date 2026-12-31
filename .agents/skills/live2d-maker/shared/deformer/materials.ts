@@ -4,8 +4,8 @@ import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import sharp from 'sharp';
 import lockfile from 'proper-lockfile';
 import { unzipSync, strFromU8 } from 'fflate';
-import { kraLayers } from '../kra-catalog.ts';
-import { parseXml } from '../xml.ts';
+import { parseRigCatalog, type NativeLayer } from './kra-catalog.ts';
+export type { NativeLayer } from './kra-catalog.ts';
 import { SectionKrita } from '../krita/section-krita.ts';
 import { submitReadOnlyJob } from '../krita/prepare-bridge.ts';
 import { fromTaskPath, safeTaskPath } from '../task-paths.ts';
@@ -15,22 +15,31 @@ export { normalizeKraUuid as normalizeUuid } from '../kra-catalog.ts';
 
 export const RIG_CACHE_VERSION = 2;
 
-const BLEND_MAP: Record<string, KraLayerSnapshot['blendMode']> = {
-  normal: 'normal',
-  multiply: 'multiply',
-  add: 'add',
-  addition: 'add',
-  linear_dodge: 'add',
-};
-
 export const sha256 = (bytes: Uint8Array | string) => createHash('sha256').update(bytes).digest('hex');
-
-export type NativeLayer = KraLayerSnapshot & { passThrough: boolean; nativeBlend: string };
 
 function textureLayers(layers: readonly KraLayerSnapshot[]) {
   const groups = new Set(layers.filter(l => l.nodeType === 'grouplayer').map(l => l.uuid));
   return layers.filter(l => l.nodeType === 'paintlayer'
     || (l.nodeType === 'transparencymask' && l.parentUuid && groups.has(l.parentUuid)));
+}
+
+// Krita exports a full canvas for group masks. The atlas can discard zero
+// coverage, but both consumers must retain the same outer lattice vertices.
+const maskExtents = new Map<string, Bbox | null>();
+export async function maskExtent(png: Buffer): Promise<Bbox | null> {
+  const hash = sha256(png);
+  if (maskExtents.has(hash)) return maskExtents.get(hash)!;
+  const { data, info: { width, height } } = await sharp(png).ensureAlpha().extractChannel(3).raw().toBuffer({ resolveWithObject: true });
+  let left = width, top = height, right = 0, bottom = 0;
+  for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
+    if (!data[y * width + x]) continue;
+    left = Math.min(left, x); top = Math.min(top, y);
+    right = Math.max(right, x + 1); bottom = Math.max(bottom, y + 1);
+  }
+  const bounds: Bbox | null = left === width ? null : [left, top, right, bottom];
+  if (maskExtents.size >= 64) maskExtents.delete(maskExtents.keys().next().value!);
+  maskExtents.set(hash, bounds);
+  return bounds;
 }
 
 export interface RigTextureExport {
@@ -53,96 +62,7 @@ export function parseKraCatalog(bytes: Uint8Array): { canvas: Vec2; layers: Nati
     return true;
   } })['maindoc.xml'];
   if (!document) throw Error('KRA 缺少 maindoc.xml');
-  const xml = strFromU8(document);
-  const dom = parseXml(xml);
-  const image = dom.getElementsByTagName('IMAGE')[0];
-  const width = Number(image?.getAttribute('width'));
-  const height = Number(image?.getAttribute('height'));
-  if (!Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0) {
-    throw Error('KRA 画布尺寸无效');
-  }
-  const raw = kraLayers(xml, dom);
-  const childrenByParent = new Map<string, string[]>();
-  // kraLayers iterates XML order (top-to-bottom); Krita composites bottom-to-top.
-  const allBottomUp = [...raw.keys()].reverse();
-  for (const id of allBottomUp) {
-    const parent = raw.get(id)!.parent ?? '';
-    const list = childrenByParent.get(parent) ?? [];
-    list.push(id);
-    childrenByParent.set(parent, list);
-  }
-
-  const paintByGroup = new Map<string, string[]>();
-  const collectPaintDescendants = (id: string, out: string[]) => {
-    const node = raw.get(id);
-    if (!node) return;
-    if (node.nodetype === 'paintlayer') out.push(id);
-    else if (node.nodetype === 'grouplayer') {
-      for (const child of childrenByParent.get(id) ?? []) collectPaintDescendants(child, out);
-    }
-  };
-  for (const siblings of childrenByParent.values()) {
-    const below: string[] = [];
-    for (const id of siblings) {
-      const node = raw.get(id)!;
-      const alphaInherit = node.alphainherit === '1'
-        || (node.colorspacename === 'RGBA' && node.channelflags === '1110');
-      if (alphaInherit) {
-        paintByGroup.set(id, [...below]);
-      } else if (node.nodetype === 'paintlayer' || node.nodetype === 'grouplayer') {
-        collectPaintDescendants(id, below);
-      }
-    }
-  }
-
-  const layers: NativeLayer[] = [];
-  let drawOrder = 0;
-  for (const id of allBottomUp) {
-    const node = raw.get(id)!;
-    const nodeType = node.nodetype || 'paintlayer';
-    const parentUuid = node.parent || null;
-    const visible = node.visible !== '0';
-    const opacity = Math.max(0, Math.min(1, Number(node.opacity ?? 255) / 255));
-    let effectiveVisible = visible;
-    let effectiveOpacity = opacity;
-    let cursor = parentUuid;
-    while (cursor) {
-      const p = raw.get(cursor);
-      if (!p) break;
-      if (p.visible === '0') effectiveVisible = false;
-      effectiveOpacity *= Math.max(0, Math.min(1, Number(p.opacity ?? 255) / 255));
-      cursor = p.parent || null;
-    }
-    const alphaInherit = node.alphainherit === '1'
-      || (node.colorspacename === 'RGBA' && node.channelflags === '1110');
-    const compositeOp = (node.compositeop ?? 'normal').toLowerCase();
-    const blendMode = BLEND_MAP[compositeOp] ?? 'normal';
-    const x = Number(node.x ?? 0);
-    const y = Number(node.y ?? 0);
-    layers.push({
-      uuid: id,
-      name: node.name ?? id,
-      nodeType,
-      parentUuid,
-      order: drawOrder++,
-      visible,
-      effectiveVisible,
-      opacity,
-      effectiveOpacity,
-      blendMode,
-      nativeBlend: BLEND_MAP[compositeOp] ?? compositeOp,
-      passThrough: node.passthrough === '1',
-      alphaInherit,
-      alphaInheritedFrom: alphaInherit ? (paintByGroup.get(id) ?? []) : [],
-      bbox: [
-        Number.isFinite(x) ? x : 0,
-        Number.isFinite(y) ? y : 0,
-        (Number.isFinite(x) ? x : 0) + width,
-        (Number.isFinite(y) ? y : 0) + height,
-      ],
-    });
-  }
-  return { canvas: [width, height], layers };
+  return parseRigCatalog(strFromU8(document));
 }
 
 export function createKritaRigExporter(
@@ -344,6 +264,14 @@ export async function loadRigMaterials(taskRoot: string, directory: string, opti
     bbox: boundsByUuid.get(layer.uuid) ?? layer.bbox,
   }));
 
+  for (const layer of layers) {
+    if (layer.nodeType !== 'transparencymask' || !layer.bbox) continue;
+    const file = textures.get(layer.uuid);
+    const box = file && await maskExtent(await readFile(file));
+    if (!box) continue;
+    const [x, y] = layer.bbox;
+    layer.maskBounds = [x + box[0], y + box[1], x + box[2], y + box[3]];
+  }
   await assertCurrentArtwork();
   return { kraPath: kraAbs, kraHash, canvas, layers, textures };
 }

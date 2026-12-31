@@ -6,5 +6,9 @@ export type PaintEntry = { order: number; opacity: number; blend: string; inheri
   { id?: never; children: PaintEntry[]; masks: PaintLayer[]; anchor: PaintLayer | null; inline: boolean }
 );
 export const blendNames: readonly string[];
+export function paintHierarchy(layers: readonly PaintLayer[]): {
+  siblings: Map<string | null, PaintLayer[]>;
+  groups: Map<string, { masks: PaintLayer[]; anchor: PaintLayer | null }>;
+};
 export function paintStack(layers: readonly PaintLayer[], byId: ReadonlyMap<string, EvaluatedDrawable>,
   overrides?: Record<string, LayerOverrideDef> | null): PaintEntry[];

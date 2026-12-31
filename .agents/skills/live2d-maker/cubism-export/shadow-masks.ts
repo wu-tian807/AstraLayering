@@ -143,7 +143,8 @@ function wrap(model: Model, mesh: Mesh, alternatives: Gate[][], maskOnly = false
   return true;
 }
 
-export function lowerShadowMasks(model: Model, layers: KraLayerSnapshot[], shadows: Shadow[], diagnostics: Diagnostic[]) {
+export function lowerShadowMasks(model: Model, layers: KraLayerSnapshot[], shadows: Shadow[], diagnostics: Diagnostic[],
+  inherited = new Map<string, string[]>()) {
   if (!shadows.length) return;
   const { relations } = createShadowVisibility(layers, { shadows });
   const byRuntime = new Map(model.meshes.map(m => [m.runtimeId, m]));
@@ -192,7 +193,11 @@ export function lowerShadowMasks(model: Model, layers: KraLayerSnapshot[], shado
     requireAny(casters);
     const clipped = receivers.filter(m => shadow.clipBy.includes(m.id));
     if (!clipped.length || receivers.length === 1) {
-      requireAny(receivers);
+      // Alpha inheritance restricts a shared projection to its own paint
+      // scope. Both eyes may be receivers, but each isolated group can go dark.
+      const bases = inherited.get(shadow.id);
+      const local = !clipped.length && bases?.length ? receivers.filter(m => bases.includes(m.id)) : [];
+      requireAny(local.length && local.length === bases?.length ? local : receivers);
       continue;
     }
     // One union, one shadow draw. Reuse the receiver's atlas region and

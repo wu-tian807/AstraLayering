@@ -236,8 +236,11 @@ export interface KraLayerSnapshot {
   alphaInherit: boolean;
   alphaInheritedFrom: string[];
   bbox?: Bbox;
+  /** Tight nonzero mask coverage in canvas coordinates. The texture may span the full canvas. */
+  maskBounds?: Bbox;
 }
 export interface EvaluatedDrawable {
+  groupMasks?: ReadonlyMap<string, Pick<EvaluatedDrawable, 'positions' | 'uvs' | 'indices'>>;
   opacityFades?: ReadonlyMap<number, number>;
   id: string;
   /** Optional atlas page and raw mask coverage supplied by the native Core renderer. */

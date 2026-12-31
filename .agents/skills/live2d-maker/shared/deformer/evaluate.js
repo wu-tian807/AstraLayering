@@ -6,12 +6,14 @@ import {
   accumulateTermWarpBbox,
   buildRegularMeshTopology,
   buildRestLattice,
+  prepareGroupMask,
   resolveRenderDensity,
   warpDivisions,
   warpPointUV,
   worldWarpGrid,
 } from './uv-grid.js';
 import { blendAxis, findFormGroup } from './parameter-catalog.js';
+import { paintHierarchy } from './paint.js';
 import { evaluateGlues } from './glue.js';
 import { createPhysicsRuntime } from './physics.js';
 
@@ -599,16 +601,28 @@ function drawable(plan, local, parent, includeHidden, readonlyBuffers) {
   local.appearance.visible &&= local.appearance.opacity > 0;
   const { layer, override, grid } = plan;
   const { enabled, visible } = local.appearance;
-  let positions;
-  if (enabled && visible || includeHidden) {
+  let positions, groupMasks;
+  const show = enabled && visible || includeHidden;
+  if (show || plan.masks) {
     const hasParent = parent && !parent.identity;
-    if (!local.geometryMix && !hasParent) {
+    if (!local.geometryMix && !hasParent && !plan.masks) {
       positions = readonlyBuffers ? grid.rest : grid.rest.slice();
     } else {
       const len = grid.rest.length;
       ensureScratch(len);
       const localChanged = fillLocalPositions(grid, local.geometryMix, plan.pool, scratchA);
-      if (!localChanged && !hasParent) {
+      if (plan.masks) {
+        groupMasks = new Map();
+        const points = localChanged ? scratchA.subarray(0, len) : grid.rest;
+        for (const [id, layout] of plan.masks) {
+          const geometry = layout(points);
+          const p = geometry.positions;
+          if (hasParent) for (let i = 0; i < p.length; i += 2) [p[i], p[i + 1]] = parent.point(p[i], p[i + 1]);
+          groupMasks.set(id, geometry);
+        }
+      }
+      if (!show) positions = new Float32Array(len);
+      else if (!localChanged && !hasParent) {
         positions = readonlyBuffers ? grid.rest : grid.rest.slice();
       } else {
         const finalBuf = hasParent ? parent.transformBuf(scratchA, scratchB, len) : scratchA;
@@ -623,7 +637,7 @@ function drawable(plan, local, parent, includeHidden, readonlyBuffers) {
     ? { by: layer.alphaInheritedFrom } : undefined);
   return {
     id: plan.id, ...local.appearance, drawOrder: local.drawOrder,
-    positions,
+    positions, ...(groupMasks && { groupMasks }),
     uvs: readonlyBuffers ? grid.uvs : grid.uvs.slice(),
     indices: readonlyBuffers ? grid.indices : grid.indices.slice(),
     blendMode: override?.blendMode ?? (layer.blendMode === 'other' ? 'normal' : layer.blendMode),
@@ -695,6 +709,18 @@ function prepareEvaluator(snapshot, singleFrame) {
     });
   }
   const glues = tree.glues ?? [];
+  if (parameters.version === 2) {
+    const byId = new Map(meshes.map(m => [m.id, m]));
+    const glued = new Set(glues.flatMap(g => [g.meshA, g.meshB]));
+    for (const { masks, anchor } of paintHierarchy(layers).groups.values()) {
+      const plan = byId.get(anchor?.uuid);
+      if (!plan || glued.has(plan.id)) continue;
+      for (const { uuid, bbox, maskBounds } of masks) {
+        if (!bbox || bbox[2] <= bbox[0] || bbox[3] <= bbox[1]) continue;
+        (plan.masks ??= new Map()).set(uuid, prepareGroupMask(maskBounds ?? bbox, anchor.bbox, plan.grid.uvs, bbox));
+      }
+    }
+  }
   const seams = glues.map(glue => ({ id: glue.id, glue, tracks: tracks.get(glue.id) ?? [] }));
   const plans = [...nodes, ...meshes, ...seams];
 

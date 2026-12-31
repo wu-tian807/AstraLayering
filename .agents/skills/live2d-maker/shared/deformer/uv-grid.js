@@ -1,38 +1,41 @@
-// Extend the anchor's UV lattice to the full KRA mask, carrying boundary
-// displacement outside the artwork. The eyes and mouth move with the group.
-export function groupMaskGeometry(b, a, mesh) {
-  const firstRowEnd = mesh?.uvs.indexOf(1) ?? 2;
-  const cols = firstRowEnd / 2;
-  const rows = mesh ? mesh.uvs.length / (2 * (cols + 1)) - 1 : 1;
+// Extend the local UV lattice before projecting it through the parent.
+// Outside the artwork, continue the nearest boundary displacement.
+export function prepareGroupMask(b, a, anchorUVs, texture = b) {
+  const cols = (anchorUVs?.indexOf(1) ?? 2) / 2;
+  const rows = anchorUVs ? anchorUVs.length / (2 * (cols + 1)) - 1 : 1;
   function axis(k, count) {
     const coords = [b[k], b[k + 2]];
-    if (mesh)
-      for (let i = 0; i <= count; i++) {
-        const v = a[k] + i / count * (a[k + 2] - a[k]);
-        if (v > b[k] && v < b[k + 2]) coords.push(v);
-      }
-    return coords.sort((u, v) => u - v);
+    if (anchorUVs) for (let i = 0; i <= count; i++) {
+      const v = a[k] + i / count * (a[k + 2] - a[k]);
+      if (v > b[k] && v < b[k + 2]) coords.push(v);
+    }
+    return coords.sort((u, v) => u - v).map(x => {
+      const t = anchorUVs ? Math.max(0, Math.min(1, (x - a[k]) / (a[k + 2] - a[k]))) : 0;
+      return { uv: (x - texture[k]) / (texture[k + 2] - texture[k]), t, offset: anchorUVs ? x - (a[k] + t * (a[k + 2] - a[k])) : x };
+    });
   }
   const X = axis(0, cols), Y = axis(1, rows);
-  const {uvs, indices} = buildRegularMeshTopology(X.length - 1, Y.length - 1);
-  const positions = new Float32Array(uvs.length);
+  const { uvs, indices } = buildRegularMeshTopology(X.length - 1, Y.length - 1);
   let i = 0;
-  for (const y of Y)
-    for (const x of X) {
-      let dx = 0, dy = 0;
-      if (mesh) {
-        const u = Math.max(0, Math.min(1, (x - a[0]) / (a[2] - a[0])));
-        const v = Math.max(0, Math.min(1, (y - a[1]) / (a[3] - a[1])));
-        const [px, py] = warpPointUV(mesh.positions, cols, rows, u, v, false);
-        dx = px - (a[0] + u * (a[2] - a[0]));
-        dy = py - (a[1] + v * (a[3] - a[1]));
-      }
-      positions[i] = x + dx;
-      uvs[i++] = (x - b[0]) / (b[2] - b[0]);
-      positions[i] = y + dy;
-      uvs[i++] = (y - b[1]) / (b[3] - b[1]);
+  for (const y of Y) for (const x of X) {
+    uvs[i++] = x.uv;
+    uvs[i++] = y.uv;
+  }
+  return points => {
+    const positions = new Float32Array(uvs.length);
+    const sample = points && warpGrid(points, cols, rows, false).sample;
+    let k = 0;
+    for (const y of Y) for (const x of X) {
+      const [px, py] = sample ? sample(x.t, y.t) : [0, 0];
+      positions[k++] = px + x.offset;
+      positions[k++] = py + y.offset;
     }
-  return { positions, uvs, indices };
+    return { positions, uvs, indices };
+  };
+}
+
+export function groupMaskGeometry(b, a, mesh) {
+  return prepareGroupMask(b, a, mesh?.uvs)(mesh?.positions);
 }
 
 function dimension(n) {

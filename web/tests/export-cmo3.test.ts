@@ -62,6 +62,20 @@ test('Zipzi uses the task preflight and downloads a single editable file', async
   assert.equal(new URL(response.url()).searchParams.get('format'), 'zipzi');
   assert.equal((await response.json()).ok, true);
   assert.equal((await download).suggestedFilename(), fixture.name + '.zipzi');
+  await dialog.waitFor({ state: 'hidden' });
+  await page.locator('.flow-toolbar [data-cubism-export]').click();
+  await format.selectOption('moc3');
+  await page.route('**/api/export/cmo3/inspect?*', route => route.fulfill({ json: {
+    ok: true, hasBlocker: false, diagnostics: [{ severity: 'warning', message: 'Visible approximation' },
+      { severity: 'info', message: 'Internal detail' }],
+  } }));
+  const runtime = page.waitForEvent('download');
+  await action.click();
+  assert.equal((await runtime).suggestedFilename(), fixture.name + '-moc3.zip');
+  assert.deepEqual(await dialog.locator('ul li').allTextContents(), ['Visible approximation']);
+  assert.ok(await dialog.isVisible());
+  await format.selectOption('cmo3');
+  assert.ok(await dialog.locator('ul').isHidden());
 });
 
 test('Studio export endpoints serve deliverables archive and preflight by folder', async t => {

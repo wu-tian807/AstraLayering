@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { test } from 'node:test';
 import sharp from 'sharp';
+import { paintHierarchy } from '../../shared/deformer/paint.js';
+import { prepareGroupMask } from '../../shared/deformer/uv-grid.js';
 import { createRigEvaluator } from '../../shared/deformer/evaluate.js';
 import { parseRigCatalog } from '../../shared/deformer/kra-catalog.ts';
 import { validateSnapshot } from '../../shared/deformer/mutate.js';
@@ -12,6 +14,54 @@ import { assignDeformerParts, buildCubismIR, normalizeDrawOrders } from '../ir-b
 import { prepareRigPoses, type BakeTarget } from '../rig-poses.ts';
 import type { Diagnostic } from '../sources.ts';
 import { runCubismWasm } from '../wasm-runner.ts';
+
+test('v2 extends the local anchor before parent deformation, independent of texture cropping and live visibility', async () => {
+  const [group, anchor, mask, top] = Array.from({ length: 4 }, () => randomUUID());
+  const xml = `<DOC><IMAGE width="64" height="64"><layers>
+    <layer uuid="{${group}}" name="Group" nodetype="grouplayer"><layers>
+      <layer uuid="{${mask}}" name="Opening" nodetype="transparencymask"/>
+      <layer uuid="{${top}}" name="Paint" nodetype="paintlayer"/>
+      <layer uuid="{${anchor}}" name="Anchor" nodetype="paintlayer" visible="0"/>
+    </layers></layer></layers></IMAGE></DOC>`;
+  const catalog = parseRigCatalog(xml);
+  const layer = (id: string) => catalog.layers.find(l => l.uuid === id)!;
+  layer(anchor).bbox = [16, 16, 48, 48];
+  layer(mask).bbox = [-16, -16, 80, 80];
+  layer(mask).maskBounds = [0, 0, 64, 64];
+  const rig = validateSnapshot({
+    ...catalog,
+    deformers: { version: 3, kind: 'deformer-tree', deformers: [
+      { id: 'Bend', kind: 'warp', parent: null, bbox: [0, 0, 64, 64] },
+    ], parents: { [anchor]: 'Bend', [top]: 'Bend' } },
+    parameters: validateParameters({
+      version: 2, kind: 'parameters', parameters: [{ id: 'Turn', min: 0, default: 0, max: 1, kind: 'ordinary' }],
+      objects: { Bend: { grid: { source: 'poses', axes: [{ parameterId: 'Turn', keys: [0, 1] }], keyforms: { 0: 'rest', 1: 'bend' } } } },
+    }),
+    forms: new Map([['poses', { version: 1, kind: 'form-group', id: 'poses', poses: {
+      bend: { Bend: { cols: 2, rows: 1, points: [0, 0, 32, 8, 64, 0, 0, 64, 32, 72, 64, 64] } },
+    } }]]),
+  });
+  const evaluator = createRigEvaluator(rig);
+  const posed = evaluator.evaluate({ Turn: 1 }).drawables.find(d => d.id === anchor)!;
+  assert.equal(posed.visible, false);
+  const geo = posed.groupMasks!.get(mask)!;
+  assert.deepEqual([...geo.positions.slice(0, 2)], [0, 0]);
+  assert.ok(Math.abs(geo.uvs[0] - 1 / 6) < 1e-6);
+  assert.ok(geo.positions[3] > 0);
+  const rest = evaluator.evaluate({ Turn: 0 }).drawables.find(d => d.id === anchor)!.groupMasks!.get(mask)!;
+  assert.equal(rest.positions[3], 0);
+  const crop = prepareGroupMask([0, 0, 64, 64], layer(anchor).bbox, posed.uvs);
+  const local = evaluator.evaluate({ Turn: 0 }, { includeHiddenGeometry: true }).drawables.find(d => d.id === anchor)!;
+  assert.deepEqual(crop(local.positions).positions, rest.positions);
+  assert.equal(paintHierarchy(catalog.layers).groups.get(group)?.anchor?.uuid, anchor);
+  const ir = await buildCubismIR({ document: '', width: 64, height: 64, layers: kraLayers(xml), shadows: [], diagnostics: [], rig }, 'hybrid', false);
+  assert.equal(ir.model.meshes.find(m => m.name === 'Anchor')?.opacity, 0);
+  assert.equal(ir.model.offscreens.length, 1);
+  assert.deepEqual(ir.model.offscreens[0].masks, [ir.model.meshes.find(m => m.name === 'Opening')!.id]);
+  assert.equal(ir.diagnostics.some(d => d.severity === 'loss'), false);
+  layer(group).passThrough = true;
+  assert.equal(paintHierarchy(catalog.layers).groups.size, 0);
+});
 
 test('v2 preserves distinct limits on a parent Warp and child mesh in preflight, CMO3 and MOC3', async () => {
   const uuid = randomUUID();

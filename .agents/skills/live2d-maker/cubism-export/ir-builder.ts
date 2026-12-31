@@ -1,3 +1,6 @@
+import { maskExtent } from '../shared/deformer/materials.ts';
+import { createShadowVisibility } from '../shared/deformer/shadow-visibility.js';
+import { paintHierarchy } from '../shared/deformer/paint.js';
 import { partIdForLayer } from '../shared/deformer/motion.js';
 import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
@@ -133,20 +136,15 @@ function paintTree(sources: Sources, diagnostics: Diagnostic[], rig?: ReturnType
   );
   const byNode = new Map(headPaint.map(item => [item.node.id, item]));
   const shadowByLayer = new Map(shadows.map(shadow => [uuidKey(shadow.shadowLayerUuid), shadow]));
-  const siblings = Map.groupBy([...layers.keys()].reverse(), id => layers.get(id)!.parent);
+  const relations = new Map(sources.rig && createShadowVisibility(sources.rig.layers, { shadows }).relations.map(r => [r.id, r]));
+  const hierarchy = sources.rig && paintHierarchy(sources.rig.layers);
+  const siblings = hierarchy
+    ? new Map([...hierarchy.siblings].map(([id, list]) => [id ?? '', list.map(l => l.uuid)]))
+    : Map.groupBy([...layers.keys()].reverse(), id => layers.get(id)!.parent);
+  const anchors = new Set(Array.from(hierarchy?.groups.values() ?? [], g => g.anchor?.uuid));
   const paints: Paint[] = [], parts: Part[] = [], offscreens: Offscreen[] = [], groupCandidates: GroupCandidate[] = [];
   const paintByLayer = new Map<string, Paint[]>(), paintByNode = new Map<string, Paint>();
   let order = 0;
-  function bottomPaint(parent: string): string | undefined {
-    for (const id of siblings.get(parent) ?? []) {
-      const type = layers.get(id)?.nodetype;
-      if (type === 'paintlayer') return id;
-      if (type === 'grouplayer') {
-        const child = bottomPaint(id);
-        if (child) return child;
-      }
-    }
-  }
   function walk(parent: string, parentPart: string, enclosingGroupId: string, inheritedAlpha = false) {
     const members: Paint[] = [];
     const parentLayer = parent ? layers.get(parent) : undefined;
@@ -187,9 +185,11 @@ function paintTree(sources: Sources, diagnostics: Diagnostic[], rig?: ReturnType
         continue;
       }
       // Krita projects pass-through children directly and drops group masks.
-      const groupMask = Boolean(parentPart && parentLayer?.passthrough !== '1' && layer.nodetype === 'transparencymask');
+      const groupMask = hierarchy
+        ? Boolean(hierarchy.groups.get(parent)?.masks.some(m => m.uuid === uuid))
+        : Boolean(parentPart && parentLayer?.passthrough !== '1' && layer.nodetype === 'transparencymask');
       const motions = byLayer.get(uuid) ?? [];
-      const rigMask = layer.visible === '0' && Boolean(rig?.maskSources.has(uuid));
+      const rigMask = layer.visible === '0' && (anchors.has(uuid) || Boolean(rig?.maskSources.has(uuid)));
       const mask = groupMask || rigMask || motions.length > 0 && motions.every(item => item.node.role === 'mask');
       if ((!groupMask && !supportedPaint.has(layer.nodetype))
         || layer.visible === '0' && (!mask || groupMask) && !rig?.animatedVisibility.has(uuid)) continue;
@@ -213,7 +213,7 @@ function paintTree(sources: Sources, diagnostics: Diagnostic[], rig?: ReturnType
     const masks = members.filter(item => item.groupMask && layers.get(item.uuid)?.parent === parent);
     if (masks.length) {
       if (rig) {
-        const anchor = bottomPaint(parent);
+        const anchor = hierarchy?.groups.get(parent)?.anchor?.uuid;
         for (const mask of masks) mask.maskAnchor = anchor;
       } else {
         const anchor = members.find(item => item.motion && !item.mask)?.motion;
@@ -251,10 +251,13 @@ function paintTree(sources: Sources, diagnostics: Diagnostic[], rig?: ReturnType
       return { by: hidden ? [] : by, declared: authored.by.length > 0, hidden };
     }
     if (shadow) {
-      const by = shadow.receiverLayerUuids.flatMap(id =>
+      const relation = relations.get(paint.uuid);
+      const receivers = relation?.receiver ?? shadow.receiverLayerUuids;
+      const casters = relation?.caster ?? shadow.casterLayerUuids;
+      const by = receivers.flatMap(id =>
         (paintByLayer.get(uuidKey(id)) ?? []).filter(item => !item.mask).map(item => item.id));
       const casterVisible = !shadow.casterLayerUuids.length
-        || shadow.casterLayerUuids.some(id => (paintByLayer.get(uuidKey(id)) ?? []).some(item => !item.mask));
+        || casters.some(id => (paintByLayer.get(uuidKey(id)) ?? []).some(item => !item.mask));
       const hidden = !by.length || !casterVisible;
       return { by: hidden ? [] : by, declared: true, hidden };
     }
@@ -325,18 +328,12 @@ async function exportMaterials(sources: Sources, paints: Paint[], temporary: str
 
 async function readMaterial(native: { path: string; bounds: Bounds }, groupMask: boolean) {
   let [x, y, width, height] = native.bounds;
-  let image = sharp(await readFile(native.path)).ensureAlpha();
+  const bytes = await readFile(native.path);
+  let image = sharp(bytes).ensureAlpha();
   if (groupMask) {
-    const pixels = await image.clone().raw().toBuffer();
-    let left = width, top = height, right = 0, bottom = 0;
-    for (let py = 0; py < height; py++) {
-      for (let px = 0; px < width; px++) {
-        if (!pixels[(py * width + px) * 4 + 3]) continue;
-        left = Math.min(left, px); top = Math.min(top, py);
-        right = Math.max(right, px + 1); bottom = Math.max(bottom, py + 1);
-      }
-    }
-    if (left === width) return;
+    const coverage = await maskExtent(bytes);
+    if (!coverage) return;
+    const [left, top, right, bottom] = coverage;
     width = right - left; height = bottom - top;
     x += left; y += top;
     image = image.extract({ left, top, width, height });

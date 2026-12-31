@@ -1,6 +1,6 @@
 import { lstat, readFile } from 'node:fs/promises';
 import { modelSteps, modelVersion } from '../../workflow/model-files.ts';
-import { kraLayers } from '../../shadow/delivery.ts';
+import { kraLayers } from '../kra-catalog.ts';
 import { parseXml } from '../xml.ts';
 import { safeTaskPath } from '../task-paths.ts';
 import { STEP_FILES } from './snapshot.js';
@@ -16,10 +16,11 @@ const BLEND_MAP: Record<string, KraLayerSnapshot['blendMode']> = {
 
 const normalizeUuid = (value: string) => value.replace(/[{}]/g, '').toLowerCase();
 
-type NativeLayer = KraLayerSnapshot & { passThrough: boolean; nativeBlend: string };
+export type NativeLayer = KraLayerSnapshot & { passThrough: boolean; nativeBlend: string };
 
-export function parseRigCatalog(xml: string, raw = kraLayers(xml)): { canvas: Vec2; layers: NativeLayer[] } {
+export function parseRigCatalog(xml: string, raw?: ReturnType<typeof kraLayers>): { canvas: Vec2; layers: NativeLayer[] } {
   const dom = parseXml(xml);
+  raw ??= kraLayers(xml, dom);
   const image = dom.getElementsByTagName('IMAGE')[0];
   const width = Number(image?.getAttribute('width'));
   const height = Number(image?.getAttribute('height'));
@@ -45,7 +46,7 @@ export function parseRigCatalog(xml: string, raw = kraLayers(xml)): { canvas: Ve
       for (const child of childrenByParent.get(id) ?? []) collectPaintDescendants(child, out);
     }
   };
-  for (const [parent, siblings] of childrenByParent) {
+  for (const siblings of childrenByParent.values()) {
     const below: string[] = [];
     for (const id of siblings) {
       const node = raw.get(id)!;

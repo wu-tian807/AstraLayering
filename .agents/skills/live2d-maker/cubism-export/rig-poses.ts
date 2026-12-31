@@ -381,7 +381,7 @@ export function prepareRigPoses(source: StepSnapshot, diagnostics: Diagnostic[],
     const catalog = snapshot.layers.map(layer => {
       const bounds = targets.get(layer.uuid)?.paintBounds;
       // The KRA groups carry their own opacity in the Offscreen stack.
-      return { ...layer, effectiveOpacity: layer.opacity, bbox: bounds ? bbox(bounds) : layer.bbox };
+      return { ...layer, effectiveOpacity: layer.opacity, bbox: bounds ? bbox(bounds) : layer.bbox, maskBounds: undefined };
     });
     const tree = snapshot.deformers;
     const paintLayers = new Map(catalog.map(layer => [layer.uuid, layer]));
@@ -408,7 +408,8 @@ export function prepareRigPoses(source: StepSnapshot, diagnostics: Diagnostic[],
       const maskBox = bbox(paintBounds);
       const anchorBox = anchorBounds ? bbox(anchorBounds) : undefined;
       const geometry = (frame: Frame) => groupMask
-        ? groupMaskGeometry(maskBox, anchorBox, anchor && anchorBox ? frame.get(anchor) : undefined)
+        ? (anchor && anchorBox ? frame.get(anchor)?.groupMasks?.get(id) : undefined)
+          ?? groupMaskGeometry(maskBox, anchorBox, anchor && anchorBox ? frame.get(anchor) : undefined)
         : frame.get(id)!;
       const rest = base.get(id);
       if (!groupMask && !rest) continue;

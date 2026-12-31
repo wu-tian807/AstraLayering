@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { paintStack, blendNames } from './paint.js';
-import { buildRegularMeshTopology, warpPointUV } from './uv-grid.js';
+import { prepareGroupMask } from './uv-grid.js';
 
 const vertexShader = /* glsl */ `
 varying vec2 vUv;
@@ -113,61 +113,23 @@ function screenPass() {
   return {quad, overQuad, overMaterial, uniforms, camera};
 }
 
-// Extend the anchor's UV lattice to the full KRA mask, carrying boundary
-// displacement outside the artwork. The eyes and mouth move with the group.
 export function groupMaskDrawable(mask, anchor, mesh, cache = null) {
-  const b = mask.bbox, a = anchor?.bbox;
-  const firstRowEnd = mesh?.uvs.indexOf(1) ?? 2;
-  const cols = firstRowEnd / 2;
-  const rows = mesh ? mesh.uvs.length / (2 * (cols + 1)) - 1 : 1;
-  const cacheKey = cache
-    ? `${mask.uuid}:${anchor?.uuid ?? ''}:${cols}x${rows}:${b.join(',')}:${a?.join(',') ?? ''}`
-    : null;
-  let layout = cacheKey ? cache.get(cacheKey) : null;
-  if (!layout) {
-    const axis = (k, count) => {
-      const coords = [b[k], b[k + 2]];
-      if (mesh)
-        for (let i = 0; i <= count; i++) {
-          const v = a[k] + i / count * (a[k + 2] - a[k]);
-          if (v > b[k] && v < b[k + 2]) coords.push(v);
-        }
-      return coords.sort((u, v) => u - v);
-    };
-    const X = axis(0, cols), Y = axis(1, rows);
-    const { uvs, indices } = buildRegularMeshTopology(X.length - 1, Y.length - 1);
-    const positions = new Float32Array(uvs.length);
-    let idx = 0;
-    for (const y of Y) {
-      for (const x of X) {
-        uvs[idx++] = (x - b[0]) / (b[2] - b[0]);
-        uvs[idx++] = (y - b[1]) / (b[3] - b[1]);
-      }
+  // Legacy frames and world-space glue meshes supply only the final lattice.
+  let geometry = mesh?.groupMasks?.get(mask.uuid);
+  if (!geometry) {
+    const b = mask.bbox, a = anchor?.bbox;
+    const key = cache && [mask.uuid, anchor?.uuid, mesh?.uvs.indexOf(1), mesh?.uvs.length, b, a].join(':');
+    let layout = cache?.get(key);
+    if (!layout) {
+      layout = prepareGroupMask(b, a, mesh?.uvs);
+      cache?.set(key, layout);
     }
-    layout = { X, Y, uvs, indices, positions };
-    if (cacheKey) cache.set(cacheKey, layout);
+    geometry = layout(mesh?.positions);
   }
-  const { X, Y, uvs, indices, positions } = layout;
-  let i = 0;
-  for (const y of Y)
-    for (const x of X) {
-      let dx = 0, dy = 0;
-      if (mesh) {
-        const u = Math.max(0, Math.min(1, (x - a[0]) / (a[2] - a[0])));
-        const v = Math.max(0, Math.min(1, (y - a[1]) / (a[3] - a[1])));
-        const [px, py] = warpPointUV(mesh.positions, cols, rows, u, v, false);
-        dx = px - (a[0] + u * (a[2] - a[0]));
-        dy = py - (a[1] + v * (a[3] - a[1]));
-      }
-      positions[i++] = x + dx;
-      positions[i++] = y + dy;
-    }
   return {
     id: mask.uuid,
-    positions,
+    ...geometry,
     mutablePositions: true,
-    uvs,
-    indices,
     doubleSided: true,
     opacity: 1,
     blendMode: 'normal',

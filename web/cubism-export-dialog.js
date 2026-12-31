@@ -52,15 +52,18 @@ export function openCubismExport(task, name, notify, endpoints = defaultEndpoint
   };
   syncFields();
 
-  function showBlocked(value) {
-    const blockers = value.diagnostics.filter(issue => issue.severity === 'blocker');
-    const items = blockers.length ? blockers : value.diagnostics.filter(issue => issue.severity !== 'info');
+  function showIssues(items) {
     issues.replaceChildren(...items.map(issue => {
       const row = document.createElement('li');
       row.textContent = issue.message;
       return row;
     }));
     issues.hidden = !issues.childElementCount;
+  }
+
+  function showBlocked(value) {
+    const blockers = value.diagnostics.filter(issue => issue.severity === 'blocker');
+    showIssues(blockers.length ? blockers : value.diagnostics.filter(issue => issue.severity !== 'info'));
     setText(status, 'modelExport.blocked');
     setText(action, 'modelExport.retry');
   }
@@ -92,6 +95,7 @@ export function openCubismExport(task, name, notify, endpoints = defaultEndpoint
           throw Error(inspectValue.error ?? t('modelExport.error'));
         }
         if (inspectValue.hasBlocker) { showBlocked(inspectValue); return; }
+        showIssues((inspectValue.diagnostics ?? []).filter(issue => issue.severity === 'warning'));
       }
 
       setText(status, 'modelExport.exporting');
@@ -108,8 +112,12 @@ export function openCubismExport(task, name, notify, endpoints = defaultEndpoint
       link.download = name + (isArchive ? '.zip' : format.value === 'moc3' ? '-moc3.zip' : '.' + format.value);
       link.click();
       setTimeout(() => URL.revokeObjectURL(url), 30_000);
-      dialog.close();
-      notify(t('modelExport.complete'));
+      if (issues.hidden) {
+        dialog.close();
+        notify(t('modelExport.complete'));
+      } else {
+        setText(status, 'modelExport.complete');
+      }
     } catch (error) {
       if (!controller.signal.aborted) {
         setText(status, null, error.message);

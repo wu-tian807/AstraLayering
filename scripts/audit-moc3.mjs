@@ -57,7 +57,22 @@ function add(label, params, native = params) {
 }
 add('default', {});
 for (const [id, s] of specs) for (const value of [s.min, s.max]) add('endpoint/' + id + '/' + value, { [id]: value });
-for (const binding of snapshot.parameters.bindings) {
+// V2 owns tracks per object. Sample each distinct grid and delta once,
+// regardless of the number of meshes using the same keys.
+function sampleTracks(doc) {
+  if (doc.version === 1) return doc.bindings;
+  const tracks = new Map();
+  for (const [id, object] of Object.entries(doc.objects)) {
+    if (object.grid) tracks.set(JSON.stringify(object.grid.axes), { id, axes: object.grid.axes });
+    for (const [parameterId, blend] of Object.entries(object.blendShapes ?? {})) {
+      for (const { value } of blend.deltas) {
+        tracks.set(JSON.stringify([parameterId, value]), { id, axes: [{ parameterId, keys: [value] }] });
+      }
+    }
+  }
+  return tracks.values();
+}
+for (const binding of sampleTracks(snapshot.parameters)) {
   const combinations = binding.axes.reduce((list, axis) => list.flatMap(prev =>
     axis.keys.map(value => ({ ...prev, [axis.parameterId]: value }))), [{}]);
   for (const params of combinations) add('binding/' + binding.id + '/' + JSON.stringify(params), params);
@@ -165,7 +180,7 @@ function workbench(params) {
       } else visible.set(node.id, { alpha: alpha * node.opacity, clips, inherit: node.inherit });
     }
   }
-  visit(paintStack(snapshot.layers, meshes), 1, []);
+  visit(paintStack(snapshot.layers, meshes, snapshot.deformers.layerOverrides), 1, []);
   for (const [mask, anchor] of anchors) {
     meshes.set(mask.uuid, groupMaskDrawable(mask, anchor, meshes.get(anchor?.uuid), maskLayouts));
   }

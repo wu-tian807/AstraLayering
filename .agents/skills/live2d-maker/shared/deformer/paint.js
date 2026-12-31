@@ -2,13 +2,33 @@ export const blendNames = ['normal', 'multiply', 'add', 'screen', 'overlay', 'da
 
 // Reconstruct sibling scopes from the KRA inventory. A pass-through group
 // contributes paint to its parent's buffer; an isolated group is one source.
-export function paintStack(layers, byId, overrides) {
+export function paintHierarchy(layers) {
   const siblings = new Map();
   for (const layer of layers) {
     if (!siblings.has(layer.parentUuid)) siblings.set(layer.parentUuid, []);
     siblings.get(layer.parentUuid).push(layer);
   }
   for (const list of siblings.values()) list.sort((a, b) => a.order - b.order);
+  function bottomPaint(parent) {
+    for (const l of siblings.get(parent) ?? []) {
+      if (l.nodeType === 'paintlayer') return l;
+      if (l.nodeType === 'grouplayer') {
+        const first = bottomPaint(l.uuid);
+        if (first) return first;
+      }
+    }
+  }
+  const groups = new Map();
+  for (const layer of layers) {
+    if (layer.nodeType !== 'grouplayer' || layer.passThrough || !layer.visible) continue;
+    const masks = (siblings.get(layer.uuid) ?? []).filter(m => m.nodeType === 'transparencymask' && m.visible);
+    if (masks.length) groups.set(layer.uuid, { masks, anchor: bottomPaint(layer.uuid) ?? null });
+  }
+  return { siblings, groups };
+}
+
+export function paintStack(layers, byId, overrides) {
+  const { siblings, groups } = paintHierarchy(layers);
   function visit(parent, opacity = 1, inherit = false) {
     const nodes = [];
     for (const l of siblings.get(parent) ?? []) {
@@ -25,14 +45,14 @@ export function paintStack(layers, byId, overrides) {
         const unsupported =
             attached.find(m => m.visible && ['filtermask', 'transformmask', 'colorizemask'].includes(m.nodeType));
         if (unsupported) throw Error(l.name + ' 含有暂不支持的 KRA 组蒙版 ' + unsupported.nodeType);
-        const masks = attached.filter(m => m.nodeType === 'transparencymask' && m.visible);
+        const { masks = [], anchor = null } = groups.get(l.uuid) ?? {};
         const mode = l.nativeBlend ?? l.blendMode;
         const inline = !alpha && opacity * l.opacity === 1 && mode === 'normal' && !masks.length &&
             children.every(c => !c.inherit && c.blend === 'normal');
         nodes.push({
           children,
           masks,
-          anchor: masks.length ? bottomPaint(l.uuid) : null,
+          anchor,
           order: l.order * 100,
           opacity: opacity * l.opacity,
           blend: mode,
@@ -53,21 +73,17 @@ export function paintStack(layers, byId, overrides) {
     }
     return nodes.sort((a, b) => a.order - b.order);
   }
-  function bottomPaint(parent) {
-    for (const l of siblings.get(parent) ?? []) {
-      if (l.nodeType === 'paintlayer') return l;
-      if (l.nodeType === 'grouplayer') {
-        const first = bottomPaint(l.uuid);
-        if (first) return first;
-      }
-    }
-  }
   // Collapse only after sorting all sibling scopes. In particular, passing
   // through a parent must never interleave an isolated child's paint.
   function compact(nodes) {
     return nodes.flatMap(node => {
       if (!node.children) return [node];
-      const children = compact(node.children);
+      // Atop needs destination alpha. Leading inherited entries in an
+      // isolated buffer cannot contribute, even with a live external clip.
+      const firstBase = node.children.findIndex(child => !child.inherit);
+      if (firstBase < 0) return [];
+      const children = compact(firstBase ? node.children.slice(firstBase) : node.children);
+      if (!children.length) return [];
       return node.inline ? children : [{ ...node, children }];
     });
   }
