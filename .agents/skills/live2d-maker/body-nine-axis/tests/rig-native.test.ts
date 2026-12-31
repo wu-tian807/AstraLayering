@@ -1,4 +1,4 @@
-import { fixturePose } from './pose-fixture.ts';
+import { createFormGroup } from '../../shared/deformer/mutate.js';
 import '../../shared/tests/ignore-local-env.ts';
 import assert from 'node:assert/strict';
 import { copyFile, mkdir, mkdtemp, rm } from 'node:fs/promises';
@@ -11,7 +11,7 @@ import { createKritaRigExporter } from '../../shared/deformer/materials.ts';
 import { SectionKrita } from '../../shared/krita/section-krita.ts';
 import { editRig, readRig } from '../../shared/tools/rig-context.ts';
 import { createViewRigTool } from '../../shared/tools/view_rig/index.ts';
-import { drivers, finishBodyPose } from '../body-poses.ts';
+import { drivers, finishBodyPose, seedBodyPose } from '../body-poses.ts';
 
 test('native Body X previews saved KRA layers through the current pose and view tools',
   { skip: !process.env.ASTRA_TEST_KRITA, timeout: 300_000 }, async t => {
@@ -33,8 +33,13 @@ test('native Body X previews saved KRA layers through the current pose and view 
     const target = initial.layers.find(layer => layer.name === 'face/face_base')!;
     assert.ok(initial.textures.has(target.uuid));
     const changed = await editRig(context, initial.revision, t.signal, ({ snapshot }) => {
-      const draft = fixturePose(snapshot, bodyTurnStep, 'bodyX');
-      const { poses } = draft.forms.get('bodyX')!;
+      const draft = seedBodyPose(snapshot, bodyTurnStep);
+      assert.equal(draft.parameters.version, 2);
+      const group = createFormGroup('bodyX', { left: {}, right: {} });
+      draft.forms.set(group.id, group);
+      draft.parameters.objects[target.uuid] = { grid: { source: group.id,
+        axes: [{ parameterId: drivers.x, keys: [-10, 0, 10] }], keyforms: { 0: 'left', 1: 'rest', 2: 'right' } } };
+      const { poses } = group;
       assert.ok(target.bbox);
       const [l, top, r, bottom] = target.bbox;
       for (const [key, x] of [['left', -1], ['right', 1]] as const) {
