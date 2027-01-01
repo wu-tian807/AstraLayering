@@ -21,6 +21,27 @@ test('a failed check is fed back to the same agent and then passes', async () =>
   assert.match(prompts[1], /submit_x/);
 });
 
+test('business validators receive a fresh attempt before the goal, with no model dependency', async () => {
+  const prompts: string[] = [], events: string[] = [];
+  const result = await checkedTurn({ agents: agentsFor(prompts), task,
+    validators: [
+      () => { events.push('document'); return prompts.length; },
+      async () => {
+        events.push('links');
+        if (prompts.length === 1) throw Error('missing link');
+        return 'valid';
+      },
+    ],
+    check: (_, [attempt, status]) => {
+      events.push('goal');
+      if (attempt === 2) throw missingSubmit('submit_x', '未提交');
+      return { attempt, status };
+    },
+  });
+  assert.deepEqual(events, ['document', 'links', 'document', 'links', 'goal', 'document', 'links', 'goal']);
+  assert.deepEqual(result, { attempt: 3, status: 'valid' });
+});
+
 test('three failures end the step with a user hint and keep the session', async () => {
   const prompts: string[] = [];
   const error = await checkedTurn({ agents: agentsFor(prompts), task, check: () => { throw missingSubmit('submit_x', '未提交'); } }).catch(e => e);

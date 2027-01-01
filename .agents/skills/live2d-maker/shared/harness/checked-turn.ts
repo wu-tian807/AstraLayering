@@ -37,30 +37,37 @@ export const missingSubmit = (tool: string, message: string, detail = '') =>
   new CheckFailure('missing-submit', message, { tool, detail });
 
 type Runner = { run: AgentSession['run'] } & Partial<Pick<AgentDispatcher, 'createSession'>>;
-export type CheckedTurn<T> = {
+export type TurnValidator<T = void> = () => T | Promise<T>;
+export type CheckedTurn<T, Data extends unknown[] = []> = {
   // A real AgentDispatcher opens one session for the turn and its repairs. A caller that
   // keeps its own session (saved thread) passes that session's `run` here, and every
   // repair then continues it.
   agents: Runner;
   task: AgentTask;
   work?: AgentWork;
-  check: (response: AgentResult) => T | Promise<T>;
+  validators?: { [K in keyof Data]: TurnValidator<Data[K]> };
+  check: (response: AgentResult, data: Data) => T | Promise<T>;
   // <records>/<round>/{problems.txt,prompt.txt}
   records?: string;
   signal?: AbortSignal;
 };
 
-export async function checkedTurn<T>(turn: CheckedTurn<T>): Promise<T> {
-  const record = await registerWork(turn.task, turn.work);
+export async function checkedTurn<T, Data extends unknown[] = []>(turn: CheckedTurn<T, Data>): Promise<T> {
+  turn.signal?.throwIfAborted();
+  const { task, work } = turn;
+  const record = await registerWork(task, work);
+  const records = turn.records ?? (record && work ? join(record.workspace, 'checks', work.unit) : undefined);
   const session: Pick<AgentSession, 'run'> & Partial<Pick<AgentSession, 'close'>> = turn.agents.createSession
     ? turn.agents.createSession(record?.session?.threadId, { resumeHarness: record?.session?.harness }) : { run: (task, signal) => (turn.agents.run as AgentSession['run'])(task, signal) };
   try {
     const used = record?.repairsUsed ?? 0;
     const run = (task: AgentTask, repairs: number) => session.run(record?.bind(task, repairs) ?? task, turn.signal);
-    let response = record?.saved ?? await run(turn.task, used);
+    let response = record?.saved ?? await run(task, used);
     for (let round = used + 1; ; round++) {
       try {
-        const result = await turn.check(response);
+        const values: unknown[] = [];
+        for (const validate of turn.validators ?? []) values.push(await asCheck('invalid-output', validate));
+        const result = await turn.check(response, values as Data);
         await record?.finish('completed');
         return result;
       }
@@ -73,14 +80,14 @@ export async function checkedTurn<T>(turn: CheckedTurn<T>): Promise<T> {
         }
         const problems = runtimePrompt(`checks/${error.code}`, error.values);
         const repair = runtimePrompt('check-repair', { problems, round: String(round), max: String(maxRepairs) });
-        if (turn.records) {
-          const directory = join(turn.records, String(round));
+        if (records) {
+          const directory = join(records, String(round));
           await mkdir(directory, { recursive: true });
           await writeFile(join(directory, 'problems.txt'), problems);
           await writeFile(join(directory, 'prompt.txt'), repair);
         }
-        response = await run({ ...turn.task, prompt: repair, recoveryPrompt: undefined,
-          resumeContext: turn.task.resumeContext ?? turn.task.recoveryPrompt ?? turn.task.prompt }, round);
+        response = await run({ ...task, prompt: repair, recoveryPrompt: undefined,
+          resumeContext: task.resumeContext ?? task.recoveryPrompt ?? task.prompt }, round);
       }
     }
   } catch (error) {

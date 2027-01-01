@@ -12,6 +12,17 @@ import { AgentBlocked, readDecision } from './system-tools.ts';
 // assignment, while a replacement session can pick up an unfinished unit.
 export type AgentWork = { unit: string; owner?: string; revision?: string; targets?: string[] };
 
+export function completedRounds(order: readonly string[]) {
+  const units = activeExecution.getStore()?.execution.units ?? [];
+  const done = order.filter(id => units.some(unit => unit.id === id && unit.state === 'completed'));
+  if (done.some((id, i) => id !== order[i])) throw Error('轮次进度与当前步骤不匹配');
+  return done;
+}
+
+export async function workDirectory(directory: string, owner = 'author') {
+  return (await reserveWork(owner))?.workspace ?? join(directory, 'workspace');
+}
+
 // Reserve before building tools whose paths depend on this session.
 export async function reserveWork(owner: string) {
   const current = activeExecution.getStore(), dispatch = steps.getStore();
@@ -42,7 +53,7 @@ export async function registerWork(task: AgentTask, work?: AgentWork) {
   const { executionId } = execution;
   const unit = work?.unit ?? task.name;
   const owner = work?.owner ?? task.assignment?.work ?? unit;
-  const { session, assignment } = (await reserveWork(owner))!;
+  const { session, assignment, workspace } = (await reserveWork(owner))!;
   if (task.assignment && assignment.id !== task.assignment.id) throw new Error('工作区对应的会话已改变');
   const prior = execution.units.find(item => item.id === unit);
   const layout = runLayout(root);
@@ -72,7 +83,7 @@ export async function registerWork(task: AgentTask, work?: AgentWork) {
     else execution.units[i] = record;
   };
   return {
-    session, saved, repairsUsed: last.repairsUsed ?? 0,
+    workspace, session, saved, repairsUsed: last.repairsUsed ?? 0,
     bind(input: AgentTask, repairsUsed: number): AgentTask {
       return { ...input, assignment, scope, onRequest: async requestId => {
         await update({ ...binding, requestId, repairsUsed, state: 'running' });
