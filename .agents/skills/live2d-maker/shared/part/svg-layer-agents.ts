@@ -18,16 +18,17 @@ import type { ImageProcessingOptions } from '../image-processing.ts';
 import { artifactPath, readJson, readOptional, svgHash } from './artifact-facts.ts';
 import { createBitmapTool } from '../tools/view_bitmap/index.ts';
 import { partKnowledge } from './group-prompts.ts';
-import { findGroup, groupNoteTool, normalizeGroups, setGroupProgress, writeAtomic, GroupStore } from './groups.ts';
+import { findGroup, groupNoteTool, normalizeGroups, setGroupProgress, walkGroups, writeAtomic, GroupStore } from './groups.ts';
 import type { ChildrenAnalysis, GroupNode, GroupSeed } from './layering-types.ts';
 import type { PartRoleSession } from './role-session.ts';
 import type { PartProfile } from './profile.ts';
-import { groupStep, layerTaskName } from './part-steps.ts';
+import { groupStep, layerTaskName, readGroupTree, childSplitIssue } from './part-steps.ts';
 import {
   alignPartPngToCanvas, edgeFitLevels, editPartition, fitPartImage, readPartition, tracePartImage,
   type EdgeFit, type ImageAlignment,
 } from './layer-geometry.ts';
-import { checkParentBounds, validateGroupSvg, type Canvas } from '../tools/svg-render.ts';
+import { readOutline, validateOutline } from './outline.ts';
+import type { Canvas } from '../tools/svg-render.ts';
 import { createSvgPreviewTool } from '../tools/preview_svg/index.ts';
 import { createReadSvgTool } from '../tools/read_svg/index.ts';
 
@@ -60,8 +61,8 @@ function formatLayerGroups(context: SvgLayerContext, entries: LayerEntry[], pend
   const pending = new Set(pendingIds);
   return entries.map(({ group, parent }) => {
     const { draft, incoming, output } = outlinePaths(context.directory, group.id, context.roleSession.workspace);
-    const status = group.steps.outline.status === 'completed' ? ['submitted']
-      : pending.has(group.id) ? ['todo'] : [];
+    const status = pending.has(group.id) ? ['todo']
+      : group.steps.outline.status === 'completed' ? ['submitted'] : [];
     const flags = [
       group.kind ?? 'group',
       ...(drawing ? status : []),
@@ -133,7 +134,8 @@ export function decodeChildren(parentId: string, value: unknown): ChildrenAnalys
       ...(child.outOfParent !== undefined ? { outOfParent: child.outOfParent as boolean } : {}) };
   });
   normalizeGroups(groups);
-  if (groups.length === 1 && groups[0].kind === 'part') throw new Error('不要用 group 包装唯一 part；当前完整形体已不可再拆时提交空 children，并说明终止依据');
+  const issue = childSplitIssue(groups);
+  if (issue) throw new Error(issue);
   return { groups, note: raw.note };
 }
 
@@ -162,6 +164,20 @@ export async function groupSvgLayer(context: SvgLayerContext, entries: LayerEntr
     work: { unit: layerTaskName('children', depth), targets: [...pending] },
     task: task(context, 'children', depth, entries,
       [...pending], [preview, createBitmapTool(context.directory, observationDirectory), submit], outputDirectory),
+    validators: [async () => {
+      // A malformed shared file must be writable again even when every
+      // individual submit previously succeeded.
+      for (const { group } of entries) pending.add(group.id);
+      const tree = await context.store.reload(context.directory, pending);
+      const issues: string[] = [];
+      for (const { group } of entries) {
+        const current = findGroup(tree, group.id);
+        const issue = childSplitIssue(current.groups);
+        if (issue) issues.push(current.id + '：' + issue);
+        else if (current.steps.children.status === 'completed') pending.delete(group.id);
+      }
+      if (issues.length) throw Error(issues.join('\n'));
+    }],
     check() {
       if (!pending.size) return;
       const detail = `本层仍有未提交的分组：${[...pending].join(', ')}`;
@@ -338,9 +354,8 @@ export async function drawSvgLayer(context: SvgLayerContext, layer: LayerEntry[]
   const groupNote = knownTool('update_group_note', grouped(['oldText', 'newText'], (entry, _paths, { oldText, newText }, signal) =>
       groupNoteTool({ group: entry.group, store: context.store })
         .execute({ oldText, newText }, signal)));
-  const submit = knownTool('submit_part_svg', grouped(['reuseExtraction'], async ({ group, parent }, paths, { reuseExtraction }, signal) => {
+  const submit = knownTool('submit_part_svg', grouped(['reuseExtraction'], async ({ group }, paths, { reuseExtraction }, signal) => {
     if (reuseExtraction !== undefined && typeof reuseExtraction !== 'boolean') throw new Error('reuseExtraction 须为布尔值。');
-    const bytes = await validateGroupSvg(paths.draft, group.id, context.canvas);
     let approved: Buffer | undefined;
     if (reuseExtraction) {
       if (existsSync(paths.incoming)) throw new Error('已有新提取图，请追踪后再附带原图。');
@@ -352,7 +367,6 @@ export async function drawSvgLayer(context: SvgLayerContext, layer: LayerEntry[]
       if (info?.sha256 !== svgHash(trace) || !info.alignment) throw new Error('提取图缺少可复用的配准记录。');
       const sha256 = createHash('sha256').update(image).digest('hex');
       if (sha256 !== info.imageSha256) throw new Error('提取图在追踪后发生变化，请重新追踪再附带原图。');
-      const hasRegenerate = edited.regenerate.some(value => value >= 128);
       const smoothCanvas = Math.max(context.canvas.width, context.canvas.height) >= 512;
       const { width, height } = context.canvas;
       const extendsOutside = edited.preserve.some((value, i) => {
@@ -362,16 +376,14 @@ export async function drawSvgLayer(context: SvgLayerContext, layer: LayerEntry[]
         return !((x > 0 && source.preserve[i - 1] >= 128) || (x + 1 < width && source.preserve[i + 1] >= 128) ||
           (y > 0 && source.preserve[i - width] >= 128) || (y + 1 < height && source.preserve[i + width] >= 128));
       });
-      if (hasRegenerate || extendsOutside) {
-        throw new Error('正式轮廓和原提取图的形体不同（含待补全或新增区域），请提交修过的 SVG。');
+      if (extendsOutside) {
+        throw new Error('正式轮廓和原提取图的形体不同（含新增区域），请提交修过的 SVG。');
       }
       const aligned = await alignPartPngToCanvas(image, context.canvas, info.alignment);
       const trimmed = source.preserve.some((value, i) => value >= 128 && edited.preserve[i] < 128);
       approved = trimmed ? await maskAlignedPng(aligned, edited.preserve, context.canvas) : aligned;
     }
-    if (group.hiddenInReference && bytes.includes('data-region="preserve"')) throw new Error('完全遮挡部件应全部标为待补全。');
-    const bounds = parent ? await checkParentBounds(paths.draft, artifactPath(context.directory, parent.id, 'completion'), context.canvas) : undefined;
-    if (bounds?.status === 'fail' && !group.outOfParent) throw new Error(`子组超出已批准的父轮廓：${JSON.stringify(bounds.outsideBox)}`);
+    const bytes = await validateOutline(context.directory, group, context.canvas, paths.draft, approved);
     signal.throwIfAborted();
     // Publish the required SVG last so recovery sees the final PNG decision.
     if (approved) await writeAtomic(paths.publishedImage, approved);
@@ -391,6 +403,24 @@ export async function drawSvgLayer(context: SvgLayerContext, layer: LayerEntry[]
         createBitmapTool(context.directory, observationDirectory)], outputDirectory, batchId),
       onImageSaved: async ({ savedPath }) => { if (!nativeImages.has(savedPath)) nativeImages.set(savedPath, undefined); },
     },
+    validators: [async () => {
+      const groups = new Map(walkGroups(await readGroupTree(context.directory)).map(({ group }) => [group.id, group]));
+      const issues: string[] = [];
+      for (const { entry } of waiting) {
+        const { id } = entry.group;
+        const group = groups.get(id);
+        if (!group) throw Error('分组缺失：' + id);
+        let path: string | undefined;
+        try { path = await readOutline(context.directory, group, context.canvas); }
+        catch (error) { issues.push(id + '：' + (error as Error).message); }
+        if (path && !pending.has(id)) continue;
+        if (path) pending.delete(id);
+        else pending.set(id, { ...entry, group });
+        await context.store.update(doc => setGroupProgress(findGroup(doc, id), 'outline',
+          path ? { status: 'completed', output: { path } } : { status: 'pending' }));
+      }
+      if (issues.length) throw Error(issues.join('\n'));
+    }],
     check() {
       if (!pending.size) return;
       const detail = `本层仍有未提交的部件：${[...pending.keys()].join(', ')}`;

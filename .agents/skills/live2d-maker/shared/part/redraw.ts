@@ -5,7 +5,7 @@ import { profile as character } from '../../part-layering/profile.ts';
 import { profile as clothing } from '../../clothing-part-layering/profile.ts';
 import { requireCurrentLayout } from '../../workflow/layout.ts';
 import type { SectionInvocation } from '../../workflow/sections.ts';
-import { acquireTaskLock } from '../../workflow/state.ts';
+import { acquireProductionLock } from '../../workflow/state.ts';
 import { AgentDispatcher } from '../agents/dispatcher.ts';
 import { partStep } from '../agents/models.ts';
 import { preflightAgentSteps } from '../agents/preflight.ts';
@@ -15,6 +15,7 @@ import { groupDepth, layerItem, partFiles, partSteps, stepNumber } from '../step
 import { requireStepInputs, runSection } from '../step-section.ts';
 import { safeTaskPath } from '../task-paths.ts';
 import { GroupStore, normalizeGroups, walkGroups } from './groups.ts';
+import { requireOutlines } from './outline.ts';
 import { drawOutlineBatches } from './layer-scheduler.ts';
 import type { PartProfile } from './profile.ts';
 
@@ -25,7 +26,7 @@ async function snapshot(source: string, profile: PartProfile, targets: Set<strin
   const inputs = [files.groups, files.reference];
   if (profile.id === clothing.id) inputs.push('simplified-subject.png');
   await requireStepInputs('--redraw', source, inputs);
-  const release = await acquireTaskLock(source);
+  const release = await acquireProductionLock(source);
   try {
     const groups = JSON.parse(await readFile(await safeTaskPath(source, files.groups), 'utf8'));
     const entries = walkGroups(normalizeGroups(groups.groups));
@@ -85,6 +86,7 @@ export async function preparePartRedraw(section: string, ids: string[],
       steps: [{ number: stepNumber(partSteps.outline)!, id: partSteps.outline, occurrence: layerItem(depth),
         inputs: [...inputs, ...parents], outputs: shapes,
         optionalOutputs: [...targets].map(id => files.parts + '/' + id + '.png') }],
+      validateSaved: () => requireOutlines(layerDirectory, scoped.map(({ group }) => group), { width, height }),
       async step() {
         return () => drawOutlineBatches({
           directory: layerDirectory, profile, canvas: { width, height }, reference, store, signal, progress,

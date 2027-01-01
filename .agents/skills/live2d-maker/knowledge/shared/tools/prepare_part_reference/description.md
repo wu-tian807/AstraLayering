@@ -1,5 +1,6 @@
-按 `part_id` 读取上游三态 SVG（`parts/<part_id>.svg`）与参考图，在绝对目录 `output_dir` 下直接生成 `reference.png` 和 `control.png`，供 本步骤的生图工具 生成或重绘该终止部件。
+用终止部件的完整 `part_id` 读取人物或衣服的正式三态 SVG 和参考图。按路径的 `data-region` 与继承变换定位原画布区域。在绝对目录 `output_dir` 下生成两张长边 1024 像素的图，部件等比居中，长边约占 85%。
 
-`reference.png` 在可见保留区保留原图颜色与透明度，在待补全区填充中性灰，部件外透明；`control.png` 以红色标可见区、黄色标待补区、绿色标应透明区。两张图长边均为 1024 像素，部件等比居中约占 85%。
+- `referencePath` 指向 `reference.png`。保留区沿用参考颜色和透明度，待补区填中性灰，部件外透明。
+- `controlPath` 指向 `control.png`。红色为保留区，黄色为待补区，绿色为透明区。
 
-按 `referencePath`、`controlPath` 顺序交给 本步骤的生图工具（透明背景、自动画幅）。返回 `canvas` 为参考图宽高，`crop` 与 `placement` 分别为部件在原图与参考图中的 `[x, y, width, height]`，用于等比配准。
+返回 `canvas` 为生成图宽高。`crop` 是原画布上的部件范围，`placement` 是生成图上的对应位置，均以 `[x,y,width,height]` 表示像素。按这两个范围等比配准即可还原原画布上的位置。

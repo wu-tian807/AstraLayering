@@ -27,14 +27,40 @@ export async function renderSvgAlpha(path: string, canvas: Canvas, scale = 1): P
   return svgAlpha(bytes, { width, height }, path);
 }
 
+// A fractional zoom can round the two pixel dimensions differently. Map the
+// crop to that exact viewport for both the visible image and region masks.
+export function cropSvg(text: string, crop: SvgCrop, output: Canvas) {
+  return Buffer.from(updateSvgRoot(text, {
+    width: String(output.width), height: String(output.height),
+    viewBox: [crop.left, crop.top, crop.width, crop.height].join(' '), preserveAspectRatio: 'none',
+  }));
+}
+
 export async function renderSvgCropAlpha(path: string, canvas: Canvas, crop: SvgCrop, output: Canvas): Promise<Buffer> {
   const document = await svgDocument(path, canvas);
-  const bytes = Buffer.from(updateSvgRoot(document.text, {
-    width: String(output.width), height: String(output.height),
-    viewBox: [crop.left, crop.top, crop.width, crop.height].join(' '),
-    preserveAspectRatio: 'none',
-  }));
-  return svgAlpha(bytes, output, path);
+  return svgAlpha(cropSvg(document.text, crop, output), output, path);
+}
+
+export function svgRegions({ elements }: Pick<ReturnType<typeof svgSource>, 'elements'>) {
+  const paths = elements.filter(({ element }) => element.localName === 'path' && element.hasAttribute('data-region'));
+  return {
+    marked: elements.some(({ element }) => element.getAttribute('data-part-partition') === '1'),
+    preserve: paths.filter(({ element }) => element.getAttribute('data-region') === 'preserve'),
+    regenerate: paths.filter(({ element }) => element.getAttribute('data-region') === 'regenerate'),
+  };
+}
+
+// Keep the original viewport, ancestor transforms, clipping and inherited fills.
+// Only omit paths from the other region. Never trace the rendered pixels back.
+export function regionAlpha(document: Awaited<ReturnType<typeof svgDocument>>, regions: ReturnType<typeof svgRegions>,
+  region: 'preserve' | 'regenerate', canvas: Canvas, frame?: { crop: SvgCrop; output: Canvas }) {
+  const size = frame?.output ?? canvas;
+  if (!regions[region].length) return Buffer.alloc(size.width * size.height);
+  let source = document.text;
+  for (const path of [...regions[region === 'preserve' ? 'regenerate' : 'preserve']].reverse()) {
+    source = source.slice(0, path.start) + source.slice(path.end);
+  }
+  return svgAlpha(frame ? cropSvg(source, frame.crop, frame.output) : Buffer.from(source), size, region);
 }
 
 async function svgAlpha(bytes: Buffer, { width, height }: Canvas, path: string): Promise<Buffer> {
@@ -103,7 +129,7 @@ export async function checkParentBounds(path: string, parent: string, canvas: Ca
     outsideBox: outsideSamples ? [left / scale, top / scale, (right - left + 1) / scale, (bottom - top + 1) / scale] : null };
 }
 
-export async function validateGroupSvg(path: string, id: string, canvas: Canvas, parent?: string, allowEmpty = false): Promise<Buffer> {
+export async function validateSvgDocument(path: string, id: string, canvas: Canvas, parent?: string, allowEmpty = false) {
   const document = await svgDocument(path, canvas);
   if (document.elements.some(({ element }) => ['image', 'script', 'foreignObject'].includes(element.localName ?? ''))) throw new Error('组 SVG 必须是可编辑矢量，不嵌入位图或脚本');
   const bindings = document.elements.filter(({ element }) => element.hasAttribute('data-group-path'))
@@ -119,6 +145,10 @@ export async function validateGroupSvg(path: string, id: string, canvas: Canvas,
     const bounds = await checkParentBounds(path, parent, canvas, childMask);
     if (bounds.status !== 'pass') throw new Error(`子组超出父轮廓：${JSON.stringify(bounds)}`);
   }
-  return document.bytes;
+  return document;
+}
+
+export async function validateGroupSvg(path: string, id: string, canvas: Canvas, parent?: string, allowEmpty = false): Promise<Buffer> {
+  return (await validateSvgDocument(path, id, canvas, parent, allowEmpty)).bytes;
 }
 

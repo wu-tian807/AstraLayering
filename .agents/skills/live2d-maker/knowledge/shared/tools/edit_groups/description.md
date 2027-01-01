@@ -1,7 +1,5 @@
-修改当前人物／衣服 raster step01 的上游 groups.json。绘制及返修时使用本工具保存完整分组树；读取继续使用内置文件工具。
+修改人物或衣服绘制 Step01 的完整分组树。任务根目录中的目标文件分别为 `groups.json` 和 `clothing-groups.json`。传入 `groups` 数组，每个节点带完整 `id` 和直属子节点数组 `groups`。路径层级须与父子关系一致。`kind: "part"` 不能含子节点，无子节点的组也按终止部件处理。
 
-提交 groups 数组，保留未调整的节点、ID、顺序和说明。节点使用 id、kind、name、note、metadata、groups；kind 为 part 的节点没有子节点，没有孩子的 group 也按终止部件处理。版本和保存路径由程序沿用，steps 等运行状态由调度器管理。
+保留未调整的节点、顺序及其 `kind`、`name`、`note`、`metadata`、`splitReason` 和布尔标记 `hiddenInReference`、`outOfParent`。无需传入运行进度。每个终止 ID 须已有对应的非空 SVG。终止 ID 集合改变时，同次提供完整 `layers`，每行含 `id`、`note`、`check` 以及互斥的 `level` 或 `levels`。ID 集合不变时可沿用已有深度表。
 
-先保存对应 parts/<id>.svg，再提交结构。拆分、合并或修改终止部件 ID 时，在同一次调用中提供完整 layers 深度表（每行含 id、note、check 及互斥的 level 或 levels）；仅改父组、归属、顺序或说明且终止 ID 不变时可省略 layers。工具校验重复／非法 ID、节点结构、全部终止部件的 SVG 和深度覆盖，全部通过才保存；失败返回具体错误，修正参数后再次调用，已有文件保持原样。
-
-实际 KRA 图层名与逻辑 part 的对应关系写在绘画／返修报告中。工具保存结构，不替你切分 SVG、修画 KRA 或决定视觉质量。
+校验分组、深度覆盖和 SVG 引用后保存，校验失败保留原文件。返回两个文件的路径、终止 ID 列表和深度区域总数。若仅预览生成失败，结构修改仍保存并返回 `previewWarning`。

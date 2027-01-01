@@ -2,6 +2,7 @@ import {
 groupStages, type GroupInput, type GroupNode, type GroupProgress, type GroupsDocument, type GroupStage, type GroupStageOutputs, type StepProgress
 } from './layering-types.ts';
 import { partPath } from './artifact-facts.ts';
+import { parentGroupId } from '../step-paths.js';
 import { readStepTree } from './part-steps.ts';
 import { textResult, type FunctionTool } from '../harness/function-tools.ts';
 import { toolDefinition } from '../harness/tool-config.ts';
@@ -40,11 +41,11 @@ export function normalizeGroups(values: unknown, seen = new Set<string>()): Grou
     const raw = record(value, 'group');
     const input: Record<string, unknown> = { ...raw, id: raw.id ?? raw.name };
     if (typeof input.id !== 'string' || !/^[\p{L}\p{N}_-]+(?:\/[\p{L}\p{N}_-]+)*$/u.test(input.id)) {
-      throw new Error('group requires a name or id with safe filename segments');
+      throw new Error('group.id：必须为安全的部件 ID');
     }
-    if (seen.has(input.id)) throw new Error(`Duplicate group id: ${input.id}`);
+    if (seen.has(input.id)) throw new Error(`group.id：重复 ID ${input.id}`);
     seen.add(input.id);
-    for (const field of ['name', 'note']) {
+    for (const field of ['name', 'note', 'splitReason']) {
       if (input[field] !== undefined && typeof input[field] !== 'string') throw new Error(`group.${field} must be a string`);
     }
     if (input.metadata !== undefined) record(input.metadata, 'group.metadata');
@@ -92,6 +93,15 @@ export function walkGroups(groups: GroupNode[], depth = 0, parent?: GroupNode): 
   ]);
 }
 
+export function validateGroupTree(input: { version?: unknown; groups: unknown }) {
+  if (input.version !== undefined && input.version !== 1) throw new Error('groups.version：必须为 1');
+  const groups = normalizeGroups(input.groups);
+  for (const { group, parent } of walkGroups(groups)) {
+    if (parentGroupId(group.id) !== parent?.id) throw new Error('分组直属关系不匹配：' + group.id);
+  }
+  return groups;
+}
+
 export function findGroup(document: GroupsDocument, id: string): GroupNode {
   const entry = walkGroups(document.groups).find(entry => entry.group.id === id);
   if (!entry) throw new Error(`Unknown group: ${id}`);
@@ -136,7 +146,7 @@ export class GroupStore {
     const path = partPath(directory, 'groups');
     const tree = await readStepTree(directory);
     const document: GroupsDocument = {
-      version: 1, groups: normalizeGroups(tree.groups),
+      version: 1, groups: tree.groups,
       merge: tree.merged ? { status: 'completed', output: { path: partPath(directory, 'preview') } } : { status: 'pending' },
     };
     return new GroupStore(path, document, serialize(groupStructure(document)));
@@ -144,13 +154,30 @@ export class GroupStore {
 
   snapshot(): GroupsDocument { return structuredClone(this.document); }
 
+  // The split turn owns groups.json. Accept valid edits made outside tools,
+  // and let the next explicit submission replace a damaged document.
+  async reload(directory: string, targets: Iterable<string>) {
+    await this.writes;
+    this.savedGroups = undefined;
+    const current = await GroupStore.open(directory);
+    if (!current.document.groups.length) throw new Error('缺少正式分组树。');
+    for (const id of targets) findGroup(current.document, id);
+    this.document = current.document;
+    this.savedGroups = current.savedGroups;
+    return this.snapshot();
+  }
+
   // 工具与调度器共用队列；只保存分组事实，steps 仅供运行中展示。
   update(change: (document: GroupsDocument) => void): Promise<void> {
     const write = this.writes.then(async () => {
       const draft = this.snapshot();
       change(draft);
-      const groups = serialize(groupStructure(draft));
-      if (groups !== this.savedGroups) await writeAtomic(this.path, groups);
+      const tree = groupStructure(draft);
+      const groups = serialize(tree);
+      if (groups !== this.savedGroups) {
+        validateGroupTree(tree);
+        await writeAtomic(this.path, groups);
+      }
       this.savedGroups = groups;
       this.document = draft;
     });

@@ -1,7 +1,7 @@
 import { reserveWork } from '../agents/work.ts';
 import { runLayout } from '../run-layout.ts';
 import { type ReviewSource } from '../agents/system-tools.ts';
-import { asCheck, CheckFailure } from '../harness/checked-turn.ts';
+import { CheckFailure, type TurnValidator } from '../harness/checked-turn.ts';
 import { stepKnowledge } from '../knowledge.ts';
 import { loadWorkflowEnvironment, type WorkflowEnvironment } from '../harness/environment.ts';
 import { retryDelays } from '../agents/runtime.ts';
@@ -141,6 +141,9 @@ export async function runWorkflow<Input>(section: KritaSection<Input>, options: 
         krita = await (dependencies.preflight ? dependencies.preflight(kritaPath) : checkKrita(kritaPath, environment.env));
         options.progress?.(`前置检查通过：Krita ${krita.executable}`);
       },
+      async validateSaved({ id }) {
+        await section.validateDelivery?.(taskRoot, reference, byId.get(id)!, krita);
+      },
       step: (chainStep, status) => stepWork(byId.get(chainStep.id)!, status),
     });
     if (options.dryRun) return previews.join('\n\n') || '当前已定义步骤均已完成；无需调用模型。';
@@ -166,15 +169,15 @@ export async function runWorkflow<Input>(section: KritaSection<Input>, options: 
       }
       return async () => {};
     }
-    const validate = () => asCheck('invalid-output', async () => {
-      await section.prepareDelivery?.(taskRoot, reference, step);
-      await checkFiles(taskRoot, step.requiredFiles);
-      await section.validateDelivery?.(taskRoot, reference, step, krita);
-    });
+    const validators: TurnValidator[] = [];
+    if (section.prepareDelivery) validators.push(() => section.prepareDelivery!(taskRoot, reference, step));
+    if (section.validateDelivery) validators.push(() => section.validateDelivery!(taskRoot, reference, step, krita));
+    const check = () => checkFiles(taskRoot, step.requiredFiles);
     if (passthrough) return async () => {
       options.progress?.(passthrough.reason);
       await passthrough.deliver();
-      await validate();
+      for (const validate of validators) await validate();
+      await check();
     };
     return async () => {
       const instance = sectionKrita ??= new SectionKrita({ section: directory, krita: krita.executable, env: environment.env,
@@ -205,7 +208,8 @@ export async function runWorkflow<Input>(section: KritaSection<Input>, options: 
             ...section.tools?.(taskRoot, reference, step, unit, instance) ?? [],
             ...(step.krita === false ? [] : [createKritaTool(instance, taskRoot)])]),
           imageNormalization: { env: environment.env, runsRoot: root, progress: options.progress },
-          threadId: work?.session?.threadId, signal: options.signal, verify,
+          threadId: work?.session?.threadId, signal: options.signal,
+          validators: reviewer ? [] : validators, verify,
           onRetry: retry => options.progress?.(step.id + ' ' + unit + ' 等待重试 ' + retry.attempt + '/' + retryDelays.retries),
           onEvent: async event => {
             if (event.type === 'item.completed' && event.item.type === 'agent_message') options.progress?.(event.item.text);
@@ -220,14 +224,14 @@ export async function runWorkflow<Input>(section: KritaSection<Input>, options: 
         const path = document && join(taskRoot, document);
         const before = draw?.revision ?? (path && step.inputFiles?.includes(document!) ? await revisionOf(path) : undefined);
         await invoke(await prompt(), 'draw', async () => {
-          await validate();
+          await check();
           if (before && path && await revisionOf(path) === before)
             throw new CheckFailure('invalid-output', '尚未保存本次修改', { detail: '工程仍是输入版本，请保存本次修改 ' + document });
         }, before);
       }
       if (step.review) {
         if (!document) throw new Error('待审阅的步骤缺少工程声明');
-        await runReviews({ step, root: taskRoot, document: join(taskRoot, document), invoke, validate,
+        await runReviews({ step, root: taskRoot, document: join(taskRoot, document), invoke, check,
           progress: options.progress, signal: options.signal });
       }
       await checkFiles(taskRoot, step.requiredFiles);

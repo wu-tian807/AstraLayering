@@ -1,4 +1,5 @@
 import paper from 'paper';
+import type { Element } from '@xmldom/xmldom';
 import { completionPaths, selectionPaths, simplifyPolygon } from './alpha-trace.ts';
 import type { Canvas } from './svg-render.ts';
 
@@ -10,6 +11,44 @@ type Shape = paper.PathItem;
 const empty = () => new scope.CompoundPath('');
 const union = (a: Shape, b: Shape) => a.isEmpty() ? b : b.isEmpty() ? a : a.unite(b);
 const minus = (a: Shape, b: Shape) => a.isEmpty() || b.isEmpty() ? a : a.subtract(b);
+
+// Preserve cubic paths when a group or a path has been moved in an SVG editor.
+// SVG lists compose from the outer coordinate system toward the local one.
+export function canvasPath(path: Element) {
+  const chain: Element[] = [];
+  for (let el: Element | null = path; el; el = el.parentElement) chain.push(el);
+  const matrix = new scope.Matrix();
+  let fillRule = 'nonzero';
+  for (const element of chain.reverse()) {
+    const inline = element.getAttribute('style')?.match(/(?:^|;)\s*fill-rule\s*:\s*(evenodd|nonzero)\b/i);
+    const rule = (inline?.[1] ?? element.getAttribute('fill-rule'))?.trim().toLowerCase();
+    if (rule === 'nonzero' || rule === 'evenodd') fillRule = rule;
+    let text = element.getAttribute('transform')?.trim();
+    while (text) {
+      const match = /^([a-zA-Z]+)\s*\(([^()]*)\)[,\s]*/.exec(text);
+      if (!match) throw Error('SVG transform 无效：' + text);
+      const [, op, raw] = match;
+      const args = raw.trim().split(/[\s,]+/).map(Number);
+      const [a, b, c, d, x, y] = args;
+      if (!raw.trim() || !args.every(Number.isFinite)) throw Error('SVG transform 无效：' + match[0]);
+      if (op === 'matrix' && args.length === 6) matrix.append(new scope.Matrix(a, b, c, d, x, y));
+      else if (op === 'translate' && args.length <= 2) matrix.translate([a, b ?? 0]);
+      else if (op === 'scale' && args.length <= 2) matrix.scale(a, b ?? a);
+      else if (op === 'rotate' && [1, 3].includes(args.length)) matrix.rotate(a, b ?? 0, c ?? 0);
+      else if (op === 'skewX' && args.length === 1) matrix.skew(a, 0);
+      else if (op === 'skewY' && args.length === 1) matrix.skew(0, a);
+      else throw Error('SVG transform 无效：' + match[0]);
+      text = text.slice(match[0].length);
+    }
+  }
+  let d = path.getAttribute('d') ?? '';
+  if (!matrix.isIdentity()) {
+    const shape = new scope.CompoundPath(d);
+    shape.transform(matrix);
+    d = shape.pathData;
+  }
+  return { d, fillRule };
+}
 
 function simplifyPolygons(shape: paper.CompoundPath, tolerance: number) {
   if (!tolerance) return;

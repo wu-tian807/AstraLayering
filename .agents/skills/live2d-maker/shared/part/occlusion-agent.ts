@@ -14,7 +14,7 @@ import { textResult, type FunctionTool } from '../harness/function-tools.ts';
 import { nodeSeed } from './groups.ts';
 import type { OcclusionContext } from './layering-types.ts';
 import { mergePartSvgs } from './merge-svg.ts';
-import { occlusionPath, depthRegions, occlusionSourceHash, terminalParts, validateOcclusionPlan, type OcclusionPlan } from './occlusion-plan.ts';
+import { occlusionPath, readOcclusionPlan, depthRegions, occlusionSourceHash, terminalParts, validateOcclusionPlan, type OcclusionPlan } from './occlusion-plan.ts';
 import { createSvgPreviewTool } from '../tools/preview_svg/index.ts';
 import { taskRootOf, toAgentPath } from '../task-paths.ts';
 
@@ -33,11 +33,11 @@ export async function planPartOcclusion(context: OcclusionContext, agents: Pick<
   })));
   const root = taskRootOf(context.directory), task = (path: string) => toAgentPath(root, path);
   let candidate: OcclusionPlan | undefined;
-  let result: { status: 'completed'; output: OcclusionPlan } | undefined;
+  let submitted = false;
   async function verify() {
     if (await occlusionSourceHash(context) !== sourceHash) throw new Error('层级规划期间输入发生变化，请重新规划');
   }
-  function active() { if (result) throw new Error('层级规划已结束'); }
+  function active() { if (submitted) throw new Error('层级规划已结束'); }
   const propose: FunctionTool = {
     ...toolDefinition('propose_occlusion'),
     async execute(value, signal) {
@@ -63,9 +63,10 @@ export async function planPartOcclusion(context: OcclusionContext, agents: Pick<
     async execute(_value, signal) {
       signal.throwIfAborted(); active(); await verify();
       if (!candidate) throw new Error('请先调用 propose_occlusion 生成候选层级表');
-      result = { status: 'completed', output: validateOcclusionPlan(candidate, context, sourceHash) };
-      await writeAtomic(occlusionPath(context.directory), JSON.stringify(result.output, null, 2) + '\n');
-      return textResult({ completed: true, parts: result.output.layers.length });
+      const output = validateOcclusionPlan(candidate, context, sourceHash);
+      await writeAtomic(occlusionPath(context.directory), JSON.stringify(output, null, 2) + '\n');
+      submitted = true;
+      return textResult({ completed: true, parts: output.layers.length });
     },
   };
   return checkedTurn({ agents, records: join(directory, 'checks'),
@@ -75,9 +76,14 @@ export async function planPartOcclusion(context: OcclusionContext, agents: Pick<
         canvas: { width: meta.autoOrient.width, height: meta.autoOrient.height }, observationDirectory: directory }), propose, submit]),
       // Paths are spelled in the prompt with {uri:}; the agent reads groups.json itself.
       prompt: knowledge.render('main', { width: String(meta.autoOrient.width), height: String(meta.autoOrient.height) }, { taskRoot: root }) },
-    check: async () => {
-      await verify();
-      if (!result) throw missingSubmit('submit_occlusion', '层级规划未提交完整表');
-      return result;
+    validators: [async () => {
+      submitted = false;
+      const plan = await readOcclusionPlan(context, sourceHash);
+      submitted = !!plan;
+      return plan;
+    }],
+    check: (_, [output]) => {
+      if (!output) throw missingSubmit('submit_occlusion', '层级规划未提交完整表');
+      return { status: 'completed' as const, output };
     } });
 }

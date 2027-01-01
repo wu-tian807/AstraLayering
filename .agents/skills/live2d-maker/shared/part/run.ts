@@ -16,7 +16,7 @@ import { partSteps, stepName, stepNumber } from '../step-paths.js';
 import { includesStep, resolveStepRange, type StepRange, type StepSelection } from '../step-range.ts';
 import { planSection, type SectionStep } from '../step-section.ts';
 import { readStep } from '../step-chain.ts';
-import { groupDepth, invalidLayerDelivery } from './part-steps.ts';
+import { groupDepth, InvalidLayerDelivery } from './part-steps.ts';
 import { runSvgLayering, validateLayeringDepth } from './layer-scheduler.ts';
 export type PartSection = {
   profile: PartProfile;
@@ -54,7 +54,7 @@ export async function pendingPartAgentSteps(section: PartSection, reference: Pre
     if (includesStep(range, partSteps.outline)) for (const { group } of entries) {
       if (group.steps.outline.status !== 'completed' &&
           (await readStep(join(directory, partSteps.outline, layerItem(groupDepth(group.id))))).status === 'completed') {
-        throw invalidLayerDelivery(group.id);
+        throw new InvalidLayerDelivery(group.id);
       }
     }
     if (entries.length && entries.every(({ group }) => groupCompleted(group))) {

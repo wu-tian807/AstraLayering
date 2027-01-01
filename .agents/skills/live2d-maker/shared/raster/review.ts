@@ -44,10 +44,10 @@ type Invoke = (prompt: string, unit: string, verify: (directory?: string) => Pro
 // A completed review always addresses the original request, even after the
 // painter starts changing the artwork. Each later review binds the new bytes.
 export async function runReviews(options: {
-  step: StepDefinition; root: string; document: string; invoke: Invoke; validate(): Promise<void>;
+  step: StepDefinition; root: string; document: string; invoke: Invoke; check(): Promise<void>;
   progress?: (message: string) => void; signal?: AbortSignal;
 }) {
-  const { step, root, document, invoke, validate } = options;
+  const { step, root, document, invoke, check } = options;
   for (const { round, review, repair } of reviewRounds) {
     options.signal?.throwIfAborted();
     let source: ReviewSource | undefined;
@@ -74,7 +74,7 @@ export async function runReviews(options: {
     for (const phase of stepKnowledge(step.knowledge.section, step.knowledge.step).rounds('repair')) {
       const unit = phase.id === 'initial' ? repair : repair + '-' + phase.id;
       if (member(unit)?.state === 'completed') continue;
-      await invoke(buildReviewPrompt(step, { kind: 'repair', round }, phase, root), unit, validate, undefined, source);
+      await invoke(buildReviewPrompt(step, { kind: 'repair', round }, phase, root), unit, check, undefined, source);
     }
   }
   options.progress?.('已修复，未经再次审阅');

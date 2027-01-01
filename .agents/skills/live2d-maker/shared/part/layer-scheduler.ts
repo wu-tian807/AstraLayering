@@ -11,15 +11,18 @@ import { partFiles, layerItem, partSteps, stepNumber } from '../step-paths.js';
 import { taskRootOf, toTaskPath } from '../task-paths.ts';
 import { stepDraft } from '../../workflow/executions.ts';
 import { createStepLoop, includesStep, type StepRange } from '../step-range.ts';
-import { partPath, publishSvg, readSvg } from './artifact-facts.ts';
+import { partPath, publishSvg, readJson, readSvg } from './artifact-facts.ts';
 import { publishDepthPreview } from './depth-preview.ts';
 import { GroupStore, groupCompleted, normalizeGroups, walkGroups, writeAtomic } from './groups.ts';
 import { recognizeInitialGroups } from './initial-groups.ts';
 import type { GroupInput, InitialContext, LayeringResult, SvgMerger } from './layering-types.ts';
 import { mergePartSvgs } from './merge-svg.ts';
 import { planPartOcclusion } from './occlusion-agent.ts';
-import { occlusionPath, occlusionSourceHash, restoreOcclusionPlan, validateOcclusionPlan } from './occlusion-plan.ts';
-import { readInitialGroups, reconcileLayer } from './part-steps.ts';
+import { requireOutlines } from './outline.ts';
+import {
+  checkOcclusionCoverage, occlusionPath, readOcclusionPlan, restoreOcclusionPlan, validateOcclusionDocument,
+} from './occlusion-plan.ts';
+import { InvalidLayerDelivery, readInitialGroups, reconcileLayer, childSplitIssue } from './part-steps.ts';
 import { drawSessionScope, openRoleSession } from './role-session.ts';
 import { drawSvgLayer, groupSvgLayer, type LayerEntry, type PendingOutline, type SvgLayerContext } from './svg-layer-agents.ts';
 
@@ -51,14 +54,21 @@ async function drawRoots(roots: Map<string, PendingOutline[]>, limit: number,
 // Keep the whole layer for sibling context. Only missing outlines in the
 // caller's selection can be submitted, both in the pipeline and in a redraw.
 export async function drawOutlineBatches(context: Omit<SvgLayerContext, 'roleSession'>,
-  selection: { depth: number; layer: LayerEntry[]; scoped: LayerEntry[]; agentConcurrency?: number },
+  selection: { depth: number; layer: LayerEntry[]; scoped: LayerEntry[]; agentConcurrency?: number; resuming?: boolean },
   agents: Pick<AgentDispatcher, 'createSession'>, environment: WorkflowEnvironment, normalization?: ImageProcessingOptions) {
   const { directory, signal, canvas } = context;
   const { depth, layer, scoped, agentConcurrency = defaultAgentConcurrency } = selection;
   const waiting: PendingOutline[] = [];
   for (const entry of scoped) {
-    const { status, complete } = await reconcileLayer(directory, entry.group.id, canvas);
-    if (!complete) waiting.push({ entry, status });
+    try {
+      const { status, complete } = await reconcileLayer(directory, entry.group, canvas);
+      if (!complete) waiting.push({ entry, status });
+    } catch (error) {
+      if (!selection.resuming || !(error instanceof InvalidLayerDelivery)) throw error;
+      // This batch is still in progress. Keep valid siblings and make the
+      // damaged node editable from its existing draft in the same session.
+      waiting.push({ entry, status: 'unmarked' });
+    }
   }
   if (!waiting.length) return;
   const rootOf = (id: string) => id.split('/')[0];
@@ -101,16 +111,16 @@ export async function runSvgLayering(input: LayerInput, agents: Pick<AgentDispat
   const reference = resolve(directory, input.references.baseSubject);
   const image = toTaskPath(root, reference);
 
-  async function stage(id: string, inputs: string[], outputs: string[], run: () => Promise<boolean | void>,
-    depth?: number, optionalOutputs?: string[]) {
+  async function stage(id: string, inputs: string[], outputs: string[], run: (resuming: boolean) => Promise<boolean | void>,
+    validateSaved: () => Promise<unknown>, depth?: number, optionalOutputs?: string[]) {
     stoppedAt = id;
     let completed = true;
-    await runSection({ directory, signal,
+    await runSection({ directory, signal, validateSaved,
       steps: [{ number: stepNumber(id)!, id, inputs, outputs, optionalOutputs,
         ...(depth === undefined ? {} : { occurrence: layerItem(depth) }) }],
       async step(_step, status) {
         if (status === 'completed') return;
-        return async () => { completed = await run() !== false;
+        return async () => { completed = await run(status === 'running') !== false;
           if (completed) await acceptRecoveredOutput(); };
       },
       async finished() { return completed; },
@@ -119,12 +129,16 @@ export async function runSvgLayering(input: LayerInput, agents: Pick<AgentDispat
   }
 
   if (allows(partSteps.initial) && input.groups === null) {
-    await stage(partSteps.initial, [image], [files.groups], async () => {
-      if (await readInitialGroups(directory)) return;
+    await stage(partSteps.initial, [image], [files.groups], async resuming => {
+      try { if (await readInitialGroups(directory)) return; }
+      catch (error) {
+        // An interrupted, unaccepted first grouping can be submitted again.
+        if (!resuming || (error as NodeJS.ErrnoException).code) throw error;
+      }
       const role = await openRoleSession(agents, 'initial');
       try { await recognizeInitialGroups(input, role.session); }
       finally { await role.close(); }
-    });
+    }, () => readInitialGroups(directory));
   }
   const store = await GroupStore.open(directory);
   const pending = (): LayeringResult => ({
@@ -168,26 +182,34 @@ export async function runSvgLayering(input: LayerInput, agents: Pick<AgentDispat
     const sources = [...new Set(scoped.flatMap(({ parent }) => parent ? [svg(parent.id)] : []))];
     const state = (id: string) => readStep(join(directory, id, layerItem(depth))).then(info => info.status);
     const outline = await state(partSteps.outline);
-    if (mayDraw && outline === 'completed') {
-      for (const { group } of scoped) await reconcileLayer(directory, group.id, canvas);
+    if (mayDraw && (outline === 'completed' || complete && outline !== 'running')) {
+      for (const { group } of scoped) await reconcileLayer(directory, group, canvas);
     }
     if (mayDraw && (!complete || outline === 'running')) {
-      const done = await stage(partSteps.outline, [image, files.groups, ...sources], [files.groups, ...shapes], async () => {
-        await drawOutlineBatches(context, { depth, layer, scoped, agentConcurrency }, agents, environment, normalization);
+      const done = await stage(partSteps.outline, [image, files.groups, ...sources], [files.groups, ...shapes], async resuming => {
+        await drawOutlineBatches(context, { depth, layer, scoped, agentConcurrency, resuming }, agents, environment, normalization);
         return layerAt(depth).every(({ group }) => group.steps.outline.status === 'completed');
-      }, depth, layer.map(({ group }) => files.parts + '/' + group.id + '.png'));
+      }, () => requireOutlines(directory, layer.map(({ group }) => group), canvas),
+      depth, layer.map(({ group }) => files.parts + '/' + group.id + '.png'));
       if (!done && !selected) break;
     }
     if (complete && await state(partSteps.children) !== 'running') continue;
     if (!mayGroup) break;
-    const done = await stage(partSteps.children, [image, files.groups, ...scoped.map(({ group }) => svg(group.id))], [files.groups], async () => {
-      const split = layerAt(depth).filter(({ group }) => inScope(group.id) && group.steps.children.status !== 'completed');
+    const done = await stage(partSteps.children, [image, files.groups, ...scoped.map(({ group }) => svg(group.id))], [files.groups], async resuming => {
+      const split = layerAt(depth).filter(({ group }) => inScope(group.id) &&
+        (group.steps.children.status !== 'completed' || resuming && childSplitIssue(group.groups)));
       if (split.length) {
         const role = await openRoleSession(agents, 'groups');
         try { await groupSvgLayer({ ...context, roleSession: role }, split, depth); }
         finally { await role.close(); }
       }
       return layerAt(depth).every(({ group }) => group.steps.children.status === 'completed');
+    }, async () => {
+      for (const { group } of layer) {
+        if (group.steps.children.status !== 'completed') throw Error('拆分记录缺失：' + group.id);
+        const issue = childSplitIssue(group.groups);
+        if (issue) throw Error(group.id + '：' + issue);
+      }
     }, depth);
     if (!done || !nextLayer) break;
   }
@@ -217,7 +239,7 @@ export async function runSvgLayering(input: LayerInput, agents: Pick<AgentDispat
       }
       await publishSvg(draft, previewPath);
       input.progress?.('最终预览合并：完成 ' + previewPath);
-    });
+    }, () => readSvg(previewPath));
     if (!merged) return pending();
     preview = previewPath;
   }
@@ -228,20 +250,23 @@ export async function runSvgLayering(input: LayerInput, agents: Pick<AgentDispat
     const context = { ...input, groups, preview: { path: previewPath } };
     let plan = await restoreOcclusionPlan(context);
     if (!plan) {
-      const sourceHash = await occlusionSourceHash(context);
       input.progress?.('遮挡层级规划：开始');
       const role = await openRoleSession(agents, 'occlusion');
       try {
-        const result = await planPartOcclusion(context, role.session);
-        plan = validateOcclusionPlan(result.output, context, sourceHash);
+        plan = (await planPartOcclusion(context, role.session)).output;
       } finally { await role.close(); }
     }
     await publishDepthPreview(directory, groups, plan);
     input.progress?.('遮挡层级规划：完成 ' + planPath);
+  }, async () => {
+    await readOcclusionPlan({ ...input, groups, preview: { path: previewPath } });
+    await readSvg(partPath(directory, 'depth'));
   });
   if (!done) return pending();
-  if (!await restoreOcclusionPlan({ ...input, groups, preview: { path: previewPath } })) {
-    throw new Error('缺少已交付的层级表，请重试遮挡步骤：' + planPath);
-  }
+  // A candidate is tied to its planning inputs. A published table can outlive
+  // a prompt revision and can be edited with the groups during painting.
+  const delivered = await readJson(planPath);
+  if (!delivered) throw new Error('缺少已交付的层级表，请重试遮挡步骤：' + planPath);
+  checkOcclusionCoverage(validateOcclusionDocument(delivered), groups);
   return { status: 'completed', statePath: directory, groupsPath: store.path, groups, output: previewPath, occlusionPath: planPath };
 }

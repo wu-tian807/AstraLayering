@@ -2,7 +2,7 @@ import { loadWorkflowEnvironment, type WorkflowEnvironment, type ModelSelection 
 import type { AgentWork } from '../agents/work.ts';
 import type { ReviewSource } from '../agents/system-tools.ts';
 import { type AgentTask } from '../agents/dispatcher.ts';
-import { checkedTurn } from '../harness/checked-turn.ts';
+import { checkedTurn, type TurnValidator } from '../harness/checked-turn.ts';
 import type { ThreadEvent } from '@openai/codex-sdk';
 import type { FunctionTool } from '../harness/function-tools.ts';
 import { AgentDispatcher } from '../agents/dispatcher.ts';
@@ -25,6 +25,7 @@ export type AgentRequest = {
   onThreadReplacement?: (oldId: string, reason: string) => Promise<void>;
   prompt: string;
   resumeContext?: string;
+  validators?: TurnValidator[];
   verify?: (directory?: string) => Promise<void>;
   directory: string;
   outputDirectory?: string;
@@ -60,7 +61,8 @@ export async function runAgent(request: AgentRequest, runtime = new AgentRuntime
     },
   } : { run: agents.run.bind(agents), createSession: (id?: string, options?: Parameters<AgentDispatcher['createSession']>[1]) =>
     agents.createSession(id ?? request.threadId, options) };
-  return checkedTurn<StepResult>({
+  return checkedTurn<StepResult, void[]>({
+    validators: request.validators,
     agents: run, work: request.work, signal: request.signal,
     task: { ...task, name: request.work?.unit ?? request.step ?? 'raster', prompt: request.prompt,
       resumeContext: request.resumeContext, outputDirectory: paths.outputDirectory, tools: request.tools,
