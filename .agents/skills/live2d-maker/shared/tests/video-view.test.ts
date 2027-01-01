@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
-import { mkdtemp, readdir, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -8,6 +8,11 @@ import { promisify } from 'node:util';
 import sharp from 'sharp';
 import { ensureFFmpeg } from '../ffmpeg.ts';
 import { createVideoViewTool } from '../tools/video_view/index.ts';
+import { fakeAppServer } from '../../part-layering/tests/fake-app-server.ts';
+import { nodeExecutables } from '../../part-layering/tests/node-executables.ts';
+import { createFunctionToolSession } from '../codex/tool-agent.ts';
+import { AgentDispatcher } from '../agents/dispatcher.ts';
+import { loadWorkflowEnvironment } from '../harness/environment.ts';
 
 test('video_view pages actual frames at user cadence, preserving source times and leaving no files', async t => {
   const root = await mkdtemp(join(tmpdir(), 'video-view-'));
@@ -46,4 +51,74 @@ test('video_view pages actual frames at user cadence, preserving source times an
   await assert.rejects(page({ fps: 0 }), /fps/);
   await assert.rejects(tool.execute({ path }, AbortSignal.abort(), context), { name: 'AbortError' });
   assert.deepEqual(await readdir(root), [path]);
+});
+
+test('parallel Codex agents share discovery only within their section and never log the app list', async t => {
+  nodeExecutables(t);
+  const root = await mkdtemp(join(tmpdir(), 'video-view-section-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const id = 'connector_openai_video_tool';
+  for (const [status, app] of [
+    ['local', { id, enabled: true, callable: false }],
+    ['unknown', { id, enabled: true }],
+    ['native', { id, enabled: true, callable: true }],
+  ] as const) {
+    const section = join(root, status);
+    await mkdir(section);
+    const environment = loadWorkflowEnvironment({ CODEX_HOME: join(root, 'profile') }, section);
+    const server = await fakeAppServer(section, [], 'completed', [], { installedApps: [app, { id: 'private-app-id' }] });
+    const run = async (name: string) => {
+      const cwd = join(section, name);
+      await mkdir(cwd);
+      const agent = new AgentDispatcher({ environment, cwd, codexPathOverride: server.executable });
+      const result = await agent.run({ name, prompt: 'view', cwd }, t.signal);
+      return readFile(join(result.logDirectory!, 'events.jsonl'), 'utf8');
+    };
+    const logs = await Promise.all([run('first'), run('second')]);
+    logs.push(await run('later'));
+    assert.equal(logs.filter(log => log.includes('"videoViewer":"' + status + '"')).length, 1);
+    assert.ok(logs.every(log => !log.includes('private-app-id')));
+    const events = (await readFile(server.capture, 'utf8')).trim().split('\n').map(line => JSON.parse(line));
+    assert.deepEqual(events.filter(e => e.method === 'app/installed').map(e => e.params), [{ forceRefresh: true }]);
+    const threads = events.filter(e => e.method === 'thread/start');
+    assert.equal(threads.length, 3);
+    for (const { params } of threads) {
+      assert.equal(params.dynamicTools.some((tool: { name: string }) => tool.name === 'video_view'), status === 'local');
+    }
+  }
+});
+
+test('a Codex thread without the connector can still read local video after a process restart', async t => {
+  nodeExecutables(t);
+  const root = await mkdtemp(join(tmpdir(), 'video-view-resume-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const path = 'preview.mp4';
+  await promisify(execFile)(await ensureFFmpeg({ signal: t.signal }), [
+    '-v', 'error', '-nostdin', '-f', 'lavfi', '-i', 'testsrc2=size=160x96:rate=4:duration=1',
+    '-c:v', 'mpeg4', join(root, path),
+  ], { signal: t.signal });
+  let id: string | undefined;
+  for (const installedApps of [[], undefined]) {
+    const server = await fakeAppServer(root, [{ tool: 'video_view', arguments: { path, fps: 2 } }], 'completed', [], { installedApps });
+    const environment = loadWorkflowEnvironment({ CODEX_HOME: join(root, 'profile') }, root);
+    const session = createFunctionToolSession({ environment, cwd: root, codexPathOverride: server.executable }, id);
+    try {
+      const turn = await session.run({ name: 'video', prompt: 'view', cwd: root }, t.signal);
+      assert.ok(turn.threadId);
+      if (id) assert.equal(turn.threadId, id);
+      id = turn.threadId;
+    } finally { await session.close(); }
+  }
+  const events = (await readFile(join(root, 'protocol.jsonl'), 'utf8')).trim().split('\n').map(line => JSON.parse(line));
+  assert.equal(events.filter(e => e.method === 'app/installed').length, 1);
+  assert.equal(events.filter(e => e.method === 'thread/resume').length, 1);
+  const declared = events.find(e => e.method === 'thread/start').params.dynamicTools;
+  assert.equal(declared.filter((tool: { name: string }) => tool.name === 'video_view').length, 1);
+  const replies = events.filter(e => e.id === 'call-1');
+  assert.equal(replies.length, 2);
+  for (const { result } of replies) {
+    assert.equal(result.success, true);
+    assert.deepEqual(JSON.parse(result.contentItems[0].text).timestamps, [0, .5]);
+    assert.equal(result.contentItems[1].type, 'inputImage');
+  }
 });
