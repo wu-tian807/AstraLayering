@@ -19,6 +19,7 @@ import { prepareFacialVtube } from './facial-vtube.ts';
 import { prepareFacialExpressions } from './expressions.ts';
 import { authoredPoses } from '../shared/tools/rig-context.ts';
 import { artworkRoles, facialFiles, facialManifest as manifest, facialOutputs } from '../shared/model-deliveries.ts';
+import type { ObjectSnapshot } from '../shared/deformer/types.js';
 import { saveStepSnapshot } from '../shared/deformer/snapshot.js';
 import {
 facialScope, facialRigSection, facialRigSteps,
@@ -30,10 +31,12 @@ import type { AgentStep } from '../shared/agents/models.ts';
 import { createEditShadowsTool } from '../shared/tools/edit_shadows/index.ts';
 import { createKritaTool } from '../shared/krita/tool.ts';
 import { withArtwork } from '../nine-axis/finishing-step.ts';
-import { discoverFacialUpstream, readFacialModel, prepareFacialArtwork, finalizeFacialArtwork, type FacialPartsManifest } from './preparation.ts';
+import { discoverFacialUpstream, readFacialModel, writeFacialManifest, type FacialPartsManifest } from './preparation.ts';
 import { modelAction, modelSection } from '../workflow/model-section.ts';
 import { modelInputs } from '../workflow/model-files.ts';
-import { runModelTurn, modelWorkspace, completedRounds } from '../shared/agents/model-turn.ts';
+import { completedRounds, workDirectory } from '../shared/agents/work.ts';
+import { asCheck, checkedTurn } from '../shared/harness/checked-turn.ts';
+import { modelValidator } from '../shared/agents/model-validation.ts';
 import type { FunctionTool } from '../shared/harness/function-tools.ts';
 
 export const help = `facial-rig — 五官绑定
@@ -123,6 +126,7 @@ async function runFacialSection(task: string, root: string, sectionDir: string, 
   let summary = 'facial-rig：所选步骤均已完成';
   const plan = await runSection({
     directory: sectionDir, steps, range, dryRun: options.dryRun, signal: options.signal, progress,
+    validateSaved: modelValidator({ taskRoot: task, stepDir: task, krita: rigOptions.krita }),
     async finished() { return !partialEyeStep; },
     async step({ id, directory }, status) {
       if (status === 'completed') {
@@ -131,33 +135,36 @@ async function runFacialSection(task: string, root: string, sectionDir: string, 
       }
       if (options.dryRun) return async () => { summary = '[dry-run] ' + key(id); };
       return async () => {
-        const output = await modelWorkspace(directory);
+        const output = await workDirectory(directory);
         const knowledge = stepKnowledge(facialRigSection, id);
         const bitmap = () => createBitmapTool(task, join(output, 'observations'));
         const parent = steps.find(step => step.id === id)!.sources[0];
         const preflight = async (role: AgentStep) => {
           if (!dependencies.agents) await preflightAgentSteps(environment, [role], { runsRoot: root, progress, env: environment.env });
         };
-        const turn = (step: AgentStep, name: string, tools: FunctionTool[], verify: () => Promise<void>,
-          round?: ReturnType<typeof knowledge.rounds>[number]) =>
-          runModelTurn(agents(), { step, name, tools: knowledge.tools('main', tools), cwd: sectionDir,
-            outputDirectory: output, prompt: knowledge.render('main', {}, { taskRoot: task, round }).trim() },
-          verify, options.signal, round?.id);
+        const turn = async (context: RigToolContext, step: AgentStep, name: string, tools: FunctionTool[],
+          verify: (snapshot: ObjectSnapshot) => Promise<void>, round?: ReturnType<typeof knowledge.rounds>[number]) =>
+          checkedTurn({ agents: agents(), signal: options.signal, work: { owner: 'author', unit: round?.id ?? 'main' },
+            task: { step, name, tools: knowledge.tools('main', tools), cwd: sectionDir, outputDirectory: output,
+              prompt: knowledge.render('main', {}, { taskRoot: task, round }).trim() },
+            validators: [modelValidator(context)],
+            check: (_, [snapshot]) => asCheck('invalid-output', () => verify(snapshot)) });
         const artwork = artworkRoles[id as keyof typeof artworkRoles];
         const config = agentSteps[id];
         if (artwork) {
           const [role, title] = artwork;
           const edit = id !== 'step02_clean-overlays';
-          const { snapshot: initial } = await prepareFacialArtwork(task, key(id), parent);
+          const initial = await readFacialModel(task);
+          await writeFacialManifest(task, parent, initial);
           const original = new Set(initial.layers.map(layer => layer.uuid));
           await withArtwork({ root, task, directory: sectionDir, environment, progress, role, injected: !!dependencies.agents,
             krita: rigOptions.krita, signal: options.signal }, async (instance, exporter) => {
             const context = { taskRoot: task, stepDir: task, previewDir: output, exporter };
-            await turn(role, title, [createKritaTool(instance, task), bitmap(),
+            await turn(context, role, title, [createKritaTool(instance, task), bitmap(),
               ...id === 'step05_eye-detail' ? [createUpscaleImageTool()] : [],
               ...edit ? [createEditShadowsTool(task), createInspectRigTool(context), await createInspectParametersTool(context),
-                createEditDeformerTool(context), createViewRigTool(context)] : []], async () => {
-              const { snapshot } = await finalizeFacialArtwork(task, key(id), parent);
+                createEditDeformerTool(context), createViewRigTool(context)] : []], async snapshot => {
+              await writeFacialManifest(task, parent, snapshot);
               if (!edit || !initial.deformers.deformers.length) return;
               const parents = snapshot.deformers.parents ?? {};
               const available = new Set(snapshot.deformers.deformers.map(node => node.id));
@@ -174,35 +181,34 @@ async function runFacialSection(task: string, root: string, sectionDir: string, 
           const selected = eyes && eyeLimit ? rounds.slice(0, eyeLimit) : rounds;
           const completed = completedRounds(rounds.map(round => round.id));
           partialEyeStep = eyes && Math.max(completed.length, selected.length) < rounds.length;
-          let tools: FunctionTool[], verify: () => Promise<void>;
+          let context: RigToolContext, tools: FunctionTool[], verify: (snapshot: ObjectSnapshot) => Promise<void>;
           if (config) {
             const stage = id === 'step03_mouth' ? 'mouth' : id === 'step04_brows' ? 'brows' : 'eyes';
             const { params } = facialScope(stage);
             const seed = { mouth: seedFacialMouth, brows: seedFacialBrows, eyes: seedFacialEyes }[stage];
             const model = seed(await readFacialModel(task, rigOptions));
             await saveStepSnapshot(task, '.', model, { beforeWrite: reserveOutputs });
-            const context: RigToolContext = { taskRoot: task, stepDir: task, previewDir: output, krita: rigOptions.krita };
+            context = { taskRoot: task, stepDir: task, previewDir: output, krita: rigOptions.krita };
             tools = [createInspectRigTool(context), createEditDeformerTool(context), await createEditParameterTool(context), bitmap(),
               await createEditFormTool(context), await createInspectParametersTool(context), createViewRigTool(context)];
-            verify = async () => {
-              const snapshot = await readFacialModel(task);
+            verify = async snapshot => {
               await writeAtomic(join(output, 'validation.json'), JSON.stringify({ stage, authoredPoses: [...authoredPoses(snapshot, params)] }, null, 2) + '\n');
             };
           } else {
             const data: FacialPartsManifest = JSON.parse(await readFile(join(task, manifest), 'utf8'));
             const prepared = await prepareEyePhysics(task, key(id), parent, { ...rigOptions, manifest: data });
-            const { context } = prepared;
+            context = prepared.context;
             context.previewDir = output;
-            tools = [createInspectPhysicsTool(context), createEditPhysicsTool(context), await createEditParameterTool(context),
+            tools = [createInspectPhysicsTool(prepared.context), createEditPhysicsTool(prepared.context), await createEditParameterTool(context),
               await createEditFormTool(context), createInspectRigTool(context), await createInspectParametersTool(context),
               createViewRigTool(context), bitmap()];
             verify = prepared.verify;
           }
           for (const round of selected.slice(completed.length)) {
             const name = (config?.title ?? '眼部果冻与光效物理') + (rounds.length > 1 ? ' · ' + round.id : '');
-            await turn(role, name, tools, verify, round);
+            await turn(context, role, name, tools, verify, round);
           }
-          if (completed.length >= selected.length) await verify();
+          if (completed.length >= selected.length) await verify(await readFacialModel(task));
         } else {
           const vtube = id === 'step08_facial-vtube';
           const role = vtube ? 'facial_rig_vtube' : 'facial_rig_expressions';
@@ -211,7 +217,7 @@ async function runFacialSection(task: string, root: string, sectionDir: string, 
           const { context } = prepared;
           context.previewDir = output;
           const edit = vtube ? createEditVTubeTool(context) : createEditExpressionTool(context);
-          await turn(role, vtube ? '五官面捕映射' : '基础表情预设', [createInspectRigTool(context),
+          await turn(context, role, vtube ? '五官面捕映射' : '基础表情预设', [createInspectRigTool(context),
             await createInspectParametersTool(context), createInspectPhysicsTool(context), createInspectVTubeTool(context), edit, createViewRigTool(context), bitmap()], prepared.verify);
         }
         summary = key(id) + (partialEyeStep ? ' 已保存眼部轮次，等待继续' : ' 已完成');

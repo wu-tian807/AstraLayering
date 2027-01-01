@@ -1,7 +1,7 @@
 import { lstat } from 'node:fs/promises';
 import { join, posix } from 'node:path';
-import { loadStepSnapshot, saveStepSnapshot, stepExpressionFiles, stepFormFiles, stepMotionFiles, STEP_FILES } from './snapshot.js';
-import type { StepSnapshot } from './types.js';
+import { loadAuthoringSnapshot, saveStepSnapshot, stepExpressionFiles, stepFormFiles, stepMotionFiles, STEP_FILES } from './snapshot.js';
+import type { ObjectSnapshot } from './types.js';
 
 export const optionalTables = ['physics', 'vtube', 'motions', 'expressions'] as const;
 type OptionalTable = typeof optionalTables[number];
@@ -95,23 +95,23 @@ export async function snapshotFiles(root: string, stage: SnapshotStage, strict =
   return [...files].map(file => join(root, file));
 }
 
-export async function openSnapshotStage(root: string, stage: SnapshotStage, catalog: Pick<StepSnapshot, 'canvas' | 'layers'>,
-  validateParent?: (snapshot: StepSnapshot) => void,
-  generate?: (current: StepSnapshot) => StepSnapshot) {
+export async function openSnapshotStage(root: string, stage: SnapshotStage, catalog: Pick<ObjectSnapshot, 'canvas' | 'layers'>,
+  validateParent?: (snapshot: ObjectSnapshot) => void,
+  generate?: (current: ObjectSnapshot) => ObjectSnapshot) {
   const parent = stage.previous;
   if (!parent) throw Error(stage.path + ' 需要上游模型');
   await snapshotFiles(root, parent, true);
-  const load = () => loadStepSnapshot(root, '.', catalog.layers, { canvas: catalog.canvas, includeLocalForms: true });
+  const load = () => loadAuthoringSnapshot(root, '.', catalog.layers, { canvas: catalog.canvas, includeLocalForms: true });
   const current = await load();
   validateParent?.(current);
   const base = generate ? generate(current) : current;
-  const check = (next: StepSnapshot) => {
+  const check = (next: ObjectSnapshot) => {
     for (const key of stage.required) {
       if (key === 'vtube' && stage.writes.includes(key)) continue;
       if (!next[key]) throw Error(stage.path + ' 缺少 ' + STEP_FILES[key]);
     }
   };
-  async function publish(next: StepSnapshot) {
+  async function publish(next: ObjectSnapshot) {
     check(next);
     const { reserveOutputs } = await import('../../workflow/executions.ts');
     await saveStepSnapshot(root, '.', next, {
@@ -122,5 +122,5 @@ export async function openSnapshotStage(root: string, stage: SnapshotStage, cata
     check(saved);
     return saved;
   }
-  return { base, check, seed: publish, repairTables: publish };
+  return { base, check, seed: publish };
 }

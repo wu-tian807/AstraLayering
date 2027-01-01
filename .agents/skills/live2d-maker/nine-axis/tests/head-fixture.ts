@@ -2,8 +2,9 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { nineAxisAngleRounds } from '../../shared/nine-axis.ts';
 import { initialAngleSnapshot as seed } from '../angles-step.ts';
-import { createFormGroup, validateSnapshot } from '../../shared/deformer/mutate.js';
-import type { KeyformGrid, ParameterBinding } from '../../shared/deformer/types.js';
+import { createFormGroup } from '../../shared/deformer/mutate.js';
+import { validateSnapshot } from '../../shared/deformer/validate.js';
+import type { KeyformGrid } from '../../shared/deformer/types.js';
 
 export const headPoseNames = {
   '0,0': 'left-down', '1,0': 'down', '2,0': 'right-down',
@@ -18,7 +19,6 @@ export const xyGrid = (source = 'head-xy'): KeyformGrid => ({
   })),
   keyforms: { ...headPoseNames },
 });
-export const xyBinding = (id = 'headXY', source?: string): ParameterBinding => ({ id, ...xyGrid(source), mode: 'primary' });
 
 export function initialAngleSnapshot(...args: Parameters<typeof seed>) {
   const snap = seed(...args), b = xyGrid();

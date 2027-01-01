@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { test } from 'node:test';
 import sharp from 'sharp';
-import { kraLayers } from '../../shadow/delivery.ts';
+import { kraLayers } from '../../shared/kra-catalog.ts';
 import { parseRigCatalog } from '../../shared/deformer/kra-catalog.ts';
 import type { NodePoseForm, ParameterBinding, LegacySnapshot } from '../../shared/deformer/types.js';
 import { lowerModelForMoc3V5 } from '../export-cubism.ts';

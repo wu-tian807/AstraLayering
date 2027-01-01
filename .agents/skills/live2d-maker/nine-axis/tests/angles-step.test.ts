@@ -11,7 +11,7 @@ import { tmpdir } from 'node:os';
 import { test, type TestContext } from 'node:test';
 import { resolveGroup, setNodePose } from '../../shared/deformer/mutate.js';
 import { evaluateRig } from '../../shared/deformer/evaluate.js';
-import { loadStepSnapshot, saveStepSnapshot } from '../../shared/deformer/snapshot.js';
+import { loadStepSnapshot, saveStepSnapshot, stepFormSource } from '../../shared/deformer/snapshot.js';
 import { buildRestLattice } from '../../shared/deformer/uv-grid.js';
 import type { AgentTask } from '../../shared/agents/dispatcher.ts';
 import { loadWorkflowEnvironment } from '../../shared/harness/environment.ts';
@@ -22,10 +22,12 @@ import { contourBounds, contourComposite, contourKra, exportContourLayer } from 
 import { readRig } from '../../shared/tools/rig-context.ts';
 import { createEditFormTool } from '../../shared/tools/edit_form/index.ts';
 import { angleRoundLabel, angleRounds } from '../angle-progress.ts';
-import { angleModelStep, headAngleSource, seedAngleModel, verifyAngleRound } from '../angles-step.ts';
+import { modelValidator } from '../../shared/agents/model-validation.ts';
+import { angleModelStep, seedAngleModel, checkHeadParameters } from '../angles-step.ts';
 import { angleScale } from '../angles.ts';
 import { runWorkflow as start } from '../run.ts';
 
+const headAngleSource = 'head-xy';
 const signal = new AbortController().signal;
 
 async function put(file: string, data: string | Buffer) {
@@ -77,7 +79,7 @@ function formEdit(revision: string, pose: string, x: number, y: number) {
     operations: [{ op: 'transform', targetId: 'face', translate: [x, y] }] };
 }
 
-test('Step 03 uses one agent session to author and repair the full headXY table', async t => {
+test('head angles use one agent session to author and repair the full headXY table', async t => {
   const f = await fixture(t), seen: string[] = [];
   await assert.rejects(f.runWorkflow({ ...f.options, step: angleModelStep + '/up' }), /已定义的九轴步骤或分支/);
   const scale = angleScale();
@@ -85,7 +87,7 @@ test('Step 03 uses one agent session to author and repair the full headXY table'
   await f.runWorkflow({ ...f.options, step: 'step02_angles' }, {
     environment: loadWorkflowEnvironment({}),
     angleRig: { exporter: exportContourLayer },
-    async generate() { assert.fail('Step 03 never generates corner videos'); },
+    async generate() { assert.fail('head angle authoring never generates corner videos'); },
     angleAgent: {
       async run() { throw Error('Expected persisted model session'); },
       createSession(thread) {
@@ -145,7 +147,8 @@ test('Step 03 uses one agent session to author and repair the full headXY table'
                 const group = resolveGroup(snapshot.forms, headAngleSource);
                 snapshot.forms.set(headAngleSource, setNodePose(group, 'left', rig.layers[0].uuid,
                   { cols: 1, rows: 1, points: [23, 5, 4, 5, 23, 17, 4, 17] }));
-                await saveStepSnapshot(f.context.taskRoot, f.context.stepDir, snapshot);
+                await writeFile(join(f.context.taskRoot, stepFormSource('.', headAngleSource)),
+                  JSON.stringify(snapshot.forms.get(headAngleSource)));
                 return finish(); // folded lattice; checkedTurn requests a repair
               }
               const layerUuid = rig.layers[0].uuid;
@@ -296,11 +299,12 @@ test('delivery checks ignore unkeyed draft density and reject folded primary def
   const identity = { cols: 1, rows: 1, points: Array.from(buildRestLattice(contourBounds, 1, 1)) };
   snapshot.forms.set(headAngleSource, setNodePose(setNodePose(group, 'left', uuid, identity), 'right', uuid, identity));
   await saveStepSnapshot(f.context.taskRoot, f.context.stepDir, snapshot);
-  await verifyAngleRound(f.context, 'left');
+  checkHeadParameters(await modelValidator(f.context)());
   const form = { cols: 1, rows: 1, points: [23, 5, 4, 5, 23, 17, 4, 17] };
   snapshot.forms.set(headAngleSource, setNodePose(setNodePose(group, 'left', uuid, form), 'right', uuid, form));
-  await saveStepSnapshot(f.context.taskRoot, f.context.stepDir, snapshot);
-  await assert.rejects(verifyAngleRound(f.context, 'left'), /Inverted, folded or degenerate/);
+  await assert.rejects(saveStepSnapshot(f.context.taskRoot, f.context.stepDir, snapshot), /Inverted, folded or degenerate/);
+  await writeFile(join(f.context.taskRoot, stepFormSource('.', headAngleSource)), JSON.stringify(snapshot.forms.get(headAngleSource)));
+  await assert.rejects(modelValidator(f.context)(), /Inverted, folded or degenerate/);
   const loaded = await loadStepSnapshot(f.context.taskRoot, f.context.stepDir, layers, { canvas: snapshot.canvas });
   assert.deepEqual(loaded.parameters, snapshot.parameters);
 });

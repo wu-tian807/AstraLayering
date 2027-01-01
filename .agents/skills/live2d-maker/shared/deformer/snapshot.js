@@ -1,10 +1,11 @@
 import { constants, lstat, mkdir, open, readdir, realpath, rename, unlink } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import { dirname, isAbsolute, join, posix, relative, resolve, sep } from 'node:path';
-import { equalJson, resolveGroup, validateSnapshot } from './mutate.js';
-import { DeformerValidationError, animationSource, expressionSource, validateExpression3Document, validateExpressionDocument, validateFormGroup, validateMotion3Document, validateMotionDocument, validateParameters } from './validate.js';
+import { equalJson, resolveGroup } from './mutate.js';
+import { validateModel } from './model-validation.js';
+import { DeformerValidationError, animationSource, expressionSource, validateExpression3Document, validateExpressionDocument, validateFormGroup, validateMotion3Document, validateMotionDocument, validateParameters, validateSnapshot } from './validate.js';
 
-import { formSources, formTables } from './parameter-catalog.js';
+import { formSources, formTables, requireAuthoringParameters } from './parameter-catalog.js';
 
 export const STEP_FILES = Object.freeze({
   deformers: 'deformers.json', parameters: 'parameters.json', physics: 'physics.json', vtube: 'vtube.json',
@@ -64,7 +65,7 @@ function animationPath({ root, step }, source) {
   return join(root, stepAnimationSource(relative(root, step), source));
 }
 
-export function inheritMotions(fromStep, snapshot) {
+function inheritMotions(fromStep, snapshot) {
   const animations = new Map();
   const manifest = snapshot.motions ?? { version: 1, kind: 'motions', motions: [] };
   const motions = manifest.motions.map(ref => {
@@ -91,7 +92,7 @@ function expressionPath({ root, step }, source) {
   return join(root, stepExpressionSource(relative(root, step), source));
 }
 
-export function inheritExpressions(fromStep, snapshot) {
+function inheritExpressions(fromStep, snapshot) {
   const expressionDocs = new Map();
   const manifest = snapshot.expressions ?? { version: 1, kind: 'expressions', expressions: [] };
   const expressions = manifest.expressions.map(ref => {
@@ -112,10 +113,10 @@ function formPath({ root, step }, source) {
 // Cross a step boundary once. Only bound groups travel with the snapshot.
 // An inherited source always points to the original author, even after more hops.
 export async function inheritStepSnapshot(taskRoot, fromStep, snapshot) {
+  const parameters = validateParameters(requireAuthoringParameters(snapshot.parameters));
   const { root, step } = await layout(taskRoot, fromStep);
   await inspect(root, step, 'directory');
   const forms = new Map();
-  const parameters = validateParameters(snapshot.parameters);
   for (const table of formTables(parameters)) {
     const source = stepFormSource(relative(root, step), table.source);
     if (step === root && source.startsWith('forms/')) fail('SOURCE', source, 'cannot reference a root-local form from another step');
@@ -219,7 +220,24 @@ function inferCanvas(layers) {
   return [width, height];
 }
 
-export async function loadStepSnapshot(taskRoot, stepDir, layers, { canvas = inferCanvas(layers), allowEmpty = false, includeLocalForms = false, allowedFiles } = {}) {
+// Display and export can open either on-disk format.
+export function loadStepSnapshot(taskRoot, stepDir, layers, options) {
+  return readSnapshot(taskRoot, stepDir, layers, validateParameters, options).then(validateSnapshot);
+}
+
+function authoringParameters(doc) {
+  return validateParameters(requireAuthoringParameters(doc));
+}
+
+export function loadAuthoringSnapshot(taskRoot, stepDir, layers, options) {
+  return readSnapshot(taskRoot, stepDir, layers, authoringParameters, options).then(validateSnapshot);
+}
+
+export function validateModelFiles(taskRoot, stepDir, layers, canvas) {
+  return readSnapshot(taskRoot, stepDir, layers, authoringParameters, { canvas, includeLocalForms: true }).then(validateModel);
+}
+
+async function readSnapshot(taskRoot, stepDir, layers, parseParameters, { canvas = inferCanvas(layers), allowEmpty = false, includeLocalForms = false, allowedFiles } = {}) {
   const paths = await layout(taskRoot, stepDir), { root, step } = paths;
   await inspect(root, step, 'directory', allowEmpty);
   // Published snapshots can sit beside uncommitted tables and unrelated clips.
@@ -234,16 +252,18 @@ export async function loadStepSnapshot(taskRoot, stepDir, layers, { canvas = inf
   const [deformers, paramDoc, physics, vtube, motionDoc, exprDoc] = await Promise.all([
     read('deformers', allowEmpty), read('parameters', allowEmpty), read('physics', true), read('vtube', true), read('motions', true), read('expressions', true),
   ]);
-  const parameters = validateParameters(allowEmpty && !deformers && !paramDoc
+  const parameters = parseParameters(allowEmpty && deformers === undefined && paramDoc === undefined
     ? { version: 2, kind: 'parameters', parameters: [], objects: {} } : paramDoc);
-  const tree = allowEmpty && !deformers ? { version: 3, kind: 'deformer-tree', deformers: [] } : deformers;
+  const tree = allowEmpty && deformers === undefined ? { version: 3, kind: 'deformer-tree', deformers: [] } : deformers;
   const forms = new Map(), byFile = new Map();
   const sources = formSources(parameters);
-  if (includeLocalForms && await inspect(root, paths.formsDir, 'directory', true)) {
+  if ((includeLocalForms || (allowedFiles && parameters.version === 2)) && await inspect(root, paths.formsDir, 'directory', true)) {
     const entries = await readdir(paths.formsDir);
     const referenced = new Set(Array.from(sources, source => fileKey(formPath(paths, source))));
     for (const name of entries.sort()) {
-      if (name.endsWith('.json') && !referenced.has(fileKey(join(paths.formsDir, name)))) sources.add(name.slice(0, -5));
+      const path = join(paths.formsDir, name);
+      if (allowedFiles && !allowedFiles.has(relative(root, path).split(sep).join('/'))) continue;
+      if (name.endsWith('.json') && !referenced.has(fileKey(path))) sources.add(name.slice(0, -5));
     }
   }
   for (const source of sources) {
@@ -266,9 +286,9 @@ export async function loadStepSnapshot(taskRoot, stepDir, layers, { canvas = inf
     if (!byFile.has(key)) byFile.set(key, await readFile(path));
     expressionDocs.set(source, byFile.get(key));
   }
-  return validateSnapshot({ motions, animations, expressions, expressionDocs, canvas: [...canvas], layers: structuredClone(layers), deformers: tree, parameters, forms,
+  return { motions, animations, expressions, expressionDocs, canvas: [...canvas], layers: structuredClone(layers), deformers: tree, parameters, forms,
     ...(physics !== undefined && { physics }), ...(vtube !== undefined && { vtube }),
-  });
+  };
 }
 
 async function stageWrite(root, path, json) {
@@ -289,8 +309,7 @@ async function stageWrite(root, path, json) {
 // A v2 Warp has one control lattice across ordinary keys, deltas and drafts.
 // Source IDs and their path aliases may name the same form group.
 export function* warpLattices(snapshot, id) {
-  if (snapshot.parameters.version !== 2 ||
-      !snapshot.deformers.deformers.some(d => d.id === id && d.kind === 'warp')) return;
+  if (!snapshot.deformers.deformers.some(d => d.id === id && d.kind === 'warp')) return;
   for (const group of new Set(snapshot.forms.values())) {
     for (const [pose, entries] of Object.entries(group.poses)) {
       if (Object.hasOwn(entries, id) && entries[id].points) yield { group, pose, form: entries[id] };
@@ -299,7 +318,7 @@ export function* warpLattices(snapshot, id) {
 }
 
 export async function saveStepSnapshot(taskRoot, stepDir, snapshot, { beforeWrite, writeMotions, writeExpressions } = {}) {
-  const checked = validateSnapshot(snapshot);
+  const checked = validateModel(snapshot);
   const paths = await layout(taskRoot, stepDir), { root, step, formsDir } = paths;
   await inspect(root, step, 'directory', true);
   const writes = new Map(), removals = [], byFile = new Map();
@@ -366,30 +385,12 @@ export async function saveStepSnapshot(taskRoot, stepDir, snapshot, { beforeWrit
   }
   // Complete all permission checks and serialization before creating directories.
   const files = [];
-  const changedGrids = new Map();
   for (const [path, doc] of writes) {
     const existing = await readDocument(root, path, true).catch(error => {
       if (!(error instanceof SyntaxError)) throw error;
     });
     if (equalJson(existing, doc)) continue;
     files.push([path, JSON.stringify(doc, null, 2) + '\n']);
-    // Earlier v2 drafts may contain mixed grids. Do not migrate or reject
-    // unrelated saves. Check the final state before reserving any outputs.
-    if (checked.parameters.version !== 2 || doc.kind !== 'form-group') continue;
-    for (const [pose, entries] of Object.entries(doc.poses)) {
-      for (const [id, form] of Object.entries(entries)) {
-        if (!form.points) continue;
-        const old = existing?.poses?.[pose]?.[id];
-        if (old?.cols !== form.cols || old?.rows !== form.rows) changedGrids.set(id, form);
-      }
-    }
-  }
-  for (const [id, changed] of changedGrids) {
-    for (const { group, pose, form } of warpLattices(checked, id)) {
-      if (form.cols !== changed.cols || form.rows !== changed.rows) {
-        fail('WARP_GRID', id, `Warp ${id} requires one grid. ${group.id}/${pose} uses ${form.cols}x${form.rows}, conflicting with ${changed.cols}x${changed.rows}. Use matching divisions or explicitly resample the whole Warp.`);
-      }
-    }
   }
   if (beforeWrite) await beforeWrite(files.map(([path]) => relative(root, path).split(sep).join('/')));
   for (const dir of new Set(files.map(([path]) => dirname(path)))) {

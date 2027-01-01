@@ -1,4 +1,6 @@
 import { sectionSize, type SectionSize } from '../shared/section-size.ts';
+import { readStepTable } from '../shared/deformer/snapshot.js';
+import { requireAuthoringParameters } from '../shared/deformer/parameter-catalog.js';
 import { atomicJson } from '../shared/atomic-json.ts';
 import { mkdir, readdir, rename, stat } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -110,6 +112,25 @@ export async function acquireTaskLock(directory: string): Promise<() => Promise<
     throw error;
   }
 }
+
+export async function assertProductionModel(directory: string) {
+  const parameters = await readStepTable(directory, '.', 'parameters');
+  if (parameters !== undefined) requireAuthoringParameters(parameters);
+}
+
+// Authoring, including recovery, checks the model before touching run state
+// or task history. Inspectors and exporters can still lock a read-only task.
+export async function acquireProductionLock(directory: string) {
+  const release = await acquireTaskLock(directory);
+  try {
+    await assertProductionModel(directory);
+    return release;
+  } catch (error) {
+    await release();
+    throw error;
+  }
+}
+
 export function processAlive(pid: number | undefined): boolean {
   if (!pid || !Number.isSafeInteger(pid) || pid < 1) return false;
   try { process.kill(pid, 0); return true; }

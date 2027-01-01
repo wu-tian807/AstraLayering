@@ -1,4 +1,4 @@
-import { acquireTaskLock, readRun, saveRun } from './state.ts';
+import { acquireProductionLock, readRun, saveRun } from './state.ts';
 import { coordinator, steps } from './executions.ts';
 import { prepareRuntime, type RuntimeServices } from './runtime-preparation.ts';
 import { createTaskLog } from './log.ts';
@@ -23,7 +23,7 @@ export async function modelSection<T>(root: string, options: Options, execute: (
   if (options.dryRun) return execute();
   const current = steps.getStore();
   if (current && !options.recovery) return execute();
-  const release = current ? undefined : await acquireTaskLock(root);
+  const release = current ? undefined : await acquireProductionLock(root);
   try {
     const run = current?.run ?? await readRun(root);
     if (!run) throw Error('缺少已完成的上游任务：' + root);

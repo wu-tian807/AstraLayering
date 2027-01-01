@@ -6,10 +6,10 @@ export type VTubeInspectArgs = {
   targets?: string[];
 };
 
-export function createInspectVTubeTool(context: RigToolContext, lockedIds: readonly string[] = []) {
+export function createInspectVTubeTool(context: RigToolContext) {
   return rigTool<VTubeInspectArgs>('inspect_vtube', async (args = {}) => {
     const { snapshot, revision } = await readRig(context);
-    const { signals, inactive, positionMovement } = buildParameterCatalog(snapshot, lockedIds);
+    const { signals, inactive, positionMovement } = buildParameterCatalog(snapshot);
     const signalFilter = args.signals ? new Set(args.signals) : undefined;
     const targetFilter = args.targets ? new Set(args.targets) : undefined;
 

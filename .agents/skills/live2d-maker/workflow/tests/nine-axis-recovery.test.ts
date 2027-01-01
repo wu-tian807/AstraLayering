@@ -5,8 +5,37 @@ import { tmpdir } from 'node:os';
 import { test } from 'node:test';
 import { managedTask, stubHistoryReader } from '../../shared/tests/managed-task.ts';
 import { runSection } from '../../shared/step-section.ts';
-import { applyStepAction, listSteps, validStepId } from '../step-actions.ts';
-import { readRun } from '../state.ts';
+import { applyStepAction, applyTaskAction, listSteps, validStepId } from '../step-actions.ts';
+import { acquireTaskLock, readRun } from '../state.ts';
+import { runTask } from '../runner.ts';
+import { modelSection } from '../model-section.ts';
+
+test('v1 cannot start, continue, resume or retry, even via a standalone model section', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'v1-readonly-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  stubHistoryReader(t);
+  const task = { dir, name: 'case' }, root = join(dir, task.name);
+  const manager = await managedTask(root);
+  const section = 'nine-axis', step = 'step02_angles', key = section + '/' + step;
+  const raw = JSON.stringify({ version: 1, kind: 'parameters', parameters: [], bindings: [] });
+  await writeFile(join(root, 'parameters.json'), raw);
+  await manager.seed(section, ['parameters.json'], step);
+  const head = await manager.history.head(), before = await readFile(join(root, 'run.json'));
+  const execute = async (): Promise<never> => assert.fail('Unexpected dispatch');
+  await assert.rejects(runTask(task, { execute }), /v1/);
+  await assert.rejects(modelSection(root, { id: section, step }, execute), /v1/);
+  for (const action of ['continue', 'resume', 'retry'] as const) {
+    await assert.rejects(applyTaskAction({ ...task, action }), /v1/);
+    await assert.rejects(applyStepAction({ ...task, section, step, action }), /v1/);
+    await assert.rejects(modelSection(root, { id: section, step, key, recovery: action }, execute), /v1/);
+  }
+  const release = await acquireTaskLock(root);
+  await release();
+  assert.equal(await manager.history.head(), head);
+  assert.deepEqual(await readFile(join(root, 'run.json')), before);
+  assert.equal(await readFile(join(root, 'parameters.json'), 'utf8'), raw);
+  assert.equal((await listSteps(root, section))[0].id, step);
+});
 
 test('重做角度再重做头发，从最新上游接手，撤出本步新增文件，保留视频', async t => {
   const dir = await mkdtemp(join(tmpdir(), 'axes-recovery-'));

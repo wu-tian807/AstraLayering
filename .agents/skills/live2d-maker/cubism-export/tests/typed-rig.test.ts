@@ -6,8 +6,7 @@ import { paintHierarchy } from '../../shared/deformer/paint.js';
 import { prepareGroupMask } from '../../shared/deformer/uv-grid.js';
 import { createRigEvaluator } from '../../shared/deformer/evaluate.js';
 import { parseRigCatalog } from '../../shared/deformer/kra-catalog.ts';
-import { validateSnapshot } from '../../shared/deformer/mutate.js';
-import { validateParameters } from '../../shared/deformer/validate.js';
+import { validateParameters, validateSnapshot } from '../../shared/deformer/validate.js';
 import { kraLayers } from '../../shared/kra-catalog.ts';
 import { lowerModelForMoc3V5 } from '../export-cubism.ts';
 import { assignDeformerParts, buildCubismIR, normalizeDrawOrders } from '../ir-builder.ts';
@@ -31,14 +30,14 @@ test('v2 extends the local anchor before parent deformation, independent of text
   const rig = validateSnapshot({
     ...catalog,
     deformers: { version: 3, kind: 'deformer-tree', deformers: [
-      { id: 'Bend', kind: 'warp', parent: null, bbox: [0, 0, 64, 64] },
+      { id: 'Bend', kind: 'warp', divisions: [2, 1], parent: null, bbox: [0, 0, 64, 64] },
     ], parents: { [anchor]: 'Bend', [top]: 'Bend' } },
     parameters: validateParameters({
       version: 2, kind: 'parameters', parameters: [{ id: 'Turn', min: 0, default: 0, max: 1, kind: 'ordinary' }],
       objects: { Bend: { grid: { source: 'poses', axes: [{ parameterId: 'Turn', keys: [0, 1] }], keyforms: { 0: 'rest', 1: 'bend' } } } },
     }),
     forms: new Map([['poses', { version: 1, kind: 'form-group', id: 'poses', poses: {
-      bend: { Bend: { cols: 2, rows: 1, points: [0, 0, 32, 8, 64, 0, 0, 64, 32, 72, 64, 64] } },
+      bend: { Bend: { points: [0, 0, 32, 8, 64, 0, 0, 64, 32, 72, 64, 64] } },
     } }]]),
   });
   const evaluator = createRigEvaluator(rig);
@@ -76,7 +75,7 @@ test('v2 preserves distinct limits on a parent Warp and child mesh in preflight,
     ...catalog,
     deformers: { version: 3, kind: 'deformer-tree', deformers: [
       { id: 'Joint', kind: 'rotation', parent: null, pivot: [32, 32] },
-      { id: 'Shoulder', kind: 'warp', parent: 'Joint', bbox: [0, 0, 64, 64] },
+      { id: 'Shoulder', kind: 'warp', divisions: [1, 1], parent: 'Joint', bbox: [0, 0, 64, 64] },
     ], parents: { [uuid]: 'Shoulder' } },
     parameters: validateParameters({
       version: 2, kind: 'parameters', parameters: [turn, lift, fold].map(id =>
@@ -92,7 +91,7 @@ test('v2 preserves distinct limits on a parent Warp and child mesh in preflight,
     }),
     forms: new Map([['poses', { version: 1, kind: 'form-group', id: 'poses', poses: {
       joint: { Joint: { rotation: { translate: [1, 0] } } },
-      shoulder: { Shoulder: { cols: 1, rows: 1, points: [0, 4, 64, 4, 0, 68, 64, 68], opacity: 0.5 } },
+      shoulder: { Shoulder: { points: [0, 4, 64, 4, 0, 68, 64, 68], opacity: 0.5 } },
       sleeve: { [uuid]: { cols: 1, rows: 1, points: [8, 0, 72, 0, 8, 64, 72, 64], drawOrder: 200 } },
       crease: { [uuid]: { multiplyColor: [0.5, 0.75, 1], screenColor: [0, 0.25, 0] } },
     } }]]),
@@ -150,7 +149,7 @@ test('a dark ordinary default never clips exported opacity or color deltas on a 
   const rig = validateSnapshot({
     ...catalog,
     deformers: { version: 3, kind: 'deformer-tree', deformers: [
-      { id: 'Arm', kind: 'warp', parent: null, bbox: [0, 0, 64, 64] },
+      { id: 'Arm', kind: 'warp', divisions: [2, 2], parent: null, bbox: [0, 0, 64, 64] },
     ], parents: { [layer]: 'Arm' } },
     parameters: validateParameters({
       version: 2, kind: 'parameters', parameters: [
@@ -192,7 +191,7 @@ test('v2 keeps Warp → joint → joint in native coordinates, even with unkeyed
     deformers: { version: 3, kind: 'deformer-tree', deformers: [
       { id: 'Elbow', kind: 'rotation', parent: 'Shoulder', pivot: [18, 38] },
       { id: 'Shoulder', kind: 'rotation', parent: 'Back', pivot: [32, 32] },
-      { id: 'Back', kind: 'warp', parent: null, bbox: [0, 0, 64, 64] },
+      { id: 'Back', kind: 'warp', divisions: [2, 2], parent: null, bbox: [0, 0, 64, 64] },
     ], parents: { [arm]: 'Elbow', [seamA]: 'Back', [seamB]: 'Back' },
     glues: [{ id: 'seam', meshA: seamA, meshB: seamB, intensity: 1, pairs: [
       { id: 'pair', uvA: [0, 0], uvB: [0, 0], weightA: 0.5, weightB: 0.5 },
@@ -208,7 +207,7 @@ test('v2 keeps Warp → joint → joint in native coordinates, even with unkeyed
       },
     }),
     forms: new Map([['poses', { version: 1, kind: 'form-group', id: 'poses', poses: {
-      turn: { Back: { cols: 2, rows: 2, points: [0,0,32,0,64,0, 0,32,38,35,64,32, 0,64,32,64,64,64] } },
+      turn: { Back: { points: [0,0,32,0,64,0, 0,32,38,35,64,32, 0,64,32,64,64,64] } },
       flex: { Elbow: { rotation: { angle: 15, translate: [1, 3] } } },
     } }]]),
   });

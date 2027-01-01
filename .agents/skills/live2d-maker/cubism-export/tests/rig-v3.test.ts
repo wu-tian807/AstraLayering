@@ -13,6 +13,7 @@ import { parseRigCatalog } from '../../shared/deformer/kra-catalog.ts';
 import { initialAngleSnapshot } from '../../nine-axis/tests/head-fixture.ts';
 import { kraTaskPaths } from '../../shared/kra-paths.ts';
 import { saveStepSnapshot } from '../../shared/deformer/snapshot.js';
+import { installLegacyFixture } from '../../shared/tests/legacy-model.ts';
 import type { Motion3Document, NodePoseForm, LegacySnapshot } from '../../shared/deformer/types.js';
 import { assignDeformerParts, buildCubismIR, normalizeDrawOrders } from '../ir-builder.ts';
 import { lowerModelForMoc3V5, packageRuntime, packageZipzi, processModel, runtimeVtube } from '../export-cubism.ts';
@@ -111,7 +112,7 @@ test('completed v3 KRA, group masking, native parameters and physics reach the C
     { id: 'angry', source: 'angry', name: 'Angry', fadeIn: 0.8, fadeOut: 0.6 },
   ] };
   driven.expressionDocs = new Map([['angry', angryExp]]);
-  await saveStepSnapshot(root, step, driven);
+  await installLegacyFixture(root, step, driven);
   const sources = await readCubismSources(root, (await seedModel(t, root)).state);
   assert.equal(sources.document, document);
   assert.ok(sources.rig);
@@ -663,7 +664,7 @@ test('high-order v3 snapshots normalize Part, ArtMesh, and form draw orders to [
   await mkdir(join(root, step), { recursive: true });
   const png = await sharp({ create: { width: 64, height: 64, channels: 4, background: '#f8c3aa' } }).png().toBuffer();
   await writeFile(join(root, step, 'character.kra'), zipSync({ 'maindoc.xml': strToU8(xml), 'mergedimage.png': png }));
-  await saveStepSnapshot(root, step, snapshot);
+  await installLegacyFixture(root, step, snapshot);
   const sources = await readCubismSources(root, (await seedModel(t, root)).state);
   const ir = await buildCubismIR(sources, 'hybrid', false);
   const offscreenPart = ir.model.parts.find(part => part.name === 'FaceGroup')!;

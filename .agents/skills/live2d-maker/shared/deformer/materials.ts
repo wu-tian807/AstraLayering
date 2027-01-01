@@ -3,14 +3,14 @@ import { mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import sharp from 'sharp';
 import lockfile from 'proper-lockfile';
-import { unzipSync, strFromU8 } from 'fflate';
+import { kraXml } from '../kra-catalog.ts';
 import { parseRigCatalog, type NativeLayer } from './kra-catalog.ts';
 export type { NativeLayer } from './kra-catalog.ts';
 import { SectionKrita } from '../krita/section-krita.ts';
-import { submitReadOnlyJob } from '../krita/prepare-bridge.ts';
+import { nativeMaterialExport } from '../krita/material-export.ts';
 import { fromTaskPath, safeTaskPath } from '../task-paths.ts';
-import { shadowBindingsPath } from '../../nine-axis/angle-artwork.ts';
-import type { Bbox, KraLayerSnapshot, Vec2 } from './types.js';
+import { shadowArtifacts } from '../shadow.ts';
+import type { Bbox, KraLayerSnapshot } from './types.js';
 export { normalizeKraUuid as normalizeUuid } from '../kra-catalog.ts';
 
 export const RIG_CACHE_VERSION = 2;
@@ -55,14 +55,8 @@ export type RigLayerExporter = (
 ) => Promise<RigTextureExport[]>;
 
 /** Parse KRA maindoc.xml into canvas dimensions and native KraLayerSnapshot entries. */
-export function parseKraCatalog(bytes: Uint8Array): { canvas: Vec2; layers: NativeLayer[] } {
-  const document = unzipSync(bytes, { filter(file) {
-    if (file.name !== 'maindoc.xml') return false;
-    if (file.originalSize > 4_000_000) throw Error('KRA 元数据过大');
-    return true;
-  } })['maindoc.xml'];
-  if (!document) throw Error('KRA 缺少 maindoc.xml');
-  return parseRigCatalog(strFromU8(document));
+export function parseKraCatalog(bytes: Uint8Array) {
+  return parseRigCatalog(kraXml(bytes));
 }
 
 export function createKritaRigExporter(
@@ -78,75 +72,13 @@ export function createKritaRigExporter(
     const instance = sectionKrita ?? new SectionKrita({ section: join(root, '.cache', 'rig-preview-krita'), krita: exe });
     onInstance(instance);
     try {
-      const paintLayers = textureLayers(layers);
-      const rows = paintLayers.map(l => ({ uuid: l.uuid, mask: l.nodeType === 'transparencymask', file: `${l.uuid}.png` }));
-      const script = join(cacheDir, 'export-rig-layers.py');
-      const outputJson = join(cacheDir, 'export-result.json');
-      await writeFile(script, `from krita import Krita
-from PyQt5.QtGui import QImage
-import json, os
-config = json.loads(${JSON.stringify(JSON.stringify({ document: kraPath, directory: cacheDir, rows, outputJson }))})
-doc = Krita.instance().openDocument(config['document'])
-if doc is None:
-    raise RuntimeError('Cannot open KRA: ' + config['document'])
-try:
-    doc.setBatchmode(True)
-    doc.waitForDone()
-    if doc.colorModel() != 'RGBA' or doc.colorDepth() != 'U8':
-        raise RuntimeError('KRA must be RGBA/U8')
-    nodes = {}
-    def collect(parent):
-        for node in parent.childNodes():
-            key = node.uniqueId().toString().strip('{}').lower()
-            nodes[key] = node
-            collect(node)
-    collect(doc.rootNode())
-    exported = []
-    for row in config['rows']:
-        node = nodes.get(row['uuid'])
-        if node is None:
-            raise RuntimeError("Missing KRA node: " + row["uuid"])
-        b = node.bounds()
-        x, y, w, h = b.x(), b.y(), b.width(), b.height()
-        if row['mask']:
-            x, y, w, h = 0, 0, doc.width(), doc.height()
-        if w <= 0 or h <= 0:
-            continue
-        has_masks = any(c.type().endswith('mask') and c.type() != 'selectionmask' and c.visible() for c in node.childNodes())
-        if row['mask']:
-            alpha = bytes(node.pixelData(x, y, w, h))
-            if len(alpha) != w * h:
-                raise RuntimeError("Invalid mask: " + row['uuid'])
-            rgba = bytearray(w * h * 4)
-            rgba[3::4] = alpha
-            raw = bytes(rgba)
-        elif has_masks:
-            if not node.visible():
-                node.setVisible(True)
-                doc.refreshProjection()
-                doc.waitForDone()
-            raw = node.projectionPixelData(x, y, w, h)
-        else:
-            raw = node.pixelData(x, y, w, h)
-        if len(raw) != w * h * 4:
-            raise RuntimeError("Invalid pixels: " + row["uuid"])
-        image = QImage(raw, w, h, QImage.Format_ARGB32).copy()
-        target = os.path.join(config['directory'], row['file'])
-        if not image.save(target, 'PNG'):
-            raise RuntimeError('Export failed: ' + row['uuid'])
-        exported.append({'uuid': row['uuid'], 'file': row['file'], 'bbox': [x, y, x + w, y + h]})
-    with open(config['outputJson'], 'w', encoding='utf-8') as f:
-        json.dump(exported, f)
-finally:
-    doc.setModified(False)
-    doc.close()
-`, 'utf8');
-      const result = await submitReadOnlyJob(instance, script, signal, { dedicated: !sectionKrita });
-      if (!result.ok) throw Error(result.error || 'Krita 图层导出失败');
-      const raw = JSON.parse(await readFile(outputJson, 'utf8')) as { uuid: string; file: string; bbox: Bbox }[];
-      await rm(script, { force: true });
-      await rm(outputJson, { force: true });
-      return raw.map(item => ({ uuid: item.uuid, file: join(cacheDir, item.file), bbox: item.bbox }));
+      const rows = textureLayers(layers).map(({ uuid, nodeType }) => ({
+        id: uuid, uuid, texture: uuid + '.png', groupMask: nodeType === 'transparencymask',
+      }));
+      const exportLayers = nativeMaterialExport(async () => instance, { dedicated: !sectionKrita });
+      const result = await exportLayers(kraPath, cacheDir, rows, signal);
+      return result.map(({ uuid, texture, bounds: [x, y, w, h] }) =>
+        ({ uuid, file: join(cacheDir, texture), bbox: [x, y, x + w, y + h] }));
     } finally {
       onInstance(undefined);
       if (!sectionKrita) await instance.release();
@@ -173,8 +105,8 @@ export async function resolveStepKraPath(root: string, _stepDir: string, _upstre
   return safeTaskPath(root, 'character.kra');
 }
 
-export async function readShadowBindings(root: string, step?: string): Promise<unknown> {
-  const data = await available(readFile(join(root, shadowBindingsPath(root, step)), 'utf8'));
+export async function readShadowBindings(root: string): Promise<unknown> {
+  const data = await available(readFile(join(root, shadowArtifacts.bindings), 'utf8'));
   return data === undefined ? undefined : JSON.parse(data);
 }
 
@@ -183,7 +115,7 @@ export async function loadRigMaterials(taskRoot: string, directory: string, opti
   const kraAbs = options.kraPath ? fromTaskPath(root, options.kraPath) : await resolveStepKraPath(root, stepDir, options.upstreamStepDirs);
   const artwork = await stat(kraAbs), bytes = await readFile(kraAbs);
   const kraHash = sha256(bytes);
-  const { canvas, layers: parsedLayers } = parseKraCatalog(bytes);
+  const { canvas, layers: parsedLayers, raw } = parseKraCatalog(bytes);
   const assertCurrentArtwork = async () => {
     if (sha256(await readFile(kraAbs)) !== kraHash) throw Error('KRA changed while reading materials; inspect again');
   };
@@ -273,5 +205,5 @@ export async function loadRigMaterials(taskRoot: string, directory: string, opti
     layer.maskBounds = [x + box[0], y + box[1], x + box[2], y + box[3]];
   }
   await assertCurrentArtwork();
-  return { kraPath: kraAbs, kraHash, canvas, layers, textures };
+  return { kraPath: kraAbs, kraHash, canvas, layers, textures, raw };
 }

@@ -1,5 +1,5 @@
 import { paintStack } from './paint.js';
-import { blendAxis, gridEntries } from './parameter-catalog.js';
+import { parameterReader } from './model-reader.js';
 import { createPositionMovementMapper } from './vtube.js';
 
 // Use the same painted layers as RigRenderer. Mask-only meshes, disabled
@@ -68,10 +68,7 @@ function* framingPoses(doc) {
       }
     }
   }
-  for (const [, grid] of gridEntries(doc)) sample(grid.axes, grid);
-  for (const object of Object.values(doc.objects ?? {})) {
-    for (const [id, shape] of Object.entries(object.blendShapes ?? {})) sample([blendAxis(id, shape)], shape);
-  }
+  parameterReader(doc).visitTables(doc, (_, axes, table) => sample(axes, table));
   yield* poses;
   // Every pair of controls gets all four combinations of endpoints. Each
   // pair differs in at least one index bit. The last bit puts all on one side.

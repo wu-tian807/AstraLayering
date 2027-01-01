@@ -1,4 +1,4 @@
-import { loadStepSnapshot } from '../shared/deformer/snapshot.js';
+import type { ObjectSnapshot } from '../shared/deformer/types.js';
 import type { RigToolContext } from '../shared/tools/rig-context.ts';
 import { readFacialModel } from './preparation.ts';
 
@@ -15,7 +15,7 @@ export async function prepareFacialVtube(
   options: FacialVtubeOptions = {},
 ) {
   const kraPath = 'character.kra';
-  const base = await readFacialModel(taskRoot, options);
+  await readFacialModel(taskRoot, options);
 
   const context: RigToolContext = {
     taskRoot,
@@ -24,14 +24,7 @@ export async function prepareFacialVtube(
     krita: options.krita,
   };
 
-  const loadCurrent = () => loadStepSnapshot(taskRoot, '.', base.layers, { canvas: base.canvas, includeLocalForms: true });
-
-  await loadCurrent();
-
-  return {
-    context,
-    async verify() {
-      await loadCurrent();
-    },
-  };
+  return { context, async verify(snapshot: ObjectSnapshot) {
+    if (!snapshot.vtube) throw Error('缺少 vtube.json');
+  } };
 }

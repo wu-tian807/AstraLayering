@@ -4,12 +4,10 @@ import {
   createMotionPlayer, applyMotionAppearance,
   createExpressionPlayer,
   createPaintEvaluator,
-  validateDeformerTree,
-  validateFormGroup,
-  validateParameters,
+  readDisplayModel,
   validatePhysics,
 } from './studio/deformer/index.js';
-import { buildParameterCatalog, clampParameter } from './parameter-catalog.js';
+import { buildParameterCatalog, clampParameter } from './studio/deformer/parameter-catalog.js';
 import { RigRenderer, createRigBitmap } from './studio/rig-renderer.js';
 import { followElapsedMs } from './head-motion.js';
 
@@ -203,9 +201,7 @@ export class RigPreview {
       if (!snapRes.ok) throw Error(data.error || t('rigPreview.snapshot'));
       if (epoch !== this.epoch) return;
 
-      const deformers = validateDeformerTree(data.deformers, { layers: data.layers });
-      const forms = new Map(Object.entries(data.forms ?? {}).map(([k, v]) => [k, validateFormGroup(v)]));
-      const parameters = validateParameters(data.parameters, { deformerTree: deformers, formGroups: forms, layers: data.layers });
+      const { deformers, forms, parameters } = readDisplayModel(data);
 
       const decoded = await Promise.all(Object.entries(data.textures ?? {}).map(async ([uuid, url]) => {
         const r = await fetch(url, { signal: controller.signal });
@@ -413,8 +409,7 @@ export class RigPreview {
         if (spec) input[id] = clampParameter(spec, input[id]);
       }
     }
-    const params = this.headVisibility?.constrainPose(input) ?? input;
-    const frame = this.evaluator.evaluate(params, {
+    const frame = this.evaluator.evaluate(input, {
       dt: dtSec,
       includeHiddenGeometry: this.wantMaskGeometry,
       applyPhysics: !!this.physicsRuntime,

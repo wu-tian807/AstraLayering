@@ -1,6 +1,8 @@
 import { modelDeliveryOutputs, modelOutputs, snapshotFiles } from '../shared/deformer/snapshot-chain.ts';
 import { modelAction, modelSection } from '../workflow/model-section.ts';
-import { runModelTurn, modelWorkspace, completedRounds } from '../shared/agents/model-turn.ts';
+import { completedRounds, workDirectory } from '../shared/agents/work.ts';
+import { asCheck, checkedTurn } from '../shared/harness/checked-turn.ts';
+import { modelValidator } from '../shared/agents/model-validation.ts';
 import { access } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { parseArgs } from 'node:util';
@@ -139,7 +141,7 @@ export async function runWorkflow(options: BodyNineAxisOptions, dependencies: Bo
         await verify();
         return;
       }
-      output = await modelWorkspace(output);
+      output = await workDirectory(output);
       context.previewDir = output;
       const guides = id === bodyTurnStep || id === bodyTiltStep ? [createBodyGuideTool(context)]
         : id === bodyXposStep ? [createStepGuideTool(context)] : [];
@@ -168,9 +170,10 @@ export async function runWorkflow(options: BodyNineAxisOptions, dependencies: Bo
             ? '身体物理已完成轮次（含按角色判断后略过的项目）为'
               + rounds.slice(0, rounds.indexOf(round)).map(r => physicsTitles[r.id]).join('、') + '。沿用当前模型，继续本轮。'
             : prompt(plan.rounds[0]);
-          await runModelTurn(runner, { step: role, name: title, cwd: directory, outputDirectory: output,
-            tools, prompt: prompt(round), resumeContext },
-          () => verify(last), options.signal, round.id);
+          await checkedTurn({ agents: runner, signal: options.signal, work: { owner: 'author', unit: round.id },
+            task: { step: role, name: title, cwd: directory, outputDirectory: output, tools, prompt: prompt(round), resumeContext },
+            validators: [modelValidator(context)],
+            check: (_, [snapshot]) => asCheck('invalid-output', () => verify(last, snapshot)) });
         },
         async commit() {},
       });
@@ -181,7 +184,7 @@ export async function runWorkflow(options: BodyNineAxisOptions, dependencies: Bo
         krita: options.krita ?? environment.env.ASTRA_STUDIO_KRITA, signal: options.signal, exporter: dependencies.rig?.exporter },
       async (instance, exporter) => {
         const scope = { ...context, exporter };
-        await author(scope, verify, [createKritaTool(instance, task), createEditShadowsTool(task), createInspectPhysicsTool(scope), createFitFormTool(scope)]);
+        await author(scope, (_, snapshot) => verify(snapshot), [createKritaTool(instance, task), createEditShadowsTool(task), createInspectPhysicsTool(scope), createFitFormTool(scope)]);
       });
     } else {
       if (pending && !dependencies.agents) await preflightAgentSteps(environment, [role], { runsRoot: root, progress, env: environment.env });
@@ -203,6 +206,8 @@ export async function runWorkflow(options: BodyNineAxisOptions, dependencies: Bo
       range,
       dryRun: options.dryRun,
       signal: options.signal,
+      validateSaved: modelValidator({ taskRoot: task, stepDir: task,
+        krita: options.krita ?? environment.env.ASTRA_STUDIO_KRITA, ...dependencies.rig }),
       check: async inspected => {
         for (const step of inspected.chain) {
           if (inspected.statuses.get(step.id) !== 'completed') continue;

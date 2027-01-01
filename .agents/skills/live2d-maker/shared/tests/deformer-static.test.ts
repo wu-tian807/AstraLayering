@@ -207,12 +207,13 @@ test('distinct interior roots are ambiguous, including folds within one bilinear
   }
 });
 
-test('relative Jacobian catches a folded fourth corner and enforces the threshold', () => {
+test('relative Jacobian catches a folded fourth corner and only enforces explicit thresholds', () => {
   const rest = buildRestLattice(unitBox, 1, 1);
   assert.equal(gridMinJacobian(rest, rest, 1, 1), 1);
   const scaled = lattice(1, 1, (u, v) => [.5*u, .5*v]);
   assert.equal(gridMinJacobian(rest, scaled, 1, 1), .25);
-  assert.equal(checkGridSafety(rest, scaled, 1, 1), false);
+  assert.equal(checkGridSafety(rest, scaled, 1, 1), true);
+  assert.equal(checkGridSafety(rest, scaled, 1, 1, .3), false);
   assert.equal(checkGridSafety(rest, scaled, 1, 1, .25), true);
   const folded = rest.slice();
   folded.set([.3, .3], 6);
@@ -331,7 +332,7 @@ test('Glue resolves endpoints, intensity and hidden buffers through map interfac
 
 const tree: DeformerTreeDocument = {
   version: 3, kind: 'deformer-tree', axis: 90,
-  deformers: [{ id: 'grid', kind: 'warp', parent: null, bbox: [5, -12, 18, 62], quad: false },
+  deformers: [{ id: 'grid', kind: 'warp', divisions: [1, 1], parent: null, bbox: [5, -12, 18, 62], quad: false },
     { id: 'dial', kind: 'rotation', parent: 'grid', pivot: [3, 2], baseAngle: 45 }],
   parents: { a: 'dial' }, layerOverrides: { a: {
     clip: { by: ['b'], invert: true }, blendMode: 'add', doubleSided: false, textureRepeat: true, mirror: 'b',
@@ -410,7 +411,7 @@ test('forms validate both point encodings and all pose channels', () => {
     { rotation: { scale: Infinity } }, { rotation: { origin: [0,NaN] } }, { rotation: { reflectX: 1 } },
     { rotation: { angle: '30' } }, { rotation: { translate: [1] } },
   ]) invalid(() => validateFormGroup({ ...g, poses: { move: { a: { ...fullPose, ...patch } } } }));
-  invalid(() => validateFormGroup({ ...g, poses: { move: { a: { points: corners } } } }), 'GRID');
+  validateFormGroup(group('warp', { a: { points: corners } }));
 });
 
 const paramId = '自定义 Δ';

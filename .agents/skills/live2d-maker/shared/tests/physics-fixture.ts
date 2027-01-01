@@ -1,16 +1,28 @@
 // Build existing recipe-based snapshots for compiler and cross-stage regression fixtures.
 import { createFormGroup } from '../deformer/mutate.js';
-import type { StepSnapshot } from '../deformer/types.js';
-import { compilePhysics } from '../physics-compiler.ts';
+import type { LegacySnapshot, ObjectSnapshot, StepSnapshot, ParameterSpec, Bbox } from '../deformer/types.js';
+import { compilePhysics } from './physics-recipe.ts';
 import { validatePhysics, type PhysicsRecipe, type PhysicsScene } from '../physics.js';
 
-import { physicsParts, type PhysicsContext } from '../tools/edit_physics/author.ts';
+import { createShadowVisibility } from '../deformer/shadow-visibility.js';
+import { physicsCandidates, type PhysicsContext } from '../tools/edit_physics/author.ts';
 
 export type Group = Pick<PhysicsRecipe['groups'][number], 'id' | 'primitives' | 'inputs' | 'pendulum'> & { name?: string };
 
-export function authorPhysics(context: PhysicsContext & { angleRange: number }, groups: Group[], shadows: unknown) {
+type Scene<S> = Omit<PhysicsContext, 'base'> & { base: S; angleRange: number; source?: string };
+
+function sampleRecipe(context: Scene<StepSnapshot>, groups: Group[], shadows: unknown) {
   const { base, source, angleRange } = context;
-  const { parts, candidates, boxes } = physicsParts(context, shadows);
+  const candidates = physicsCandidates(base, shadows);
+  const casts = createShadowVisibility(base.layers, shadows).casters;
+  const boxes = new Map<string, Bbox>();
+  const parts: PhysicsScene['parts'] = [];
+  for (const { uuid, nodeType, bbox } of base.layers) {
+    if (!bbox || nodeType !== 'paintlayer') continue;
+    const casters = casts.get(uuid);
+    boxes.set(uuid, bbox);
+    if (!casters || casters.length) parts.push({ id: uuid, uuid, bbox, ...(casters && { shadow: { casters } }) });
+  }
   // Sample pads directly on at least the inherited render mesh. Upsampling a
   // coarser pad across its edge would move otherwise pinned vertices.
   if (groups.some(g => g.primitives?.some(p => p.type === 'cushion'))) {
@@ -24,12 +36,11 @@ export function authorPhysics(context: PhysicsContext & { angleRange: number }, 
       }
     }
   }
-  const parameters = [...base.parameters.parameters];
+  const parameters: ParameterSpec[] = [...base.parameters.parameters];
   const scene: PhysicsScene = { canvas: base.canvas, parts, parameters,
     headRoll: { pivot: [base.deformers.axis ?? base.canvas[0] / 2, 0] } };
   const fps = base.physics?.fps || 60;
-  if (base.parameters.version !== 1) throw Error('The recipe fixture requires legacy parameters');
-  const bindings = [...base.parameters.bindings];
+  const channels: ReturnType<typeof compilePhysics>['channels'] = [];
   const physicsGroups = [...base.physics?.groups ?? []];
   const poses: ReturnType<typeof compilePhysics>['physPoses'] = {};
   // A later chain in the same edit can use the actual outputs of earlier
@@ -51,7 +62,7 @@ export function authorPhysics(context: PhysicsContext & { angleRange: number }, 
     const recipe = validatePhysics({ version: 1, kind: 'physics', groups: [chain] }, scene);
     const result = compilePhysics(scene, recipe, angleRange, boxes, undefined, source, fps);
     parameters.push(...result.physParams);
-    bindings.push(...result.physBindings);
+    channels.push(...result.channels);
     physicsGroups.push(...result.physicsGroups);
     Object.assign(poses, result.physPoses);
   }
@@ -61,8 +72,32 @@ export function authorPhysics(context: PhysicsContext & { angleRange: number }, 
   const current = forms.get(formSource) ?? forms.get(id);
   forms.delete(id);
   forms.set(formSource, createFormGroup(id, { ...current?.poses, ...poses }));
-  const snapshot: StepSnapshot = { ...base, forms,
-    parameters: { ...base.parameters, parameters, bindings },
-    physics: { version: 2, kind: 'physics3', fps, ...base.physics, groups: physicsGroups } };
-  return snapshot;
+  const physics = { version: 2 as const, kind: 'physics3' as const, fps, ...base.physics, groups: physicsGroups };
+  return { forms, physics, parameters, poses, channels };
+}
+
+// Read-only regressions for historical multi-axis spring responses.
+export function legacyPhysicsFixture(context: Scene<LegacySnapshot>, groups: Group[], shadows: unknown): LegacySnapshot {
+  const { base } = context;
+  const { forms, physics, parameters, channels } = sampleRecipe(context, groups, shadows);
+  const bindings = [...base.parameters.bindings, ...channels.map(c => ({ ...c, mode: 'blend' as const }))];
+  return { ...base, forms, physics, parameters: { ...base.parameters, parameters, bindings } };
+}
+
+export function authorPhysics(context: Scene<ObjectSnapshot>, groups: Group[], shadows: unknown): ObjectSnapshot {
+  const { base } = context;
+  const { forms, physics, parameters, poses, channels } = sampleRecipe(context, groups, shadows);
+  const objects = structuredClone(base.parameters.objects);
+  for (const { axes, source, keyforms } of channels) {
+    if (axes.length !== 1) throw Error('Expected independent physics channels');
+    const [{ parameterId, keys }] = axes;
+    const owners = new Set(Object.values(keyforms).flatMap(name => Object.keys(poses[name] ?? {})));
+    for (const id of owners) {
+      const owner = objects[id] ??= {};
+      const deltas = keys.flatMap((value, i) => value && keyforms[i] !== 'rest' ? [{ value, pose: keyforms[i] }] : []);
+      (owner.blendShapes ??= {})[parameterId] = { source, deltas };
+    }
+  }
+  const outputs = parameters.slice(base.parameters.parameters.length).map(p => ({ ...p, kind: 'blend_shape' as const }));
+  return { ...base, forms, physics, parameters: { ...base.parameters, objects, parameters: [...base.parameters.parameters, ...outputs] } };
 }

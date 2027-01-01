@@ -12,12 +12,13 @@ type RigToolContext
 } from '../tools/rig.ts';
 import { prepareRigPoses, type BakeTarget } from '../../cubism-export/rig-poses.ts';
 import { initialAngleSnapshot } from '../../nine-axis/angles-step.ts';
-import { finishBodyPose, seedBodyPose } from '../../body-nine-axis/body-poses.ts';
+import { seedBodyPose } from '../../body-nine-axis/body-poses.ts';
 import { stepKnowledge } from '../knowledge.ts';
 import { headHairStep, headJawStep } from '../nine-axis.ts';
 import { bodyTurnStep, bodyVerticalStep, bodyTiltStep, bodyXposStep, bodyZposStep } from '../body-nine-axis.ts';
 import { fixtureTracking } from './tracking-fixture.ts';
 import { readRig } from '../tools/rig-context.ts';
+import { previewSize } from '../tools/rig-preview.ts';
 import { createPhysicsRuntime } from '../deformer/physics.js';
 import { createPositionMovementMapper, applyPositionMovementRect } from '../deformer/vtube.js';
 import { createEditPhysicsTool } from '../tools/edit_physics/index.ts';
@@ -30,7 +31,7 @@ import { type PhysicsContext as RigPhysicsContext } from '../tools/edit_physics/
 import { defineSnapshotChain, openSnapshotStage, snapshotFiles } from '../deformer/snapshot-chain.ts';
 import { fitFormToTraces } from '../deformer/fit.js';
 import { loadRigMaterials } from '../deformer/materials.ts';
-import { loadStepSnapshot, saveStepSnapshot, stepFormFiles } from '../deformer/snapshot.js';
+import { loadAuthoringSnapshot, saveStepSnapshot, stepFormFiles } from '../deformer/snapshot.js';
 import { createFormGroup, resolveGroup, rigGeometry, updateParameterRange } from '../deformer/mutate.js';
 import { createPaintEvaluator, evaluateRig } from '../deformer/evaluate.js';
 import { createShadowVisibility } from '../deformer/shadow-visibility.js';
@@ -39,8 +40,8 @@ import { buildRestLattice } from '../deformer/uv-grid.js';
 import { traceInput } from '../tools/fit_form/trace.ts';
 import { ToolCatalog, toolsDirectory } from '../harness/tool-config.ts';
 import type { FunctionTool } from '../harness/function-tools.ts';
-import type { Bbox, KeyformGrid, StepSnapshot, Vec2 } from '../deformer/types.js';
-type PhysicsContext = RigPhysicsContext & { angleRange: number };
+import type { Bbox, KeyformGrid, ObjectSnapshot, StepSnapshot, Vec2 } from '../deformer/types.js';
+type PhysicsContext = RigPhysicsContext & { angleRange: number; source?: string };
 
 const signal = new AbortController().signal;
 
@@ -97,13 +98,13 @@ async function fixture(t: TestContext) {
 
 async function readSnapshot(context: RigToolContext) {
   const { layers, canvas } = await loadRigMaterials(context.taskRoot, context.stepDir, context);
-  return loadStepSnapshot(context.taskRoot, context.stepDir, layers, { canvas, includeLocalForms: true, allowEmpty: true });
+  return loadAuthoringSnapshot(context.taskRoot, context.stepDir, layers, { canvas, includeLocalForms: true, allowEmpty: true });
 }
 
 const pose = 'middle', source = 'head-xy';
 const x = { ParamAngleX: 15, ParamAngleY: 0 };
 const axis = (parameterId: string, keys: number[]) => ({ parameterId, keys, interpolation: 'linear' as const, outOfRange: 'clamp' as const });
-const param = (id: string) => ({ id, min: -30, default: 0, max: 30 });
+const param = (id: string) => ({ id, kind: 'ordinary' as const, min: -30, default: 0, max: 30 });
 
 test('parameter registry is visible before use and custom IDs require explicit creation in order', async t => {
   const { context } = await fixture(t);
@@ -138,75 +139,57 @@ test('parameter registry is visible before use and custom IDs require explicit c
   assert.equal(again.other[0].description, 'fringe offset');
   assert.deepEqual(again.other[0].keys, [-10, 0, 10]);
   assert.equal((await readSnapshot(context)).parameters.parameters.length, 2);
-  const restricted = await createEditParameterTool({ ...context, assertEdit() { throw Error('locked'); } });
-  assert.equal((await restricted.execute({ revision: saved.revision, operations: [
-    { op: 'create_parameter', parameter: param('ParamOther') },
-  ] }, signal)).success, false);
-  assert.equal((await readRig(context)).revision, saved.revision);
+  await rejected(saved.revision, { op: 'remove_parameter', id: 'ParamAngleY' });
+  await rejected(saved.revision, { op: 'remove_parameter', id: custom });
 });
 
-test('an existing unversioned or unknown parameter table never registers either editing API', async t => {
+test('all modeling tools refuse historical and unknown parameter files without modifying them', async t => {
   const { context, step } = await fixture(t);
-  for (const table of [{ bindings: [] }, { version: 3, objects: {} }]) {
-    await writeFile(join(step, 'parameters.json'), JSON.stringify(table));
-    for (const make of [createEditFormTool, createEditParameterTool, createInspectParametersTool]) {
-      await assert.rejects(make(context), /parameters\.json/);
+  const path = join(step, 'parameters.json');
+  const editor = createEditParameterTool(context), inspect = createInspectParametersTool(context);
+  const form = createEditFormTool(context);
+  for (const table of [null, false, 0, { version: 1, kind: 'parameters', parameters: [], bindings: [] },
+    { bindings: [] }, { version: 3, objects: {} }]) {
+    const raw = JSON.stringify(table);
+    await writeFile(path, raw);
+    await assert.rejects(readRig(context), /parameters\.json/);
+    await assert.rejects(call(inspect, {}), /parameters\.json/);
+    for (const [tool, args] of [
+      [editor, { revision: 'old', operations: [{ op: 'set_parameter', parameter: param('ParamAngleX') }] }],
+      [form, { revision: 'old', source: 'body', pose: 'turn',
+        operations: [{ op: 'transform', targetId: 'body', translate: [1, 0] }] }],
+    ] as const) {
+      await assert.rejects(call(tool, args), /parameters\.json/);
     }
+    assert.equal(await readFile(path, 'utf8'), raw);
   }
 });
 
-test('hair, jaw and body register the project-specific edit vocabulary and v1 round-trips its own weighted keys', async t => {
-  const next = await fixture(t), old = await legacyFixture(t);
-  const v2 = await createEditParameterTool(next.context), v1 = await createEditParameterTool(old.context);
+test('hair, jaw and body expose one object-owned parameter vocabulary', async t => {
+  const { context } = await fixture(t);
+  const editor = createEditParameterTool(context), form = createEditFormTool(context), inspect = createInspectParametersTool(context);
   for (const [section, id] of [['nine-axis', headHairStep], ['nine-axis', headJawStep], ['body-nine-axis', bodyVerticalStep]]) {
     const step = stepKnowledge(section, id);
-    for (const editor of [v2, v1]) {
-      const context = editor === v1 ? old.context : next.context;
-      const form = await createEditFormTool(context), inspect = await createInspectParametersTool(context);
-      const registered = step.tools('main', step.toolNames('main').map(name =>
-        [editor, form, inspect].find(tool => tool.name === name) ?? { ...form, name }));
-      const formInputs = registered.find(t => t.name === form.name)!.inputSchema.properties as object;
-      assert.equal('bindingId' in formInputs, false);
-      const defs = form.inputSchema.$defs as { resample: { properties: object } };
-      assert.equal('scope' in defs.resample.properties, editor === v2);
-      for (const tool of [editor, inspect]) {
-        assert.equal(registered.find(t => t.name === tool.name)!.descriptionFile, editor === v1 ? 'description.v1.md' : undefined);
-      }
-      const schema = registered.find(t => t.name === editor.name)!.inputSchema as {
-        properties: { operations: { items: { oneOf: { properties: Record<string, { const?: string; properties?: object }> }[] } } };
-      };
-      const ops = new Map(schema.properties.operations.items.oneOf.map(o => [o.properties.op.const, o.properties]));
-      assert.equal(ops.has('set_binding'), editor === v1);
-      assert.equal(ops.has('set_grid'), editor === v2);
-      assert.equal(ops.has('set_blend_shape'), editor === v2);
-      if (editor === v2) {
-        assert.ok(ops.get('set_grid')!.targetIds && ops.get('set_blend_shape')!.targetIds);
-        assert.ok(!ops.has('remove_binding'));
-        assert.deepEqual(Object.keys(ops.get('set_grid')!.grid.properties!).sort(), ['axes', 'keyforms', 'source']);
-        assert.deepEqual(Object.keys(ops.get('set_blend_shape')!.blendShape.properties!).sort(),
-          ['constraints', 'deltas', 'parameterId', 'source']);
-      }
-    }
+    const registered = step.tools('main', step.toolNames('main').map(name =>
+      [editor, form, inspect].find(tool => tool.name === name) ?? { ...form, name }));
+    const formInputs = registered.find(t => t.name === form.name)!.inputSchema.properties as object;
+    assert.equal('bindingId' in formInputs, false);
+    const defs = form.inputSchema.$defs as { resample: { properties: object } };
+    assert.equal('scope' in defs.resample.properties, true);
+    const schema = registered.find(t => t.name === editor.name)!.inputSchema as {
+      properties: { operations: { items: { oneOf: { properties: Record<string, { const?: string; properties?: object }> }[] } } };
+    };
+    const ops = new Map(schema.properties.operations.items.oneOf.map(o => [o.properties.op.const, o.properties]));
+    assert.ok(!ops.has('set_binding') && !ops.has('remove_binding'));
+    assert.ok(ops.get('set_grid')!.targetIds && ops.get('set_blend_shape')!.targetIds);
+    assert.deepEqual(Object.keys(ops.get('set_grid')!.grid.properties!).sort(), ['axes', 'keyforms', 'source']);
+    assert.deepEqual(Object.keys(ops.get('set_blend_shape')!.blendShape.properties!).sort(),
+      ['constraints', 'deltas', 'parameterId', 'source']);
   }
-  const id = 'ParamBodyAngleY', x = 'ParamBodyAngleX';
-  const driver = { id, min: -10, default: 3, max: 10 };
-  const binding = { id: 'body-y', source, mode: 'blend', axes: [axis(id, [-10, 3, 10])], baseKeyIndex: 1,
-    keyforms: { 0: 'down', 1: 'rest', 2: 'up' }, constraints: [{ parameterId: x, keys: [-10, 0, 10], weights: [1, 0, 0] }] };
-  const operations = [{ op: 'set_parameter', parameter: driver }, { op: 'set_binding', binding }];
-  const saved = await call(v1, { revision: (await readRig(old.context)).revision, operations });
-  const resumed = await createEditParameterTool(old.context);
-  await call(resumed, { revision: saved.revision, operations: [{ op: 'move_key', id: binding.id, parameterId: id, value: 10, to: 9 }] });
-  const raw = JSON.parse(await readFile(join(old.step, 'parameters.json'), 'utf8'));
-  assert.equal(raw.version, 1);
-  assert.equal(raw.grids, undefined);
-  assert.equal(raw.parameters[0].kind, undefined);
-  assert.deepEqual(raw.bindings[0], { ...binding, axes: [axis(id, [-10, 3, 9])] });
-  const revision = (await readRig(next.context)).revision;
-  assert.equal((await v2.execute({ revision, operations }, signal)).success, false);
-  assert.equal((await readRig(next.context)).revision, revision);
-  assert.equal((await resumed.execute({ revision: (await readRig(old.context)).revision, operations: [
-    { op: 'set_grid', targetIds: ['left'], grid: { source, axes: binding.axes, keyforms: binding.keyforms } },
-  ] }, signal)).success, false);
+  const revision = (await readRig(context)).revision;
+  const operations = [{ op: 'set_binding', binding: { id: 'old', mode: 'blend' } }];
+  assert.equal((await editor.execute({ revision, operations }, signal)).success, false);
+  assert.equal((await readRig(context)).revision, revision);
 });
 
 test('v2 discloses implicit definitions and draft poses and never destroys a shape on reassignment', async t => {
@@ -225,7 +208,7 @@ test('v2 discloses implicit definitions and draft poses and never destroys a sha
   const draft = await readSnapshot(context);
   assert.equal(draft.parameters.version, 2);
   assert.ok(draft.parameters.objects.left.grid);
-  assert.equal(finishBodyPose(draft, bodyVerticalStep), draft);
+  assert.deepEqual(draft.parameters.objects.left.grid, grid);
   const drawn = await call(await createEditFormTool(context), { revision: made.revision, source, pose: 'up',
     operations: [{ op: 'transform', targetId: 'left', translate: [3, 1] }] });
   const pathAlias = await call(edit, { revision: drawn.revision, operations: [
@@ -302,7 +285,7 @@ test('v2 body X to Y isolates one target, synthesizes all off-axis keys and prot
   const { context } = await fixture(t);
   const inspect = await createInspectParametersTool(context), edit = await createEditParameterTool(context), sculpt = await createEditFormTool(context);
   const first = await call(inspect, {});
-  assert.equal(first.parameterVersion, 2);
+  assert.equal('parameterVersion' in first, false);
   const x = 'ParamBodyAngleX', y = 'ParamBodyAngleY';
   const base = await call(edit, { revision: first.revision, operations: [
     { op: 'set_parameter', parameter: { id: y, min: -10, max: 10, default: 3 } },
@@ -371,7 +354,7 @@ test('v2 body X to Y isolates one target, synthesizes all off-axis keys and prot
   assert.equal((await call(inspect, {})).revision, single.revision);
 });
 
-test('v2 compressed head diagonals report their own cells, roll back and accept a correction in the same edit', async t => {
+test('v2 folded head diagonals roll back with cell locations and corrected compressed corners are accepted', async t => {
   const { context } = await fixture(t);
   const edit = await createEditParameterTool(context), sculpt = await createEditFormTool(context);
   const inspect = await createInspectParametersTool(context);
@@ -383,7 +366,7 @@ test('v2 compressed head diagonals report their own cells, roll back and accept 
   ] });
   const scale = (sx: number) => ({ op: 'transform', targetId: 'left', origin: [24, 24], scale: [sx, 1] });
   const axes = await call(sculpt, { revision: base.revision, source,
-    poses: ['left', 'right', 'up', 'down'].map(pose => ({ pose, operations: [scale(pose === 'right' ? 1 : .6)] })) });
+    poses: ['left', 'right', 'up', 'down'].map(pose => ({ pose, operations: [scale(pose === 'right' ? 1 : .4)] })) });
   const operations = [{ op: 'synthesize_corners', targetIds: ['left'] }];
   const result = await edit.execute({ revision: axes.revision, operations }, signal);
   assert.equal(result.success, false);
@@ -391,21 +374,16 @@ test('v2 compressed head diagonals report their own cells, roll back and accept 
   assert.equal(item.type, 'inputText');
   const { error } = JSON.parse(item.text);
   assert.match(error, /left\[0,0\].*row \d+, col \d+/);
-  assert.match(error, /left\[0,2\].*0\.2000/);
+  assert.match(error, /left\[0,2\].*folded/);
   const unchanged = await call(inspect, { parameterIds: [x] });
   assert.equal(unchanged.revision, axes.revision);
   assert.equal(unchanged.cornerCoverage[0].empty, 4);
-  let revision = axes.revision;
-  for (const v of [-10, 10]) {
-    const combined = await call(sculpt, { revision, source, params: { [x]: -10, [y]: v },
-      operations: [{ op: 'apply_deformation', sourcePose: 'left' },
-        { op: 'apply_deformation', sourcePose: v < 0 ? 'down' : 'up' }, scale(2)] });
-    revision = combined.revision;
-  }
-  const final = await call(edit, { revision, operations });
-  assert.deepEqual(final.synthesized[0].slots.sort(), ['2,0', '2,2']);
+  // The left key now scales by .8. Combined with .4 it leaves a valid .2-wide cell.
+  const corrected = await call(sculpt, { revision: axes.revision, source, pose: 'left', operations: [scale(2)] });
+  const final = await call(edit, { revision: corrected.revision, operations });
+  assert.deepEqual(final.synthesized[0].slots.sort(), ['0,0', '0,2', '2,0', '2,2']);
   const position = rigGeometry(await readSnapshot(context), { [x]: -10, [y]: -10 }).point('left', [44, 32]);
-  assert.ok(Math.abs(position[0] - 32) < 1e-5);
+  assert.ok(Math.abs(position[0] - 28) < 1e-5);
 });
 
 test('v2 expansion of a one-sided turn still carries pitch on the neutral side', async t => {
@@ -660,27 +638,17 @@ test('editing a fractional key creates an independent interpolated row and prese
   assert.deepEqual(await position(), original);
 });
 
-// Fixtures with historic physics compilation, weighted corrections or raw
-// untyped parameters must continue exercising those actual v1 documents.
-async function legacyFixture(t: TestContext) {
-  const f = await fixture(t);
-  const snapshot = await readSnapshot(f.context);
-  snapshot.parameters = { version: 1, kind: 'parameters', parameters: [], bindings: [] };
-  await saveStepSnapshot(f.taskRoot, f.step, snapshot);
-  return f;
-}
-
 test('inspect_paramaters reads current files after edits and distinguishes direct inputs, physics drivers and final tracking', async t => {
-  const { context, taskRoot, step } = await legacyFixture(t);
+  const { context, taskRoot, step } = await fixture(t);
   const snapshot = await readSnapshot(context);
   snapshot.parameters.parameters = ['ParamAngleX', 'ParamAngleY', 'ParamAngleZ', 'ParamBodyAngleX',
     'ParamBodyAngleY', 'ParamBodyAngleZ', 'ParamBodyPosX'].map(param);
   snapshot.forms.set('body-fixture', createFormGroup('body-fixture', {}));
-  assert.equal(snapshot.parameters.version, 1);
-  snapshot.parameters.bindings = ['ParamBodyAngleX', 'ParamBodyAngleY', 'ParamBodyAngleZ', 'ParamBodyPosX'].map(id => ({
-    id: 'bind_' + id, mode: 'primary' as const, source: 'body-fixture',
-    axes: [{ parameterId: id, keys: [-30, 0, 30] }], keyforms: { '0': 'rest', '1': 'rest', '2': 'rest' },
-  }));
+  const ids = ['ParamBodyAngleX', 'ParamBodyAngleY', 'ParamBodyAngleZ', 'ParamBodyPosX'];
+  snapshot.parameters.objects = Object.fromEntries(ids.map((id, i) => [['left', 'right', 'body', 'mask'][i], {
+    grid: { source: 'body-fixture', axes: [{ parameterId: id, keys: [-30, 0, 30] }],
+      keyforms: { '0': 'rest', '1': 'rest', '2': 'rest' } },
+  }]));
   const inspect = await createInspectParametersTool(context);
   const inspectVTube = createInspectVTubeTool(context);
   await saveStepSnapshot(taskRoot, step, snapshot);
@@ -688,9 +656,9 @@ test('inspect_paramaters reads current files after edits and distinguishes direc
   assert.equal(first.vtube, undefined);
   assert.equal(first.position.length, 1);
   assert.equal((await call(inspectVTube, {})).present, false);
-  const locked = await createInspectParametersTool(context, ['ParamAngleY']);
-  assert.equal((await call(locked, { group: 'head' })).head.length, 2);
-  assert.equal((await call(locked, { group: 'head', includeReadOnly: true })).head[1].readOnly, '本轮锁定');
+  const head = (await call(inspect, { group: 'head' })).head;
+  assert.deepEqual(head.map((p: { id: string }) => p.id), ['ParamAngleX', 'ParamAngleY', 'ParamAngleZ']);
+  assert.deepEqual((await call(inspect, { group: 'head', includeReadOnly: true })).head, head);
   assert.equal((await readRig(context)).revision, first.revision);
 
   assert.equal(first.head[0].id, 'ParamAngleX');
@@ -748,7 +716,7 @@ test('inspect_paramaters reads current files after edits and distinguishes direc
 });
 
 test('a shared cast follows both physics groups without double motion, even with a scoped edit', async t => {
-  const { context } = await legacyFixture(t);
+  const { context } = await fixture(t);
   const base = await readSnapshot(context);
   base.parameters.parameters = [param('Y')];
   const rig = { ...context, base, drivers: { y: 'Y' }, source: 'physics', angleRange: 30 };
@@ -772,14 +740,14 @@ test('a shared cast follows both physics groups without double motion, even with
 });
 
 test('a shared Warp carries caster and shadow once and preserves local corrections through Cubism baking', async t => {
-  const { context, step } = await legacyFixture(t);
+  const { context, step } = await fixture(t);
   const base = await readSnapshot(context);
-  base.deformers.deformers.push({ id: 'HairWarp', kind: 'warp', parent: null, bbox: [0, 0, 128, 128] });
+  base.deformers.deformers.push({ id: 'HairWarp', kind: 'warp', divisions: [2, 2], parent: null, bbox: [0, 0, 128, 128] });
   base.deformers.parents = { left: 'HairWarp', body: 'HairWarp' };
-  base.parameters.parameters = [param('ParamSwing')];
-  assert.equal(base.parameters.version, 1);
-  base.parameters.bindings = [{ id: 'sway', mode: 'blend', source: 'physics',
-    axes: [axis('ParamSwing', [-30, 0, 30])], keyforms: { 0: 'rest', 1: 'rest', 2: 'out' } }];
+  base.parameters.parameters = [{ ...param('ParamSwing'), kind: 'blend_shape' }];
+  for (const id of ['HairWarp', 'left', 'body']) {
+    base.parameters.objects[id] = { blendShapes: { ParamSwing: { source: 'physics', deltas: [{ value: 30, pose: 'out' }] } } };
+  }
   base.forms.set('physics', createFormGroup('physics', { out: {} }));
   await saveStepSnapshot(context.taskRoot, step, base);
   const edit = await createEditFormTool(context);
@@ -818,7 +786,7 @@ test('a shared Warp carries caster and shadow once and preserves local correctio
 });
 
 test('long pendulums and multiple independently driven groups can deform the same layer', async t => {
-  const { context } = await legacyFixture(t);
+  const { context } = await fixture(t);
   const base = await readSnapshot(context);
   base.parameters.parameters = [param('X')];
   const rig = { ...context, base, drivers: { x: 'X' }, source: 'physics', angleRange: 30 };
@@ -841,7 +809,7 @@ test('long pendulums and multiple independently driven groups can deform the sam
 });
 
 test('physics groups survive a read-only stage and support scoped multi-driver edits in another section', async t => {
-  const { taskRoot, step, kra, context } = await legacyFixture(t);
+  const { taskRoot, step, kra, context } = await fixture(t);
   const first = defineSnapshotChain('rig', [{ id: 'authoring', writes: ['physics'] }]).stage('authoring');
   const chain = defineSnapshotChain('next', [
     { id: 'carry' }, { id: 'motion', writes: ['physics'] }, { id: 'end' },
@@ -858,15 +826,14 @@ test('physics groups survive a read-only stage and support scoped multi-driver e
   const original = await readRig(context);
   const before = await readSnapshot(context);
   const carry = await openSnapshotStage(taskRoot, chain.stage('carry'), base);
-  assert.equal(carry.base.parameters.version, 1);
+  assert.equal(carry.base.parameters.version, 2);
   carry.base.parameters.parameters.push(param('BodyY'));
   const copied = await carry.seed(carry.base);
   assert.deepEqual(copied.physics, before.physics);
   assert.throws(() => carry.check({ ...copied, physics: undefined }), /physics.json/);
   const stage = chain.stage('motion');
   const motion = await openSnapshotStage(taskRoot, stage, base);
-  const child: PhysicsContext = { ...head, angleRange: 15, base: motion.base, kraPath: kra, stepDir: '.', source: 'body-physics',
-    assertEdit: motion.check };
+  const child: PhysicsContext = { ...head, angleRange: 15, base: motion.base, kraPath: kra, stepDir: '.', source: 'body-physics' };
   await motion.seed(authorPhysics(child, [group('body')], undefined));
   await motion.seed(authorPhysics(child, [group('body')], undefined));
   const seeded = await readSnapshot(child);
@@ -971,7 +938,7 @@ test('KRA-only rig authoring, fitting and Chromium rendering', async t => {
 
   const editResult = await call(deform, { revision: initial.revision, operations: [
     { op: 'create_rotation', id: 'pivot', pivot: [62, 38] },
-    { op: 'create_warp', id: 'faceWarp', parent: 'pivot', targets: ['left', 'right'] },
+    { op: 'create_warp', id: 'faceWarp', divisions: [1, 1], parent: 'pivot', targets: ['left', 'right'] },
     { op: 'create_warp', id: 'eyeWarp', parent: 'faceWarp', bbox: [70, 16, 112, 56] },
     { op: 'reparent', targetId: 'right', parent: 'eyeWarp', preserveWorld: true },
     { op: 'set_layer_override', targetId: 'left', override: { clip: { by: ['mask'], invert: true } } },
@@ -1079,7 +1046,7 @@ test('KRA-only rig authoring, fitting and Chromium rendering', async t => {
   assert.ok(overlay.savedPath.startsWith(step));
   assert.equal((await sharp(overlay.savedPath).metadata()).width, 256);
   const fitted = await call(fit, { action: 'fit', revision: overlay.revision, source, pose, targetId: 'faceWarp',
-    params: x, features: viewFeatures, reference, space: 'view', cols: 1, rows: 1 });
+    params: x, features: viewFeatures, reference, space: 'view' });
   assert.equal(fitted.pointCount, 4);
   assert.ok(!('points' in fitted));
   assert.ok(fitted.rmsError < 0.005, JSON.stringify(fitted));
@@ -1141,6 +1108,15 @@ test('current KRA UUIDs and tight bounds refresh by content hash', async t => {
     const manifest = JSON.parse(await readFile(join(cache, dir, 'manifest.json'), 'utf8'));
     assert.equal(manifest.kraHash, dir.slice(3));
   }
+});
+
+test('view_rig and fit_form accept every aspect ratio within the per-side preview limit', () => {
+  assert.deepEqual(previewSize([800, -120, 2700, 1340], 1720), [1720, 1322]);
+  assert.deepEqual(previewSize([700, 0, 2700, 1800], 1650), [1650, 1485]);
+  assert.deepEqual(previewSize([0, 0, 100, 100], 2048), [2048, 2048]);
+  assert.deepEqual(previewSize([0, 0, 100, 100], [1920, 1080]), [1920, 1080]);
+  assert.throws(() => previewSize([0, 0, 100, 100], 2049));
+  assert.throws(() => previewSize([0, 0, 100, 100], [1, 2049]));
 });
 
 test('view_rig fits visible paint and host movement around a fixed center and keeps half-body framing', async t => {
@@ -1221,14 +1197,13 @@ test('v2 framing includes a BlendShape at an interior key with its weight constr
 
 test('view_rig keeps both sides of a roll in a single fixed shot, including between video keys', async t => {
   await ensureFFmpeg({ signal: t.signal });
-  const { context, step } = await legacyFixture(t);
+  const { context, step } = await fixture(t);
   const base = await readSnapshot(context);
-  assert.equal(base.parameters.version, 1);
   base.deformers.deformers.push({ id: 'neck', kind: 'rotation', parent: null, pivot: [64, 112] });
   base.deformers.parents = { right: 'neck' };
   base.parameters.parameters = [param('ParamAngleZ')];
-  base.parameters.bindings = [{ id: 'roll', mode: 'primary', source: 'roll',
-    axes: [axis('ParamAngleZ', [-30, 0, 15, 30])], keyforms: { 0: 'right', 1: 'rest', 2: 'left', 3: 'rest' } }];
+  base.parameters.objects.neck = { grid: { source: 'roll', axes: [axis('ParamAngleZ', [-30, 0, 15, 30])],
+    keyforms: { 0: 'right', 1: 'rest', 2: 'left', 3: 'rest' } } };
   base.forms.set('roll', createFormGroup('roll', {
     left: { neck: { rotation: { angle: -90 } } }, right: { neck: { rotation: { angle: 90 } } },
   }));
@@ -1322,7 +1297,7 @@ test('v2 Warp shares divisions across sources and explicitly resamples every key
   const form = await createEditFormTool(context), edit = await createEditParameterTool(context);
   const targetId = 'hair', ids = [targetId], pose = 'turn';
   let { revision } = await call(createEditDeformerTool(context), { revision: (await readRig(context)).revision, operations: [
-    { op: 'create_warp', id: targetId, bbox: boxes.left, targets: ['left'] },
+    { op: 'create_warp', id: targetId, divisions: [3, 2], bbox: boxes.left, targets: ['left'] },
   ] });
   ({ revision } = await call(edit, { revision, operations: [
     { op: 'set_grid', targetIds: ids, grid: { source, axes: [axis('ParamAngleX', [0, 10])], keyforms: { 0: 'rest', 1: pose } } },
@@ -1330,12 +1305,12 @@ test('v2 Warp shares divisions across sources and explicitly resamples every key
     { op: 'set_blend_shape', targetIds: ids, blendShape: { parameterId: 'HairWave', source: 'wind', deltas: [{ value: 1, pose: 'wave' }] } },
   ] }));
   ({ revision } = await call(form, { revision, source, pose, operations: [
-    { op: 'transform', targetId, cols: 3, rows: 2, translate: [2, 0] },
+    { op: 'transform', targetId, translate: [2, 0] },
     { op: 'transform', targetId: 'left', cols: 1, rows: 1, translate: [0, 1] },
   ] }));
   const wave = { source: 'wind', pose: 'wave' };
   const bend = { op: 'drag', targetId, col: 1, row: 1, delta: [0, 1], radius: 0.4 };
-  await assert.rejects(form.execute({ ...wave, revision, operations: [{ ...bend, cols: 2, rows: 2 }] }, signal), /3x2/);
+  await assert.rejects(form.execute({ ...wave, revision, operations: [{ ...bend, cols: 2, rows: 2 }] }, signal), /owns its divisions/);
   assert.equal((await readRig(context)).revision, revision);
   const saved = await call(form, { ...wave, revision, operations: [bend] });
   assert.equal(saved.nodes[0].pointCount, 12);
@@ -1343,20 +1318,29 @@ test('v2 Warp shares divisions across sources and explicitly resamples every key
   const resize = { op: 'resample', targetId, cols: 6, rows: 4 };
   for (const op of [resize, { ...resize, scope: 'warp', targetId: 'left' },
     ...[true, false].map(exact => ({ ...resize, scope: 'warp', exact }))]) {
-    await assert.rejects(form.execute({ revision, source, pose, operations: [op] }, signal), /one grid|does not accept exact|v2 Warp/);
+    await assert.rejects(form.execute({ revision, source, pose, operations: [op] }, signal), /entire Warp|does not accept exact|requires a Warp deformer/);
     assert.equal((await readRig(context)).revision, revision);
   }
+  ({ revision } = await call(form, { revision, source, pose: 'unbound', operations: [{ ...bend, delta: [0, .25] }] }));
   const before = await readSnapshot(context);
+  const divisions = (model: ObjectSnapshot) => {
+    const hair = model.deformers.deformers.find(d => d.id === targetId);
+    assert.ok(hair?.kind === 'warp');
+    return hair.divisions;
+  };
+  assert.deepEqual(divisions(before), [3, 2]);
   const changed = await call(form, { revision, source, pose, operations: [{ ...resize, scope: 'warp' }] });
   assert.deepEqual(changed.resampled[0], {
-    targetId, cols: 6, rows: 4, changedPosesBySource: { [source]: 1, wind: 1 }, maxControlPointErrorPx: 0,
+    targetId, cols: 6, rows: 4, changedPosesBySource: { [source]: 2, wind: 1 }, maxControlPointErrorPx: 0,
   });
   const after = await readSnapshot(context);
   assert.deepEqual(after.parameters, before.parameters);
   const turn = resolveGroup(after.forms, source).poses.turn;
   assert.deepEqual(turn.left, resolveGroup(before.forms, source).poses.turn.left);
-  for (const f of [turn.hair, resolveGroup(after.forms, 'wind').poses.wave.hair]) {
-    assert.deepEqual([f.cols, f.rows, f.points!.flat().length], [6, 4, 70]);
+  assert.deepEqual(divisions(after), [6, 4]);
+  for (const f of [turn.hair, resolveGroup(after.forms, 'wind').poses.wave.hair, resolveGroup(after.forms, source).poses.unbound.hair]) {
+    assert.deepEqual(Object.keys(f), ['points']);
+    assert.equal(f.points!.flat().length, 70);
   }
   const sample = (s: StepSnapshot) => evaluateRig(s, { ParamAngleX: 5, HairWave: .7 }).drawables.find(d => d.id === 'left')!.positions;
   assert.deepEqual(sample(after), sample(before));
@@ -1364,18 +1348,15 @@ test('v2 Warp shares divisions across sources and explicitly resamples every key
   // The old peak was +1px at u=1/3. Its new height interpolates from 0 to +0.5 at u=1/2.
   assert.ok(Math.abs(reduced.resampled[0].maxControlPointErrorPx - 2 / 3) < 1e-5);
   assert.deepEqual(reduced.resampled[0].worst, { source: 'wind', pose: 'wave', col: 2, row: 2 });
-  assert.equal(resolveGroup((await readSnapshot(context)).forms, 'wind').poses.wave.hair.cols, 2);
+  const final = await readSnapshot(context);
+  assert.deepEqual(divisions(final), [2, 4]);
+  assert.equal(resolveGroup(final.forms, 'wind').poses.wave.hair.points!.flat().length, 30);
 
-  // An existing mixed draft stays readable. Changing an unrelated mesh leaves it intact.
   const path = join(context.taskRoot, 'forms', 'wind.json');
-  const mixed = JSON.stringify(resolveGroup(before.forms, 'wind'));
-  await writeFile(path, mixed);
-  const other = await call(form, { revision: (await readRig(context)).revision, source, pose, operations: [
-    { op: 'transform', targetId: 'left', translate: [0, 1] },
-  ] });
-  assert.equal(await readFile(path, 'utf8'), mixed);
-  await call(form, { revision: other.revision, source, pose, operations: [{ ...resize, scope: 'warp' }] });
-  assert.equal(resolveGroup((await readSnapshot(context)).forms, 'wind').poses.wave.hair.cols, 6);
+  const incompatible = JSON.stringify(resolveGroup(before.forms, 'wind'));
+  await writeFile(path, incompatible);
+  await assert.rejects(readRig(context), /expected 15 control points/);
+  assert.equal(await readFile(path, 'utf8'), incompatible);
 });
 
 test('edit_form applies existing geometry to a pose before local refinements', async t => {
@@ -1387,7 +1368,7 @@ test('edit_form applies existing geometry to a pose before local refinements', a
     { op: 'create_warp', id: 'warp', bbox: boxes.left, targets: ['left'] },
   ] }));
   ({ revision } = await call(form, { revision, source, pose: 'left-turn', operations: [
-    { op: 'transform', targetId: 'warp', cols: 2, rows: 2, translate: [-2, 0] },
+    { op: 'transform', targetId: 'warp', translate: [-2, 0] },
     { op: 'set_rotation', targetId: 'pivot', rotation: { translate: [2, 0], angle: 10, scale: 1.5 } },
     { op: 'set_appearance', targetId: 'left', appearance: { opacity: 0.2 } },
   ] }));
@@ -1407,7 +1388,7 @@ test('edit_form applies existing geometry to a pose before local refinements', a
   assert.deepEqual(after['left-turn'], before['left-turn']);
   assert.deepEqual(after['up-tilt'], before['up-tilt']);
   assert.equal(corner.left, undefined);
-  assert.deepEqual([corner.warp.cols, corner.warp.rows], [2, 2]);
+  assert.deepEqual(Object.keys(corner.warp), ['points']);
   assert.deepEqual(corner.warp.points!.flat().slice(0, 4), [23, 21, 34, 21]);
   assert.deepEqual(corner.pivot.rotation, { origin: [62, 39], angle: 7, scale: 3, reflectX: false, reflectY: false });
   const single = await call(form, { revision: combined.revision, source, pose: 'left-down', operations: [
@@ -1510,17 +1491,19 @@ test('local inspection and cross-group mirroring keep the source and destination
   assert.deepEqual(next.forms.get('left-eye'), upstream.forms.get('left-eye'));
 });
 
-test('an opening lattice can use a lower positive floor without accepting folds', async t => {
+test('an opening lattice accepts strong compression but rejects folds and zero area', async t => {
   const { context } = await fixture(t);
   const { revision } = await call(createInspectRigTool(context), {});
   const request = { revision, source: 'eye-opening', pose: 'closed', operations: [
     { op: 'transform', targetId: 'left', scale: [1, 0.06] },
   ] };
-  await assert.rejects(call(await createEditFormTool(context), request), /minimum Jacobian 0.0600, required 0.28/);
-  const scoped = await createEditFormTool({ ...context, latticeJacobianFloors: new Map([['left', 0.02]]) });
-  const edited = await call(scoped, request);
+  const tool = await createEditFormTool(context);
+  const edited = await call(tool, request);
   assert.equal(edited.nodes[0].targetId, 'left');
-  await assert.rejects(call(scoped, { ...request, revision: edited.revision, operations: [
+  await assert.rejects(call(tool, { ...request, revision: edited.revision, operations: [
+    { op: 'set_points', targetId: 'left', cols: 1, rows: 1, points: [[24, 24], [48, 24], [24, 24], [48, 24]] },
+  ] }), /degenerate/);
+  await assert.rejects(call(tool, { ...request, revision: edited.revision, operations: [
     { op: 'set_points', targetId: 'left', cols: 1, rows: 1, points: [[48, 24], [24, 24], [48, 48], [24, 48]] },
   ] }), /folded/);
 });
@@ -1562,14 +1545,14 @@ test('ArtMesh fits invert non-affine ancestors, anneal conflicts, and reject fol
   const snapshot = await readSnapshot(context);
   const bbox: Bbox = [0, 0, 128, 128];
   const bend = Array.from(buildRestLattice(bbox, 2, 2), (value, i) => i % 2 === 0 && i === 8 ? value + 13 : value);
-  const s: StepSnapshot = {
+  const s: ObjectSnapshot = {
     ...snapshot,
-    deformers: { version: 3, kind: 'deformer-tree', deformers: [{ kind: 'warp', id: 'bent', parent: null, bbox }],
+    deformers: { version: 3, kind: 'deformer-tree', deformers: [{ kind: 'warp', id: 'bent', divisions: [2, 2], parent: null, bbox }],
       parents: { left: 'bent' } },
-    forms: new Map([['example', createFormGroup('example', { drawn: { bent: { cols: 2, rows: 2, points: bend } } })]]),
-    parameters: { version: 1, kind: 'parameters', parameters: [param('ParamAngleX')],
-      bindings: [{ id: 'xy', source: 'example', mode: 'primary', axes: [{ parameterId: 'ParamAngleX', keys: [0, 30] }],
-        keyforms: { '0': 'rest', '1': 'drawn' } }] },
+    forms: new Map([['example', createFormGroup('example', { drawn: { bent: { points: bend } } })]]),
+    parameters: { version: 2, kind: 'parameters', parameters: [param('ParamAngleX')],
+      objects: { bent: { grid: { source: 'example', axes: [{ parameterId: 'ParamAngleX', keys: [0, 30] }],
+        keyforms: { '0': 'rest', '1': 'drawn' } } } } },
   };
   const params = { ParamAngleX: 30 }, parent = rigGeometry(s, params).parentSpace('left');
   const from = [[24, 24], [48, 24], [24, 48], [48, 48]] as Vec2[];
@@ -1589,17 +1572,17 @@ test('Warp fitting follows the world-space tangent inherited by descendant rotat
   const { context } = await fixture(t);
   const base = await readSnapshot(context);
   const bbox: Bbox = [12, 12, 72, 72];
-  const s: StepSnapshot = {
+  const s: ObjectSnapshot = {
     ...base,
     deformers: { version: 3, kind: 'deformer-tree', deformers: [
-      { kind: 'warp', id: 'rootWarp', parent: null, bbox },
+      { kind: 'warp', id: 'rootWarp', divisions: [1, 1], parent: null, bbox },
       { kind: 'rotation', id: 'childRotation', parent: 'rootWarp', pivot: [22, 22] },
     ], parents: { left: 'childRotation' } },
     forms: new Map([['draft', createFormGroup('draft', { turn: { rootWarp: {
-      cols: 1, rows: 1, points: Array.from(buildRestLattice(bbox, 1, 1)),
+      points: Array.from(buildRestLattice(bbox, 1, 1)),
     } } })]]),
   };
-  const authored = { id: 'rootWarp', form: { cols: 1, rows: 1, points: [12, 12, 72, 12, 24, 72, 84, 72] } };
+  const authored = { id: 'rootWarp', form: { points: [12, 12, 72, 12, 24, 72, 84, 72] } };
   const target = rigGeometry(s, {}, authored), from = [[24, 24], [48, 24], [24, 48], [48, 48]] as Vec2[];
   const result = fitFormToTraces(s, { source: 'draft', pose: 'turn', targetId: 'rootWarp', smoothness: 0.001,
     features: [{ id: 'rotated leaf', part: 'left', samples: from.map(p => ({ from: p, to: target.point('left', p) })) }],
@@ -1660,32 +1643,31 @@ test('fit uses the stronger membrane for child and secondary lattices', async t 
     { from: [24, 24], to: [19, 24] }, { from: [48, 24], to: [53, 24] },
     { from: [24, 48], to: [19, 48] }, { from: [48, 48], to: [53, 48] },
   ] }] satisfies Parameters<typeof fitFormToTraces>[1]['features'];
-  const root: StepSnapshot = {
+  const root: ObjectSnapshot = {
     ...base,
-    deformers: { version: 3, kind: 'deformer-tree', deformers: [{ id: 'warp', kind: 'warp', bbox, parent: null }],
+    deformers: { version: 3, kind: 'deformer-tree', deformers: [{ id: 'warp', kind: 'warp', divisions: [1, 1], bbox, parent: null }],
       parents: { left: 'warp' } },
   };
-  const child: StepSnapshot = {
+  const child: ObjectSnapshot = {
     ...root,
     deformers: { ...root.deformers, deformers: [
       { id: 'parent', kind: 'rotation', parent: null, pivot: [0, 0] },
-      { id: 'warp', kind: 'warp', bbox, parent: 'parent' },
+      { id: 'warp', kind: 'warp', divisions: [1, 1], bbox, parent: 'parent' },
     ] },
   };
-  const secondary: StepSnapshot = {
+  const secondary: ObjectSnapshot = {
     ...root,
-    parameters: { version: 1, kind: 'parameters', parameters: [param('X'), param('Y')], bindings: [
-      { id: 'turn', source: 'draft', mode: 'primary', axes: [{ parameterId: 'X', keys: [0, 30] }],
-        keyforms: { 0: 'rest', 1: 'turn' } },
-      { id: 'fine', source: 'overlay', mode: 'blend', axes: [{ parameterId: 'Y', keys: [0, 30] }],
-        keyforms: { 0: 'rest', 1: 'fine' } },
-    ] },
+    parameters: { version: 2, kind: 'parameters', parameters: [param('X'), { ...param('Y'), kind: 'blend_shape' }],
+      objects: { warp: {
+        grid: { source: 'draft', axes: [{ parameterId: 'X', keys: [0, 30] }], keyforms: { 0: 'rest', 1: 'turn' } },
+        blendShapes: { Y: { source: 'overlay', deltas: [{ value: 30, pose: 'fine' }] } },
+      } } },
     forms: new Map([
-      ['draft', createFormGroup('draft', { turn: { warp: { cols: 1, rows: 1, points: rest } } })],
-      ['overlay', createFormGroup('overlay', { fine: { warp: { cols: 1, rows: 1, points: rest } } })],
+      ['draft', createFormGroup('draft', { turn: { warp: { points: rest } } })],
+      ['overlay', createFormGroup('overlay', { fine: { warp: { points: rest } } })],
     ]),
   };
-  const options = { source: 'draft', pose: 'turn', targetId: 'warp', cols: 1, rows: 1, smoothness: 10, features };
+  const options = { source: 'draft', pose: 'turn', targetId: 'warp', smoothness: 10, features };
   for (const [snapshot, membrane] of [[root, 2], [child, 3], [secondary, 3]] as const) {
     const result = fitFormToTraces(snapshot, { ...options, params: snapshot === secondary ? { X: 30, Y: 30 } : undefined });
     // Each corner has sample weight 16, and widening puts opposite displacements across each horizontal edge.
@@ -1708,7 +1690,7 @@ test('fit_form combines step-relative SVG traces, landmarks and samples, checks 
   const inspect = createInspectRigTool(context), fit = createFitFormTool(context);
   const initial = await call(inspect, {});
   const authored = await call(createEditDeformerTool(context), { revision: initial.revision, operations: [
-    { op: 'create_warp', id: 'warp', bbox: [16, 12, 80, 108], targets: ['left', 'mask'] },
+    { op: 'create_warp', id: 'warp', divisions: [1, 1], bbox: [16, 12, 80, 108], targets: ['left', 'mask'] },
   ] });
   const reference = join(taskRoot, 'reference.png');
   await sharp({ create: { width: 32, height: 32, channels: 4, background: '#444444' } }).png().toFile(reference);
@@ -1787,7 +1769,7 @@ test('fit_form combines step-relative SVG traces, landmarks and samples, checks 
   }), /32,000 characters/);
   await writeFile(join(taskRoot, 'large.json'), 'é'.repeat(500_001));
   await assert.rejects(call(fit, { ...args, action: 'fit', traceFile: 'large.json' }), /1,000,000 bytes/);
-  const result = await call(fit, { ...args, action: 'fit', traceFile: context.stepDir + '/trace.json', cols: 1, rows: 1 });
+  const result = await call(fit, { ...args, action: 'fit', traceFile: context.stepDir + '/trace.json' });
   assert.ok(result.rmsError < 0.001, JSON.stringify(result));
   assert.ok(Math.abs(result.beforeRmsError - 5) < 1e-5);
   assert.deepEqual(result.features.map((row: { id: string }) => row.id), ['raw', 'rim', 'hidden rim', 'corner']);
@@ -1802,17 +1784,17 @@ test('ArtMesh mesh override, curved-Warp auto density floor, asymmetric/self mir
   let rev = (await call(inspect, {})).revision;
   const setup = await call(deform, { revision: rev, operations: [
     { op: 'set_axis', axis: 64 },
-    { op: 'create_warp', id: 'curvedFace', bbox: [16, 12, 112, 108], targets: ['left'] },
-    { op: 'create_warp', id: 'eyeL', bbox: [20, 24, 52, 48] },
+    { op: 'create_warp', id: 'curvedFace', divisions: [4, 5], bbox: [16, 12, 112, 108], targets: ['left'] },
+    { op: 'create_warp', id: 'eyeL', divisions: [2, 4], bbox: [20, 24, 52, 48] },
     // Deliberately asymmetric opposite-side bbox (narrower by 4px and 3px lower than exact mirror [76, 24, 108, 48])
-    { op: 'create_warp', id: 'eyeR', bbox: [78, 27, 106, 51] },
+    { op: 'create_warp', id: 'eyeR', divisions: [3, 2], bbox: [78, 27, 106, 51] },
     { op: 'set_mirror_pair', first: 'eyeL', second: 'eyeR' },
   ] });
   rev = setup.revision;
 
   // 1. Structural ArtMesh subdivision override in deformers.json applies across all poses without dummy layer poses
   const curved = await call(form, { revision: rev, source: 'head', pose: 'pose-a', params: { ParamX: 1 }, operations: [
-    { op: 'transform', targetId: 'curvedFace', cols: 4, rows: 5, translate: [4, -2] },
+    { op: 'transform', targetId: 'curvedFace', translate: [4, -2] },
   ] });
   rev = curved.revision;
   const overridden = await call(deform, { revision: rev, operations: [
@@ -1837,8 +1819,8 @@ test('ArtMesh mesh override, curved-Warp auto density floor, asymmetric/self mir
   ] });
   rev = freeSetup.revision;
   const asymSource = await call(form, { revision: rev, source: 'head', pose: 'pose-a', params: { ParamX: 1 }, operations: [
-    { op: 'transform', targetId: 'eyeL', cols: 2, rows: 4, translate: [-6, 2] },
-    { op: 'transform', targetId: 'freeA', cols: 2, rows: 2, translate: [-4, 3] },
+    { op: 'transform', targetId: 'eyeL', translate: [-6, 2] },
+    { op: 'transform', targetId: 'freeA', translate: [-4, 3] },
   ] });
   rev = asymSource.revision;
   const mirrored = await call(form, { revision: rev, source: 'head', pose: 'pose-b', params: { ParamX: 0 }, operations: [
@@ -1853,6 +1835,8 @@ test('ArtMesh mesh override, curved-Warp auto density floor, asymmetric/self mir
   rev = mirrored.revision;
   const mirrorPose = (await readSnapshot(context)).forms.get('head')!.poses['pose-b'];
   const eyeRPoints = mirrorPose.eyeR.points as Vec2[];
+  assert.equal(eyeRPoints.length, 12);
+  assert.deepEqual(Object.keys(mirrorPose.eyeR), ['points']);
   assert.ok(Math.hypot(eyeRPoints[0][0] - 84, eyeRPoints[0][1] - 29) < 1e-4, JSON.stringify(eyeRPoints[0]));
   const selfFacePoints = mirrorPose.curvedFace.points as Vec2[];
   assert.ok(Math.hypot(selfFacePoints[0][0] - 12, selfFacePoints[0][1] - 10) < 1e-4, JSON.stringify(selfFacePoints[0]));
@@ -1886,7 +1870,7 @@ test('ArtMesh mesh override, curved-Warp auto density floor, asymmetric/self mir
   const expectedEyeL = 36 + 3 * Math.exp(-0.5 * ((20 - 64) / 200) ** 2);
   const expectedEyeR = 39 + 3 * Math.exp(-0.5 * (((78 - 64) / 200) ** 2 + (3 / 10) ** 2));
   assert.ok(Math.abs(eyeLBrush[2 * 3][1] - expectedEyeL) < 1e-4);
-  assert.ok(Math.abs(eyeRBrush[2 * 3][1] - expectedEyeR) < 1e-4);
+  assert.ok(Math.abs(eyeRBrush[1 * 4][1] - expectedEyeR) < 1e-4);
 
   // 4. fit_form anchor-based contour slicing with sourceSvg/targetSvg & opposite contour winding (CW vs CCW)
   await writeFile(join(step, 'src-loop.svg'),
@@ -1915,7 +1899,7 @@ test('ArtMesh mesh override, curved-Warp auto density floor, asymmetric/self mir
 });
 
 test('edit_motion lists, creates, validates and removes local clips with revision checks', async t => {
-  const { context, step } = await legacyFixture(t);
+  const { context, step } = await fixture(t);
   const snapshot = await readSnapshot(context);
   snapshot.parameters.parameters = [param('ParamAngleX')];
   await saveStepSnapshot(context.taskRoot, step, snapshot);
@@ -1934,7 +1918,7 @@ test('edit_motion lists, creates, validates and removes local clips with revisio
     assert.match(body.error, pattern);
   };
   await failed({ ...set, keyframes: [{ ...set.keyframes[0], parameterId: 'Ghost' }] }, /Ghost/);
-  await failed(set, /denied/, createEditMotionTool({ ...context, assertEdit() { throw Error('denied'); } }));
+  await failed({ ...set, fps: -1 }, /Fps/);
   assert.equal((await list()).revision, revision);
   const added = await call(tool, set);
   assert.deepEqual(added.motions, [{ ...set.ref, source: 'turn' }]);
@@ -1958,13 +1942,13 @@ test('edit_motion lists, creates, validates and removes local clips with revisio
 });
 
 test('edit_vtube lists, upserts, removes mappings with scope/physics checks and feeds view_rig signals', async t => {
-  const { context, step } = await legacyFixture(t);
+  const { context, step } = await fixture(t);
   const base = await readSnapshot(context);
   base.parameters.parameters = [
-    { id: 'ParamAngleX', min: -30, max: 30, default: 0 },
-    { id: 'ParamEyeLOpen', min: 0, max: 1.25, default: 1 },
-    { id: 'ParamMouthOpenY', min: 0, max: 1, default: 0 },
-    { id: 'ParamSwingOut', min: -1, max: 1, default: 0 },
+    { kind: 'ordinary', id: 'ParamAngleX', min: -30, max: 30, default: 0 },
+    { kind: 'ordinary', id: 'ParamEyeLOpen', min: 0, max: 1.25, default: 1 },
+    { kind: 'ordinary', id: 'ParamMouthOpenY', min: 0, max: 1, default: 0 },
+    { kind: 'ordinary', id: 'ParamSwingOut', min: -1, max: 1, default: 0 },
   ];
   base.physics = {
     version: 2,
@@ -2091,13 +2075,13 @@ test('edit_vtube lists, upserts, removes mappings with scope/physics checks and 
 });
 
 test('edit_expression manages exp3 presets with merge/scope checks and view_rig evaluates expressions jointly with physics', async t => {
-  const { context, step } = await legacyFixture(t);
+  const { context, step } = await fixture(t);
   const base = await readSnapshot(context);
   base.parameters.parameters = [
-    { id: 'ParamAngleX', min: -30, max: 30, default: 0 },
-    { id: 'ParamEyeLOpen', min: 0, max: 1.25, default: 1 },
-    { id: 'ParamMouthForm', min: -1, max: 1, default: 0 },
-    { id: 'ParamSwingOut', min: -1, max: 1, default: 0 },
+    { kind: 'ordinary', id: 'ParamAngleX', min: -30, max: 30, default: 0 },
+    { kind: 'ordinary', id: 'ParamEyeLOpen', min: 0, max: 1.25, default: 1 },
+    { kind: 'ordinary', id: 'ParamMouthForm', min: -1, max: 1, default: 0 },
+    { kind: 'ordinary', id: 'ParamSwingOut', min: -1, max: 1, default: 0 },
   ];
   base.physics = {
     version: 2,
@@ -2192,7 +2176,7 @@ test('edit_expression manages exp3 presets with merge/scope checks and view_rig 
     { time: 0, params: {}, expressions: [] },
     { time: 0.1, params: {}, expressions: ['angry'] },
     { time: 0.4, params: {}, expressions: [] },
-  ], {}, { physicsStats: { params: ['ParamSwingOut'] } });
+  ], { physicsStats: { params: ['ParamSwingOut'] } });
   assert.ok(timedPreview.frames.length > 24);
   // At peak of angry fade-in, ParamEyeLOpen reaches 0.6 and drives the physics pendulum.
   const minOpen = Math.min(...timedPreview.frames.map(f => f.params.ParamEyeLOpen ?? 1));
@@ -2242,7 +2226,7 @@ test('view_rig separates raw signed travel from the final mixed movement', () =>
 
 test('view_rig returns one complete recording with per-output timing and video_view can inspect its tail', async t => {
   await ensureFFmpeg({ signal: t.signal });
-  const { context, step } = await legacyFixture(t);
+  const { context, step } = await fixture(t);
   const base = await readSnapshot(context);
   base.parameters.parameters = [param('X')];
   const rig = { ...context, base, drivers: { x: 'X' }, source: 'physics', angleRange: 30 };
@@ -2281,12 +2265,11 @@ test('view_rig returns one complete recording with per-output timing and video_v
 
 test('view_rig records motion3-driven visibility in the same WebGL frames as its MP4', async t => {
   await ensureFFmpeg({ signal: t.signal });
-  const { context, step } = await legacyFixture(t);
+  const { context, step } = await fixture(t);
   const snapshot = await readSnapshot(context);
-  snapshot.parameters.parameters = [{ id: 'hide', min: 0, max: 1, default: 0 }];
-  assert.equal(snapshot.parameters.version, 1);
-  snapshot.parameters.bindings = [{ id: 'blink', mode: 'primary', axes: [axis('hide', [0, 1])],
-    source: 'blink', keyforms: { 0: 'rest', 1: 'closed' } }];
+  snapshot.parameters.parameters = [{ kind: 'ordinary', id: 'hide', min: 0, max: 1, default: 0 }];
+  snapshot.parameters.objects.left = { grid: { axes: [axis('hide', [0, 1])],
+    source: 'blink', keyforms: { 0: 'rest', 1: 'closed' } } };
   snapshot.forms.set('blink', createFormGroup('blink', { closed: { left: { opacity: 0 } } }));
   await saveStepSnapshot(context.taskRoot, step, snapshot);
   const { revision } = await readRig(context);
@@ -2307,43 +2290,45 @@ test('view_rig records motion3-driven visibility in the same WebGL frames as its
   assert.ok([135, 145, 163].every((channel, i) => Math.abs(channel - background[i]) < 8));
 });
 
-test('inspect_paramaters exposes L0 binding summaries, L1 parameterIds multi-axis drill-down, and edit_parameter returns affected binding receipts', async t => {
-  const { context, taskRoot, step } = await legacyFixture(t);
+test('parameter inspection filters object tables, follows constraints and reports affected owners', async t => {
+  const { context, taskRoot, step } = await fixture(t);
   const snapshot = await readSnapshot(context);
   snapshot.parameters.parameters = [
-    { id: 'ParamAngleX', name: '角度 X', min: -30, max: 30, default: 0 },
-    { id: 'ParamAngleY', name: '角度 Y', min: -30, max: 30, default: 0 },
-    { id: 'ParamEyeLOpen', name: '左眼开合', min: 0, max: 1.25, default: 1 },
-    { id: 'ParamEyeLSmile', name: '左眼微笑', min: 0, max: 1, default: 0 },
-    { id: 'ParamGate', name: '权重门控', min: 0, max: 1, default: 1 },
+    { kind: 'ordinary', id: 'ParamAngleX', name: '角度 X', min: -30, max: 30, default: 0 },
+    { kind: 'ordinary', id: 'ParamAngleY', name: '角度 Y', min: -30, max: 30, default: 0 },
+    { kind: 'ordinary', id: 'ParamEyeLOpen', name: '左眼开合', min: 0, max: 1.25, default: 1 },
+    { kind: 'ordinary', id: 'ParamEyeLSmile', name: '左眼微笑', min: 0, max: 1, default: 0 },
+    { kind: 'ordinary', id: 'ParamGate', name: '权重门控', min: 0, max: 1, default: 1 },
+    { ...param('ParamOnlyRight'), min: 0, max: 1 },
+    { ...param('ParamShade'), kind: 'blend_shape', min: 0, max: 1 },
   ];
-  assert.equal(snapshot.parameters.version, 1);
-  snapshot.parameters.bindings = [
-    {
-      id: 'headXY', mode: 'primary', source: 'head-xy',
+  snapshot.parameters.objects = {
+    body: { grid: { source: 'head-xy',
       axes: [axis('ParamAngleX', [-30, 0, 30]), axis('ParamAngleY', [-30, 0, 30])],
       keyforms: {
         '0,0': 'head-left', '1,0': 'rest', '2,0': 'head-right',
         '0,1': 'head-left', '1,1': 'rest', '2,1': 'head-right',
         '0,2': 'head-left', '1,2': 'rest', '2,2': 'head-right',
       },
-    },
-    {
-      id: 'eye-l-2d', mode: 'blend', source: 'eye-left', baseKeyIndex: 1,
-      axes: [axis('ParamEyeLOpen', [0, 1, 1.25]), axis('ParamEyeLSmile', [0, 1])],
-      constraints: [{ parameterId: 'ParamGate', keys: [0, 1], weights: [0, 1] }],
-      keyforms: {
-        '0,0': 'l-closed', '1,0': 'l-base', '2,0': 'l-wide',
-        '0,1': 'l-laugh', '1,1': 'l-laugh', '2,1': 'l-wide',
+    } },
+    left: {
+      grid: { source: 'eye-left', axes: [axis('ParamEyeLOpen', [0, 1, 1.25]), axis('ParamEyeLSmile', [0, 1])],
+        keyforms: {
+          '0,0': 'l-closed', '1,0': 'rest', '2,0': 'l-wide',
+          '0,1': 'l-laugh', '1,1': 'l-laugh', '2,1': 'l-wide',
+        },
       },
+      blendShapes: { ParamShade: { source: 'eye-left', deltas: [{ value: 1, pose: 'shade' }],
+        constraints: [{ parameterId: 'ParamGate', keys: [0, 1], weights: [0, 1] }] } },
     },
-  ];
+    right: { grid: { source: 'eye-left', axes: [axis('ParamOnlyRight', [0, 1])], keyforms: { 0: 'rest', 1: 'l-wide' } } },
+  };
   snapshot.forms.set('head-xy', createFormGroup('head-xy', {
-    'head-left': { left: { opacity: 0.9 } },
-    'head-right': { left: { opacity: 0.95 } },
+    'head-left': { body: { opacity: 0.9 } },
+    'head-right': { body: { opacity: 0.95 } },
   }));
   snapshot.forms.set('eye-left', createFormGroup('eye-left', {
-    'l-base': { left: { opacity: 1 } },
+    shade: { left: { opacity: 0.9 } },
     'l-closed': { left: { opacity: 0.5 } },
     'l-laugh': { left: { opacity: 0.6 } },
     'l-wide': { right: { opacity: 0.8 } },
@@ -2351,75 +2336,57 @@ test('inspect_paramaters exposes L0 binding summaries, L1 parameterIds multi-axi
   await saveStepSnapshot(taskRoot, step, snapshot);
 
   const inspect = await createInspectParametersTool(context);
-  // L0 catalog exposes compact binding pointers including constraints without inflating grid shape.
   const catalog = await call(inspect, {});
   const eyeOpen = catalog.face.find((p: { id: string }) => p.id === 'ParamEyeLOpen');
-  assert.deepEqual(eyeOpen.bindings, [{
-    id: 'eye-l-2d', mode: 'blend', axes: ['ParamEyeLOpen', 'ParamEyeLSmile'], shape: [3, 2], constraints: ['ParamGate'],
-  }]);
+  assert.deepEqual(eyeOpen.targetIds, ['left']);
   const gate = catalog.other.find((p: { id: string }) => p.id === 'ParamGate');
-  assert.deepEqual(gate.bindings, eyeOpen.bindings);
+  assert.deepEqual(gate.targetIds, ['left']);
   const angleX = catalog.head.find((p: { id: string }) => p.id === 'ParamAngleX');
-  assert.deepEqual(angleX.bindings, [{ id: 'headXY', mode: 'primary', axes: ['ParamAngleX', 'ParamAngleY'], shape: [3, 3] }]);
+  assert.deepEqual(angleX.targetIds, ['body']);
 
-  // L1 drill-down preserves baseKeyIndex, pulls partner + constraint specs, and reports shared target bindings.
   const drill = await call(inspect, { parameterIds: ['ParamEyeLOpen'] });
-  assert.deepEqual(drill.parameters.map((p: { id: string }) => p.id), ['ParamEyeLOpen', 'ParamEyeLSmile', 'ParamGate']);
-  assert.equal(drill.bindings.length, 1);
-  assert.equal(drill.bindings[0].id, 'eye-l-2d');
-  assert.equal(drill.bindings[0].baseKeyIndex, 1);
-  const closedEntry = drill.bindings[0].keyforms.find((k: { slot: string }) => k.slot === '0,0');
-  assert.deepEqual(closedEntry.params, { ParamEyeLOpen: 0, ParamEyeLSmile: 0 });
-  assert.equal(closedEntry.pose, 'l-closed');
-  assert.deepEqual(closedEntry.targets, [{ id: 'left', path: 'face/eyes/left', otherBindings: ['headXY'] }]);
-  // Combining parameterIds with sources or targetIds intersects at binding level (even inside a shared source).
-  snapshot.parameters.parameters.push({ id: 'ParamOnlyRight', min: 0, max: 1, default: 0 });
-  assert.equal(snapshot.parameters.version, 1);
-  snapshot.parameters.bindings.push({
-    id: 'only-right', mode: 'blend', source: 'eye-left',
-    axes: [axis('ParamOnlyRight', [0, 1])],
-    keyforms: { 0: 'rest', 1: 'l-wide' },
+  assert.deepEqual(drill.parameters.map((p: { id: string }) => p.id), ['ParamEyeLOpen', 'ParamEyeLSmile']);
+  assert.deepEqual(drill.objects, { left: { grid: snapshot.parameters.objects.left.grid } });
+  assert.deepEqual(drill.slots.left.find((k: { slot: string }) => k.slot === '0,0'), {
+    slot: '0,0', params: { ParamEyeLOpen: 0, ParamEyeLSmile: 0 }, pose: 'l-closed', authored: true,
   });
-  await saveStepSnapshot(taskRoot, step, snapshot);
+  assert.equal(drill.slots.left.find((k: { slot: string }) => k.slot === '2,0').authored, false);
+  const shape = await call(inspect, { parameterIds: ['ParamGate'] });
+  assert.deepEqual(shape.objects, { left: { blendShapes: snapshot.parameters.objects.left.blendShapes } });
+  assert.deepEqual(shape.parameters.map((p: { id: string }) => p.id), ['ParamGate', 'ParamShade']);
   const refreshed = await readRig(context);
   const intersected = await call(inspect, { parameterIds: ['ParamAngleX', 'ParamEyeLOpen'], sources: ['eye-left'] });
-  assert.deepEqual(intersected.bindings.map((b: { id: string }) => b.id), ['eye-l-2d']);
+  assert.deepEqual(intersected.objects, drill.objects);
   assert.deepEqual(intersected.forms.map((f: { id: string }) => f.id), ['eye-left']);
   const byTargetAndParam = await call(inspect, { parameterIds: ['ParamOnlyRight'], targetIds: ['left'] });
-  assert.deepEqual(byTargetAndParam.bindings, []);
+  assert.deepEqual(byTargetAndParam.objects, {});
   const byRightAndParam = await call(inspect, { parameterIds: ['ParamOnlyRight'], targetIds: ['right'] });
-  assert.deepEqual(byRightAndParam.bindings.map((b: { id: string }) => b.id), ['only-right']);
+  assert.deepEqual(byRightAndParam.objects, { right: snapshot.parameters.objects.right });
   await assert.rejects(call(inspect, { parameterIds: ['ParamDoesNotExist'] }), /Unknown parameter/);
 
-  // L2 edit_parameter receipt reports affected bindings for both axis and constraint parameters.
   const editParam = await createEditParameterTool(context);
   const edited = await call(editParam, {
     revision: refreshed.revision,
     operations: [{ op: 'set_parameter', parameter: { id: 'ParamGate', name: '权重门控', min: 0, max: 1, default: 0.5 } }],
   });
   assert.deepEqual(edited.applied, ['set_parameter']);
-  assert.deepEqual(edited.bindings, [{
-    id: 'eye-l-2d', source: 'eye-left', mode: 'blend',
-    axes: ['ParamEyeLOpen', 'ParamEyeLSmile'], shape: [3, 2], constraints: ['ParamGate'], keyforms: 6,
-  }]);
+  assert.deepEqual(edited.objects.left.blendShapes.ParamShade, { source: 'eye-left', deltas: 1, constraints: ['ParamGate'] });
 });
 
 test('inspect_physics exposes progressive summary-to-detail views, solver-ordered feedsGroups, constraints targets, and round-trip edit_physics', async t => {
-  const { context, taskRoot, step } = await legacyFixture(t);
+  const { context, taskRoot, step } = await fixture(t);
   const base = await readSnapshot(context);
   const emptyInspect = createInspectPhysicsTool(context);
   const empty = await call(emptyInspect, {});
   assert.equal(empty.groupCount, 0);
   assert.deepEqual(empty.groups, []);
 
-  base.parameters.parameters = [param('ParamAngleX'), param('ParamBreath'), param('ParamMid'), param('ParamStrand'), param('ParamGate')];
-  assert.equal(base.parameters.version, 1);
-  base.parameters.bindings = [{
-    id: 'strand-blend', mode: 'blend', source: 'physics',
-    axes: [axis('ParamStrand', [-10, 0, 10])],
+  base.parameters.parameters = [param('ParamAngleX'), param('ParamBreath'), param('ParamMid'),
+    { ...param('ParamStrand'), kind: 'blend_shape' }, param('ParamGate')];
+  base.parameters.objects.left = { blendShapes: { ParamStrand: {
+    source: 'physics', deltas: [{ value: -10, pose: 'strand-l' }, { value: 10, pose: 'strand-r' }],
     constraints: [{ parameterId: 'ParamGate', keys: [0, 1], weights: [0, 1] }],
-    keyforms: { 0: 'strand-l', 1: 'rest', 2: 'strand-r' },
-  }];
+  } } };
   base.forms.set('physics', createFormGroup('physics', {
     'strand-l': { left: { opacity: 0.9 } },
     'strand-r': { left: { opacity: 0.9 } },
@@ -2493,7 +2460,7 @@ test('inspect_physics exposes progressive summary-to-detail views, solver-ordere
   const byInput = await call(emptyInspect, { inputParams: ['ParamBreath'] });
   assert.deepEqual(byInput.groups.map((g: { id: string }) => g.id), ['strand_group']);
   assert.equal(byInput.groups[0].pendulum.length, 2);
-  assert.deepEqual(byInput.groups[0].downstream.ParamStrand.bindings, ['strand-blend']);
+  assert.deepEqual(byInput.groups[0].downstream.ParamStrand.targets, [{ id: 'left', path: 'face/eyes/left' }]);
 
   const byTarget = await call(emptyInspect, { targetIds: ['left'] });
   assert.deepEqual(byTarget.groups.map((g: { id: string }) => g.id), ['early_reader', 'strand_group', 'after_overwrite']);

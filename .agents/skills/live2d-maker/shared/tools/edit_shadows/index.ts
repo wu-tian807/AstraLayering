@@ -4,6 +4,7 @@ import { reserveOutputs } from '../../../workflow/executions.ts';
 import { atomicJson } from '../../atomic-json.ts';
 import { parseKraCatalog, readShadowBindings } from '../../deformer/materials.ts';
 import { shadowUuid, type ShadowLink } from '../../deformer/shadow-visibility.js';
+import { validateProjectionLayers } from '../../projection-validation.ts';
 import { shadowArtifacts } from '../../shadow.ts';
 import { rigTool, withRigLock } from '../rig-context.ts';
 
@@ -17,7 +18,7 @@ type Operation = {
 export function createEditShadowsTool(taskRoot: string) {
   return rigTool<{ operations: Operation[] }>('edit_shadows', ({ operations }, signal) =>
     withRigLock({ taskRoot, stepDir: taskRoot }, async () => {
-      const { layers } = parseKraCatalog(await readFile(join(taskRoot, shadowArtifacts.maskDocument)));
+      const { layers, raw } = parseKraCatalog(await readFile(join(taskRoot, shadowArtifacts.maskDocument)));
       const byName = Map.groupBy(layers, layer => layer.name);
       const ids = new Set(layers.map(layer => layer.uuid));
       function resolve(ref: string) {
@@ -53,9 +54,11 @@ export function createEditShadowsTool(taskRoot: string) {
         if (!casterLayerUuids?.length || !receiverLayerUuids?.length) throw Error('请指定投射层和受影层：' + shadow);
         rows.set(key, { shadowLayerUuid: key, casterLayerUuids, receiverLayerUuids });
       }
+      const candidate = { version: 3, shadows: [...rows.values()] };
+      validateProjectionLayers(raw, candidate);
       signal.throwIfAborted();
       await reserveOutputs([shadowArtifacts.bindings]);
-      await atomicJson(join(taskRoot, shadowArtifacts.bindings), { version: 3, shadows: [...rows.values()] });
+      await atomicJson(join(taskRoot, shadowArtifacts.bindings), candidate);
       return { file: shadowArtifacts.bindings, count: rows.size };
     }));
 }

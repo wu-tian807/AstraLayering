@@ -92,9 +92,7 @@ export async function coordinator(root: string, history: TaskHistory, run: TaskR
   const ids = run.executions ??= {};
   const write = (execution: Execution) => writeExecution(root, execution);
   await finishRestore(root, history, run, persist);
-  async function publish(execution: Execution) {
-    if (!execution.delivery) throw new Error('缺少本次交付的文件范围');
-    await history.commit({ ...execution.delivery, dir: execution.dir, executionId: execution.executionId });
+  async function finishPublication(execution: Execution) {
     execution.state = 'completed';
     delete execution.delivery;
     delete execution.drafts;
@@ -109,7 +107,12 @@ export async function coordinator(root: string, history: TaskHistory, run: TaskR
         return [key, ids[key]];
       }));
       const prior = ids[action.step] && await readExecution(root, ids[action.step]);
-      if (prior && prior.state === 'saving') await publish(prior);
+      if (prior && prior.state === 'saving') {
+        // A committed delivery is immutable. Otherwise the section still has
+        // to validate the files on disk before it can resume publication.
+        if (await history.find(prior.executionId, prior.dir)) await finishPublication(prior);
+        return { execution: prior };
+      }
       if (prior && prior.state === 'pending') {
         prior.baseCommit = await history.head();
         prior.sources = sources;
@@ -151,7 +154,9 @@ export async function coordinator(root: string, history: TaskHistory, run: TaskR
         execution.delivery = { files: action.files, summary: action.summary };
         await write(execution);
       }
-      await publish(execution);
+      if (!execution.delivery) throw new Error('缺少本次交付的文件范围');
+      await history.commit({ ...execution.delivery, dir: execution.dir, executionId: execution.executionId });
+      await finishPublication(execution);
       return { execution };
     }
     if (execution.state === 'completed' || execution.state === 'saving') throw new Error('步骤已结束制作');

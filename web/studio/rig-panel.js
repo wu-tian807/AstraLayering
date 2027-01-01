@@ -1,11 +1,11 @@
 import { t, tHtml, parameterName, parameterHint, setText } from '../i18n.js';
-import { buildParameterCatalog, clampParameter, POSE_AXES } from '../parameter-catalog.js';
+import { buildParameterCatalog, clampParameter, POSE_AXES } from './deformer/parameter-catalog.js';
 import {
   DEFAULT_MOUSE_SMOOTHING, activeParameterRange, controllable, directMouseTarget, isTrackingPointer, mouseDeltaSeconds,
   nineAxisPresetEntries, pointerSignal, smoothMouseValue,
 } from './nine-axis-follow.js';
 import { reversedMapping, vtuberEditor } from './vtuber-panel.js';
-import { partIdForLayer, applyMotionAppearance, standardParameterGroups, createExpressionPlayer, createMotionPlayer, validateExpression3Document, validateMotion3Document, createVTubeMapper, evaluateVTubeMapping, createPositionMovementMapper, applyPositionMovementRect, createPaintEvaluator, validateDeformerTree, validateFormGroup, validateParameters } from './deformer/index.js';
+import { partIdForLayer, applyMotionAppearance, standardParameterGroups, createExpressionPlayer, createMotionPlayer, validateExpression3Document, validateMotion3Document, createVTubeMapper, evaluateVTubeMapping, createPositionMovementMapper, applyPositionMovementRect, createPaintEvaluator, readDisplayModel } from './deformer/index.js';
 import { previewFraming } from './deformer/preview-frame.js';
 import { createShadowVisibility } from './deformer/shadow-visibility.js';
 import { Moc3Compare } from './moc3-compare.js';
@@ -65,15 +65,13 @@ function saveLinkedPairs(set) {
   } catch {}
 }
 
-function parameterBadges(entry, output) {
+function parameterBadges(entry) {
   const badges = [];
   if (entry.spec.id === 'ParamBreath') badges.push(`<span class="param-chip">${tHtml('catalog.breath')}</span>`);
   if (entry.role) badges.push(`<span class="param-chip">${tHtml('catalog.' + entry.role, { defaultValue: entry.role })}</span>`);
   if (entry.mappings.length) badges.push('<span class="param-chip chip-vtube"></span>');
   if (entry.physicsInput) badges.push(`<span class="param-chip chip-input">${tHtml('rigPanel.physicsInput')}</span>`);
-  if (entry.reason) {
-    badges.push(`<span class="param-chip">${tHtml(output ? 'catalog.outputs' : 'catalog.locked')}</span>`);
-  }
+  if (entry.reason) badges.push(`<span class="param-chip">${tHtml('catalog.outputs')}</span>`);
   return badges;
 }
 
@@ -90,10 +88,9 @@ function mappingText(m) {
  * All pose panels share one evaluator and WebGL2 renderer.
  */
 export class RigPanel {
-  constructor({ stage, layers, headVisibility, toolbarChanged, requestDraw, onMotionsChanged, configureCore }) {
+  constructor({ stage, layers, toolbarChanged, requestDraw, onMotionsChanged, configureCore }) {
     this.stage = stage;
     this.layers = layers;
-    this.headVisibility = headVisibility;
     this.toolbarChanged = toolbarChanged;
     this.requestDraw = requestDraw;
     this.configureCore = configureCore;
@@ -330,12 +327,7 @@ export class RigPanel {
       if (!response.ok) throw Object.assign(Error(data.error || t('rigPanel.snapshotFailed')), { status: response.status });
       if (epoch !== this.epoch) return false;
 
-      const deformers = validateDeformerTree(data.deformers, { layers: data.layers });
-      const forms = new Map();
-      for (const [key, rawGroup] of Object.entries(data.forms ?? {})) {
-        forms.set(key, validateFormGroup(rawGroup));
-      }
-      const parameters = validateParameters(data.parameters, { deformerTree: deformers, formGroups: forms, layers: data.layers });
+      const { deformers, forms, parameters } = readDisplayModel(data);
 
       const textureEntries = Object.entries(data.textures ?? {});
       const decoded = await Promise.all(textureEntries.map(async ([uuid, url]) => {
@@ -427,7 +419,7 @@ export class RigPanel {
     const label = wrap.querySelector('.rig-param-name, span');
     const description = parameterHint(spec);
     if (label && description) label.title = spec.id + ' · ' + description;
-    const badges = parameterBadges(entry, this.catalog.outputs.has(spec.id));
+    const badges = parameterBadges(entry);
     if (entry.group === 'face') badges.push(`<span class="param-chip chip-face" title="${tHtml('rigPanel.faceHint')}">${tHtml('catalog.face')}</span>`);
     if (info?.modes.has('step')) badges.push(`<span class="param-chip chip-step" title="${tHtml('rigPanel.stepHint')}">${tHtml('rigPanel.step')}</span>`);
     if (info?.modes.has('linear') && info?.modes.has('step')) badges.push(`<span class="param-chip">${tHtml('catalog.mixed')}</span>`);
@@ -562,8 +554,7 @@ export class RigPanel {
   }
 
   selectKey(patch) {
-    if (Object.keys(patch).some(id => this.headVisibility?.locksParameter(id)
-        || (this.physics?.activeRuntime && this.catalog.outputs.has(id)))) return;
+    if (this.physics?.activeRuntime && Object.keys(patch).some(id => this.catalog.outputs.has(id))) return;
     // Like a slider drag, override only these axes until the next pointer move.
     this.setManualParams(patch);
   }
@@ -901,17 +892,7 @@ export class RigPanel {
 
   parameterCatalog() {
     const { parameters } = this.snapshot;
-    const locked = parameters.parameters.filter(p => this.headVisibility?.locksParameter(p.id));
-    return buildParameterCatalog({ parameters, physics: this.physics?.config, vtube: this.vtubeDoc }, locked.map(p => p.id));
-  }
-
-  refreshLocks() {
-    if (!this.catalog || !this.snapshot) return;
-    const changed = this.snapshot.parameters.parameters.some(({ id }) =>
-      !this.catalog.outputs.has(id) && !!this.headVisibility?.locksParameter(id) !== !!this.catalog.byId.get(id)?.reason);
-    if (!changed) return;
-    this.buildControls();
-    if (this.physics?.config) this.physics.preview.configure(this.catalog);
+    return buildParameterCatalog({ parameters, physics: this.physics?.config, vtube: this.vtubeDoc });
   }
 
   buildControls(catalog) {
@@ -1080,7 +1061,7 @@ export class RigPanel {
     if (!this.snapshot) return;
     const hadPose = this.hasPose;
     for (const [id, value] of Object.entries(patch)) {
-      if (!Number.isFinite(value) || this.headVisibility?.locksParameter(id)) continue;
+      if (!Number.isFinite(value)) continue;
       const spec = this.snapshot.parameters.parameters.find(p => p.id === id);
       if (!spec) continue;
       this.baseParams[id] = clampParameter(spec, value);
@@ -1701,7 +1682,7 @@ export class RigPanel {
         if (Object.hasOwn(out, spec.id)) out[spec.id] = clampParameter(spec, out[spec.id]);
       }
     }
-    return this.headVisibility?.constrainPose(out) ?? out;
+    return out;
   }
 
   // PhysicsPanel passes this animated pose to runtime.step before rendering.
@@ -1773,7 +1754,7 @@ export class RigPanel {
     $('#rig-simulation-note').hidden = !simulating || !['all', 'outputs'].includes(this.paramFilter);
     for (const [id, ctrl] of this.paramControls) {
       const output = this.catalog?.outputs.has(id) ?? false;
-      const disabled = (simulating && output) || (this.headVisibility?.locksParameter(id) ?? false);
+      const disabled = simulating && output;
       if (ctrl.num.disabled !== disabled) {
         if (ctrl.range) ctrl.range.disabled = disabled;
         ctrl.num.disabled = disabled;

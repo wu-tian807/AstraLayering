@@ -10,7 +10,7 @@ import { isModelSection, modelSectionIds, modelSections, type ModelRound, type M
 import { sectionIds } from '../.agents/skills/live2d-maker/shared/workflow-graph.ts';
 import { visibleTaskFile } from '../.agents/skills/live2d-maker/shared/run-layout.ts';
 import { listSteps } from '../.agents/skills/live2d-maker/workflow/step-actions.ts';
-import { observeRun, readRun, type TaskRun } from '../.agents/skills/live2d-maker/workflow/state.ts';
+import { assertProductionModel, observeRun, readRun, type TaskRun } from '../.agents/skills/live2d-maker/workflow/state.ts';
 import { archivedSteps, LayoutError } from '../.agents/skills/live2d-maker/workflow/layout.ts';
 import { steps as personSteps } from '../.agents/skills/live2d-maker/raster-layering/steps.ts';
 import { steps as clothingSteps } from '../.agents/skills/live2d-maker/clothing-raster-layering/steps.ts';
@@ -94,6 +94,8 @@ export async function snapshot(directory: string, name: string, dir: string, kno
   const fileVersions: Record<string, string> = {};
   const files = await inventory(directory, fileVersions), fileSet = new Set(files);
   const archive = record.run?.archive ? record.run : undefined;
+  const modelReadOnly = !archive && fileSet.has('parameters.json')
+    ? await assertProductionModel(directory).then(() => undefined, error => String(error.message)) : undefined;
   const completedKeys = archive && new Set(archivedSteps(archive));
   const indexed = await executionIndex(directory, record.run?.executions ?? {}, fileSet, errors,
     completedKeys && Object.fromEntries([...completedKeys].map(key => [key, archive?.delivered?.[key] ?? []])))
@@ -278,7 +280,7 @@ export async function snapshot(directory: string, name: string, dir: string, kno
   const clothingRequired = clothingMode !== 'off' && (clothing?.dressed ?? (!savedClothes?.skipped
     && (fileSet.has('clothing.png') || fileSet.has(kraTaskPaths.clothingSoftEdges)
       || !!record.run?.activeSections?.some(id => id.startsWith('clothing-')))));
-  return { ...record, clothingModeLocked: clothesLocked, clothingSkipReason, clothingRequired, subjectSelection, files: servedFiles, ...(kritaInUse !== undefined ? { kritaInUse } : {}), fileVersions: servedVersions, sections: observedSections, errors, logs: log.text,
+  return { ...record, modelReadOnly, clothingModeLocked: clothesLocked, clothingSkipReason, clothingRequired, subjectSelection, files: servedFiles, ...(kritaInUse !== undefined ? { kritaInUse } : {}), fileVersions: servedVersions, sections: observedSections, errors, logs: log.text,
     canExport: stopped && !!await exportableRun(directory, record.run),
     logPath: log.path, logUpdatedAt: log.updatedAt, lastLogMessage: log.message, preparations: log.preparations,
     canStop: canStopTask(record.run?.runner, record.runnerAlive, record.lockHeld),

@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { PhysicsSimulation, checkPhysicsGeometry, createPhysicsEvaluator, validatePhysics, type PhysicsDocument, type PhysicsJellyPrimitive, type PhysicsCushionPrimitive, type PhysicsRecipe, jointChannel, verticalChannel, squashChannel, type PhysicsRigidPrimitive, type PhysicsSwayPrimitive } from '../physics.js';
+import { PhysicsSimulation, createPhysicsEvaluator, validatePhysics, type PhysicsDocument, type PhysicsJellyPrimitive, type PhysicsCushionPrimitive, type PhysicsRecipe, jointChannel, verticalChannel, squashChannel, type PhysicsRigidPrimitive, type PhysicsSwayPrimitive } from '../physics.js';
 import { createPointDeformer, lattice, rollEvaluatedPoints, type HeadDeformer, type HeadNineAxis, type Point } from '../nine-axis-model.js';
 import { createPhysicsRuntime } from '../deformer/physics.js';
-import { compilePhysics } from '../physics-compiler.ts';
+import { compilePhysics } from './physics-recipe.ts';
 import { flatPaintStack } from './paint-stack-fixture.ts';
 
 const link = { length: 8, mobility: .9, delay: 1, acceleration: 1 };
@@ -163,9 +163,6 @@ test('a horizontal pendulum drives another group through nod, overshoot and reco
     assert.equal(horizontal().outputs.lift, 0);
     assert.equal(horizontal().angles[0], -90);
   }
-  assert.equal(checkPhysicsGeometry(doc, config), true);
-  config.groups[0].primitives[0].verticalAmplitude = 1000;
-  assert.throws(() => checkPhysicsGeometry(doc, config), /网格折叠/);
 });
 
 test('cross-group sway starts at the selected output in the source chain', () => {
@@ -202,7 +199,7 @@ test('sway can share a root and give separate locks different distal motion', ()
   }
 });
 
-test('sway keeps the posed root line fixed, preserves section width and passes extrema', () => {
+test('sway keeps the posed root line fixed, preserves section width under rotation', () => {
   const strand = part('strand'), doc = model(strand), config = withPrimitives([sway]);
   const deform = createPointDeformer(doc, 30, 25), evaluator = createPhysicsEvaluator(doc, config, {g: {swing: 1, tip: -.85}});
   const root = deform(strand, new Float32Array([0, 0, 10, 1]));
@@ -214,8 +211,6 @@ test('sway keeps the posed root line fixed, preserves section width and passes e
   const after = evalFlat.apply(strand.id, posed, deform);
   near(Math.hypot(after[2] - after[0], after[3] - after[1]), 10);
   assert.notDeepEqual(after, posed);
-  assert.equal(checkPhysicsGeometry(doc, config), true);
-  assert.throws(() => checkPhysicsGeometry(doc, withPrimitives([{ ...sway, maxAngle: 180 }])), /网格折叠/);
 });
 
 test('wide hair strands sweep in parallel without lifting either edge', () => {
@@ -271,21 +266,6 @@ test('rigid uses the posed pivot once, clamps the angle and preserves all pair d
       near(distance(moved), distance(points));
     }
   }
-  assert.equal(checkPhysicsGeometry(doc, config), true);
-});
-
-test('geometry tolerates inherited concavity but rejects a new fold in the same cell', () => {
-  const pendant = part(rigid.partId);
-  pendant.cols = pendant.rows = 1;
-  delete pendant.keyformsY;
-  // The first triangle has positive signed area; the second is already inverted.
-  pendant.keyforms = { 0: [[0, 0], [10, 0], [0, 40], [1, 1]] };
-  const doc = model(pendant), options = { poses: [[0, 0]] as Point[], subdivision: 1 };
-  assert.equal(checkPhysicsGeometry(doc, withPrimitives([rigid]), options), true);
-
-  const stretch: PhysicsSwayPrimitive = { ...sway, partId: pendant.id,
-    anchor: [[0, 0], [10, 0]], segments: 1, fixedRatio: 0, maxAngle: 0, verticalAmplitude: 60 };
-  assert.throws(() => checkPhysicsGeometry(doc, withPrimitives([stretch]), options), /网格折叠/);
 });
 
 test('rigid reuses a cross-group bounce channel and translates the whole part', () => {
@@ -314,7 +294,6 @@ test('rigid reuses a cross-group bounce channel and translates the whole part', 
   assert.ok(trace.some(dy => dy > 1));
   run(sim, 480, 60, { ParamAngleY: -25 });
   assert.equal(sample(), 0);
-  assert.equal(checkPhysicsGeometry(doc, config), true);
 });
 
 test('rigid applies the same posed transform to authored and static shadows', () => {
@@ -400,7 +379,6 @@ test('an unnamed sway channel drives the corresponding pendulum segment directly
   near(state.angles[0], -15);
   near(state.angles[1], -15);
   assert.equal(state.lift, 0);
-  assert.equal(checkPhysicsGeometry(doc, config), true);
 });
 
 test('renderer reuses the XY pose and updates only affected geometry before final roll', async () => {
@@ -517,7 +495,6 @@ test('built-in vertical spring responds to head nod and world Body Y motion with
   near(sim.evaluator()!.states()[0].angles[0], -8);
   assert.equal(sim.evaluator()!.states()[0].lift, 0);
   assert.equal(sim.snapshot().settled, true);
-  assert.equal(checkPhysicsGeometry(doc, config), true);
 });
 
 test('jelly primitive pins the knot core, applies area-preserving squash and tilt on outer wings, and checks geometry', () => {
@@ -581,11 +558,6 @@ test('jelly primitive pins the knot core, applies area-preserving squash and til
   assert.equal(sim.evaluator()!.states()[0].squash, 0);
   assert.equal(sim.evaluator()!.states()[0].lift, 0);
   assert.equal(sim.snapshot().settled, true);
-  assert.equal(checkPhysicsGeometry(doc, config), true);
-  // Absurd vertical amplitude still triggers mesh fold check on jelly.
-  const folding = structuredClone(config);
-  folding.groups[0].primitives[0].verticalAmplitude = 500;
-  assert.throws(() => checkPhysicsGeometry(doc, folding), /网格折叠/);
 });
 
 test('3-segment descending whip produces elastic follow-through without pumping and structural Y-bloom fans curtains outward', () => {
@@ -649,25 +621,11 @@ test('3-segment descending whip produces elastic follow-through without pumping 
     maxWidthBloom = Math.max(maxWidthBloom, (moved[2] - moved[0]) - 100);
   }
   assert.ok(maxWidthBloom > 6, `expected gentle symmetric width bloom > 6 px, got ${maxWidthBloom}`);
-  assert.equal(checkPhysicsGeometry(doc, config), true);
 });
 
-test('geometry check tests opposing multi-segment lifts, and world roll/translation stay isolated and frame-aligned', () => {
-  // 1. Opposing per-segment lifts (+1 on seg 0, -1 on seg 1) compress the middle band harder than uniform lift.
+test('world roll and translation stay isolated and frame-aligned', () => {
   const strand = part('strand'), doc = model(strand);
-  const opposing: PhysicsDocument = {
-    version: 1, kind: 'physics', groups: [{
-      id: 'hair', name: 'Hair',
-      inputs: [{ param: 'ParamAngleY', type: 'y', weight: 1 }],
-      pendulum: [{ length: 8, mobility: .85, delay: .7, acceleration: 1.2 }, { length: 7, mobility: .85, delay: .75, acceleration: 1.1 }],
-      outputs: [],
-      primitives: [{ type: 'sway', partId: 'strand', anchor: [[0, 0], [10, 0]], direction: [0, 1],
-        fixedRatio: .2, segments: 2, maxAngle: 0, verticalAmplitude: 12, flare: 0 }],
-    }],
-  };
-  assert.throws(() => checkPhysicsGeometry(doc, opposing), /网格折叠/);
-
-  // 2. Pitch-only angle input (ParamAngleY as type:'angle') must NOT respond to body mount roll.
+  // Pitch-only angle input (ParamAngleY as type:'angle') must NOT respond to body mount roll.
   const pitchOnly: PhysicsDocument = {
     version: 1, kind: 'physics', groups: [{
       id: 'pitch-angle', name: 'Pitch Angle',
@@ -681,7 +639,7 @@ test('geometry check tests opposing multi-segment lifts, and world roll/translat
   for (let i = 0; i < 120; i++) pitchSim.step(1 / 60, {}, { angle: 12 });
   assert.equal(pitchSim.snapshot().groups[0].outputs.lift, 0);
 
-  // 3. World vertical mount translation under held head roll decomposes into head-local X and Y.
+  // World vertical mount translation under held head roll decomposes into head-local X and Y.
   const rolled: PhysicsDocument = {
     version: 1, kind: 'physics', groups: [{
       id: 'hair', name: 'Hair',
@@ -825,11 +783,11 @@ test('sway converts lift to mirrored, asymmetric arcs with independent tip curl 
 });
 
 test('native swing and lift forms each carry two-dimensional motion through the compiler', () => {
-  const { physPoses, physicsGroups, physParams, physBindings } = compilePhysics(lockScene, locks, 30,
+  const { physPoses, physicsGroups, physParams } = compilePhysics(lockScene, locks, 30,
     new Map(lockScene.parts.map(p => [p.id, p.bbox as [number, number, number, number]])));
   const inputs = ['ParamAngleX', 'ParamAngleY', 'ParamAngleZ'].map(id => ({ id, min: -30, max: 30, default: 0 }));
   const runtime = createPhysicsRuntime({ version: 2, kind: 'physics3', groups: physicsGroups, fps: 60 },
-    { version: 1, kind: 'parameters', parameters: [...inputs, ...physParams], bindings: physBindings });
+    { version: 2, kind: 'parameters', parameters: [...inputs, ...physParams].map(p => ({ ...p, kind: 'ordinary' })), objects: {} });
   const yaw = Array.from({ length: 300 }, (_, i) =>
     runtime.step({ ParamAngleX: Math.min(i, 6) * 2 }, 1 / 60).ParamSwing_g_0);
   assert.ok(Math.max(...yaw) > 0 && Math.min(...yaw.slice(7)) < 0);

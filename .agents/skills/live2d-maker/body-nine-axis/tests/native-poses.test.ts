@@ -5,11 +5,11 @@ import { prepareRigPoses } from '../../cubism-export/rig-poses.ts';
 import { bodyZposStep, bodyXposStep, bodyTiltStep, bodyTurnStep, bodyVerticalStep } from '../../shared/body-nine-axis.ts';
 import { fixtureTracking } from '../../shared/tests/tracking-fixture.ts';
 import { createRigEvaluator, evaluateVTubeMapping } from '../../shared/deformer/index.js';
-import { validateSnapshot } from '../../shared/deformer/mutate.js';
-import type { NodePoseForm, PhysicsGroupDef, StepSnapshot } from '../../shared/deformer/types.js';
+import { validateSnapshot } from '../../shared/deformer/validate.js';
+import type { LegacySnapshot, ObjectSnapshot, NodePoseForm, PhysicsGroupDef, StepSnapshot } from '../../shared/deformer/types.js';
 import type { PhysicsPrimitive } from '../../shared/physics.js';
-import { authorPhysics } from '../../shared/tests/physics-fixture.ts';
-import { drivers, finishBodyPose } from '../body-poses.ts';
+import { legacyPhysicsFixture } from '../../shared/tests/physics-fixture.ts';
+import { drivers } from '../body-poses.ts';
 import { createVTubeMapper } from '../../shared/deformer/vtube.js';
 import { createPhysicsRuntime } from '../../shared/deformer/physics.js';
 import { fps, planPreview, type Key } from '../../shared/tools/view_rig/motion.ts';
@@ -34,7 +34,7 @@ const group = (id: string, input: string): PhysicsGroupDef => ({
 
 function character(parts: string[], corner = false, xpos = true) {
   const groups = [group('fringe', 'ParamAngleX'), group('sway', drivers.y)];
-  let snapshot: StepSnapshot = {
+  let snapshot: LegacySnapshot = {
     canvas: [32, 32], deformers: { kind: 'deformer-tree', version: 3, deformers: [] },
     layers: parts.map((name, order) => ({
       uuid: name, name, order, nodeType: 'paintlayer', parentUuid: null, visible: true, effectiveVisible: true,
@@ -57,21 +57,22 @@ function character(parts: string[], corner = false, xpos = true) {
       poses[b][part] = move(-dx, -dy);
     }
     if (step === bodyVerticalStep && corner) poses.rightUp[parts[0]] = move(1, 0);
-    snapshot = validateSnapshot(finishBodyPose(draft, step));
+    snapshot = validateSnapshot(draft);
   }
   const depth = fixturePose(snapshot, bodyZposStep, 'bodyPosZ');
   const depthPoses = depth.forms.get('bodyPosZ')!.poses;
   depthPoses.near[parts[0]] = move(0, 4);
   depthPoses.far[parts[0]] = move(0, -1);
-  snapshot = validateSnapshot(finishBodyPose(depth, bodyZposStep));
+  snapshot = validateSnapshot(depth);
   const translated = fixturePose(snapshot, bodyXposStep, 'bodyPosX', corner);
   const { poses } = translated.forms.get('bodyPosX')!;
+  if (!xpos) translated.parameters.bindings = translated.parameters.bindings.filter(b => b.source !== 'bodyPosX');
   if (xpos) for (const part of parts) {
     poses.left[part] = move(-1, 0);
     poses.right[part] = move(1, 0);
   }
   if (corner && xpos) poses.rightShiftLeft[parts[0]] = move(0, 2);
-  const driven = validateSnapshot(finishBodyPose(translated, bodyXposStep));
+  const driven = validateSnapshot(translated);
   assert.deepEqual(driven.vtube, snapshot.vtube);
   assert.equal(driven.parameters.version, 1);
   return { ...driven, parameters: driven.parameters, vtube: fixtureTracking(driven.parameters, { reverseX: false, reverseZ: false, movement: xpos ? 'model' : 'off' }) };
@@ -80,7 +81,7 @@ function character(parts: string[], corner = false, xpos = true) {
 test('timed signal previews apply the Studio mapper and solver once, through a stop and an explicit return', () => {
   const s = character(['torso']);
   const turn = [{ time: 0, signals: { FaceAngleX: 0 } }, { time: .1, signals: { FaceAngleX: 10 } }];
-  const stop = planPreview(s, turn, {}, { physicsStats: { params: ['fringe'] } });
+  const stop = planPreview(s, turn, { physicsStats: { params: ['fringe'] } });
   const plain = planPreview(s, turn);
   assert.equal(plain.physics, undefined);
   assert.deepEqual(Object.keys(stop.physics!.channels), ['fringe']);
@@ -97,7 +98,7 @@ test('timed signal previews apply the Studio mapper and solver once, through a s
   }
   assert.ok(stop.frames.length > 7);
   assert.equal(stop.tailTruncated, false);
-  const focus = planPreview(s, turn, {}, { physicsStats: { params: ['fringe'], window: [.1, .35] } });
+  const focus = planPreview(s, turn, { physicsStats: { params: ['fringe'], window: [.1, .35] } });
   assert.deepEqual(focus.frames, stop.frames);
   assert.equal(focus.physics?.stop, .1);
   assert.deepEqual(focus.physics?.span, [.1, .35]);
@@ -107,14 +108,14 @@ test('timed signal previews apply the Studio mapper and solver once, through a s
   assert.ok(end.ParamBodyAngleX > 0);
   assert.ok(Math.abs(end.fringe) < .001);
   const returns = [...turn, { time: .3, signals: {} }, { time: .5, signals: { FaceAngleX: 0 } }];
-  const back = planPreview(s, returns, {}, { physicsStats: { params: ['fringe'] } });
-  const interrupted = planPreview(s, returns, {}, { physicsStats: { params: ['fringe'], window: [.1, .25] } });
+  const back = planPreview(s, returns, { physicsStats: { params: ['fringe'] } });
+  const interrupted = planPreview(s, returns, { physicsStats: { params: ['fringe'], window: [.1, .25] } });
   assert.deepEqual(interrupted.frames, back.frames);
   assert.equal(interrupted.physics?.stop, .1);
   assert.equal(interrupted.physics?.channels.fringe.decay10, null);
   assert.equal(back.physics?.stop, .5);
   const rested = planPreview(s, [...turn, { time: 6, signals: {} }, { time: 7, signals: { FaceAngleX: 0 } }],
-    {}, { physicsStats: { params: ['fringe'], window: [.1, .25] } });
+    { physicsStats: { params: ['fringe'], window: [.1, .25] } });
   assert.equal(rested.physics?.stop, .1);
   assert.ok(typeof rested.physics?.channels.fringe.decay10 === 'number');
   assert.ok(back.frames[18].params.ParamBodyAngleX > back.frames[6].params.ParamBodyAngleX);
@@ -134,7 +135,7 @@ test('extrapolated signals reach the same parameter limits as Studio before phys
   assert.equal(turn.frames.at(-1)!.params.ParamAngleX, limit);
 });
 
-test('direct inputs work before tracking and preview uses saved mappings within the editing scope', () => {
+test('direct inputs work before tracking and one signal can drive head and body together', () => {
   const s = character(['torso']);
   const pending = { ...s, vtube: undefined };
   const keys: Key[] = [{ time: 0, signals: {} }, { time: .1, signals: { FaceAngleX: 10 } }];
@@ -143,13 +144,11 @@ test('direct inputs work before tracking and preview uses saved mappings within 
   assert.ok(draft.frames.at(-1)!.params.ParamBodyAngleX < 0);
   assert.equal(pending.vtube, undefined);
   assert.throws(() => planPreview(pending, keys), /FaceAngleX/);
-  const lockedIds = ['ParamAngleX'];
-  const one = planPreview(s, keys, { lockedIds }).frames.at(-1)!.params;
-  assert.equal(one.ParamAngleX, 0);
+  const one = planPreview(s, keys).frames.at(-1)!.params;
+  assert.ok(one.ParamAngleX > 0);
   assert.ok(one.ParamBodyAngleX > 0);
   const poses: Key[] = [{ params: { ParamAngleX: 2 } }, { params: {} }];
   assert.deepEqual(planPreview(pending, poses).frames.map(f => f.params), poses.map(p => p.params));
-  assert.throws(() => planPreview(pending, poses, { lockedIds }), /ParamAngleX/);
   assert.throws(() => planPreview(pending, [{ params: { fringe: 1 } }]), /fringe/);
   assert.throws(() => planPreview(s, [keys[0], { time: .2, params: {} }]), /params or signals/);
   assert.throws(() => planPreview(s, [keys[0], { time: .1, signals: {} }]), /mapped tracking signal/);
@@ -201,7 +200,7 @@ test('a held lateral position interpolates grounded stances, including between t
   assert.deepEqual(draft.parameters.bindings.filter(b => b.source === 'bodyPosX').map(b => b.id), ['bodyPosX', 'bodyXPosX']);
   poses.left = { leftFoot: move(-4, 0), torso: move(-2, 0) };
   poses.right = { rightFoot: move(4, 0), torso: move(2, 0) };
-  const ev = createRigEvaluator(validateSnapshot(finishBodyPose(draft, bodyXposStep)));
+  const ev = createRigEvaluator(validateSnapshot(draft));
   for (const shift of [-10, -5, -2.5, 0, 2.5, 5, 10]) {
     const { drawables } = ev.evaluate({ ParamBodyPosX: shift }, { applyPhysics: false });
     const point = (id: string) => Array.from(drawables.find(d => d.id === id)!.positions.slice(0, 2));
@@ -231,9 +230,6 @@ test('skipping a shift leaves no binding, shading, driver or tracking target', (
     assert.ok(fixtureTracking(s.parameters, { ...options, movement }).ParameterSettings.length > 0);
   }
   assert.throws(() => fixtureTracking(s.parameters, { ...options, movement: 'model' }), /ParamBodyPosX/);
-  const draft = fixturePose(s, bodyXposStep, 'bodyPosX');
-  draft.forms.get('bodyPosX')!.poses.right.seat = move(1, 0);
-  assert.equal(finishBodyPose(draft, bodyXposStep), draft);
 });
 
 test('non-centred angle and shift ranges retain the original rest key through tracking', () => {
@@ -308,7 +304,7 @@ for (const primitive of [
   // Whole-leg art, fractional 12-column control spacing and a clipped sock gradient.
   base.layers.push({ ...base.layers[0], uuid: 'leg', name: 'leg', order: 1, bbox: [1340, 1878, 1746, 3965] },
     { ...base.layers[0], uuid: 'shade', name: 'shade', order: 2, bbox: [1340, 3104, 1746, 3965] });
-  const s = validateSnapshot(authorPhysics({ base, taskRoot: '', stepDir: '', drivers, angleRange: 10, source: 'physics' },
+  const s = validateSnapshot(legacyPhysicsFixture({ base, taskRoot: '', stepDir: '', drivers, angleRange: 10, source: 'physics' },
     [{ id: 'ThighSoft', inputs: [{ param: 'ParamBodyPosX', type: 'y', scale: 2.2, weight: 1 },
       { param: 'ParamBodyAngleX', type: 'x', scale: .145, weight: 1 }],
       pendulum: [{ length: 6, mobility: .78, delay: .94, acceleration: 1.6 }],
@@ -354,7 +350,7 @@ test('two cushions add on one layer in rest space, compile native forms and expo
     radius: [8, 8] as [number, number], amplitude: [2, 3] as [number, number], squash: .1,
   });
   const source = 'forms/physics.json';
-  const build = (xs: number[]) => validateSnapshot(authorPhysics({ base, taskRoot: '', stepDir: '', drivers, angleRange: 10, source },
+  const build = (xs: number[]) => validateSnapshot(legacyPhysicsFixture({ base, taskRoot: '', stepDir: '', drivers, angleRange: 10, source },
     [{ id: 'Pads', inputs: [{ param: 'ParamBodyPosX', type: 'y', weight: 1 }, { param: 'ParamBodyAngleX', type: 'x', weight: 1 }],
       pendulum: [{ length: 6, mobility: .8, delay: .9, acceleration: 1.6 }],
       primitives: xs.flatMap(x => [pad(x), pad(x, 'trim')]) }],
@@ -417,7 +413,7 @@ test('timed previews pass through unequal same-direction keys, ease at reversals
 test('physics stats require named outputs, and their window keeps the entire recording', () => {
   const s = character(['torso']);
   const keys: Key[] = [{ time: 0, params: {} }, { time: 3, params: { ParamAngleX: 9 } }];
-  const view = (window: [number, number]) => planPreview(s, keys, {}, { physicsStats: { params: ['fringe'], window } });
+  const view = (window: [number, number]) => planPreview(s, keys, { physicsStats: { params: ['fringe'], window } });
   const entire = planPreview(s, keys).frames;
   assert.ok(entire.length > 3 * fps);
   assert.deepEqual(view([1, 2.5]).frames, entire);
@@ -427,11 +423,11 @@ test('physics stats require named outputs, and their window keeps the entire rec
   for (const range of [[-1, 1], [1, 1], [1, 0], [0, NaN], [0, Infinity]] as [number, number][]) {
     assert.throws(() => view(range), /window/);
   }
-  assert.throws(() => planPreview(s, [{ params: {} }], {}, { physicsStats: { params: ['fringe'] } }), /timed/);
+  assert.throws(() => planPreview(s, [{ params: {} }], { physicsStats: { params: ['fringe'] } }), /timed/);
   for (const params of [[], ['ParamAngleX'], ['fringe', 'missing']]) {
-    assert.throws(() => planPreview(s, keys, {}, { physicsStats: { params } }), /physics output/);
+    assert.throws(() => planPreview(s, keys, { physicsStats: { params } }), /physics output/);
   }
-  const selected = planPreview(s, keys, {}, { physicsStats: { params: ['fringe', 'sway'] } });
+  const selected = planPreview(s, keys, { physicsStats: { params: ['fringe', 'sway'] } });
   assert.deepEqual(Object.keys(selected.physics!.channels), ['fringe', 'sway']);
   assert.deepEqual(selected.frames, entire);
 });
@@ -455,7 +451,7 @@ test('skipping body Y, Z, depth or shift keeps built-in parameters unbound and s
   const { seedBodyPose } = await import('../body-poses.ts');
   const { POSE_AXES } = await import('../../shared/deformer/parameter-catalog.js');
 
-  let snapshot: StepSnapshot = {
+  let snapshot: ObjectSnapshot = {
     canvas: [32, 32],
     deformers: { kind: 'deformer-tree', version: 3, deformers: [] },
     physics: { version: 2, kind: 'physics3', groups: [], fps: 60 },
@@ -465,32 +461,31 @@ test('skipping body Y, Z, depth or shift keeps built-in parameters unbound and s
     }],
     forms: new Map(),
     parameters: {
-      version: 1,
+      version: 2,
       kind: 'parameters',
-      bindings: [],
-      parameters: ['ParamAngleX', 'ParamAngleY', 'ParamAngleZ'].map(id => ({ id, min: -30, max: 30, default: 0 })),
+      objects: {},
+      parameters: ['ParamAngleX', 'ParamAngleY', 'ParamAngleZ'].map(id => ({ id, kind: 'ordinary', min: -30, max: 30, default: 0 })),
     },
   };
 
-  // Author Body X normally, then skip Body Y (including an empty binding), Body Z, PosZ, and PosX.
-  const turnDraft = fixturePose(seedBodyPose(snapshot, bodyTurnStep), bodyTurnStep, 'bodyX');
-  turnDraft.forms.get('bodyX')!.poses.left.torso = move(-3, 0);
-  turnDraft.forms.get('bodyX')!.poses.right.torso = move(3, 0);
-  snapshot = validateSnapshot(finishBodyPose(turnDraft, bodyTurnStep));
-
-  const emptyY = fixturePose(seedBodyPose(snapshot, bodyVerticalStep), bodyVerticalStep, 'bodyY');
-  snapshot = validateSnapshot(finishBodyPose(emptyY, bodyVerticalStep));
-  snapshot = validateSnapshot(finishBodyPose(seedBodyPose(snapshot, bodyTiltStep), bodyTiltStep));
-  snapshot = validateSnapshot(finishBodyPose(seedBodyPose(snapshot, bodyZposStep), bodyZposStep));
-  snapshot = validateSnapshot(finishBodyPose(seedBodyPose(snapshot, bodyXposStep), bodyXposStep));
+  snapshot = seedBodyPose(snapshot, bodyTurnStep);
+  snapshot.parameters.objects.torso = { grid: {
+    source: 'bodyX', axes: [{ parameterId: drivers.x, keys: [-10, 0, 10] }],
+    keyforms: { '0': 'left', '1': 'rest', '2': 'right' },
+  } };
+  snapshot.forms.set('bodyX', { version: 1, kind: 'form-group', id: 'bodyX',
+    poses: { left: { torso: move(-3, 0) }, right: { torso: move(3, 0) } } });
+  for (const step of [bodyVerticalStep, bodyTiltStep, bodyZposStep, bodyXposStep] as const) {
+    snapshot = validateSnapshot(seedBodyPose(snapshot, step));
+  }
 
   // Built-in standard parameters stay in parameters.json, with only authored axes bound.
   assert.deepEqual(
     snapshot.parameters.parameters.map(p => p.id),
     ['ParamAngleX', 'ParamAngleY', 'ParamAngleZ', 'ParamBodyAngleX', 'ParamBodyAngleY', 'ParamBodyAngleZ', 'ParamBodyPosZ', 'ParamBodyPosX'],
   );
-  assert.equal(snapshot.parameters.version, 1);
-  assert.deepEqual(snapshot.parameters.bindings.map(b => b.id), ['bodyX']);
+  assert.equal(snapshot.parameters.version, 2);
+  assert.deepEqual(Object.values(snapshot.parameters.objects).map(o => o.grid?.source), ['bodyX']);
 
   // VTube verification requires head standard axes and bound body axes only, not skipped Body Y/Z/PosX.
   const taskRoot = await mkdtemp(join(tmpdir(), 'body-optional-vtube-'));
@@ -498,7 +493,7 @@ test('skipping body Y, Z, depth or shift keeps built-in parameters unbound and s
   const xml = `<?xml version="1.0" encoding="UTF-8"?><DOC><IMAGE width="32" height="32"><layers><layer name="torso" nodetype="paintlayer" uuid="torso" visible="1" opacity="255" x="0" y="0"/></layers></IMAGE></DOC>`;
   await writeFile(join(taskRoot, 'character.kra'), Buffer.from(zipSync({ 'maindoc.xml': strToU8(xml) })));
   await writeFile(join(taskRoot, 'shadows.json'), '{"version":3,"shadows":[]}\n');
-  const withVtube: StepSnapshot = {
+  const withVtube: ObjectSnapshot = {
     ...snapshot,
     vtube: {
       ParameterSettings: [
@@ -522,7 +517,7 @@ test('skipping body Y, Z, depth or shift keeps built-in parameters unbound and s
   });
   await verify(true);
 
-  const missingBodyX: StepSnapshot = {
+  const missingBodyX: ObjectSnapshot = {
     ...withVtube,
     vtube: { ParameterSettings: withVtube.vtube!.ParameterSettings.filter(row => row.OutputLive2D !== POSE_AXES.body.X.id) },
   };
@@ -555,10 +550,10 @@ test('skipping a body pose in round 1 skips self_check while keeping the built-i
     forms: new Map(),
     physics: { version: 2, kind: 'physics3', groups: [], fps: 60 },
     parameters: {
-      version: 1,
+      version: 2,
       kind: 'parameters',
-      bindings: [],
-      parameters: ['ParamAngleX', 'ParamAngleY', 'ParamAngleZ', 'ParamBodyAngleX'].map(id => ({ id, min: -30, max: 30, default: 0 })),
+      objects: {},
+      parameters: ['ParamAngleX', 'ParamAngleY', 'ParamAngleZ', 'ParamBodyAngleX'].map(id => ({ id, kind: 'ordinary', min: -30, max: 30, default: 0 })),
     },
   });
   await writeFile(join(taskRoot, 'character.kra'), Buffer.from(zipSync({ 'maindoc.xml': strToU8(xml) })));
@@ -582,6 +577,6 @@ test('skipping a body pose in round 1 skips self_check while keeping the built-i
   assert.equal(calls, 1, 'unpopulated body pose should skip the self_check round');
   const { snapshot } = await readRig({ taskRoot, stepDir: taskRoot, exporter });
   assert.ok(snapshot.parameters.parameters.some(p => p.id === 'ParamBodyAngleY'));
-  assert.equal(snapshot.parameters.version, 1);
-  assert.ok(!snapshot.parameters.bindings.some(b => b.axes.some(a => a.parameterId === 'ParamBodyAngleY')));
+  assert.equal(snapshot.parameters.version, 2);
+  assert.ok(!Object.values(snapshot.parameters.objects).some(o => o.grid?.axes.some(a => a.parameterId === 'ParamBodyAngleY')));
 });

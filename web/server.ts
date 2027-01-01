@@ -15,7 +15,7 @@ import { deformerBrowserModules, threeBrowserModules } from '../.agents/skills/l
 import { modelSectionViews, sectionVideo } from '../.agents/skills/live2d-maker/shared/model-sections.ts';
 import { sectionIds } from '../.agents/skills/live2d-maker/shared/workflow-graph.ts';
 import { visibleTaskFile } from '../.agents/skills/live2d-maker/shared/run-layout.ts';
-import { acquireTaskLock, configureRun, directoryFor, readRun, saveRun, selectedSections, sectionId, registeredSectionId, observeRun, taskExecutionRoute, taskKrita, taskPreparationRoute, type TaskOptions } from '../.agents/skills/live2d-maker/workflow/state.ts';
+import { acquireProductionLock, assertProductionModel, configureRun, directoryFor, readRun, saveRun, selectedSections, sectionId, registeredSectionId, observeRun, taskExecutionRoute, taskKrita, taskPreparationRoute, type TaskOptions } from '../.agents/skills/live2d-maker/workflow/state.ts';
 import { applyStepAction, applyTaskAction, validStepId } from '../.agents/skills/live2d-maker/workflow/step-actions.ts';
 import { configAPI, configRaw, mediaTypes, streamMediaFile } from './config.ts';
 import { createEnvironmentConfig, EnvironmentConflict } from './environment-config.ts';
@@ -343,7 +343,7 @@ export async function createWorkbench({ settingsPath = join(root, '.web/settings
               await writeFile(join(directory, 'input/original.png'), await encodePng(input), { flag: 'wx', mode: 0o600 });
               delete opts.image;
             }
-            const release = await acquireTaskLock(directory);
+            const release = await acquireProductionLock(directory);
             try {
               await saveRun(directory, await configureRun(opts, directory));
               await saveProjectDisplayName(directory, displayName);
@@ -355,6 +355,10 @@ export async function createWorkbench({ settingsPath = join(root, '.web/settings
           return;
         }
         await task(opts.name, requestDir);
+        if (['/api/start', '/api/task-options', '/api/task-action', '/api/step-action'].includes(path)) {
+          try { await assertProductionModel(directory); }
+          catch (error) { json({ error: (error as Error).message }, 409); return; }
+        }
         if (path === '/api/step-action') {
           const section = registeredSectionId(value.section), step = value.step;
           if (!validStepId(section, step)) throw new Error(`${section} 没有步骤 ${step}`);
@@ -387,7 +391,7 @@ export async function createWorkbench({ settingsPath = join(root, '.web/settings
           if (value.image !== undefined || value.upload !== undefined) throw new Error('执行参数不更换任务原图');
           const displayName = value.displayName === undefined ? undefined : validateDisplayName(value.displayName);
           if (value.krita === undefined) delete opts.krita;
-          const release = await acquireTaskLock(directory);
+          const release = await acquireProductionLock(directory);
           try {
             const configured = await configureRun(opts, directory);
             if (configured.status === 'completed' && selectedSections(configured.from, configured.to, configured.normalDepth, configured.clothingMode).some(id => configured.sections[id]?.status !== 'completed')) {
@@ -672,7 +676,6 @@ export async function createWorkbench({ settingsPath = join(root, '.web/settings
       staticFiles['/unit-progress.js'] = 'unit-progress.js';
       staticFiles['/cubism-export-dialog.js'] = 'cubism-export-dialog.js';
       staticFiles['/video-preview.js'] = 'video-preview.js';
-      staticFiles['/parameter-catalog.js'] = '../.agents/skills/live2d-maker/shared/deformer/parameter-catalog.js';
       staticFiles['/step-paths.js'] = '../.agents/skills/live2d-maker/shared/step-paths.js';
       for (const name of deformerBrowserModules) {
         staticFiles['/studio/deformer/' + name] = '../.agents/skills/live2d-maker/shared/deformer/' + name;

@@ -10,7 +10,7 @@ import { parseRigCatalog } from '../../shared/deformer/kra-catalog.ts';
 import { saveStepSnapshot } from '../../shared/deformer/snapshot.js';
 import { managedTask } from '../../shared/tests/managed-task.ts';
 import type { Diagnostic } from '../sources.ts';
-import type { LegacySnapshot, NodePoseForm, StepSnapshot } from '../../shared/deformer/types.js';
+import type { ObjectSnapshot, NodePoseForm, StepSnapshot } from '../../shared/deformer/types.js';
 import { prepareRigPoses, type BakeTarget } from '../rig-poses.ts';
 import { readCubismSources } from '../sources.ts';
 import { lowerModelForMoc3V5, standardParameterGroups } from '../export-cubism.ts';
@@ -153,10 +153,10 @@ test('incomplete facial-rig snapshots never replace the upstream model in formal
   await mkdir(join(root, sourceStep), { recursive: true });
   const png = await sharp({ create: { width: 64, height: 64, channels: 4, background: '#f8c3aa' } }).png().toBuffer();
   await writeFile(join(root, 'character.kra'), zipSync({ 'maindoc.xml': strToU8(xml), 'mergedimage.png': png }));
-  const base: LegacySnapshot = {
+  const base: ObjectSnapshot = {
     ...parseRigCatalog(xml),
     deformers: { version: 3, kind: 'deformer-tree', deformers: [], parents: {} },
-    parameters: { version: 1, kind: 'parameters', parameters: [{ id: 'ParamAngleX', min: -30, max: 30, default: 0 }], bindings: [] },
+    parameters: { version: 2, kind: 'parameters', parameters: [{ kind: 'ordinary', id: 'ParamAngleX', min: -30, max: 30, default: 0 }], objects: {} },
     forms: new Map(),
   };
   await saveStepSnapshot(root, '.', base);
@@ -168,7 +168,7 @@ test('incomplete facial-rig snapshots never replace the upstream model in formal
   await saveStepSnapshot(root, '.', {
     ...base,
     parameters: { ...base.parameters, parameters: [...base.parameters.parameters,
-      { id: 'ParamEyeLOpen', min: 0, max: 1, default: 1 }] },
+      { kind: 'ordinary', id: 'ParamEyeLOpen', min: 0, max: 1, default: 1 }] },
   });
   const mid = await manager.run(() => readCubismSources(root, manager.state));
   assert.equal(mid.rig!.parameters.parameters.some(spec => spec.id === 'ParamEyeLOpen'), false);
@@ -190,16 +190,16 @@ test('modern completed step09_expressions exports cleanly from the accepted task
   const kraBytes = zipSync({ 'maindoc.xml': strToU8(xml), 'mergedimage.png': png });
   const upstreamDoc = 'character.kra';
   await writeFile(join(root, upstreamDoc), kraBytes);
-  const base: StepSnapshot = {
+  const base: ObjectSnapshot = {
     ...parseRigCatalog(xml),
     deformers: { version: 3, kind: 'deformer-tree', deformers: [], parents: {} },
     parameters: {
-      version: 1, kind: 'parameters',
+      version: 2, kind: 'parameters',
       parameters: [
-        { id: 'ParamAngleX', min: -30, max: 30, default: 0 },
-        { id: 'ParamMouthForm', min: -1, max: 1, default: 0 },
+        { kind: 'ordinary', id: 'ParamAngleX', min: -30, max: 30, default: 0 },
+        { kind: 'ordinary', id: 'ParamMouthForm', min: -1, max: 1, default: 0 },
       ],
-      bindings: [],
+      objects: {},
     },
     forms: new Map(),
   };

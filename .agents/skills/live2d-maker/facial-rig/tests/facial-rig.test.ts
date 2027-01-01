@@ -3,12 +3,13 @@ import { copyFile, mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { resolveGroup, validateSnapshot } from '../../shared/deformer/mutate.js';
+import { resolveGroup } from '../../shared/deformer/mutate.js';
+import { validateSnapshot } from '../../shared/deformer/validate.js';
 import { parseKraCatalog } from '../../shared/deformer/materials.ts';
 import { saveStepSnapshot } from '../../shared/deformer/snapshot.js';
 import { contourKra } from '../../shared/tests/contour-fixture.ts';
 import { initialAngleSnapshot } from '../../nine-axis/tests/head-fixture.ts';
-import type { DeformerTreeDocument, KraLayerSnapshot, NodePoseForm, StepSnapshot, Vec2 } from '../../shared/deformer/types.js';
+import type { DeformerTreeDocument, KraLayerSnapshot, NodePoseForm, ObjectSnapshot, Vec2 } from '../../shared/deformer/types.js';
 import {
 seedFacialBrows, seedFacialEyes, seedFacialMouth,
 } from '../../shared/facial-rig.ts';
@@ -16,7 +17,7 @@ import { facialCandidates } from '../preparation.ts';
 import { readFacialModel } from '../preparation.ts';
 
 /** 构造一个只包含原生图层的空快照。 */
-function baseSnapshot(): StepSnapshot {
+function baseSnapshot(): ObjectSnapshot {
   const layer = (uuid: string, name: string, bbox: [number, number, number, number]): KraLayerSnapshot => ({
     uuid, name, nodeType: 'paintlayer', parentUuid: null, order: 0, visible: true, effectiveVisible: true,
     opacity: 1, effectiveOpacity: 1, blendMode: 'normal', alphaInherit: false, alphaInheritedFrom: [], bbox,
@@ -31,7 +32,7 @@ function baseSnapshot(): StepSnapshot {
       layer('brow-right', 'brow_right', [70, 0, 120, 9]),
     ],
     deformers: { version: 3, kind: 'deformer-tree', deformers: [], parents: {}, layerOverrides: {} },
-    parameters: { version: 1, kind: 'parameters', parameters: [], bindings: [] },
+    parameters: { version: 2, kind: 'parameters', parameters: [], objects: {} },
     forms: new Map(),
   });
 }
@@ -51,10 +52,10 @@ function mesh(bbox: [number, number, number, number], corner: Partial<Record<'tl
   return { cols: 1, rows: 1, points: points.flat() };
 }
 
-test('嘴部只初始化参数与姿势组，保留作者选择的范围和原画默认值', () => {
+test('嘴部只初始化参数，保留作者选择的范围和原画默认值', () => {
   const mouth = seedFacialMouth(baseSnapshot());
-  assert.equal(mouth.parameters.version, 1);
-  assert.deepEqual(mouth.parameters.bindings, []);
+  assert.equal(mouth.parameters.version, 2);
+  assert.deepEqual(mouth.parameters.objects, {});
   assert.deepEqual(mouth.parameters.parameters.map(spec => spec.id), ['ParamMouthOpenY', 'ParamMouthForm']);
   Object.assign(mouth.parameters.parameters[0], { max: 2, default: 1.25 });
   assert.deepEqual(seedFacialMouth(mouth), mouth);
@@ -65,8 +66,8 @@ test('眉毛六轴与眼部六参种子函数幂等且互不干扰', () => {
   const withBrows = seedFacialBrows(withMouth);
   assert.deepEqual(seedFacialBrows(withBrows), withBrows);
   assert.equal(withBrows.parameters.parameters.filter(spec => spec.id.startsWith('ParamBrow')).length, 6);
-  assert.equal(withBrows.parameters.version, 1);
-  assert.deepEqual(withBrows.parameters.bindings, []);
+  assert.equal(withBrows.parameters.version, 2);
+  assert.deepEqual(withBrows.parameters.objects, {});
 
   const withEyes = seedFacialEyes(withBrows);
   assert.deepEqual(seedFacialEyes(withEyes), withEyes);

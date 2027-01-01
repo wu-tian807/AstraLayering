@@ -53,33 +53,33 @@ test('only present standard IDs have fixed groups, ranges come from the snapshot
   assert.deepEqual(schema.properties.group.enum, Object.keys(PARAMETER_GROUPS).filter(k => k !== 'vtube'));
 });
 
-test('physics outputs and locks are dynamic, and legacy pose-drive graphs resolve drivers from physics groups', () => {
-  const parameters = params('ParamAngleX', 'ParamHeadInputX', 'ParamBodyAngleX', 'custom', 'locked');
-  const vtube = { ParameterSettings: ['ParamAngleX', 'locked', 'missing', 'ParamHeadInputX', 'ParamBodyAngleX'].map(setting) };
+test('physics outputs and drivers follow the current physics groups', () => {
+  const parameters = params('ParamAngleX', 'ParamHeadInputX', 'ParamBodyAngleX', 'custom', 'ParamAngleY');
+  const vtube = { ParameterSettings: ['ParamAngleX', 'missing', 'ParamHeadInputX', 'ParamBodyAngleX', 'ParamAngleY'].map(setting) };
   const physics: PhysicsDocument = { version: 2, kind: 'physics3', groups: [
     chain('ParamHeadInputX', 'ParamAngleX'), chain('ParamAngleX', 'custom'),
   ] };
-  const catalog = buildParameterCatalog({ parameters, physics, vtube }, ['locked']);
-  assert.deepEqual(catalog.inputs.map(p => p.spec.id), ['ParamBodyAngleX', 'ParamHeadInputX']);
+  const catalog = buildParameterCatalog({ parameters, physics, vtube });
+  assert.deepEqual(catalog.inputs.map(p => p.spec.id), ['ParamAngleY', 'ParamBodyAngleX', 'ParamHeadInputX']);
   assert.deepEqual(catalog.inputs.filter(p => p.physicsInput).map(p => p.spec.id), ['ParamHeadInputX']);
   assert.deepEqual([...catalog.outputs], ['ParamAngleX', 'custom']);
   assert.deepEqual(catalog.views.outputs.groups.map(g => [g.key, g.items.map(e => e.spec.id)]),
     [['head', ['ParamAngleX']], ['other', ['custom']]]);
-  assert.equal(catalog.views.inputs.count, 2);
+  assert.equal(catalog.views.inputs.count, 3);
   assert.equal(catalog.views.outputs.count, 2);
   assert.equal(catalog.views.all.count, 5);
   assert.equal(catalog.byId.get('ParamAngleX')?.group, 'head');
   assert.equal(catalog.byId.get('ParamAngleX')?.driver, 'ParamHeadInputX');
   assert.equal(catalog.byId.get('ParamAngleX')?.physicsInput, undefined);
   assert.equal(catalog.byId.get('ParamAngleX')?.mappings.length, 0);
-  assert.deepEqual(catalog.signals.get('FaceAngleX'), vtube.ParameterSettings.slice(3));
-  assert.deepEqual(catalog.inactive.map(p => p.reason), ['物理输出', '本轮锁定', '目标不存在']);
-  const unlocked = buildParameterCatalog({ parameters, vtube });
-  assert.equal(unlocked.inputs.length, 5);
-  assert.equal(unlocked.views.outputs.count, 0);
-  assert.equal(unlocked.byId.get('ParamAngleX')?.driver, undefined);
-  assert.ok(unlocked.views.inputs.groups.some(g => g.items.some(e => e.spec.id === 'custom')));
-  assert.equal(unlocked.signals.get('FaceAngleX')?.length, 4);
+  assert.deepEqual(catalog.signals.get('FaceAngleX'), vtube.ParameterSettings.slice(2));
+  assert.deepEqual(catalog.inactive.map(p => p.reason), ['物理输出', '目标不存在']);
+  const withoutPhysics = buildParameterCatalog({ parameters, vtube });
+  assert.equal(withoutPhysics.inputs.length, 5);
+  assert.equal(withoutPhysics.views.outputs.count, 0);
+  assert.equal(withoutPhysics.byId.get('ParamAngleX')?.driver, undefined);
+  assert.ok(withoutPhysics.views.inputs.groups.some(g => g.items.some(e => e.spec.id === 'custom')));
+  assert.equal(withoutPhysics.signals.get('FaceAngleX')?.length, 4);
 });
 
 test('every rig preview step grants the read-only parameter query alongside it', () => {

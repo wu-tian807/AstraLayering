@@ -14,6 +14,8 @@ interface DeformerDef {
 export interface WarpDeformerDef extends DeformerDef {
   kind: 'warp';
   bbox: Bbox;
+  /** Cell counts [columns, rows] shared by all local keys and deltas. */
+  divisions: Vec2;
   quad?: boolean;
 }
 export interface RotationDeformerDef extends DeformerDef {
@@ -43,11 +45,12 @@ export interface GlueDef {
   intensity: number;
   pairs: GluePairDef[];
 }
-export interface DeformerTreeDocument {
+export type LegacyWarpDeformerDef = Omit<WarpDeformerDef, 'divisions'> & { divisions?: never };
+export interface DeformerTreeDocument<P extends ParameterDocument = ObjectParameters> {
   version: 3;
   kind: 'deformer-tree';
   axis?: number;
-  deformers: (WarpDeformerDef | RotationDeformerDef)[];
+  deformers: (RotationDeformerDef | (P extends LegacyParameters ? LegacyWarpDeformerDef : WarpDeformerDef))[];
   parents?: Record<string, string>;
   layerOverrides?: Record<string, LayerOverrideDef>;
   glues?: GlueDef[];
@@ -62,6 +65,7 @@ export interface RotationPoseForm {
   reflectY?: boolean;
 }
 export interface NodePoseForm {
+  /** Only ArtMesh samples and legacy forms carry per-pose dimensions. */
   cols?: number;
   rows?: number;
   points?: Vec2[] | number[];
@@ -268,7 +272,7 @@ export interface EvaluatedRigFrame {
 export interface StepSnapshot<P extends ParameterDocument = ParameterDocument> {
   canvas: Vec2;
   layers: KraLayerSnapshot[];
-  deformers: DeformerTreeDocument;
+  deformers: DeformerTreeDocument<P>;
   forms: Map<string, FormGroupDocument>;
   parameters: P;
   physics?: PhysicsDocument;

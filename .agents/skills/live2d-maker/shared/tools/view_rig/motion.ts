@@ -9,7 +9,6 @@ import { outputMeter, summarizePhysics } from './observations.ts';
 
 type Values = Record<string, number>;
 export type Key = { label?: string; time?: number; params?: Values; signals?: Values; expressions?: string[] };
-export type PreviewScope = { lockedIds?: readonly string[] };
 export type PreviewOptions = {
   physics?: boolean;
   physicsStats?: { params: string[]; window?: Vec2 };
@@ -38,7 +37,7 @@ function trajectory(ticks: number[], values: number[]) {
   };
 }
 
-export function planPreview(snapshot: StepSnapshot, keys: Key[], scope: PreviewScope = {}, options: PreviewOptions = {}) {
+export function planPreview(snapshot: StepSnapshot, keys: Key[], options: PreviewOptions = {}) {
   const { physicsStats } = options;
   const pausePhysics = options.physics === false;
   if (!Array.isArray(keys) || !keys.length || keys.length > 16 || !keys[0]) throw Error('Expected 1–16 frames');
@@ -55,14 +54,11 @@ export function planPreview(snapshot: StepSnapshot, keys: Key[], scope: PreviewS
   if (pausePhysics && (timed || tracking)) {
     throw Error('physics: false requires static params');
   }
-  const catalog = buildParameterCatalog(snapshot, scope.lockedIds);
+  const catalog = buildParameterCatalog(snapshot);
   const specs = new Map((physicsStats?.params ?? []).map(id => {
     if (!catalog.outputs.has(id)) throw Error('Expected a physics output ID: ' + id + ' (inspect_paramaters)');
     return [id, catalog.byId.get(id)!.spec] as const;
   }));
-  const directPhysics = new Set(pausePhysics
-    ? (snapshot.physics?.groups ?? []).flatMap(g => g.outputs.map(o => o.param))
-    : []);
   const expressionRefs = snapshot.expressions?.expressions ?? [];
   const expressionIds = new Set(expressionRefs.map(ref => ref.id));
   const defaultActiveExpressions = expressionRefs.filter(ref => ref.defaultActive).map(ref => ref.id);
@@ -80,9 +76,9 @@ export function planPreview(snapshot: StepSnapshot, keys: Key[], scope: PreviewS
     }
     for (const [id, v] of Object.entries(row)) {
       const entry = catalog.byId.get(id);
-      const editable = entry && (!entry.reason || (directPhysics.has(id) && !scope.lockedIds?.includes(id)));
       const valid = tracking ? catalog.signals.has(id)
-        : editable && (entry.spec.repeat || (v >= entry.spec.min && v <= entry.spec.max));
+        : entry && (pausePhysics || !catalog.outputs.has(id))
+          && (entry.spec.repeat || (v >= entry.spec.min && v <= entry.spec.max));
       if (!valid || !Number.isFinite(v)) throw Error('Invalid input: ' + id + ' (inspect_paramaters)');
     }
     return row;

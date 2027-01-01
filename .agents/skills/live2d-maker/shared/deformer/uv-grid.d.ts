@@ -18,9 +18,8 @@ export function buildRestLattice(bbox: Bounds, cols: number, rows: number): Floa
 export function warpExtrapBasis(points: Grid, cols: number, rows: number): WarpBasis;
 export function warpPointUV(points: Grid, cols: number, rows: number, u: number, v: number, quad?: boolean): Vec2;
 export { warpPointUV as sampleGridUV };
-export function warpDivisions(forms: Iterable<Pick<NodePoseForm, 'points' | 'cols' | 'rows'>>): { cols: number; rows: number } | undefined;
-export function worldWarpGrid(bbox: Bounds, quad: boolean, density: { cols: number; rows: number },
-  terms: readonly [NodePoseForm, number][], project: (x: number, y: number) => Vec2): { cols: number; rows: number; points: Float64Array };
+export function worldWarpGrid(warp: { bbox: Bounds; divisions: Vec2 },
+  terms: readonly [NodePoseForm, number][], project?: (x: number, y: number) => Vec2): { cols: number; rows: number; points: Float64Array };
 export function warpPoints(points: Grid, cols: number, rows: number, uvs: ArrayLike<number>, quad?: boolean): Float32Array;
 export function accumulateBlendedWarp(
   sumP: ArrayLike<number>,
@@ -78,7 +77,7 @@ export function resampleGrid(points: Grid, fromCols: number, fromRows: number, t
 /** Returns rest-canvas coordinates. Throws when the selected domain has no nonsingular root or the choice is ambiguous. */
 export function inverseWarpPoint(restBbox: Bounds, posedPoints: Grid, cols: number, rows: number, worldX: number, worldY: number, options?: InverseWarpOptions): Vec2;
 export function gridMinJacobian(restPoints: Grid, posedPoints: Grid, cols: number, rows: number, quad?: boolean): number;
-export function gridJacobianMinimum(restPoints: Grid, posedPoints: Grid, cols: number, rows: number, quad?: boolean): {
+export function gridJacobianMinimum(restPoints: Grid | null, posedPoints: Grid, cols: number, rows: number, quad?: boolean, mirrored?: boolean): {
   value: number; row: number; col: number;
 };
 export function checkGridSafety(restPoints: Grid, posedPoints: Grid, cols: number, rows: number, minJacobian?: number, quad?: boolean): boolean;

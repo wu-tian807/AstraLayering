@@ -3,17 +3,18 @@ import { bodyVtubeStep, bodyPhysicsStep, type bodyShadingStep, type NativeBodySt
 import { loadRigMaterials, type RigMaterialOptions } from '../shared/deformer/materials.ts';
 import { openSnapshotStage } from '../shared/deformer/snapshot-chain.ts';
 import { seedPhysics, type PhysicsContext } from '../shared/tools/edit_physics/author.ts';
+import type { ObjectSnapshot } from '../shared/deformer/types.js';
 import { readRig } from '../shared/tools/rig-context.ts';
 import { bodyModels } from './physics-stage.ts';
-import { bodyAxes, drivers, finishBodyPose, isBodyPosePopulated, seedBodyPose } from './body-poses.ts';
+import { bodyAxes, drivers, isBodyPosePopulated, seedBodyPose } from './body-poses.ts';
 
 export async function prepareBodyStage(taskRoot: string, id: Exclude<NativeBodyStep, typeof bodyShadingStep>, options: RigMaterialOptions) {
   const stage = bodyModels.stage(id);
   const stepDir = taskRoot;
   const materials = await loadRigMaterials(taskRoot, '.', options);
-  const { base, seed, check, repairTables } = await openSnapshotStage(taskRoot, stage, materials);
+  const { base, seed, check } = await openSnapshotStage(taskRoot, stage, materials);
   const baseContext = { ...options, taskRoot, stepDir, base,
-    kraPath: materials.kraPath, assertEdit: id === bodyPhysicsStep ? undefined : check };
+    kraPath: materials.kraPath };
   const context: PhysicsContext | import('../shared/tools/rig-context.ts').RigToolContext = id === bodyPhysicsStep
     ? { ...baseContext, drivers }
     : baseContext;
@@ -22,10 +23,13 @@ export async function prepareBodyStage(taskRoot: string, id: Exclude<NativeBodyS
   } else if (id !== bodyVtubeStep && !base.parameters.parameters.some(p => p.id === bodyAxes[id])) {
     await seed(seedBodyPose(base, id));
   }
-  context.assertEdit?.((await readRig(context)).snapshot);
-  const verify = async (final = true) => {
-    const { snapshot } = await readRig(context);
-    context.assertEdit?.(snapshot);
+  check((await readRig(context)).snapshot);
+  const verify = async (final = true, checked?: ObjectSnapshot) => {
+    const snapshot = checked ?? (await readRig(context)).snapshot;
+    check(snapshot);
+    if (id !== bodyVtubeStep && id !== bodyPhysicsStep && !snapshot.parameters.parameters.some(p => p.id === bodyAxes[id])) {
+      throw Error('缺少身体参数 ' + bodyAxes[id]);
+    }
     if (id === bodyVtubeStep) {
       if (!final) return;
       const catalog = buildParameterCatalog(snapshot);
@@ -40,9 +44,6 @@ export async function prepareBodyStage(taskRoot: string, id: Exclude<NativeBodyS
       ];
       const missing = required.filter(param => !targets.has(param));
       if (missing.length) throw Error('vtube.json 缺少头身输入映射：' + missing.join('、'));
-    } else if (id !== bodyPhysicsStep) {
-      const finished = finishBodyPose(snapshot, id);
-      if (final) await repairTables(finished);
     }
   };
   return { context, verify, physics: 'drivers' in context ? context : undefined };

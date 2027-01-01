@@ -1,5 +1,5 @@
 import { t, bindLabel, setText, parameterName } from '../i18n.js';
-import { POSE_AXES } from '../parameter-catalog.js';
+import { POSE_AXES } from './deformer/parameter-catalog.js';
 import { validateVTube } from './deformer/index.js';
 
 function element(tag, text, className) {
@@ -175,7 +175,7 @@ function positionMovementEditor(positionMovement, vtubeDoc, openSignals, onPosit
   return section;
 }
 
-export function vtuberEditor({ byId, outputs, signals, inactive, positionMovement }, openSignals, onEdit, vtubeDoc = null, onPositionEdit = null) {
+export function vtuberEditor({ byId, signals, inactive, positionMovement }, openSignals, onEdit, vtubeDoc = null, onPositionEdit = null) {
   const panel = element('section', undefined, 'vtuber-editor');
   if (signals.size || positionMovement?.Use) {
     panel.append(element('p', () => t('vtuberPanel.hint'), 'muted'));
@@ -204,7 +204,7 @@ export function vtuberEditor({ byId, outputs, signals, inactive, positionMovemen
     const list = element('details', undefined, 'rig-category');
     list.append(element('summary', () => t('vtuberPanel.inactive', { inactive: inactive.length })));
     for (const { input, target } of inactive) {
-      const reason = !byId.has(target) ? 'missing' : outputs.has(target) ? 'outputs' : 'locked';
+      const reason = byId.has(target) ? 'outputs' : 'missing';
       list.append(element('div', () => `${input} → ${target} (${t('catalog.' + reason)})`, 'rig-mapping inactive'));
     }
     panel.append(list);

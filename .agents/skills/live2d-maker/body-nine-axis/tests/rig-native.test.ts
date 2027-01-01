@@ -11,7 +11,7 @@ import { createKritaRigExporter } from '../../shared/deformer/materials.ts';
 import { SectionKrita } from '../../shared/krita/section-krita.ts';
 import { editRig, readRig } from '../../shared/tools/rig-context.ts';
 import { createViewRigTool } from '../../shared/tools/view_rig/index.ts';
-import { drivers, finishBodyPose, seedBodyPose } from '../body-poses.ts';
+import { drivers, seedBodyPose } from '../body-poses.ts';
 
 test('native Body X previews saved KRA layers through the current pose and view tools',
   { skip: !process.env.ASTRA_TEST_KRITA, timeout: 300_000 }, async t => {
@@ -46,7 +46,7 @@ test('native Body X previews saved KRA layers through the current pose and view 
         poses[key][target.uuid] = { cols: 1, rows: 1,
           points: [[l + x, top], [r + x, top], [l + x, bottom], [r + x, bottom]] };
       }
-      return { snapshot: finishBodyPose(draft, bodyTurnStep), result: {} };
+      return { snapshot: draft, result: {} };
     });
     const result = await createViewRigTool(context).execute({
       frames: [-10, 10].map(x => ({ params: { [drivers.x]: x } })), only: [target.uuid], size: [128, 64],

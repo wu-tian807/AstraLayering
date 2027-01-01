@@ -365,7 +365,7 @@ export default {
   },
   rigControls: {
     resetPose: "重置参数",
-    rigEmpty: "打开含 Cubism v3 模型数据的项目后预览",
+    rigEmpty: "打开含模型数据的项目即可预览",
     preset: "应用九轴预设",
     clearMouse: "清除鼠标绑定",
     mouse: "鼠标 2DOF",
@@ -1398,7 +1398,6 @@ export default {
     inputs: "可控输入",
     outputs: "物理输出",
     all: "全部",
-    locked: "本轮锁定",
     missing: "目标不存在",
     mixed: "混合",
     group: "{{label}}（{{size}}）",

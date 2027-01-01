@@ -1,25 +1,20 @@
-import { buildRestLattice } from './deformer/index.js';
-import type { Bbox, FormGroupDocument, ParameterBinding, LegacyParameters, PhysicsDocument } from './deformer/types.js';
+import { buildRestLattice } from '../deformer/index.js';
+import type { Bbox, FormGroupDocument, KeyformGrid, ParameterSpec, PhysicsDocument } from '../deformer/types.js';
 import { CUSHION_ANGLE, createPhysicsEvaluator, jointChannel, verticalChannel, squashChannel,
-  type PhysicsRecipe as Recipe, type PhysicsScene, type PoseDeformer } from './physics.js';
+  type PhysicsRecipe as Recipe, type PhysicsScene, type PoseDeformer } from '../physics.js';
 
-export function sampled(bbox: Bbox, cols: number, rows: number, transform: (rest: Float32Array) => Float32Array, keepGrid = false) {
+function sampled(bbox: Bbox, cols: number, rows: number, transform: (rest: Float32Array) => Float32Array) {
   const rest = buildRestLattice(bbox, cols, rows);
   const flat = transform(rest);
   // Preserve the exact rest coordinates inside pinned regions, including fractional grid points.
   const points = Array.from(flat, (n, i) => n === rest[i] ? n : Math.round(n * 1000) / 1000);
-  if (!keepGrid && points.every((n, i) => Math.abs(n - rest[i]) < 0.001)) return undefined;
+  if (points.every((n, i) => Math.abs(n - rest[i]) < 0.001)) return undefined;
   return { cols, rows, points };
 }
 
-export type LegacyChainAdapter = (data: {
-  doc: PhysicsScene; rawPhy: Recipe; g: Recipe['groups'][number]; fps: number;
-  swingGroup: PhysicsDocument['groups'][number]; physParams: LegacyParameters['parameters'];
-}) => void;
-
 // A shared projection is one surface. Blend displacements from the same rest
 // points, including stationary casters in the denominator across group edits.
-export function sharedProjection(rest: Float32Array, casters: string[], boxes: ReadonlyMap<string, Bbox>,
+function sharedProjection(rest: Float32Array, casters: string[], boxes: ReadonlyMap<string, Bbox>,
   transform: (id: string) => Float32Array) {
   const layers = casters.flatMap(id => {
     const box = boxes.get(id);
@@ -51,9 +46,9 @@ export function sharedProjection(rest: Float32Array, casters: string[], boxes: R
 // physics3 groups and additive parameter keyforms, never the authoring solver.
 export function compilePhysics(doc: PhysicsScene, rawPhy: Recipe | undefined, rollRange: number,
   partBboxByUuid: ReadonlyMap<string, Bbox>, neutral: PoseDeformer = (_, points) => points, source = 'physics',
-  fps: number = rawPhy?.fps ?? 60, migrate?: LegacyChainAdapter) {
-  const physParams: LegacyParameters['parameters'] = [];
-  const physBindings: ParameterBinding[] = [];
+  fps: number = rawPhy?.fps ?? 60) {
+  const physParams: ParameterSpec[] = [];
+  const channels: (KeyformGrid & { id: string })[] = [];
   const physPoses: FormGroupDocument['poses'] = {};
   const physicsGroups: PhysicsDocument['groups'] = [];
 
@@ -127,7 +122,6 @@ export function compilePhysics(doc: PhysicsScene, rawPhy: Recipe | undefined, ro
       };
       physicsGroups.push(swingGroup);
 
-      migrate?.({ doc, rawPhy, g, swingGroup, physParams, fps });
 
       const lagFilter = (id: string, terms: { id: string; gain: number }[], omega: number, zeta: number) => {
         const radius = 16;
@@ -211,7 +205,7 @@ export function compilePhysics(doc: PhysicsScene, rawPhy: Recipe | undefined, ro
           const pose: FormGroupDocument['poses'][string] = {};
           for (const { p, u, bounds, cols, rows } of parts) {
             const casters = p.shadow?.casters;
-            const form = sampled(bounds, cols, rows, r => !migrate && casters && casters.length > 1
+            const form = sampled(bounds, cols, rows, r => casters && casters.length > 1
               ? sharedProjection(r, casters, partBboxByUuid, id => evaluator.apply(p.id, r, neutral, id))
               : evaluator.apply(p.id, r, neutral));
             if (form) pose[u] = form;
@@ -226,46 +220,27 @@ export function compilePhysics(doc: PhysicsScene, rawPhy: Recipe | undefined, ro
         };
         walk(0, [], []);
         if (Object.values(keyforms).some(v => v !== 'rest')) {
-          physBindings.push({
+          channels.push({
             id,
             source,
-            mode: 'blend',
             axes: axes.map(a => ({ ...a, outOfRange: 'clamp' as const })),
             keyforms,
           });
         }
       };
 
-      if (migrate) {
-        bind(
-          'swing',
-          angleIds.map((parameterId: string, i: number) => ({
-            parameterId,
-            keys: i ? [-maxAngle, 0, maxAngle] : [-maxAngle, -maxAngle / 2, 0, maxAngle / 2, maxAngle],
-          })),
-          values => ({ [jointChannel]: values.map(a => a * rad) }),
-        );
-        if (liftIds.length) {
-          const liftAxis = (parameterId: string) => ({ parameterId, keys: [-1.5, -0.65, 0, 0.65, 1.5] });
-          bind('lift', liftIds.map(liftAxis), values => {
-            let lag = 0;
-            return { [verticalChannel]: values.map((v, i) => Math.tanh((lag += v) * (0.95 - Math.min(0.18, i * 0.08)))) };
-          });
-        }
-      } else {
-        // One relative bend per joint, carried through the distal segments. Long
-        // chains stay linear in size and can be shaped independently in Cubism.
-        const response = (i: number, value: number) => g.pendulum.map((_, j) => j === i ? value : 0);
-        for (const [i, parameterId] of angleIds.entries()) {
-          const keys = [-1, -.75, -.5, -.25, 0, .25, .5, .75, 1].map(t => t * maxAngle);
-          bind('swing_' + i, [{ parameterId, keys }], ([angle]) => ({ [jointChannel]: response(i, angle * rad) }));
-        }
-        for (const [i, parameterId] of liftIds.entries()) {
-          const keys = [-2, -1, -.5, 0, .5, 1, 2];
-          bind('lift_' + i, [{ parameterId, keys }], ([lift]) => ({
-            [verticalChannel]: liftIds.map((_, j) => j < i ? 0 : Math.tanh(lift * (0.95 - Math.min(.18, j * .08)))),
-          }));
-        }
+      // One relative bend per joint, carried through the distal segments. Long
+      // chains stay linear in size and can be shaped independently in Cubism.
+      const response = (i: number, value: number) => g.pendulum.map((_, j) => j === i ? value : 0);
+      for (const [i, parameterId] of angleIds.entries()) {
+        const keys = [-1, -.75, -.5, -.25, 0, .25, .5, .75, 1].map(t => t * maxAngle);
+        bind('swing_' + i, [{ parameterId, keys }], ([angle]) => ({ [jointChannel]: response(i, angle * rad) }));
+      }
+      for (const [i, parameterId] of liftIds.entries()) {
+        const keys = [-2, -1, -.5, 0, .5, 1, 2];
+        bind('lift_' + i, [{ parameterId, keys }], ([lift]) => ({
+          [verticalChannel]: liftIds.map((_, j) => j < i ? 0 : Math.tanh(lift * (0.95 - Math.min(.18, j * .08)))),
+        }));
       }
       if (hasShape && liftIds.length) {
         const shapeAxis = (parameterId: string) => ({ parameterId, keys: [-1.5, -0.65, -0.25, -0.08, 0, 0.08, 0.25, 0.65, 1.5] });
@@ -290,5 +265,5 @@ export function compilePhysics(doc: PhysicsScene, rawPhy: Recipe | undefined, ro
     }
   }
 
-  return { physParams, physBindings, physPoses, physicsGroups };
+  return { physParams, channels, physPoses, physicsGroups };
 }

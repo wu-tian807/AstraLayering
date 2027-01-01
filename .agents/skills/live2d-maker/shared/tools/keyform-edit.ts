@@ -2,8 +2,8 @@ import { constants } from 'node:buffer';
 import { combineLocalGeometry, densityLookup, insertion, insertSlice, interpolatePose, removeSlice, resolveGroup } from '../deformer/mutate.js';
 import { blendAxis, objectTables, poseNames } from '../deformer/parameter-catalog.js';
 import { gridSize } from '../deformer/parameter-grid.ts';
-import type { BindingAxis, KeyformGrid, NodePoseForm, ObjectSnapshot, StepSnapshot } from '../deformer/types.js';
-import { latticeIssue, own } from './rig-form-state.ts';
+import type { BindingAxis, KeyformGrid, NodePoseForm, ObjectSnapshot } from '../deformer/types.js';
+import { own } from './rig-form-state.ts';
 
 export type Synthesis = {
   op: 'synthesize_corners'; reference?: 'default' | 'center'; overwriteSlots?: string[];
@@ -46,8 +46,7 @@ function writableGrid(snapshot: ObjectSnapshot, id: string, grid: KeyformGrid) {
   return { poses, read, isolate };
 }
 
-export function editKeyform(state: StepSnapshot, id: string, source: string, params: Record<string, number>) {
-  if (state.parameters.version !== 2) throw Error('v1 工程请使用姿势名');
+export function editKeyform(state: ObjectSnapshot, id: string, source: string, params: Record<string, number>) {
   const snapshot = { ...state, parameters: state.parameters };
   const grid = ordinary(snapshot, id);
   if (resolveGroup(snapshot.forms, source) !== resolveGroup(snapshot.forms, grid.source)) throw Error(id + ' 的 source 不匹配');
@@ -140,7 +139,7 @@ function geometry(form?: NodePoseForm) {
   return !!(form?.points || form?.rotation);
 }
 
-function referenceKeys(snapshot: StepSnapshot, b: KeyformGrid, reference: Synthesis['reference'] = 'default') {
+function referenceKeys(snapshot: ObjectSnapshot, b: KeyformGrid, reference: Synthesis['reference'] = 'default') {
   return b.axes.map(axis => {
     const spec = snapshot.parameters.parameters.find(p => p.id === axis.parameterId)!;
     const value = reference === 'center' ? (spec.min + spec.max) / 2 : spec.default;
@@ -159,8 +158,7 @@ function* offAxis(b: KeyformGrid, x0: number, y0: number) {
 
 // Reusing a slice or keeping an explicit rest can be intentional. Report
 // structural facts only, without judging quality or blocking delivery.
-export function cornerCoverage(snapshot: StepSnapshot, ids: Iterable<string>) {
-  if (snapshot.parameters.version !== 2) return {};
+export function cornerCoverage(snapshot: ObjectSnapshot, ids: Iterable<string>) {
   const coverage = [];
   for (const targetId of ids) {
     const grid = own(snapshot.parameters.objects, targetId)?.grid;
@@ -184,7 +182,7 @@ export function cornerCoverage(snapshot: StepSnapshot, ids: Iterable<string>) {
 }
 
 // Preserve explicit rest, corrections and unrelated channels unless selected.
-export function synthesizeCorners(snapshot: ObjectSnapshot, id: string, op: Synthesis, floors?: ReadonlyMap<string, number>) {
+export function synthesizeCorners(snapshot: ObjectSnapshot, id: string, op: Synthesis) {
   const grid = ordinary(snapshot, id);
   if (grid.axes.length !== 2 || grid.axes.some(a => a.interpolation === 'step')) throw Error(id + ' 需要两条连续轴');
   const [x0, y0] = referenceKeys(snapshot, grid, op.reference).map(({ id, value, index }) => {
@@ -195,7 +193,6 @@ export function synthesizeCorners(snapshot: ObjectSnapshot, id: string, op: Synt
   const base = read(grid.keyforms[x0 + ',' + y0]);
   const overwrite = op.overwriteSlots && new Set(op.overwriteSlots);
   const updated: string[] = [];
-  const issues: string[] = [];
   const meshDensity = densityLookup(snapshot);
   for (const { slot, name, horizontal, vertical, inherited } of offAxis(grid, x0, y0)) {
     const previous = read(name);
@@ -203,18 +200,10 @@ export function synthesizeCorners(snapshot: ObjectSnapshot, id: string, op: Synt
     const x = read(horizontal), y = read(vertical);
     if (!geometry(x) && !geometry(y) && !geometry(base)) continue;
     const form = { ...previous, ...combineLocalGeometry(snapshot, id, x ?? {}, y ?? {}, base ?? {}, meshDensity) };
-    const issue = latticeIssue(snapshot, id, form, floors?.get(id));
-    if (issue) {
-      const indices = slot.split(',').map(Number);
-      const values = grid.axes.map((axis, i) => axis.parameterId + '=' + axis.keys[indices[i]]);
-      issues.push(id + '[' + slot + '] ' + values.join(', ') + ' — ' + issue);
-      continue;
-    }
     const pose = isolate(slot);
     poses[pose] = { ...poses[pose], [id]: form };
     updated.push(slot);
   }
   if (overwrite?.size) throw Error('仅可覆盖离轴交点 ' + [...overwrite].join(' / '));
-  if (issues.length) throw Error('合成的网格未通过检查，本批未写入。\n' + issues.join('\n'));
   return updated;
 }

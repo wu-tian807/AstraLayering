@@ -1,3 +1,4 @@
+import { validateMotionGeometry } from '../shared/deformer/model-validation.js';
 import { maskExtent } from '../shared/deformer/materials.ts';
 import { createShadowVisibility } from '../shared/deformer/shadow-visibility.js';
 import { paintHierarchy } from '../shared/deformer/paint.js';
@@ -9,8 +10,8 @@ import sharp from 'sharp';
 import { SectionKrita } from '../shared/krita/section-krita.ts';
 import { meshIndices, type Point } from '../shared/nine-axis-model.js';
 import { renderMeshSamples } from '../shared/nine-axis-render.js';
-import { nativeMaterialExport, type MaterialRow } from '../nine-axis/kra-materials.ts';
-import { savedLayerVisible } from '../nine-axis/materials.ts';
+import { nativeMaterialExport, type MaterialRow } from '../shared/krita/material-export.ts';
+import { savedLayerVisible } from '../shared/kra-catalog.ts';
 import { loadWorkflowEnvironment } from '../shared/harness/environment.ts';
 import { trimMesh, type Bounds, type Triangle } from './mesh-trim.ts';
 import { bakePhysics, type Morph } from './physics-bake.ts';
@@ -301,23 +302,26 @@ function paintTree(sources: Sources, diagnostics: Diagnostic[], rig?: ReturnType
 
 function materialRows(paints: Paint[], sources: Sources): MaterialRow[] {
   const parents = Map.groupBy(paints, paint => paint.uuid);
-  const childrenByParent = Map.groupBy([...sources.layers.values()], layer => layer.parent);
-  return [...parents].map(([uuid, rows], index) => {
-    const paint = rows[0];
-    const hasNativeMask = (childrenByParent.get(uuid) ?? []).some(layer =>
-      layer.visible !== '0' && layer.nodetype.endsWith('mask') && layer.nodetype !== 'selectionmask');
-    return {
-      id: uuid, uuid, texture: `layer-${index}.png`, groupMask: paint.groupMask,
-      // A mask on a paint layer is already baked into its native projection.
-      raw: paint.mask && !paint.groupMask || sources.layers.get(uuid)?.nodetype === 'paintlayer' && !hasNativeMask,
-    };
-  });
+  const materials: MaterialRow[] = [...parents].map(([uuid, [paint]], index) => ({
+    id: uuid, uuid, texture: `layer-${index}.png`, groupMask: paint.groupMask,
+    ...(paint.mask && !paint.groupMask && { raw: true }),
+  }));
+  // Hidden paint may still be bound. Its native bounds also participate in
+  // model validation even if it is not packed in the delivery atlas.
+  if (sources.rig?.parameters.version === 2) {
+    for (const { uuid, nodeType } of sources.rig.layers) {
+      if (nodeType === 'paintlayer' && !parents.has(uuid)) {
+        materials.push({ id: uuid, uuid, texture: `layer-${materials.length}.png`, raw: true });
+      }
+    }
+  }
+  return materials;
 }
 
 async function exportMaterials(sources: Sources, paints: Paint[], temporary: string, executable: string) {
   const krita = new SectionKrita({ section: temporary, krita: executable, env: loadWorkflowEnvironment().env });
   try {
-    const rows = await nativeMaterialExport(async () => krita)(sources.document, temporary, materialRows(paints, sources), []);
+    const rows = await nativeMaterialExport(async () => krita)(sources.document, temporary, materialRows(paints, sources));
     const data = new Map<string, { path: string; bounds: Bounds }>();
     for (const row of rows) data.set(row.id, { path: join(temporary, row.texture), bounds: row.bounds });
     return data;
@@ -365,6 +369,14 @@ export async function buildCubismIR(
   const rigTargets = new Map<string, BakeTarget>();
   const pngs = new Map<string, Uint8Array>(), assets: Asset[] = [], meshes: Mesh[] = [];
   const exports = material && await exportMaterials(sources, paints, material.directory, material.krita);
+  if (sources.rig?.parameters.version === 2 && exports) {
+    validateMotionGeometry({ ...sources.rig, layers: sources.rig.layers.map(layer => {
+      const bounds = exports.get(layer.uuid)?.bounds;
+      if (!bounds) return layer;
+      const [x, y, w, h] = bounds;
+      return { ...layer, bbox: [x, y, x + w, y + h] };
+    }) });
+  }
   // Sequential decode keeps temporary RGBA memory bounded to a layer.
   for (const [uuid, rows] of Map.groupBy(paints, p => p.uuid)) {
     const native = exports?.get(uuid);

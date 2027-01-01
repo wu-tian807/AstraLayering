@@ -1,5 +1,5 @@
 import { modelVersion } from '../.agents/skills/live2d-maker/workflow/model-files.ts';
-import { shadowBindingsPath } from '../.agents/skills/live2d-maker/nine-axis/angle-artwork.ts';
+import { shadowArtifacts } from '../.agents/skills/live2d-maker/shared/shadow.ts';
 import { isCubismStep, resolveStepKraPath } from '../.agents/skills/live2d-maker/shared/deformer/kra-catalog.ts';
 import { createKritaRigExporter, loadRigMaterials, normalizeUuid, sha256, type RigLayerExporter } from '../.agents/skills/live2d-maker/shared/deformer/materials.ts';
 import { lstat } from 'node:fs/promises';
@@ -30,7 +30,7 @@ export async function computeRigVersion(root: string, stepDir: string, kraPath: 
     posix.join(stepDir, STEP_FILES.vtube),
     posix.join(stepDir, STEP_FILES.motions),
     posix.join(stepDir, STEP_FILES.expressions),
-    kraPath, shadowBindingsPath(root, stepDir),
+    kraPath, shadowArtifacts.bindings,
   ]);
   try {
     for (const file of await stepFormFiles(root, stepDir)) files.add(file);
@@ -60,8 +60,8 @@ export async function computeRigVersion(root: string, stepDir: string, kraPath: 
 }
 
 /**
- * Unified Cubism Rig materializer for Web Studio and inline previews.
- * Reads native KRA layers + cached PNG textures + loadStepSnapshot() with zero legacy dual-track.
+ * Studio and inline previews use the selected snapshot's parameter format.
+ * Only the KRA materials can be shared across versions with identical artwork.
  */
 export class RigMaterials {
   private active?: SectionKrita;
@@ -87,7 +87,7 @@ export class RigMaterials {
     const normalizedStep = posix.normalize(stepDir.replace(/\\/g, '/')).replace(/^\/+|\/+$/g, '') || '.';
     if (normalizedStep.startsWith('..') || normalizedStep.includes('/../')) throw Error('非法的步骤路径');
     const versionRoot = await modelVersion(root, normalizedStep);
-    if (!await isCubismStep(root, normalizedStep)) throw Error('目标步骤缺少有效的 Cubism v3 模型数据');
+    if (!await isCubismStep(root, normalizedStep)) throw Error('目标步骤缺少有效的模型数据');
 
     const kraRel = await resolveStepKraPath(versionRoot, '.');
     const kraAbs = await safePath(versionRoot, kraRel);

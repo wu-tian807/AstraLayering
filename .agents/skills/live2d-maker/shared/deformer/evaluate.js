@@ -8,11 +8,12 @@ import {
   buildRestLattice,
   prepareGroupMask,
   resolveRenderDensity,
-  warpDivisions,
   warpPointUV,
   worldWarpGrid,
 } from './uv-grid.js';
-import { blendAxis, findFormGroup } from './parameter-catalog.js';
+import { clampParameter, findFormGroup } from './parameter-catalog.js';
+import { parameterReader } from './model-reader.js';
+import { own } from './model-schema.js';
 import { paintHierarchy } from './paint.js';
 import { evaluateGlues } from './glue.js';
 import { createPhysicsRuntime } from './physics.js';
@@ -30,23 +31,24 @@ function ensureScratch(len) {
 
 // Pre-blend active control-point lattices that share identical (cols, rows) dimensions
 // ONLY when blending the control grid is cheaper than sampling each term directly at `targetVerts`.
-function planTermEval(terms, targetVerts, pool) {
+function planTermEval(terms, targetVerts, pool, divisions) {
   const buckets = new Map();
   const direct = [];
   for (const [form, weight] of terms) {
     if (!form.points || weight === 0) continue;
     const pts = form.points;
-    const ctrlVerts = (form.cols + 1) * (form.rows + 1);
+    const cols = divisions?.[0] ?? form.cols, rows = divisions?.[1] ?? form.rows;
+    const ctrlVerts = (cols + 1) * (rows + 1);
     const len = 2 * ctrlVerts;
     // Pre-blending a control lattice takes ~1 linear FMA/vertex vs ~12x for bilinear warp lookup.
     if (ctrlVerts > targetVerts * 10) {
-      direct.push({ cols: form.cols, rows: form.rows, pts, weight });
+      direct.push({ cols, rows, pts, weight });
       continue;
     }
-    const key = (form.cols << 16) | form.rows;
+    const key = (cols << 16) | rows;
     let bucket = buckets.get(key);
     if (!bucket) {
-      bucket = { cols: form.cols, rows: form.rows, count: 1, sumW: weight, firstPts: pts, sumP: null };
+      bucket = { cols, rows, count: 1, sumW: weight, firstPts: pts, sumP: null };
       buckets.set(key, bucket);
     } else {
       if (!bucket.sumP) {
@@ -109,25 +111,16 @@ function applyPlannedBbox(planned, left, top, invW, invH, quad, base, accum, len
 
 const WHITE = [1, 1, 1], BLACK = [0, 0, 0];
 const unit = value => Math.min(1, Math.max(0, value));
-const own = (record, id) => record && Object.hasOwn(record, id) ? record[id] : undefined;
+
+function frameValue(spec, value) {
+  return spec.repeat && value === spec.max ? spec.min : clampParameter(spec, value);
+}
 
 function normalizeParameters(specs, requested) {
   for (const [id, value] of Object.entries(requested)) {
     if (!Number.isFinite(value)) throw new RangeError('Expected a finite parameter ' + id);
   }
-  return Object.fromEntries(specs.map(({ id, min, max, default: fallback, repeat }) => {
-    let v = own(requested, id) ?? fallback;
-    if (!repeat) v = Math.max(min, Math.min(max, v));
-    else if (v < min || v >= max) {
-      const span = max - min;
-      let offset = v - min;
-      if (Math.abs(offset / span) >= Number.MAX_SAFE_INTEGER) offset = (v % span) - (min % span);
-      const remainder = offset % span;
-      v = min + (remainder < 0 ? remainder + span : remainder);
-      if (v < min || v >= max) v = min;
-    }
-    return [id, v];
-  }));
+  return Object.fromEntries(specs.map(p => [p.id, frameValue(p, own(requested, p.id) ?? p.default)]));
 }
 
 // Authoring and rendering use the same wrap, clamp and physics rules.
@@ -198,31 +191,6 @@ function opacityGates(axes, visible, ids) {
   return joint ? null : gates;
 }
 
-function orderedForms({ axes, keyforms }, read) {
-  const poses = [];
-  for (const [tuple, key] of Object.entries(keyforms)) {
-    let index = 0, stride = 1;
-    for (const [axis, value] of tuple.split(',').entries()) {
-      index += Number(value) * stride;
-      stride *= axes[axis].keys.length;
-    }
-    poses[index] = key === 'rest' ? undefined : read(key);
-  }
-  return poses;
-}
-
-// Only legacy bindings discover their owners by scanning named poses.
-function legacyTracks(bindings, lookup, only, add) {
-  for (const b of bindings) {
-    const group = lookup(b.source);
-    const poses = orderedForms(b, name => own(group, name));
-    const ids = only === undefined ? new Set(poses.flatMap(p => Object.keys(p ?? {}))) : [only];
-    for (const id of ids) {
-      add(id, b, poses.map(p => own(p, id)), b.mode === 'blend', own(poses[b.baseKeyIndex], id));
-    }
-  }
-}
-
 export function localPlan(parameters, forms, only) {
   const tracks = new Map(), grids = new Map(), curves = [], indices = new Map();
   const lookup = source => findFormGroup(forms, source)?.poses;
@@ -243,22 +211,7 @@ export function localPlan(parameters, forms, only) {
     if (!tracks.has(id)) tracks.set(id, []);
     tracks.get(id).push({ curve: indices.get(curve), channels, poses, blend, base });
   }
-  if (parameters.version === 1) legacyTracks(parameters.bindings, lookup, only, add);
-  else for (const id of only === undefined ? Object.keys(parameters.objects) : [only]) {
-    const object = own(parameters.objects, id);
-    if (!object) continue;
-    if (object.grid) {
-      const group = lookup(object.grid.source);
-      add(id, object.grid, orderedForms(object.grid, key => own(own(group, key), id)));
-    }
-    for (const [parameterId, shape] of Object.entries(object.blendShapes ?? {})) {
-      const group = lookup(shape.source);
-      const axis = blendAxis(parameterId, shape);
-      const forms = shape.deltas.map(({ pose }) => own(own(group, pose), id));
-      forms.splice(axis.keys.indexOf(0), 0, undefined);
-      add(id, { axes: [axis], constraints: shape.constraints }, forms, true);
-    }
-  }
+  parameterReader(parameters).tracks(parameters, lookup, only, add);
   return { tracks, grids, curves };
 }
 
@@ -268,8 +221,7 @@ export function geometryTerms({ parameters, forms }, id, values) {
   const { tracks, curves } = localPlan(parameters, forms, id);
   const local = tracks.get(id) ?? [];
   const { geometry } = mixChannels({ tracks: local }, curves.map(c => select(c, values))).mixes;
-  const authored = parameters.version === 2 ? new Set(local.flatMap(t => t.poses).filter(Boolean)) : undefined;
-  return { terms: [...(geometry?.terms ?? [])].filter(([, w]) => w !== 0), first: geometry?.first, authored };
+  return { terms: [...(geometry?.terms ?? [])].filter(([, w]) => w !== 0), first: geometry?.first, keyed: local.length > 0 };
 }
 
 export function topologicalOrder(defs) {
@@ -371,7 +323,7 @@ function fillLocalPositions(grid, mix, pool, dst) {
   return true;
 }
 
-function rotationPose(def, mix) {
+export function rotationPose(def, mix) {
   const origin = def.pivot.map((p, c) => sample(mix, p, f =>
     f.rotation?.origin?.[c] ?? p + (f.rotation?.translate?.[c] ?? 0)));
   const angle = Math.max(-3600, Math.min(3600, sample(mix, 0, f => f.rotation?.angle)));
@@ -466,6 +418,7 @@ class RotationWorld {
     const matrix = composeMatrix([cos * sx, -sin * sy, sin * sx, cos * sy],
       [Math.cos(base), Math.sin(base), -Math.sin(base), Math.cos(base)]);
     this.identity = false;
+    this.mirrored = pose.reflectX !== pose.reflectY;
     this.matrix = matrix;
     this.a = matrix[0]; this.b = matrix[1]; this.c = matrix[2]; this.d = matrix[3];
     this.px0 = def.pivot[0]; this.py0 = def.pivot[1];
@@ -493,10 +446,12 @@ class WarpWorld {
   constructor(plan, terms, parent, appearance) {
     this.identity = false;
     this.grid = plan.grid;
+    this.divisions = plan.def.divisions;
     this.pool = plan.pool;
     this.childVerts = plan.childVerts;
     this.terms = terms;
     this.parent = parent;
+    this.mirrored = parent?.mirrored;
     this.inheritedScale = parent?.inheritedScale ?? 1;
     this.appearance = appearance;
     const [left, top, right, bottom] = plan.grid.bbox;
@@ -510,7 +465,7 @@ class WarpWorld {
       const u = (x - this.left) * this.invW, v = (y - this.top) * this.invH;
       const quad = this.grid.quad;
       for (const [form, weight] of this.terms) {
-        const [px, py] = warpPointUV(form.points, form.cols, form.rows, u, v, quad);
+        const [px, py] = warpPointUV(form.points, this.divisions?.[0] ?? form.cols, this.divisions?.[1] ?? form.rows, u, v, quad);
         ox += weight * (px - x);
         oy += weight * (py - y);
       }
@@ -523,7 +478,7 @@ class WarpWorld {
     while (node && !node.identity) {
       if (node.terms) {
         if (node.terms.length) {
-          node.planned ??= planTermEval(node.terms, node.childVerts, node.pool);
+          node.planned ??= planTermEval(node.terms, node.childVerts, node.pool, node.divisions);
           for (let i = 0; i < len; i++) alt[i] = cur[i];
           applyPlannedBbox(node.planned, node.left, node.top, node.invW, node.invH, node.grid.quad, cur, alt, len);
           const tmp = cur; cur = alt; alt = tmp;
@@ -579,12 +534,14 @@ function worldTransform(plan, local, parent) {
     if (neutralParent && !terms.length) {
       return new IdentityWorld(inheritedScale, local.appearance);
     }
-    const density = plan.divisions;
-    if (density && (parent?.grid || terms.some(([f]) => f.cols !== density.cols || f.rows !== density.rows))) {
-      const cage = worldWarpGrid(plan.grid.bbox, plan.grid.quad, density, terms,
-        (x, y) => parent ? parent.point(x, y) : [x, y]);
+    if (plan.def.divisions && plan.grid.quad && plan.tracks.length && parent?.grid) {
+      const cage = worldWarpGrid(plan.def, terms);
+      const { points } = cage;
+      cage.points = parent.transformBuf(points, new Float64Array(points.length), points.length);
       const world = new WarpWorld(plan, [[cage, 1]], undefined, local.appearance);
       world.inheritedScale = inheritedScale;
+      world.mirrored = parent.mirrored;
+      world.controls = cage.points;
       return world;
     }
     return new WarpWorld(plan, terms, parent, local.appearance);
@@ -646,21 +603,20 @@ function drawable(plan, local, parent, includeHidden, readonlyBuffers) {
   };
 }
 
-function prepareEvaluator(snapshot, singleFrame) {
-  const { layers } = snapshot;
-  const { deformers: tree, parameters, forms } = validateRig(snapshot);
+function preparePlans(layers, { deformers: tree, parameters, forms }) {
   const { tracks, grids, curves } = localPlan(parameters, forms);
+  const reader = parameterReader(parameters);
   // Pack only referenced geometry, once per form in the validated copy.
   for (const group of grids.values()) for (const node of group) {
     const points = node.points;
     node.points = Float32Array.from(Array.isArray(points[0]) ? points.flat() : points);
   }
-  const runtime = snapshot.physics && createPhysicsRuntime(snapshot.physics, parameters);
   const nodes = topologicalOrder(tree.deformers).map(def => ({
     id: def.id, def, tracks: tracks.get(def.id) ?? [], pool: new Map(), childVerts: 0,
-    grid: def.kind === 'warp' && prepareGrid(def.bbox, grids.get(def.id), def.quad),
-    divisions: parameters.version === 2 && def.kind === 'warp' && def.quad !== false && tracks.has(def.id)
-      ? warpDivisions(grids.get(def.id) ?? []) : undefined,
+    grid: def.kind === 'warp' && {
+      bbox: def.bbox, quad: def.quad ?? true,
+      ...(def.divisions ? { cols: def.divisions[0], rows: def.divisions[1] } : meshDensity(grids.get(def.id))),
+    },
   }));
   const nodeById = new Map(nodes.map(n => [n.id, n]));
   const gateIds = new Map();
@@ -709,7 +665,7 @@ function prepareEvaluator(snapshot, singleFrame) {
     });
   }
   const glues = tree.glues ?? [];
-  if (parameters.version === 2) {
+  if (reader.groupMasks) {
     const byId = new Map(meshes.map(m => [m.id, m]));
     const glued = new Set(glues.flatMap(g => [g.meshA, g.meshB]));
     for (const { masks, anchor } of paintHierarchy(layers).groups.values()) {
@@ -722,13 +678,58 @@ function prepareEvaluator(snapshot, singleFrame) {
     }
   }
   const seams = glues.map(glue => ({ id: glue.id, glue, tracks: tracks.get(glue.id) ?? [] }));
-  const plans = [...nodes, ...meshes, ...seams];
+  return { curves, nodes, meshes, seams };
+}
 
+// Preview and geometric validation must pose the very same controls, meshes and seams.
+function projectPlans({ nodes, meshes, seams }, local, includeHidden, readonlyBuffers) {
+  const worlds = new Map();
+  for (const plan of nodes) {
+    worlds.set(plan.id, worldTransform(plan, local(plan), worlds.get(plan.def.parent)));
+  }
+  const drawables = meshes.map(plan =>
+    drawable(plan, local(plan), worlds.get(plan.parent), includeHidden, readonlyBuffers && !seams.length));
+  if (seams.length) {
+    evaluateGlues(new Map(drawables.map(d => [d.id, d])), seams.map(s => s.glue), {
+      intensityByGlueId: new Map(seams.map(plan => [plan.id, local(plan).intensity])),
+      includeHidden,
+    });
+  }
+  return { worlds, drawables };
+}
+
+// Operate on a validated model. Packing mesh offsets changes its private forms.
+// A probe supplies parameter values directly, including physics output keys.
+export function prepareGeometrySamples(snapshot) {
+  const plans = preparePlans(snapshot.layers, { ...snapshot, forms: structuredClone(snapshot.forms) });
+  const defaults = normalizeParameters(snapshot.parameters.parameters, {});
+  const specs = new Map(snapshot.parameters.parameters.map(p => [p.id, p]));
+  return {
+    ...plans, defaults,
+    sample(scope, pose) {
+      const values = Object.create(defaults);
+      for (const [id, v] of pose) values[id] = frameValue(specs.get(id), v);
+      const selections = [];
+      return projectPlans(scope, plan => {
+        for (const { curve } of plan.tracks) selections[curve] ??= select(plans.curves[curve], values);
+        return evaluateLocal(plan, selections);
+      }, true, true);
+    },
+  };
+}
+
+function prepareEvaluator(snapshot, singleFrame) {
+  const rig = validateRig(snapshot);
+  const { parameters } = rig;
+  const runtime = snapshot.physics && createPhysicsRuntime(snapshot.physics, parameters);
+  const scope = preparePlans(snapshot.layers, rig);
+  const { curves, nodes, meshes, seams } = scope;
+  const plans = [...nodes, ...meshes, ...seams];
   return {
     gridSizes() {
       const sizes = new Map();
       for (const plan of plans) if (plan.grid) {
-        const { cols, rows } = plan.divisions ?? plan.grid;
+        const { cols, rows } = plan.grid;
         sizes.set(plan.id, { cols, rows });
       }
       return sizes;
@@ -758,25 +759,7 @@ function prepareEvaluator(snapshot, singleFrame) {
 
       // 2. Select each curve once, then sample each target's local channels.
       const selections = curves.map(c => select(c, values));
-      const locals = new Map(plans.map(plan => [plan.id, evaluateLocal(plan, selections)]));
-
-      // 3. Every deformer maps directly from its rest canvas to world space.
-      const worlds = new Map();
-      for (const plan of nodes) {
-        worlds.set(plan.id, worldTransform(plan, locals.get(plan.id), worlds.get(plan.def.parent)));
-      }
-
-      // 4. Apply each mesh's immediate parent to its local vertices exactly once.
-      const drawables = meshes.map(plan =>
-        drawable(plan, locals.get(plan.id), worlds.get(plan.parent), includeHiddenGeometry, readonlyBuffers && !glues.length));
-
-      // 5. Pull seam pairs in world space after all meshes are available.
-      if (glues.length) {
-        evaluateGlues(new Map(drawables.map(d => [d.id, d])), glues, {
-          intensityByGlueId: new Map(seams.map(plan => [plan.id, locals.get(plan.id).intensity])),
-          includeHidden: includeHiddenGeometry,
-        });
-      }
+      const { drawables } = projectPlans(scope, p => evaluateLocal(p, selections), includeHiddenGeometry, readonlyBuffers);
       drawables.sort((a, b) => a.drawOrder - b.drawOrder);
       return { parameters: values, drawables };
     },

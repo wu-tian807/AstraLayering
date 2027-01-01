@@ -10,7 +10,7 @@ export * from './vtube.js';
 export {
   createWarp, createRotation, reparent, removeDeformer, setLayerOverride, removeLayerOverride, setGlue, removeGlue,
   createFormGroup, setNodePose, removeNodePose, setNodePoseWorld, resampleNodePose,
-  defineParameter, updateParameterRange, removeParameter, setBinding, removeBinding,
-  insertKeyform, expandBindingAxis, removeKeyform, setPhysicsGroup, removePhysicsGroup,
+  defineParameter, updateParameterRange, removeParameter,
+  setPhysicsGroup, removePhysicsGroup,
   setVTubeParameterSetting, removeVTubeParameterSetting,
 } from './mutate.js';

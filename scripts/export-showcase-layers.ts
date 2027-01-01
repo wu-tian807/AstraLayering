@@ -5,8 +5,8 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { SectionKrita } from '../.agents/skills/live2d-maker/shared/krita/section-krita.ts';
-import { nativeMaterialExport } from '../.agents/skills/live2d-maker/nine-axis/kra-materials.ts';
-import { kraContents, kraLayers } from '../.agents/skills/live2d-maker/shadow/delivery.ts';
+import { nativeMaterialExport } from '../.agents/skills/live2d-maker/shared/krita/material-export.ts';
+import { kraContents, kraLayers } from '../.agents/skills/live2d-maker/shared/kra-catalog.ts';
 import { parseXml } from '../.agents/skills/live2d-maker/shared/xml.ts';
 
 const root = dirname(dirname(fileURLToPath(import.meta.url)));
@@ -30,15 +30,15 @@ try {
     const canvas = [Number(image?.getAttribute('width')), Number(image?.getAttribute('height'))];
     if (canvas.some(size => !size)) throw Error('Could not read KRA canvas: ' + name);
     const rows = [...layers].reverse().filter(([, layer]) => layer.nodetype === 'paintlayer')
-      .map(([uuid, layer], index) => ({ id: layer.name, uuid, texture: `layers/${String(index).padStart(3, '0')}.png` }));
+      .map(([uuid, layer], index) => ({ id: layer.name, uuid, raw: false, texture: `layers/${String(index).padStart(3, '0')}.png` }));
     const staging = join(temporary, name), output = join(root, '.web/showcase-layers', name);
     await mkdir(join(staging, 'layers'), { recursive: true });
-    const exported = await exportLayers(kra, staging, rows, []);
+    const exported = await exportLayers(kra, staging, rows);
     if (!(await readFile(kra)).equals(source)) throw Error('Source KRA changed during export: ' + name);
     await mkdir(join(output, 'layers'), { recursive: true });
     const records = [];
     for (const row of exported) {
-      const layer = layers.get(row.uuid!)!, [x, y] = row.bounds;
+      const layer = layers.get(row.uuid)!, [x, y] = row.bounds;
       await copyFile(join(staging, row.texture), join(output, row.texture));
       records.push({ id: row.uuid, name: row.id, opacity: Number(layer.opacity ?? 255),
         blend: layer.compositeop ?? 'normal', visible: layer.visible !== '0', original: { file: row.texture, x, y } });

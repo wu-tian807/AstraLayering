@@ -1,17 +1,18 @@
+import { dirname } from 'node:path';
 import { readShadowBindings } from '../../deformer/materials.ts';
 import sharp from 'sharp';
 import { escapeXml } from '../../preview-layout.ts';
-import { rigGeometry } from '../../deformer/mutate.js';
+import { editLattice, rigGeometry } from '../../deformer/mutate.js';
 import { buildRestLattice, resolveRenderDensity } from '../../deformer/uv-grid.js';
-import type { Bbox, StepSnapshot, Vec2 } from '../../deformer/types.js';
+import type { Bbox, ObjectSnapshot, Vec2 } from '../../deformer/types.js';
 import { readRig, type RigToolContext } from '../rig-context.ts';
-import { latticeTarget, pairs } from '../rig-form-state.ts';
+import { pairs } from '../rig-form-state.ts';
 import { alignedReference, edgeOverlay, labeledSheet, loadReference, previewImage, previewSize, project, readCrop, renderSequence,
   savePreview, selectedLayers, svgOverlay, type Crop, type Reference } from '../rig-preview.ts';
 
 import { toolDefinition } from '../../harness/tool-config.ts';
 import { textResult, type FunctionTool } from '../../harness/function-tools.ts';
-import { fps, planPreview, type Key, type PreviewOptions, type PreviewScope } from './motion.ts';
+import { fps, planPreview, type Key, type PreviewOptions } from './motion.ts';
 import { writeVideo } from './video.ts';
 
 type Args = PreviewOptions & {
@@ -28,7 +29,7 @@ type Args = PreviewOptions & {
   output?: string;
 };
 
-function wireframe(snapshot: StepSnapshot, params: Record<string, number>, ids: string[], crop: Bbox, size: Vec2) {
+function wireframe(snapshot: ObjectSnapshot, params: Record<string, number>, ids: string[], crop: Bbox, size: Vec2) {
   const geometry = rigGeometry(snapshot, params);
   const controls = ids.map(id => {
     const node = snapshot.deformers.deformers.find(d => d.id === id);
@@ -37,9 +38,10 @@ function wireframe(snapshot: StepSnapshot, params: Record<string, number>, ids: 
       const points = ([node.pivot, [x + 12, y], [x, y - 12]] as Vec2[]).map(p => geometry.point(id, p));
       return { id, points, cols: 0, rows: 0 };
     }
-    const { bbox } = latticeTarget(snapshot, id);
-    const forms = geometry.terms(id).filter(([form]) => form.points).map(([form]) => form);
-    const { cols, rows } = resolveRenderDensity(forms, 2, 2);
+    const grid = editLattice(snapshot, id);
+    const { bbox } = grid;
+    const { cols, rows } = node ? grid : resolveRenderDensity(
+      geometry.terms(id).filter(([form]) => form.points).map(([form]) => form), 2, 2);
     if ((cols + 1) * (rows + 1) > 1024) throw Error('Wireframe overlay has more than 1024 control points: ' + id);
     const points = pairs(buildRestLattice(bbox, cols, rows)).map(p => geometry.point(id, p));
     return { id, cols, rows, points };
@@ -65,7 +67,7 @@ function wireframe(snapshot: StepSnapshot, params: Record<string, number>, ids: 
   return svgOverlay(size, overlay.join(''));
 }
 
-export function createViewRigTool(context: RigToolContext, scope: PreviewScope = {}): FunctionTool {
+export function createViewRigTool(context: RigToolContext): FunctionTool {
   return {
     ...toolDefinition('view_rig'),
     async execute(value, signal) {
@@ -80,8 +82,8 @@ export function createViewRigTool(context: RigToolContext, scope: PreviewScope =
       }
       if (Array.isArray(preset) && (args.zoom !== undefined || center)) throw Error('Use zoom and center with full or half');
       const rig = await readRig(context), crop = readCrop(rig.snapshot, preset), size = previewSize(crop, args.size);
-      const { frames, timed, tailTruncated, physics, positionMovement } = planPreview(rig.snapshot, args.frames, scope, args);
-      const shadows = await readShadowBindings(context.taskRoot, context.stepDir);
+      const { frames, timed, tailTruncated, physics, positionMovement } = planPreview(rig.snapshot, args.frames, args);
+      const shadows = await readShadowBindings(dirname(rig.kraPath));
       const selection = selectedLayers(rig.snapshot, args.only, args.hidden, shadows);
       const reference = mode === 'edge' && args.reference ? await loadReference(context, rig.snapshot, args.reference) : undefined;
       const framing = Array.isArray(preset) ? undefined : preset;

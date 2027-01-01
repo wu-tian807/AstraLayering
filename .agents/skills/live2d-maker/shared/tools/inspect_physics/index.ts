@@ -1,8 +1,9 @@
+import { dirname } from 'node:path';
 import { readShadowBindings } from '../../deformer/materials.ts';
-import type { PhysicsGroupDef, StepSnapshot } from '../../deformer/types.js';
+import type { PhysicsGroupDef, ObjectSnapshot } from '../../deformer/types.js';
 import { matchesPath, readRig, rigTool, type RigToolContext } from '../rig-context.ts';
 import { parameterTargets, targetPathMap } from '../rig-bindings.ts';
-import { physicsParts, type PhysicsContext } from '../edit_physics/author.ts';
+import { physicsCandidates, type PhysicsContext } from '../edit_physics/author.ts';
 
 export type PhysicsInspectArgs = {
   groupIds?: string[];
@@ -15,23 +16,20 @@ export type PhysicsInspectArgs = {
 };
 
 type OutputBindingSummary = {
-  bindings: string[];
   targets: { id: string; path: string }[];
 };
 
 type DownstreamEntry = {
-  bindings?: string[];
   targets?: { id: string; path: string }[];
   feedsGroups?: string[];
 };
 
 /** 建立参数到下游绑定与图层/变形器目标的反查表（同时覆盖 axes 与 constraints）。 */
-export function buildPhysicsOutputMap(snapshot: StepSnapshot): Map<string, OutputBindingSummary> {
+export function buildPhysicsOutputMap(snapshot: ObjectSnapshot): Map<string, OutputBindingSummary> {
   const paths = targetPathMap(snapshot);
   const result = new Map<string, OutputBindingSummary>();
-  for (const [param, { bindings, targetIds }] of parameterTargets(snapshot)) {
+  for (const [param, targetIds] of parameterTargets(snapshot)) {
     result.set(param, {
-      bindings: bindings.map(b => b.id),
       targets: Array.from(targetIds, id => ({ id, path: paths.get(id) ?? id })),
     });
   }
@@ -63,7 +61,6 @@ function buildDownstream(
   outputMap: Map<string, OutputBindingSummary>,
   allGroups: readonly PhysicsGroupDef[],
   groupIndex: number,
-  full: boolean,
 ): Record<string, DownstreamEntry> | undefined {
   const downstream: Record<string, DownstreamEntry> = {};
   const byParam = new Map<string, { feeds: Set<string>; reachesBindings: boolean }>();
@@ -78,7 +75,6 @@ function buildDownstream(
     const info = acc.reachesBindings ? outputMap.get(param) : undefined;
     const feedsGroups = [...acc.feeds];
     const entry: DownstreamEntry = {
-      ...(full && info?.bindings.length ? { bindings: info.bindings } : {}),
       ...(info?.targets.length ? { targets: info.targets } : {}),
       ...(feedsGroups.length ? { feedsGroups } : {}),
     };
@@ -95,7 +91,7 @@ export function describePhysicsGroup(
   allGroups: readonly PhysicsGroupDef[],
   groupIndex: number,
 ) {
-  const downstream = buildDownstream(group, outputMap, allGroups, groupIndex, detail === 'full');
+  const downstream = buildDownstream(group, outputMap, allGroups, groupIndex);
   const editableOutputs = group.outputs.map(({ type: _type, ...out }) => out);
   if (detail === 'summary') {
     return {
@@ -123,7 +119,7 @@ function isPhysicsContext(context: RigToolContext | PhysicsContext): context is 
 
 export function createInspectPhysicsTool(context: RigToolContext | PhysicsContext) {
   return rigTool<PhysicsInspectArgs>('inspect_physics', async (args = {}) => {
-    const { snapshot, revision } = await readRig(context);
+    const { snapshot, revision, kraPath } = await readRig(context);
     const physics = snapshot.physics ?? { version: 2 as const, kind: 'physics3' as const, fps: 60, groups: [] };
     const outputMap = buildPhysicsOutputMap(snapshot);
     const hasFilter = Boolean(args.groupIds?.length || args.inputParams?.length || args.outputParams?.length
@@ -160,7 +156,7 @@ export function createInspectPhysicsTool(context: RigToolContext | PhysicsContex
       if (inputSet && !group.inputs.some(input => inputSet.has(input.param))) return [];
       if (outputSet && !group.outputs.some(output => outputSet.has(output.param))) return [];
       if (targetSet || pathSet) {
-        const downstream = buildDownstream(group, outputMap, physics.groups, index, false);
+        const downstream = buildDownstream(group, outputMap, physics.groups, index);
         const targets = Object.values(downstream ?? {}).flatMap(entry => entry.targets ?? []);
         if (targetSet && !targets.some(target => targetSet.has(target.id))) return [];
         if (pathSet && !targets.some(target => pathSet.has(target.id))) return [];
@@ -177,9 +173,9 @@ export function createInspectPhysicsTool(context: RigToolContext | PhysicsContex
       groups: matched,
     };
     if (args.includeCandidates && editable) {
-      const shadows = await readShadowBindings(context.taskRoot, context.stepDir);
+      const shadows = await readShadowBindings(dirname(kraPath));
       result.canvas = snapshot.canvas;
-      result.candidates = physicsParts({ ...context, base: snapshot }, shadows).candidates;
+      result.candidates = physicsCandidates(snapshot, shadows);
     }
     return result;
   });

@@ -1,5 +1,5 @@
 import type { DeformerTreeDocument, Expression3Document, ExpressionDocument, FormGroupDocument, KraLayerSnapshot, MotionDocument, Motion3Counts, Motion3Curve, Motion3Document,
-  NormalizedMotion3Document, ParameterDocument, ObjectParameters, LegacyParameters, PhysicsDocument, VTubeDocument } from './types.js';
+  NormalizedMotion3Document, StepSnapshot, ParameterDocument, ObjectParameters, LegacyParameters, PhysicsDocument, VTubeDocument } from './types.js';
 
 export class DeformerValidationError extends Error {
   readonly code: string;
@@ -14,16 +14,16 @@ interface ParameterOptions {
   deformerTree?: DeformerTreeDocument;
   layers?: LayerCatalog;
 }
+export function validateSnapshot<P extends ParameterDocument>(snapshot: StepSnapshot<P>): StepSnapshot<P>;
+export function readDisplayModel(data: Pick<StepSnapshot, 'layers' | 'parameters' | 'deformers'> & {
+  forms?: Record<string, FormGroupDocument>;
+}): Pick<StepSnapshot, 'parameters' | 'deformers' | 'forms'>;
 export function validateParameters(doc: ObjectParameters, options?: ParameterOptions): ObjectParameters;
 export function validateParameters(doc: LegacyParameters, options?: ParameterOptions): LegacyParameters;
 export function validateParameters(doc: unknown, options?: ParameterOptions): ParameterDocument;
 export function validatePhysics(doc: unknown, parameterDoc?: ParameterDocument): PhysicsDocument;
 export function validateVTube(doc: unknown, parameterDoc?: ParameterDocument): VTubeDocument;
 
-
-// Validate channel ownership for a draft form before a binding references it.
-export function validatePoseTarget(snapshot: import('./types.js').StepSnapshot, node: string,
-  form: import('./types.js').NodePoseForm): void;
 
 export function validateMotionDocument(doc: unknown): MotionDocument;
 export function validateMotion3Document(doc: unknown, parameters?: ParameterDocument): NormalizedMotion3Document;

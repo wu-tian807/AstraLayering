@@ -1,11 +1,11 @@
-import { HEAD_Z_PARAMETER_LIMIT as limit } from '../shared/deformer/parameter-defaults.ts';
+import { HEAD_ROLL_LIMIT, HEAD_Z_PARAMETER_LIMIT as limit } from '../shared/deformer/parameter-defaults.ts';
 import { appendParameters, POSE_AXES } from '../shared/deformer/parameter-catalog.js';
 import { loadRigMaterials, type RigMaterialOptions } from '../shared/deformer/materials.ts';
-import { createFormGroup, validateSnapshot } from '../shared/deformer/mutate.js';
+import { createFormGroup } from '../shared/deformer/mutate.js';
+import { validateSnapshot } from '../shared/deformer/validate.js';
 import { openSnapshotStage } from '../shared/deformer/snapshot-chain.ts';
-import type { Bbox, KeyformGrid, KraLayerSnapshot, StepSnapshot } from '../shared/deformer/types.js';
+import type { Bbox, KeyformGrid, KraLayerSnapshot, ObjectSnapshot } from '../shared/deformer/types.js';
 import { layerSemanticSegments } from '../shared/layer-names.ts';
-import { HEAD_ROLL_LIMIT } from '../shared/nine-axis-model.js';
 import { headModels, headRollStep } from '../shared/nine-axis.ts';
 import { headAngleDrivenTargets, isNeckSegments, layerPaths } from '../shared/tools/rig-context.ts';
 
@@ -25,11 +25,10 @@ function unionBox(layers: readonly KraLayerSnapshot[]): Bbox | undefined {
   ];
 }
 
-export function withHeadRoll(base: StepSnapshot): StepSnapshot {
+export function withHeadRoll(base: ObjectSnapshot): ObjectSnapshot {
   const id = 'HeadRoll', source = 'head-z', parameterId = POSE_AXES.head.Z.id;
   const { deformers: tree, parameters } = base;
-  if (parameters.version === 1 ? parameters.bindings.some(b => b.id === 'headZ') :
-      parameters.objects[id]?.grid?.axes.some(a => a.parameterId === parameterId)) return base;
+  if (parameters.objects[id]?.grid?.axes.some(a => a.parameterId === parameterId)) return base;
   const paths = layerPaths(base);
   const paint = base.layers.filter(layer => layer.nodeType === 'paintlayer' && layer.bbox);
   const segmentsByUuid = new Map(paint.map(layer => [layer.uuid, layerSemanticSegments(paths.get(layer.uuid)!, { characterOnly: true })]));
@@ -86,9 +85,7 @@ export function withHeadRoll(base: StepSnapshot): StepSnapshot {
   const doc = appendParameters(parameters, [{ id: parameterId, min: -limit, max: limit, default: 0 }]);
   return validateSnapshot({
     ...base, forms, deformers: { ...tree, deformers, parents },
-    parameters: doc.version === 2
-      ? { ...doc, objects: { ...doc.objects, [id]: { grid } } }
-      : { ...doc, bindings: [...doc.bindings, { id: 'headZ', mode: 'primary', ...grid }] },
+    parameters: { ...doc, objects: { ...doc.objects, [id]: { grid } } },
   });
 }
 

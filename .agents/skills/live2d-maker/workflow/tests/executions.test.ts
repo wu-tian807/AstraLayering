@@ -47,6 +47,7 @@ test('step saves once even if the process exits between Git commit and state upd
   const section = () => runSection({
     directory: join(root, 'character-assembly'),
     steps: [{ number: 1, outputs: ['character.kra'] }],
+    async validateSaved() { assert.fail('A committed version must not be checked against the working copy'); },
     async step(_, status) {
       if (status === 'completed') return;
       return async () => { work++; await writeFile(path, 'assembly'); };

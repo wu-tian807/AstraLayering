@@ -11,7 +11,6 @@ import { observeRun } from '../.agents/skills/live2d-maker/workflow/state.ts';
 import { normalDepthDirectory, shadowArtifacts } from '../.agents/skills/live2d-maker/shared/shadow.ts';
 import { inspectDraftPreview } from '../.agents/skills/live2d-maker/shadow/preview.ts';
 import { STEP_FILES } from '../.agents/skills/live2d-maker/shared/deformer/snapshot.js';
-import { shadowBindingsPath } from '../.agents/skills/live2d-maker/nine-axis/angle-artwork.ts';
 import { computeRigVersion, discoverRigSteps, resolveStepKraPath } from './rig-materials.ts';
 import { modelVersion } from '../.agents/skills/live2d-maker/workflow/model-files.ts';
 import { safePath } from './files.ts';
@@ -123,14 +122,7 @@ export async function studioProject(
   const canExport = !!run && !activity?.runnerAlive && !activity?.lockHeld && !!await exportableRun(directory, run);
   const maskStale = !!mask && mask.sources?.[assembly] !== source;
   const mapsStale = !!maps && maps.sources?.[assembly] !== source;
-  const paths = {
-    ...studioArtifacts,
-    maskDocument: shadowArtifacts.maskDocument,
-    maskColor: shadowArtifacts.maskColor,
-    bindings: shadowBindingsPath(directory),
-    draftNormal: shadowArtifacts.draftNormal,
-    draftDepth: shadowArtifacts.draftDepth,
-  };
+  const paths = { ...studioArtifacts, ...shadowOutputs };
   const all = Object.fromEntries(await Promise.all(Object.entries(paths).map(async ([key, path]) => [key, await file(path)])));
   const maskAvailable = (!run || run.archive || mask?.state === 'completed') && !maskStale && all.maskDocument.available && all.bindings.available;
   const publishedMaps = !mapsStale && (!run || run.archive || maps?.state === 'completed') && (all.normal.available || all.depth.available);
@@ -161,7 +153,7 @@ export async function studioProject(
   };
   const baseFiles = { ...files };
 
-  // Discover cumulative Cubism v3 snapshots and their optional tables.
+  // Discover cumulative model snapshots and their optional tables.
   const discoveredSteps = await discoverRigSteps(directory);
   const selectedStep = rigStep
     ? posix.normalize(rigStep.replace(/\\/g, '/')).replace(/^\/+|\/+$/g, '') || '.'
@@ -181,7 +173,7 @@ export async function studioProject(
   if (selectedStep) {
     try {
       if (rigStep && !discoveredSteps.includes(selectedStep)) {
-        throw Error('指定的模型步骤不存在或不是有效的 Cubism v3 快照：' + selectedStep);
+        throw Error('指定的模型步骤不存在或缺少有效的模型数据：' + selectedStep);
       }
       const selectedRoot = await modelVersion(directory, selectedStep);
       const kraRel = await resolveStepKraPath(selectedRoot, '.');

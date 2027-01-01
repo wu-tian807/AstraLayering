@@ -1,22 +1,21 @@
 import { readFile } from 'node:fs/promises';
-import { unzipSync, strFromU8 } from 'fflate';
 import { requireFile } from '../workflow/export.ts';
 import type { TaskRun } from '../workflow/state.ts';
 import { delivery } from '../workflow/delivery.ts';
 import { headOutlines } from '../shared/portrait.ts';
 import type { validateHeadNineAxis } from '../shared/nine-axis-model.js';
 import type { validatePhysics } from '../shared/physics.js';
-import { kraLayers } from '../shadow/delivery.ts';
-import { savedLayerVisible } from '../nine-axis/materials.ts';
+import { kraLayers, kraXml, savedLayerVisible } from '../shared/kra-catalog.ts';
+import { validateProjectionLayers } from '../shared/projection-validation.ts';
 import { parseXml } from '../shared/xml.ts';
 import { parseRigCatalog } from '../shared/deformer/kra-catalog.ts';
+import { validateModelData } from '../shared/deformer/model-validation.js';
 import { loadStepSnapshot } from '../shared/deformer/snapshot.js';
 export type Diagnostic = { severity: 'info' | 'warning' | 'loss' | 'blocker'; code: string; message: string; objectId?: string };
 export type Shadow = { id?: string; shadowLayerUuid: string; clipBaseLayerUuid?: string;
   casterLayerUuids: string[]; receiverLayerUuids: string[]; follow?: string; blendMode?: string };
 export const uuidKey = (value?: string) => value?.replace(/[{}]/g, '').toLowerCase() ?? '';
-export const inheritsAlpha = (layer: Record<string, string>) =>
-  layer.alphainherit === '1' || layer.colorspacename === 'RGBA' && layer.channelflags === '1110';
+export { inheritsAlpha } from '../shared/kra-catalog.ts';
 export const supportedPaint = new Set(['paintlayer', 'shapelayer', 'filelayer', 'clonelayer', 'generatorlayer']);
 export const supportedBlend = (blend?: string) => !blend || ['normal', 'over', 'multiply', 'add', 'linear_dodge'].includes(blend);
 
@@ -30,22 +29,21 @@ export async function readCubismSources(root: string, run: TaskRun) {
   async function readOutlines() {
     return { face: await outline(headOutlines.face), hair: await outline(headOutlines.hair), accessories: await outline(headOutlines.accessories) };
   }
-  const shadows: Shadow[] = files.has('shadows.json')
-    ? JSON.parse(await readFile(await requireFile(modelRoot, 'shadows.json'), 'utf8')).shadows ?? [] : [];
+  const bindings = files.has('shadows.json')
+    ? JSON.parse(await readFile(await requireFile(modelRoot, 'shadows.json'), 'utf8')) : undefined;
+  const shadows: Shadow[] = bindings?.shadows ?? [];
   const document = await requireFile(modelRoot, 'character.kra');
   // Read the ZIP directory and XML only. PNG and Krita decoding are deferred.
-  const entry = unzipSync(await readFile(document), { filter: file => {
-    if (file.name !== 'maindoc.xml') return false;
-    if (file.originalSize > 4_000_000) throw Error('KRA 元数据过大');
-    return true;
-  } })['maindoc.xml'];
-  if (!entry) throw Error('KRA 缺少 maindoc.xml');
-  const xml = strFromU8(entry), image = parseXml(xml).getElementsByTagName('IMAGE')[0];
+  const xml = kraXml(await readFile(document)), image = parseXml(xml).getElementsByTagName('IMAGE')[0];
   const width = Number(image?.getAttribute('width')), height = Number(image?.getAttribute('height'));
   if (!Number.isSafeInteger(width) || !Number.isSafeInteger(height) || width < 1 || height < 1) throw Error('KRA 画布尺寸无效');
   const layers = kraLayers(xml);
   const rig = files.has('deformers.json') ? await loadStepSnapshot(modelRoot, '.', parseRigCatalog(xml, layers).layers,
     { canvas: [width, height], allowedFiles: files }) : undefined;
+  if (rig?.parameters.version === 2) {
+    if (bindings !== undefined) validateProjectionLayers(layers, bindings);
+    validateModelData(rig);
+  }
   const diagnostics: Diagnostic[] = [];
   const add = (code: string, message: string, objectId?: string, severity: Diagnostic['severity'] = 'loss') =>
     diagnostics.push({ code, message, objectId, severity });

@@ -1,5 +1,5 @@
 import { headPointerPosition, headRollInputBlocked } from '../head-motion.js';
-import { clampParameter, POSE_AXES } from '../parameter-catalog.js';
+import { clampParameter, POSE_AXES } from './deformer/parameter-catalog.js';
 
 export const DEFAULT_MOUSE_SMOOTHING = 15;
 

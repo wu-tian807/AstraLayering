@@ -1,7 +1,7 @@
 import type { ParameterSpec } from '../../deformer/types.js';
 import { parameterDescription, buildParameterCatalog, standardParameterIds, type CatalogEntry, type ParameterGroup } from '../../deformer/parameter-catalog.js';
-import { parameterTool, readRig, rigTool, type RigToolContext } from '../rig-context.ts';
-import { parameterTargets, summarizeBindings } from '../rig-bindings.ts';
+import { readRig, rigTool, type RigToolContext } from '../rig-context.ts';
+import { parameterTargets } from '../rig-bindings.ts';
 import { describeBindings, type BindingQuery } from './bindings.ts';
 
 type Args = BindingQuery & { group?: ParameterGroup; includeReadOnly?: boolean };
@@ -13,12 +13,12 @@ function describe({ spec, role, keys, physicsInput, reason }: CatalogEntry, targ
     keys: keys.size ? [...keys.keys()].sort((a, b) => a - b) : undefined,
     physicsInput: physicsInput ? true : undefined,
     readOnly: reason,
-    ...(use && (use.bindings.length ? summarizeBindings(use.bindings, true) : { targetIds: [...use.targetIds] })),
+    ...(use && { targetIds: [...use] }),
   };
 }
 
-export function createInspectParametersTool(context: RigToolContext, lockedIds: readonly string[] = []) {
-  return parameterTool(context, rigTool<Args>('inspect_paramaters', async ({ group, includeReadOnly, ...query }) => {
+export function createInspectParametersTool(context: RigToolContext) {
+  return rigTool<Args>('inspect_paramaters', async ({ group, includeReadOnly, ...query }) => {
     const { snapshot, revision } = await readRig(context);
     const describeSpec = (spec: ParameterSpec) => ({ ...spec, description: parameterDescription(spec) });
     const standard = standardParameterIds(group);
@@ -29,15 +29,15 @@ export function createInspectParametersTool(context: RigToolContext, lockedIds: 
         details.parameters = details.parameters.map(describeSpec);
         if (!query.parameterIds?.length) details.standard = standard;
       }
-      return { revision, ...('parameters' in details ? { parameterVersion: snapshot.parameters.version } : {}), ...details };
+      return { revision, ...details };
     }
-    const { views } = buildParameterCatalog(snapshot, lockedIds);
+    const { views } = buildParameterCatalog(snapshot);
     const targets = parameterTargets(snapshot);
-    const result: Record<string, unknown> = { revision, parameterVersion: snapshot.parameters.version, forms: existingForms, standard };
+    const result: Record<string, unknown> = { revision, forms: existingForms, standard };
     if (group) result[group] = [];
     for (const { key, items } of views[includeReadOnly ? 'all' : 'inputs'].groups) {
       if (!group || group === key) result[key] = items.map(item => describe(item, targets));
     }
     return result;
-  }), { descriptionFile: 'description.v1.md' });
+  });
 }

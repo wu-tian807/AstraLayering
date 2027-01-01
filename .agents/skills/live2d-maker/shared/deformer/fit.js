@@ -1,4 +1,5 @@
-import { resolveGroup, rigGeometry, validateSnapshot } from './mutate.js';
+import { editLattice, resolveGroup, rigGeometry } from './mutate.js';
+import { validateSnapshot } from './validate.js';
 import { assertGridCapacity, buildRestLattice, checkGridSafety, warpPointUV } from './uv-grid.js';
 
 function point(value, label) {
@@ -74,29 +75,24 @@ export function projectTraces(snapshot, { features, params }) {
  * Fit one authored lattice. Other active forms contribute a fixed displacement.
  * A draft with zero active weight is solved as a standalone pose.
  */
-export function fitFormToTraces(snapshot, { source, pose, targetId, params, features, cols, rows, smoothness = 0.02 }) {
+export function fitFormToTraces(snapshot, { source, pose, targetId, params, features, cols: requestedCols, rows: requestedRows, smoothness = 0.02 }) {
   snapshot = validateSnapshot(snapshot);
   if (typeof pose !== 'string' || !pose || pose === 'rest') throw Error('Choose a named pose other than rest');
   if (!Number.isFinite(smoothness) || smoothness < 0 || smoothness > 10) throw Error('smoothness must be between 0 and 10');
-  const def = snapshot.deformers.deformers.find(d => d.id === targetId);
-  const layer = snapshot.layers.find(l => l.uuid === targetId && l.nodeType === 'paintlayer');
-  const bbox = def?.kind === 'warp' ? def.bbox : layer?.bbox, quad = def?.quad ?? true;
-  if (!bbox) throw Error('Expected a Warp or paint layer with bounds: ' + targetId);
   const group = resolveGroup(snapshot.forms, source, { createLocal: true });
   const entries = Object.hasOwn(group.poses, pose) ? group.poses[pose] : {};
   const previous = Object.hasOwn(entries, targetId) ? entries[targetId] : {};
-  cols ??= previous.cols ?? 2;
-  rows ??= previous.rows ?? 2;
+  const { bbox, quad, cols, rows, size, points } = editLattice(snapshot, targetId, previous, { cols: requestedCols, rows: requestedRows });
   assertGridCapacity(cols, rows);
   const count = (cols + 1) * (rows + 1);
   if (count > 256) throw Error('Fit at most 256 control points; resample for finer adjustments afterward');
   const rest = buildRestLattice(bbox, cols, rows);
-  const current = previous.points && previous.cols === cols && previous.rows === rows ? previous.points.flat() : Array.from(rest);
-  if (previous.points && (previous.cols !== cols || previous.rows !== rows)) {
+  const current = points ? points.flat() : Array.from(rest);
+  if (previous.points && !points) {
     throw Error('Resample the existing lattice before fitting at a different density');
   }
   const makeSnapshot = values => {
-    const form = { ...previous, cols, rows, points: values };
+    const form = { ...previous, ...size, points: values };
     const updated = { ...group, poses: { ...group.poses, [pose]: { ...entries, [targetId]: form } } };
     const forms = new Map(snapshot.forms);
     let found = false;
@@ -113,7 +109,7 @@ export function fitFormToTraces(snapshot, { source, pose, targetId, params, feat
   const active = Math.abs(weight) > 1e-8;
   const coefficient = active ? weight : 1;
   const fixed = active ? terms.filter(([form]) => form !== start.form && form.points) : [];
-  const override = values => ({ id: targetId, form: { cols, rows, points: values } });
+  const override = values => ({ id: targetId, form: { ...size, points: values } });
   const geometry = active ? posed : rigGeometry(snapshot, params, override(current));
   const parent = geometry.parentSpace(targetId);
   const [left, top, right, bottom] = bbox;
@@ -125,7 +121,7 @@ export function fitFormToTraces(snapshot, { source, pose, targetId, params, feat
     const u = (local[0] - left) / (right - left), v = (local[1] - top) / (bottom - top);
     const constant = local.map(value => value * (1 - coefficient));
     for (const [form, amount] of fixed) {
-      const hit = warpPointUV(form.points, form.cols, form.rows, u, v, quad);
+      const hit = warpPointUV(form.points, form.cols ?? cols, form.rows ?? rows, u, v, quad);
       for (let k = 0; k < 2; k++) constant[k] += (hit[k] - local[k]) * amount;
     }
     const start = warpPointUV(current, cols, rows, u, v, quad);
@@ -141,6 +137,7 @@ export function fitFormToTraces(snapshot, { source, pose, targetId, params, feat
 
   // Regularize incremental displacement. Uniform translation pays no
   // membrane or curvature penalty.
+  const def = snapshot.deformers.deformers.find(node => node.id === targetId);
   const hasParent = Boolean(def ? def.parent : snapshot.deformers.parents?.[targetId]);
   const isSecondary = fixed.length > 0;
   const membrane = Math.max(0.0005, smoothness * (hasParent || isSecondary ? 0.3 : 0.2));

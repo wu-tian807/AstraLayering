@@ -57,6 +57,9 @@ export type SectionRun = {
   check?(plan: SectionRunPlan): Promise<void>;
   // Right before steps run; not in a dry run.
   prepare?(plan: SectionRunPlan): Promise<void>;
+  // Only called for an interrupted save without a task commit. The producer
+  // supplies the same data checks, without dispatching new agent work.
+  validateSaved?(step: ChainStep): Promise<unknown>;
   // The work a step still needs, or nothing for a completed step that is kept.
   // A dry run previews work without registering an execution.
   step(step: ChainStep, status: StepStatus, plan: SectionRunPlan): Promise<(() => Promise<void>) | undefined>;
@@ -172,7 +175,18 @@ export async function runSection(run: SectionRun): Promise<SectionRunPlan> {
     const outputs = [...(typeof step.outputs === 'function' ? [] : step.outputs), ...step.optionalOutputs ?? []];
     const dir = prior && prior.state !== 'pending' ? prior.dir : step.branch ? basename(run.directory) + '/' + await step.branch() : prefix;
     const { execution } = await dispatch({ kind: 'begin', dir, step: key, sources: step.sources, inputs, outputs });
-    if (execution.state !== 'completed') {
+    const requireFiles = async (files: readonly string[]) => {
+      for (const file of files) {
+        if (!await hasFile(resolve(root, file))) throw new Error(`${step.id} 缺少有效交付：${file}`);
+      }
+    };
+    if (execution.state === 'saving') {
+      if (!execution.delivery) throw new Error('缺少本次交付的文件范围');
+      await requireFiles(execution.delivery.files.filter(file => !execution.optional?.includes(file)));
+      await run.validateSaved?.(step);
+      run.signal?.throwIfAborted();
+      await dispatch({ kind: 'save', executionId: execution.executionId, ...execution.delivery });
+    } else if (execution.state !== 'completed') {
       plan.statuses.set(step.id, 'running');
       let files: string[];
       const optional: string[] = [];
@@ -182,9 +196,7 @@ export async function runSection(run: SectionRun): Promise<SectionRunPlan> {
         run.signal?.throwIfAborted();
         if (await run.finished?.(step) === false) break;
         files = [...(typeof step.outputs === 'function' ? await step.outputs() : step.outputs)];
-        for (const file of files) {
-          if (!await hasFile(resolve(root, file))) throw new Error(`${step.id} 缺少有效交付：${file}`);
-        }
+        await requireFiles(files);
         for (const file of step.optionalOutputs ?? []) if (!files.includes(file) && await hasFile(resolve(root, file))) {
           files.push(file);
           optional.push(file);
