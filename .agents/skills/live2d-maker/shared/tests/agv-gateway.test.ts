@@ -197,10 +197,10 @@ test('agv gateway retains original function schema, arguments, signatures, text 
   const bridge = await createMcpBridge([tool], new AbortController().signal);
   t.after(() => bridge.close());
   const request = { tools: [{ functionDeclarations: [{ name: 'run_command' }] }], contents: [{ role: 'user', parts: [{ text: '完整任务提示词' }] }] };
-  await prepareGenaiTools(request, [tool], root);
+  const localNames = await prepareGenaiTools(request, [tool], root);
   assert.deepEqual(request.tools[1].functionDeclarations[0], { name: tool.name, description: tool.description, parametersJsonSchema: tool.inputSchema });
   assert.equal(request.contents[0].parts[0].text, '完整任务提示词');
-  const event = rewriteGenaiTools({ candidates: [{ content: { parts: [{ thoughtSignature: 'retain-signature', functionCall: { name: tool.name, args } }] } }] }, [tool]);
+  const event = rewriteGenaiTools({ candidates: [{ content: { parts: [{ thoughtSignature: 'retain-signature', functionCall: { name: tool.name, args } }] } }] }, localNames);
   const part = event.candidates[0].content.parts[0], command = part.functionCall.args.CommandLine;
   assert.equal(part.thoughtSignature, 'retain-signature');
   const [shell, ...shellArgs] = process.platform === 'win32'
@@ -269,6 +269,45 @@ test('agv HTTP gateway sends the real grouping union schema as JSON Schema and r
   const input = JSON.parse(Buffer.from(call.args.CommandLine.split(' ').at(-1), 'base64url').toString());
   assert.equal(input.name, definition.name);
   assert.equal(input.arguments.groups[0].note, null);
+});
+
+test('GenAI routes only the tools added to each simultaneous JSON or streaming request', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'agv-names-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const names = ['video_view', 'inspect_rig'];
+  const tools = names.map(name => ({ ...toolDefinition(name), async execute() { throw Error('unused'); } }));
+  const both = Promise.withResolvers<void>();
+  const seen: string[][] = [];
+  const upstream = createServer(async (req, res) => {
+    let text = ''; for await (const chunk of req) text += chunk;
+    const stream = req.url!.includes('streamGenerateContent');
+    const declarations = JSON.parse(text).tools.flatMap((entry: any) => entry.functionDeclarations ?? entry.function_declarations);
+    seen.push(declarations.map((d: any) => d.name));
+    if (seen.length === 2) both.resolve();
+    await both.promise;
+    const parts = names.map(name => ({ [stream ? 'function_call' : 'functionCall']: { name, args: { name } } }));
+    const event = JSON.stringify({ candidates: [{ content: { parts } }] });
+    res.writeHead(200, { 'content-type': stream ? 'text/event-stream' : 'application/json' });
+    res.end(stream ? 'data: ' + event + '\n\n' : event);
+  });
+  upstream.listen(0, '127.0.0.1'); await once(upstream, 'listening');
+  t.after(() => { both.resolve(); upstream.closeAllConnections(); upstream.close(); });
+  const gateway = await genaiGateway({ AGY_LLM_GATEWAY_URL: 'http://127.0.0.1:' + (upstream.address() as { port: number }).port,
+    AGY_LLM_GATEWAY_WIRE_PROTOCOL: 'genai' }, tools, root, t.signal);
+  assert.ok(gateway); t.after(() => gateway.close());
+  await Promise.all(names.map(async (native, i) => {
+    const key = i ? 'function_declarations' : 'functionDeclarations';
+    const response = await fetch(gateway.url + '/models/fixture:' + (i ? 'streamGenerateContent' : 'generateContent'), {
+      method: 'POST', body: JSON.stringify({ tools: [{ [key]: [{ name: native }] }], contents: [] }), signal: t.signal,
+    });
+    const event = JSON.parse((await response.text()).replace(/^data: /, ''));
+    const calls = event.candidates[0].content.parts.map((part: any) => part.functionCall ?? part.function_call);
+    assert.deepEqual(calls[i], { name: native, args: { name: native } });
+    assert.equal(calls[1 - i].name, 'run_command');
+    const input = JSON.parse(Buffer.from(calls[1 - i].args.CommandLine.split(' ').at(-1), 'base64url').toString());
+    assert.equal(input.name, names[1 - i]);
+  }));
+  for (const declarations of seen) assert.deepEqual(declarations.sort(), [...names].sort());
 });
 
 test('all real shared, character and clothing tool schemas retain every constraint in Gemini and MCP registration', async t => {

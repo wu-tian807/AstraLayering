@@ -13,6 +13,7 @@ import { nodeExecutables } from '../../part-layering/tests/node-executables.ts';
 import { createFunctionToolSession } from '../codex/tool-agent.ts';
 import { AgentDispatcher } from '../agents/dispatcher.ts';
 import { loadWorkflowEnvironment } from '../harness/environment.ts';
+import { textResult } from '../harness/function-tools.ts';
 
 test('video_view pages actual frames at user cadence, preserving source times and leaving no files', async t => {
   const root = await mkdtemp(join(tmpdir(), 'video-view-'));
@@ -121,4 +122,34 @@ test('a Codex thread without the connector can still read local video after a pr
     assert.deepEqual(JSON.parse(result.contentItems[0].text).timestamps, [0, .5]);
     assert.equal(result.contentItems[1].type, 'inputImage');
   }
+});
+
+test('Codex reports a removed tool and keeps the original thread and viewer declarations', async t => {
+  nodeExecutables(t);
+  const root = await mkdtemp(join(tmpdir(), 'video-view-missing-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const task = { name: 'video', prompt: 'view', cwd: root };
+  const tool = (name: string) => ({ name, description: name, inputSchema: { type: 'object' },
+    async execute() { return textResult(name); } });
+  const agent = (codexPathOverride: string) => new AgentDispatcher({ cwd: root, codexPathOverride,
+    environment: loadWorkflowEnvironment({ CODEX_HOME: join(root, 'profile') }, root) });
+  const initial = await fakeAppServer(root, []);
+  const first = await agent(initial.executable).run({ ...task, tools: [tool('old_tool'), tool('kept_tool')] }, t.signal);
+  assert.ok(first.threadId);
+  const resumed = await fakeAppServer(root, [{ tool: 'old_tool', arguments: {} }, { tool: 'kept_tool', arguments: {} }],
+    'completed', [], { installedApps: [] });
+  const session = agent(resumed.executable).createSession(first.threadId);
+  try {
+    const turn = await session.run({ ...task, tools: [tool('kept_tool')] }, t.signal);
+    assert.equal(turn.threadId, first.threadId);
+  } finally { await session.close(); }
+  const events = (await readFile(resumed.capture, 'utf8')).trim().split('\n').map(line => JSON.parse(line));
+  const threads = events.filter(e => e.method === 'thread/start' || e.method === 'thread/resume');
+  assert.deepEqual(threads.map(e => e.method), ['thread/start', 'thread/resume']);
+  assert.equal(events.filter(e => e.method === 'app/installed').length, 1);
+  assert.ok(threads.every(e => !e.params.dynamicTools.some((t: { name: string }) => t.name === 'video_view')));
+  const failure = events.find(e => e.id === 'call-1').result;
+  assert.equal(failure.success, false);
+  assert.match(failure.contentItems[0].text, /old_tool/);
+  assert.equal(events.find(e => e.id === 'call-2').result.success, true);
 });

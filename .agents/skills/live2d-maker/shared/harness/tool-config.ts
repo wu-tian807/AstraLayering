@@ -2,9 +2,8 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { knowledgeDirectory } from '../knowledge.ts';
-import type { FunctionTool } from './function-tools.ts';
+import type { ToolSpec } from './function-tools.ts';
 
-type Definition = Pick<FunctionTool, 'name' | 'description' | 'inputSchema'>;
 export const toolsDirectory = fileURLToPath(new URL('../tools/', import.meta.url));
 // Sections whose tools/<name>/schema.json add or replace a shared schema.
 export const sectionToolDirectories = [
@@ -25,11 +24,10 @@ export function toolSchemaNames(): string[] {
 // section's tools/<name>/schema.json (`overrides`). Descriptions are prior
 // knowledge: shared descriptions live in knowledge/shared/tools/<name>/;
 // section and step descriptions are applied by stepKnowledge().tools.
-// A catalog is a snapshot. Running
-// sessions keep their registered definitions; editing the files takes effect
-// on the next workflow launch.
+// Each catalog snapshots the definitions at construction. The CLI determines
+// which declarations can be refreshed when resuming an existing conversation.
 export class ToolCatalog {
-  private definitions = new Map<string, Definition>();
+  private definitions = new Map<string, ToolSpec>();
 
   constructor(directory = toolsDirectory, overrides?: string, knowledge = knowledgeDirectory()) {
     const shared = new Set(directories(directory));
@@ -52,7 +50,7 @@ export class ToolCatalog {
 
   names(): string[] { return [...this.definitions.keys()].sort(); }
 
-  get(name: string): Definition {
+  get(name: string): ToolSpec {
     const definition = this.definitions.get(name);
     if (!definition) throw new Error(`未配置的工具：${name}`);
     return structuredClone(definition);
@@ -63,6 +61,6 @@ export function toolCatalog(overrides?: string): ToolCatalog {
   return new ToolCatalog(toolsDirectory, overrides);
 }
 
-export function toolDefinition(name: string, overrides?: string): Definition {
+export function toolDefinition(name: string, overrides?: string): ToolSpec {
   return toolCatalog(overrides).get(name);
 }

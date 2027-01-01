@@ -105,13 +105,17 @@ Krita 的操作由 [krita 工具说明](../knowledge/shared/tools/krita/descript
 
 总调度完成预检后为本次任务生成一份直接工具调用模型目录，各 section 进程只读复用。独立 section 在进程内按配置共享；连接或认证配置变更时重新准备，动态认证保留逐次加载。配置缓存放在任务目录，运行中不覆盖。
 
-Codex 的每个回合都经 App Server（`codex app-server`）执行；工作目录、工具定义、shell 或生图开关改变时重建连接，按当前配置恢复 thread。Claude／AGV 的工具活动按长度截断后镜像到 `workflow.log`，完整记录在请求目录的 `events.jsonl`。总控并发运行的管线各在独立 worker 进程中，agent 名额由总调度统一按 `--jobs` 分配，跨进程共享。工具执行上下文在统一派发层绑定，各 CLI 共用；只有工具内部明确等待另一个模型的分支才临时释放本地与共享名额，等待结束后重新取得名额再返回工具结果。普通工具及服务退避仍保留名额，取消的父回合不重新排队等待名额。
+每轮按当前任务组装工具，绑定工作区，生成对外声明和本地执行表。工具变更本身不会触发会话替换。工具调用失败时把错误交给 Agent，Agent 可自行使用仍可用的工具或 Shell。工作流不自动执行替代命令。
+
+Codex 通过 App Server（`codex app-server`）执行。工作目录、工具定义或生图开关改变时会重连原线程。Codex 保留创建线程时的动态工具声明，新增工具和修改后的参数定义在新线程中生效。旧线程按名称调用当前实现，已移除的工具会返回未注册错误。
+
+Claude／AGV 的工具活动按长度截断后镜像到 `workflow.log`，完整记录在请求目录的 `events.jsonl`。总控并发运行的管线各在独立 worker 进程中，agent 名额由总调度统一按 `--jobs` 分配，跨进程共享。只有工具内部明确等待另一个模型的分支才临时释放本地与共享名额，等待结束后重新取得名额再返回工具结果。普通工具及服务退避仍保留名额，取消的父回合不重新排队等待名额。
 
 每个分区首次新建 Codex 会话时确认一次视频查看能力，后续会话复用结果，并发启动也只查询一次。分区独立启动和总调度启动的行为一致。不同分区各自确认，结果只留在当前进程内。
 
-查询使用当前 App Server。查询时只允许官方 Video Understanding 的 `video_view`，通过 `app/installed` 刷新可调用状态。正式会话仍授权 `get_metadata` 和 `video_view`，其余应用和个人插件保持关闭。使用官方工具时，本地视频可能上传。只有明确缺失、停用或不可调用时才提供本地 [video_view](../knowledge/shared/tools/video_view/description.md) 并记录选择。查询失败时记录提示，保留原生配置并继续。响应快慢和模型网关不决定选择。恢复已有线程时由 Codex 沿用首次声明，工作流为原先声明的本地调用接回当前工作区。
+查询使用当前 App Server。查询时只允许官方 Video Understanding 的 `video_view`，通过 `app/installed` 刷新可调用状态。正式会话仍授权 `get_metadata` 和 `video_view`，其余应用和个人插件保持关闭。使用官方工具时，本地视频可能上传。只有明确缺失、停用或不可调用时才提供本地 [video_view](../knowledge/shared/tools/video_view/description.md) 并记录选择。查询失败时记录提示，保留原生配置并继续。响应快慢和模型网关不决定选择。续接时只给原有本地声明接回当前工作区的实现。原线程只提供官方视频工具时，即使后来失去访问权限，也不会自动补入本地工具。
 
-Gemini 和 Claude Code 在首轮提供本地 `video_view` 与当前步骤工具的完整说明和参数。Claude Code 对工作流的 MCP 服务启用 `alwaysLoad`。Gemini 走 Vertex ADC、OpenAI 兼容接口或原生登录时，`agy` 对本轮每个工具启用 `eager`。自定义 GenAI 网关直接注入函数定义，工具执行仍通过本地服务，`agy` 的 MCP 清单留空。每次启动或恢复会话都按实际连接重写这份配置。
+Claude Code 和 `agy` 启动或续接时都按本轮工具重写配置，包括本地 `video_view`。Claude Code 对工作流的 MCP 服务启用 `alwaysLoad`。`agy` 走 Vertex ADC、OpenAI 兼容接口或原生登录时，对本轮每个 MCP 工具启用 `eager`。自定义 GenAI 网关保留请求中的原生声明，仅为该请求实际补入的函数转发本地调用。同名原生工具沿用原生处理。该模式下 `agy` 的 MCP 清单留空。
 
 会话恢复由 CLI 适配层处理。Codex 的 `shared/codex/tool-agent.ts` 为工作流子会话关闭 `features.goals`，防止原生 goal 自动续跑抢先启动回合；恢复时若仍有活动回合，先请求 `turn/interrupt` 并等待该回合的 `turn/completed`（最多 30 秒），再提交原始输入和 outputSchema。
 

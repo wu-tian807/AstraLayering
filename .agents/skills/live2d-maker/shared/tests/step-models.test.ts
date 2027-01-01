@@ -318,31 +318,38 @@ if(input.includes('跑一阵被拒')){const count=join(process.cwd(),'refusals')
 const config=kind==='claude'?args[args.indexOf('--mcp-config')+1]:join(process.env.ANTIGRAVITY_GEMINI_DIR,'config/mcp_config.json');
 const registry=JSON.parse(await readFile(config,'utf8')).mcpServers.layering.env;
 const rpc=async(method,params)=>{const response=await fetch(registry.LAYERING_MCP_URL,{method:'POST',headers:{authorization:'Bearer '+registry.LAYERING_MCP_TOKEN},body:JSON.stringify({jsonrpc:'2.0',id:1,method,params})});return (await response.json()).result;};
-const list=await rpc('tools/list',{}), echo=list.tools.find(tool=>tool.name==='fixture_echo');
+const list=await rpc('tools/list',{}), fixtures=list.tools.filter(tool=>tool.name.startsWith('fixture_'));
 if(list.tools.filter(tool=>tool.name==='video_view').length!==1)throw Error('expected one local video tool');
-if(echo)await rpc('tools/call',{name:echo.name,arguments:{}});
+for(const tool of fixtures)await rpc('tools/call',{name:tool.name,arguments:{}});
 const id=resumed||randomUUID();
 console.log(JSON.stringify(kind==='claude'?{type:'system',subtype:'init',session_id:id}:{event:'init',conversation_id:id}));
-const meta={args,cwd:process.cwd(),data:process.env.CLAUDE_CONFIG_DIR,agvData:process.env.ANTIGRAVITY_APP_DATA_DIR,input:JSON.parse(input),id,resumed};
+const meta={args,cwd:process.cwd(),data:process.env.CLAUDE_CONFIG_DIR,agvData:process.env.ANTIGRAVITY_APP_DATA_DIR,input:JSON.parse(input),id,resumed,fixtures};
 await writeFile(join(process.cwd(),'invocation.json'),JSON.stringify(meta));
 console.log(JSON.stringify(kind==='claude'?{type:'result',session_id:id,result:'完成'}:{event:'result',result:{conversation_id:id,status:'SUCCESS',response:'完成'}}));
 `;
 
-test('Claude and agv run in the step workspace with original MCP schemas and resumable local session data', async t => {
+test('Claude and agv replace MCP tools, schemas and handlers while keeping the step workspace and session', async t => {
   const root = await fixture(t), cwd = join(root, '.run/case/part-layering'), cli = join(root, 'fake-cli.mjs');
   await mkdir(cwd, { recursive: true }); await writeFile(cli, fakeCli, { mode: 0o700 });
   const settings = loadWorkflowEnvironment({ claude_path: cli, agv_path: cli }, root);
-  let called = 0;
   for (const [id, wireModel] of [['claude-sonnet-5-5-high', 'claude-sonnet-5-5'],
     ['claude-opus-5-5-xhigh', 'claude-opus-5-5'], ['claude-haiku-5-5-low', 'claude-haiku-5-5'], ['gemini-4-argon-high', 'gemini-4-argon']]) {
     const model = parseAgentModel(id, 'test'), options = { cwd, logDirectory: join(cwd, 'agents') };
-    const task = { name: 'fixture', cwd, prompt: '完整任务提示词', tools: [{ name: 'fixture_echo', description: '原始工具说明',
-      inputSchema: { type: 'object' }, async execute() { called++; return { success: true, contentItems: [] }; } }] };
-    const first = await runCliTask(task, model, settings, options, new AbortController().signal);
+    const calls: string[] = [];
+    const task = { name: 'fixture', cwd, prompt: '完整任务提示词' };
+    const turn = (version: string) => ({ ...task, tools: ['fixture_echo', 'fixture_' + version].map(name => ({
+      name, description: version, inputSchema: { type: 'object', properties: { [version]: { type: 'string' } } },
+      async execute() { calls.push(version + '/' + name); return { success: true, contentItems: [] }; },
+    })) });
+    const first = await runCliTask(turn('old'), model, settings, options, t.signal);
     const a = JSON.parse(await readFile(join(cwd, 'workspace', 'invocation.json'), 'utf8'));
-    const second = await runCliTask(task, model, settings, options, new AbortController().signal, first.threadId!);
+    const second = await runCliTask(turn('new'), model, settings, options, t.signal, first.threadId!);
     assert.equal(second.threadId, first.threadId);
     const b = JSON.parse(await readFile(join(cwd, 'workspace', 'invocation.json'), 'utf8'));
+    assert.deepEqual(calls, ['old/fixture_echo', 'old/fixture_old', 'new/fixture_echo', 'new/fixture_new']);
+    for (const [invocation, version] of [[a, 'old'], [b, 'new']] as const) {
+      assert.deepEqual(invocation.fixtures, turn(version).tools.map(({ execute, ...definition }) => definition));
+    }
     assert.equal(await readFile(join(first.logDirectory!, 'prompt.md'), 'utf8'), a.input.message.content[0].text);
     assert.equal(a.cwd, b.cwd); assert.equal(a.cwd, join(cwd, 'workspace')); assert.equal(a.data, b.data);
     assert.notEqual(first.logDirectory, second.logDirectory);
@@ -355,7 +362,6 @@ test('Claude and agv run in the step workspace with original MCP schemas and res
     assert.equal(request.threadOptions.model, model.model);
     if (process.platform !== 'win32') assert.equal((await stat(join(first.logDirectory!, 'mcp.json'))).mode & 0o777, 0o600);
   }
-  assert.equal(called, 8);
 });
 
 test('Claude and AGV env-node launchers work when the service PATH has no Node, including child tools', async t => {

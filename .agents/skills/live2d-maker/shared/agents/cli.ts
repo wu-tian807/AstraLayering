@@ -21,6 +21,7 @@ import { agyImageDelivery } from './agy-images.ts';
 import { AgvTurn } from './agv-turn.ts';
 import { createMcpBridge } from './mcp.ts';
 import type { WorkflowEnvironment } from '../harness/environment.ts';
+import { toolSpec } from '../harness/function-tools.ts';
 import { validateModelReasoningEffort, type AgentModel, type Harness } from './models.ts';
 import type { AgentTask, AgentResult, AgentOptions, GeneratedImage } from './dispatcher.ts';
 import { AgentCallError } from './runtime.ts';
@@ -31,7 +32,7 @@ import { AgentLog } from '../harness/agent-log.ts';
 import { withNodePath } from '../process-environment.ts';
 import { agentShellEnvironment } from './shell-environment.ts';
 import { claudeProviderSettings, validateProviderModel } from './providers.ts';
-import { prepareWorkspace, workspacePrompt, workspaceTools } from './workspace.ts';
+import { prepareWorkspace, workspacePrompt, workspaceTool } from './workspace.ts';
 import { toTaskPath } from '../task-paths.ts';
 import { sessionStore, resolveSession, syncCredential } from './session-data.ts';
 
@@ -112,18 +113,16 @@ export async function runCliTask(task: AgentTask, model: AgentModel, settings: W
   signal: AbortSignal, resumed?: string): Promise<AgentResult> {
   validateModelReasoningEffort(model, task.step ?? task.name);
   validateProviderModel(settings.providers, model, task.step ?? task.name);
-  const agyNative = task.step &&
-    agentImageGeneration(task.step) && settings.stepImages[task.step] === 'agy-native';
+  const permittedImages = !task.step || agentImageGeneration(task.step);
+  const agyNative = task.step && permittedImages && settings.stepImages[task.step] === 'agy-native';
   if (agyNative && task.step) validateImageSelection(settings, task.step, model);
   const executable = await cliExecutable(settings, model.harness);
   const paths = await prepareWorkspace(task, options.cwd!);
   const sessions = sessionStore(paths, options.logDirectory), root = sessions.root;
-  const control = systemTurn(task, paths);
-  const tools = control.tools;
-  if (!tools.some(t => t.name === 'video_view')) tools.push(createVideoViewTool());
-  task = { ...task, tools: workspaceTools(tools.filter(tool =>
-    tool.name !== 'imagegen' || !task.step || agentImageGeneration(task.step)), paths) };
-  const log = await AgentLog.create(sessions.requests, task.name, { task: { ...task, tools: task.tools?.map(({ name, description, inputSchema }) => ({ name, description, inputSchema })) },
+  const control = systemTurn(task, paths, permittedImages);
+  const { tools } = control;
+  if (!tools.some(t => t.name === 'video_view')) tools.push(workspaceTool(createVideoViewTool(), paths));
+  const log = await AgentLog.create(sessions.requests, task.name, { task: { ...task, tools: tools.map(toolSpec) },
     workspace: paths.workspace, outputDirectory: paths.outputDirectory,
     prompt: task.prompt, sessionThreadId: resumed || null, threadOptions: { model: model.model, modelReasoningEffort: model.effort, harness: model.harness } }, paths.root);
   await task.onRequest?.(basename(log.directory));
@@ -224,8 +223,8 @@ export async function runCliTask(task: AgentTask, model: AgentModel, settings: W
         await task.onImageSaved?.(image);
         images.push(image);
       }) : undefined;
-    const turnTools = [...task.tools || [], ...(nativeImage ? [nativeImage.tool] : [])];
-    let mcpTools = turnTools;
+    if (nativeImage) tools.push(nativeImage.tool);
+    let mcpTools = tools;
     let genaiDeclaresTools = false;
     const budget = imageBudget(env, model.harness);
     const visual = new VisualContext({ directory: join(data, 'visual-context'), protocol: model.harness === 'agv' ? 'genai' : 'anthropic', budget,
@@ -234,7 +233,7 @@ export async function runCliTask(task: AgentTask, model: AgentModel, settings: W
         if (event.phase !== 'prepared' || model.harness === 'claude') options.progress?.(`[${task.name}] 图片容量保护 ${event.phase}；${event.images} 张；${event.requestBytes} 字节${event.batchImages ? `；本批 ${event.batchImages} 张 / ${event.batchBytes ?? 0} 字节` : ''}`);
       } });
     if (model.harness === 'agv') {
-      bridge = await genaiGateway(env, turnTools, root, signal,
+      bridge = await genaiGateway(env, tools, root, signal,
         event => {
           // AGV reports upstream failures only as text; the gateway sees the real status. A later success clears it.
           if (event.phase === 'headers' && event.status) upstreamStatus = event.status >= 400 ? event.status : undefined;
@@ -243,7 +242,7 @@ export async function runCliTask(task: AgentTask, model: AgentModel, settings: W
       genaiDeclaresTools = !!bridge;
       if (processEnv.AGY_LLM_GATEWAY_WIRE_PROTOCOL === 'openai' && processEnv.AGY_LLM_GATEWAY_URL) {
         const chatImages = agyChatImages(data);
-        mcpTools = turnTools.map(chatImages.wrap);
+        mcpTools = tools.map(chatImages.wrap);
         const key = processEnv.AGY_LLM_GATEWAY_API_KEY;
         bridge = await modelGateway(processEnv.AGY_LLM_GATEWAY_URL, chatImages, signal, text => key ? text.replaceAll(key, '[redacted]') : text);
       }

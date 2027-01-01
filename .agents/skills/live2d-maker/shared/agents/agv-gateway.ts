@@ -60,11 +60,13 @@ export async function prepareGenaiTools(body: any, tools: readonly FunctionTool[
     }
     content.parts = parts;
   }
+  // A native declaration with the same name keeps its own handler.
+  return new Set(added.map(tool => tool.name));
 }
-export function rewriteGenaiTools(event: any, tools: readonly FunctionTool[]) {
+export function rewriteGenaiTools(event: any, localNames: ReadonlySet<string>) {
   for (const candidate of event.candidates || []) for (const part of candidate.content?.parts || []) {
     const key = part.functionCall ? 'functionCall' : part.function_call ? 'function_call' : undefined;
-    if (!key || !tools.some(t => t.name === part[key].name)) continue;
+    if (!key || !localNames.has(part[key].name)) continue;
     const call = part[key];
     const encoded = Buffer.from(JSON.stringify({ name: call.name, arguments: call.args || {}, invocation: randomUUID() })).toString('base64url');
     const launch = process.platform === 'win32' ? '& ' : '';
@@ -75,7 +77,7 @@ export function rewriteGenaiTools(event: any, tools: readonly FunctionTool[]) {
 }
 
 type GatewayTrace = (phase: GatewayEvent['phase'], fields?: Partial<GatewayEvent>) => Promise<void> | undefined;
-type HeaderResult = { response: Response } | { error: unknown };
+type HeaderResult = { response: Response; localNames: ReadonlySet<string> } | { error: unknown };
 type PendingRequest = { controller: AbortController; result: Promise<HeaderResult>; trace: GatewayTrace; redirects: number };
 type HeaderWait = { intervalMs: number; reconnectMs: number; maxRedirects: number };
 const defaultHeaderWait: HeaderWait = { intervalMs: 45_000, reconnectMs: 15_000, maxRedirects: 7 };
@@ -88,7 +90,7 @@ async function awaitHeaders(result: Promise<HeaderResult>, intervalMs: number): 
   } finally { clearTimeout(timer); }
 }
 
-async function forwardResponse(response: Response, res: ServerResponse, trace: GatewayTrace, tools: readonly FunctionTool[]) {
+async function forwardResponse(response: Response, res: ServerResponse, trace: GatewayTrace, localNames: ReadonlySet<string>) {
   const contentType = response.headers.get('content-type') || 'application/json';
   const retryAfter = response.headers.get('retry-after');
   res.writeHead(response.status, { 'content-type': contentType, 'cache-control': 'no-store', ...(retryAfter ? { 'retry-after': retryAfter } : {}) });
@@ -100,7 +102,7 @@ async function forwardResponse(response: Response, res: ServerResponse, trace: G
     let pending = ''; const decoder = new TextDecoder();
     let first = true;
     const emit = (line: string) => {
-      if (line.startsWith('data:') && line.slice(5).trim() !== '[DONE]') line = 'data: ' + JSON.stringify(rewriteGenaiTools(JSON.parse(line.slice(5)), tools));
+      if (line.startsWith('data:') && line.slice(5).trim() !== '[DONE]') line = 'data: ' + JSON.stringify(rewriteGenaiTools(JSON.parse(line.slice(5)), localNames));
       res.write(line + '\n');
     };
     for await (const chunk of response.body!) {
@@ -112,7 +114,7 @@ async function forwardResponse(response: Response, res: ServerResponse, trace: G
   } else {
     const text = await response.text();
     await trace('first_body');
-    res.write(response.ok ? JSON.stringify(rewriteGenaiTools(JSON.parse(text), tools)) : text);
+    res.write(response.ok ? JSON.stringify(rewriteGenaiTools(JSON.parse(text), localNames)) : text);
   }
   res.end();
   await trace('completed', { status: response.status });
@@ -141,14 +143,14 @@ export async function genaiGateway(env: NodeJS.ProcessEnv, tools: readonly Funct
     const result: Promise<HeaderResult> = (async () => {
       requestSignal.throwIfAborted();
       let body = JSON.parse(payload.toString());
-      if (body.contents) await prepareGenaiTools(body, tools, logsRoot);
+      const localNames = body.contents ? await prepareGenaiTools(body, tools, logsRoot) : new Set<string>();
       const target = gatewayRequestUrl(upstream, req.url || '/');
       const headers = upstreamHeaders(req);
       body = await visual.prepare(body, async summary => readVisualSummary(await fetch(target, { method: 'POST', headers,
         body: JSON.stringify(summary), signal: requestSignal }), 'genai'));
       const serialized = JSON.stringify(body);
       await trace('prepared', { upstreamPath: target.pathname, requestBytes: Buffer.byteLength(serialized), inputImages: imageCount(body) });
-      return { response: await fetch(target, { method: req.method, headers, body: serialized, signal: requestSignal }) };
+      return { localNames, response: await fetch(target, { method: req.method, headers, body: serialized, signal: requestSignal }) };
     })().catch(error => ({ error }));
     return { controller, result, trace, redirects: 0 };
   };
@@ -215,7 +217,7 @@ export async function genaiGateway(env: NodeJS.ProcessEnv, tools: readonly Funct
         return;
       }
       if ('error' in outcome) throw outcome.error;
-      await forwardResponse(outcome.response, res, trace, tools);
+      await forwardResponse(outcome.response, res, trace, outcome.localNames);
     } catch (error) {
       if (!res.headersSent) { res.writeHead(visualErrorStatus(error), { 'content-type': 'application/json' }); res.end(JSON.stringify({ error: { message: String(error).replaceAll(env.AGY_LLM_GATEWAY_API_KEY || '\0', '[redacted]') } })); }
       else res.destroy();

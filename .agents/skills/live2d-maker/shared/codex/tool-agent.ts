@@ -13,9 +13,9 @@ import { AgentLog } from '../harness/agent-log.ts';
 import { AgentCallError } from '../agents/runtime.ts';
 import { systemTurn, AgentBlocked } from '../agents/system-tools.ts';
 import { type AgentOptions, type AgentSession, type AgentTask, type GeneratedImage } from '../agents/dispatcher.ts';
-import type { FunctionTool, ToolResult } from '../harness/function-tools.ts';
+import { toolSpec, toolsByName, type FunctionTool, type ToolResult } from '../harness/function-tools.ts';
 import { validateProviderModel } from '../agents/providers.ts';
-import { prepareWorkspace, workspacePrompt, workspaceTools } from '../agents/workspace.ts';
+import { prepareWorkspace, workspacePrompt, workspaceTool, type ExecutionPaths } from '../agents/workspace.ts';
 import { fromTaskPath, imagePath, toTaskPath, toTaskPathReal } from '../task-paths.ts';
 import { validateImageSelection } from '../agents/images.ts';
 import { agentImageGeneration } from '../agent-knowledge.ts';
@@ -44,8 +44,8 @@ async function abortable<T>(operation: Promise<T>, signal: AbortSignal): Promise
   finally { signal.removeEventListener('abort', abort); }
 }
 
-function dynamicTool({ name, description, inputSchema }: FunctionTool) {
-  return { type: 'function', name, description, inputSchema };
+function dynamicTool(tool: FunctionTool) {
+  return { type: 'function', ...toolSpec(tool) };
 }
 
 const initialization = {
@@ -151,7 +151,7 @@ export function createFunctionToolSession(options: AgentOptions, resumeThreadId?
   let current: {
     task: AgentTask; log: AgentLog; signal: AbortSignal; turnId?: string;
     completion: ReturnType<typeof Promise.withResolvers<void>>;
-    tools: Map<string, NonNullable<AgentTask['tools']>[number]>;
+    tools: Map<string, FunctionTool>;
     done: boolean; finalResponse: string; usage: unknown; images: GeneratedImage[]; errors: unknown[];
     // Tool calls and other work items this turn completed; messages and reasoning are not work.
     progress: number;
@@ -353,9 +353,8 @@ export function createFunctionToolSession(options: AgentOptions, resumeThreadId?
     return viewer === 'local';
   }
 
-  async function start(threadOptions: { config: Record<string, unknown>; dynamicTools: ReturnType<typeof dynamicTool>[] }) {
+  async function start(threadOptions: { config: Record<string, unknown>; dynamicTools: ReturnType<typeof dynamicTool>[] }, paths: ExecutionPaths) {
     const executable = appServerCommand(options.codexPathOverride);
-    const paths = await prepareWorkspace(current!.task, options.cwd ?? workflowsDirectory);
     await prepareCodexWorkspace(paths.workspace);
     const sessions = sessionStore(paths, options.logDirectory), root = sessions.root;
     const saved = await sessions.lookup(resumeThreadId);
@@ -437,7 +436,7 @@ export function createFunctionToolSession(options: AgentOptions, resumeThreadId?
     // Codex fixes dynamic tool declarations at thread/start. On resume, it
     // dispatches a local video call only if that thread already declared it.
     if (provideVideo && (resumeThreadId || await needsLocalVideo(startup))) {
-      [localVideo] = workspaceTools([createVideoViewTool()], paths);
+      localVideo = workspaceTool(createVideoViewTool(), paths);
       if (!resumeThreadId) threadOptions.dynamicTools.push(dynamicTool(localVideo));
     }
     startup.throwIfAborted();
@@ -467,9 +466,9 @@ export function createFunctionToolSession(options: AgentOptions, resumeThreadId?
       checkFailure();
       const paths = await prepareWorkspace(task, options.cwd ?? workflowsDirectory);
       const permittedImages = task.step ? agentImageGeneration(task.step) : task.imageGeneration === true;
-      const control = systemTurn(task, paths);
-      const tools = workspaceTools(control.tools.filter(tool => permittedImages || tool.name !== 'imagegen'), paths);
-      const byName = new Map(tools.map(tool => [tool.name, tool]));
+      const control = systemTurn(task, paths, permittedImages);
+      const { tools } = control;
+      const byName = toolsByName(tools);
       if (byName.size !== tools.length || tools.some(tool => !/^[a-zA-Z0-9_-]+$/.test(tool.name))) {
         throw new Error('function tool 名称无效或重复');
       }
@@ -524,7 +523,7 @@ export function createFunctionToolSession(options: AgentOptions, resumeThreadId?
       signal.addEventListener('abort', abort, { once: true });
       try {
         signal.throwIfAborted();
-        if (!threadId) await start(threadOptions);
+        if (!threadId) await start(threadOptions, paths);
         // The CLI keeps the thread's declarations. Each turn has a fresh handler map.
         if (localVideo) byName.set(localVideo.name, localVideo);
         checkFailure();
