@@ -73,7 +73,7 @@
       "maxItems": 256
     },
     "simplifyPx": {
-      "description": "轮廓多边形简化像素容差（默认 0.75，设为 0 保留像素边缘）。",
+      "description": "默认仅简化新提交的闭合多边形（0.75 像素）。0 关闭简化，正值按指定像素容差简化结果中的多边形。",
       "type": "number",
       "minimum": 0
     },

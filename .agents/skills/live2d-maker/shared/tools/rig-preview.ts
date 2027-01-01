@@ -17,7 +17,10 @@ export type Crop = 'head' | 'half' | 'full' | Bbox;
 export type Reference = string | { path: string; bounds?: Bbox };
 type FrameAppearance = { opacity: number; parts: [string, number][] };
 export type RenderFrame = { label?: string; params: Record<string, number>; appearance?: FrameAppearance; hostTransform?: HostTransform };
-export type RenderOptions = { background?: string; format?: 'png' | 'jpeg'; jpegQuality?: number };
+export type RenderOptions = {
+  background?: string; format?: 'png' | 'jpeg'; jpegQuality?: number;
+  framing?: 'full' | 'half'; zoom?: number; center?: Vec2;
+};
 export type Rig = Awaited<ReturnType<typeof readRig>>;
 type RenderRig = Pick<Rig, 'snapshot' | 'textures'>;
 
@@ -36,10 +39,11 @@ import { RigRenderer, createRigBitmap } from '/render.js';
 import { createPaintEvaluator } from '/evaluate.js';
 import { applyMotionAppearance } from '/motion.js';
 import { applyPositionMovementRect } from '/vtube.js';
+import { previewFraming } from '/preview-frame.js';
 import { createShadowVisibility } from '/shadow-visibility.js';
 try {
-  const { snapshot, forms, baseline, ids, selection, crop, size, shadows } = await (await fetch('/rig.json')).json();
-  snapshot.forms = new Map(forms);
+  const config = await (await fetch('/rig.json')).json();
+  const { snapshot, ids, size } = config;
   const canvas = document.getElementById('gl');
   const flat = document.getElementById('flat');
   const fctx = flat.getContext('2d');
@@ -66,12 +70,13 @@ try {
       evaluator: createPaintEvaluator(snap),
       baselineEvaluator: cfg.baseline && createPaintEvaluator({ ...cfg.baseline.snapshot, forms: new Map(cfg.baseline.forms) }),
     };
+    if (cfg.framing) {
+      state.rect = previewFraming(snap, state.evaluator, state.projections, { selected: state.shown }).fit(w, h, cfg);
+    }
   };
-  applyConfig({ snapshot, forms, baseline, selection, crop, size, shadows });
+  applyConfig(config);
   window.configureRig = applyConfig;
   window.drawRig = (params, useBaseline, effects, outputOptions, hostTransform) => {
-    // Single-frame evaluation matches Studio at equilibrium and keeps each
-    // contact-sheet cell independent of the order of the sampled parameters.
     const { snapshot: snap, baseline: base, size: dim, rect, shown, projections, evaluator, baselineEvaluator } = state;
     const source = useBaseline ? baselineEvaluator : evaluator;
     const evaluated = source.evaluate(source.stabilize(params), { applyPhysics: false, includeHiddenGeometry: true, readonlyBuffers: true });
@@ -94,6 +99,7 @@ try {
       : outCanvas.toDataURL('image/png');
     return {
       png: dataUrl.split(',')[1],
+      crop: [viewRect.x0, viewRect.y0, viewRect.x0 + viewRect.width, viewRect.y0 + viewRect.height],
       parameters: frame.parameters,
       drawnLayers: frame.drawables.filter(d => d.enabled && d.visible && d.opacity > 0 && view.supportedLayers.has(d.id)).map(d => d.id),
       blendWarnings: [...view.blendWarnings],
@@ -175,7 +181,7 @@ type BrowserRig = {
   rigLoaded?: boolean; rigError?: string;
   configureRig(config: unknown): void;
   drawRig(params: Record<string, number>, useBaseline: boolean, appearance?: FrameAppearance, outputOptions?: RenderOptions, hostTransform?: HostTransform): {
-    png: string; parameters: Record<string, number>; drawnLayers: string[]; blendWarnings: string[]; webglVersion: string;
+    png: string; crop: Bbox; parameters: Record<string, number>; drawnLayers: string[]; blendWarnings: string[]; webglVersion: string;
   };
 };
 
@@ -281,6 +287,7 @@ export async function* renderSequence(rig: RenderRig, frames: RenderFrame[], sel
   const textures = [...rig.textures.entries()];
   const config = {
     snapshot: rig.snapshot, forms: [...rig.snapshot.forms], selection, crop, size, shadows,
+    ...outputOptions,
     ...(baseline && { baseline: { snapshot: baseline, forms: [...baseline.forms] } }),
   };
   const payload = JSON.stringify({ ...config, ids: textures.map(([id]) => id) });

@@ -14,6 +14,7 @@ import { createCoreLocator, readMoc } from '../moc3.ts';
 import { isStudioPath, studioProject } from '../studio-project.ts';
 import { initialAngleSnapshot } from '../../.agents/skills/live2d-maker/nine-axis/tests/head-fixture.ts';
 import { createViewRigTool } from '../../.agents/skills/live2d-maker/shared/tools/view_rig/index.ts';
+import { closePreviewBrowser } from '../../.agents/skills/live2d-maker/shared/tools/rig-preview.ts';
 import { buildParameterCatalog } from '../../.agents/skills/live2d-maker/shared/deformer/parameter-catalog.js';
 import { fixtureTracking } from '../../.agents/skills/live2d-maker/shared/tests/tracking-fixture.ts';
 import { readCubismSources } from '../../.agents/skills/live2d-maker/cubism-export/sources.ts';
@@ -985,7 +986,9 @@ test('Web Studio loads unified Cubism v3 rig, shows step/linear chips, physics3,
 test('Studio and view_rig paint the same mapped pose through a translucent KRA group', async t => {
   const page = await openPage(t);
   if (!page) return;
+  t.after(closePreviewBrowser);
   const f = await createCubismFixture(t, { withVTube: true, withPhysics: true, groupOpacity: 128 });
+  f.snapshot.vtube!.ModelPositionMovement = { Use: true, X: 2, Y: 0, Z: -2, SmoothingX: 0, SmoothingY: 0, SmoothingZ: 0 };
   const settings = f.snapshot.vtube!.ParameterSettings;
   settings.push(
     { ...settings[0], Name: 'Blush', OutputLive2D: 'ParamBlush', OutputRangeLower: 0, OutputRangeUpper: .5 },
@@ -996,27 +999,48 @@ test('Studio and view_rig paint the same mapped pose through a translucent KRA g
   await page.goto(`${url}/studio?folder=${encodeURIComponent(f.project)}&workspace=rig`);
   await page.click('#rig-signals > summary');
   await page.locator('#rig-signal-FaceAngleX').press('End');
+  await page.locator('#rig-signal-FacePositionX').press('End');
+  await page.locator('#rig-signal-FacePositionZ').press('Home');
   await page.waitForFunction(() => {
     const { presentation, rig } = (window as any).studioDiagnostics();
     return presentation === 'rig' && rig.params.ParamAngleX === 30
       && rig.drawables.find((d: any) => d.id === 'blush-1')?.opacity === .5
       && rig.drawables.find((d: any) => d.id === 'badge-1')?.visible === false;
   });
-  const urlData = await page.locator('#stage').evaluate(el => (el as HTMLCanvasElement).toDataURL());
-  const result = await createViewRigTool({ taskRoot: f.project, stepDir: f.stepDir }).execute(
-    { frames: [{ signals: { FaceAngleX: 30 } }], size: 64 }, new AbortController().signal);
-  const item = result.contentItems[0];
-  assert.equal(item.type, 'inputText');
-  // Compare uncomposited RGBA inside a solid patch, independent of Studio zoom and device pixel ratio.
-  async function center(src: string | Buffer) {
+  const view = createViewRigTool({ taskRoot: f.project, stepDir: f.stepDir });
+  const { computeAlphaBounds } = await import(new URL('../studio/camera-focus.js', import.meta.url).href);
+  async function measure(src: string | Buffer) {
     const { data, info } = await sharp(src).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
     const i = 4 * (Math.floor(info.height / 2) * info.width + Math.floor(info.width / 2));
-    return [...data.subarray(i, i + 4)];
+    return { center: [...data.subarray(i, i + 4)], bounds: computeAlphaBounds(data, info.width, info.height) };
   }
-  const studio = await center(Buffer.from(urlData.split(',')[1], 'base64'));
-  const preview = await center(JSON.parse(item.text).savedPath);
-  assert.ok(Math.abs(studio[3] - 128) <= 1, String(studio));
-  assert.ok(studio.every((v, i) => Math.abs(v - preview[i]) <= 2), `Studio ${studio}, view_rig ${preview}`);
+  for (const [crop, zoom] of [['full', 1], ['half', 1], ['half', 2], ['full', 1]] as const) {
+    if (zoom === 1) await page.locator(`[data-framing="${crop}"]`).click();
+    else {
+      await page.locator('#stage').hover();
+      await page.mouse.wheel(0, -Math.log(zoom) * 1000);
+    }
+    await page.waitForFunction(mode => {
+      const camera = (window as any).studioDiagnostics().camera;
+      return camera.mode === mode && !camera.moving;
+    }, zoom === 1 ? crop : 'free', { timeout: 10_000 });
+    const { urlData, size } = await page.locator('#stage').evaluate(el => {
+      const canvas = el as HTMLCanvasElement;
+      return { urlData: canvas.toDataURL(), size: [canvas.width, canvas.height] };
+    });
+    const signals = { FaceAngleX: 30, FacePositionX: 10, FacePositionZ: -10 };
+    const result = await view.execute({ frames: [{ signals }], crop, zoom, size }, t.signal);
+    const item = result.contentItems[0];
+    assert.equal(item.type, 'inputText');
+    const studio = await measure(Buffer.from(urlData.split(',')[1], 'base64'));
+    const preview = await measure(JSON.parse(item.text).savedPath);
+    assert.ok(Math.abs(studio.center[3] - 128) <= 1, String(studio.center));
+    assert.ok(studio.center.every((v, i) => Math.abs(v - preview.center[i]) <= 2), crop);
+    for (const side of ['x', 'y', 'width', 'height']) {
+      assert.ok(Math.abs(studio.bounds[side] - preview.bounds[side]) <= 1,
+        JSON.stringify({ crop, zoom, side, studio, preview }));
+    }
+  }
 });
 
 test('KRA masks, pass-through and isolated opacity reach the paint stack in sibling order', async t => {

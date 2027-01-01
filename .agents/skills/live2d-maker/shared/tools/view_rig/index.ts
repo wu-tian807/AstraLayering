@@ -21,7 +21,9 @@ type Args = PreviewOptions & {
   mode?: 'color' | 'edge' | 'wireframe';
   reference?: Reference;
   overlayNodes?: string[];
-  crop?: Crop;
+  crop?: Exclude<Crop, 'head'>;
+  zoom?: number;
+  center?: Vec2;
   size?: number | Vec2;
   output?: string;
 };
@@ -70,12 +72,19 @@ export function createViewRigTool(context: RigToolContext, scope: PreviewScope =
       const args = value as Args;
       const { mode = 'color' } = args;
       if (!['color', 'edge', 'wireframe'].includes(mode)) throw Error('Unknown preview mode: ' + mode);
-      const rig = await readRig(context), crop = readCrop(rig.snapshot, args.crop), size = previewSize(crop, args.size);
+      const { crop: preset = 'full', zoom = 1, center } = args;
+      if (!Array.isArray(preset) && preset !== 'full' && preset !== 'half') throw Error('Use full, half or canvas bounds');
+      if (!Number.isFinite(zoom) || zoom < 0.25 || zoom > 40) throw Error('Expected zoom between 0.25 and 40');
+      if (center !== undefined && (!Array.isArray(center) || center.length !== 2 || !center.every(Number.isFinite))) {
+        throw Error('Expected center [x, y] in canvas pixels');
+      }
+      if (Array.isArray(preset) && (args.zoom !== undefined || center)) throw Error('Use zoom and center with full or half');
+      const rig = await readRig(context), crop = readCrop(rig.snapshot, preset), size = previewSize(crop, args.size);
       const { frames, timed, tailTruncated, physics, positionMovement } = planPreview(rig.snapshot, args.frames, scope, args);
       const shadows = await readShadowBindings(context.taskRoot, context.stepDir);
       const selection = selectedLayers(rig.snapshot, args.only, args.hidden, shadows);
       const reference = mode === 'edge' && args.reference ? await loadReference(context, rig.snapshot, args.reference) : undefined;
-      const refImage = reference && await alignedReference(reference, crop, size);
+      const framing = Array.isArray(preset) ? undefined : preset;
       const ids = args.overlayNodes ?? selection.slice(0, 8);
       if (mode === 'wireframe' && (!Array.isArray(ids) || ids.length > 16 || ids.some(id => typeof id !== 'string' || !id))) {
         throw Error('overlayNodes accepts up to 16 Warp, Rotation, or paint layer IDs');
@@ -85,16 +94,23 @@ export function createViewRigTool(context: RigToolContext, scope: PreviewScope =
       const posed = timed || pausePhysics ? { ...rig, snapshot: { ...rig.snapshot, physics: undefined } } : rig;
       const directVideo = timed && mode === 'color';
       async function* draw() {
-        const renderOptions = directVideo ? { background: '#8791a3', format: 'jpeg' as const, jpegQuality: 0.92 } : undefined;
+        const renderOptions = { framing, zoom, center, ...(directVideo && { background: '#8791a3', format: 'jpeg' as const, jpegQuality: 0.92 }) };
+        let refImage: Buffer | undefined, refCrop: Bbox | undefined;
         for await (const frame of renderSequence(posed, frames, selection, crop, size, signal, shadows, undefined, renderOptions)) {
           if (directVideo) {
             yield frame.png;
             continue;
           }
           let image: Buffer = frame.png;
-          if (mode === 'edge') image = await edgeOverlay(image, refImage);
+          if (mode === 'edge') {
+            if (reference && (!refCrop || refCrop.some((v, i) => v !== frame.crop[i]))) {
+              refImage = await alignedReference(reference, frame.crop, size);
+              refCrop = frame.crop;
+            }
+            image = await edgeOverlay(image, refImage);
+          }
           if (mode === 'wireframe') {
-            const grid = wireframe(rig.snapshot, frame.parameters, ids, crop, size);
+            const grid = wireframe(rig.snapshot, frame.parameters, ids, frame.crop, size);
             image = await sharp(image).composite([{ input: grid }]).png().toBuffer();
           }
           yield timed ? await sharp(image).flatten({ background: '#8791a3' }).png().toBuffer() : image;

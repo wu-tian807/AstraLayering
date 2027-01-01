@@ -414,12 +414,13 @@ vec4 studioShadowCoord() {
       this.mesh.material = previous;
     } else this.renderer.render(this.scene, this.camera);
   }
+  viewportPixels() {
+    const { width, height } = this.viewport;
+    return [Math.max(1, Math.round(width * this.pixelRatio)), Math.max(1, Math.round(height * this.pixelRatio))];
+  }
   render() {
     if (this.paused || this.disposed || !this.source) return;
-    const box = this.viewport,
-      ratio = this.pixelRatio,
-      w = Math.max(1, Math.round(box.width * ratio)),
-      h = Math.max(1, Math.round(box.height * ratio));
+    const [w, h] = this.viewportPixels();
     if (this.canvas.width !== w || this.canvas.height !== h)
       this.renderer.setSize(w, h, false);
     const plan = this.presentation;
@@ -441,7 +442,8 @@ vec4 studioShadowCoord() {
       width: (camera.right - camera.left) * scale, height: (camera.top - camera.bottom) * scale };
   }
   focusCamera({ x, y, width, height, anchorBottom = false, margin = 1.15 }) {
-    const bounds = this.viewport, aspect = bounds.width / bounds.height;
+    const [vw, vh] = this.viewportPixels();
+    const aspect = vw / vh;
     const { w, h } = this.source;
     const fit = Math.max(1.1, 1.1 * w / h / aspect);
     const zoom = Math.min(40, fit * h / (margin * (anchorBottom ? height : Math.max(height, width / aspect))));
