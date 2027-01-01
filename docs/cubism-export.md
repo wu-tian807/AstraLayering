@@ -28,23 +28,25 @@
 
 导出时沿每个部件的轮廓和内部切口，把边缘颜色延伸到完全透明的像素。保留所有透明度和可见像素的颜色。图集按区域直接复制 RGBA，独立大纹理也做同样处理。这样在缩小显示或部件落在像素之间时，采样不会混入切口处的透明黑。交付后重新合成或优化 PNG 可能清掉透明区的颜色，详见 [Cubism 纹理设置](https://docs.live2d.com/zh-CHS/cubism-editor-manual/texture-setting/)。
 
-## v3 快照
+## 模型快照
 
-导出器与 Studio 共用快照发现规则、KRA 图层目录和 Rig 求值器。任务已完成时，导出优先读取正式 v3 快照及其配套 KRA。快照由 `deformers.json`、`parameters.json`、被引用的 `forms/*.json` 以及可选的 `physics.json`、`vtube.json`、`motions.json`（及 `animations/*.motion3.json`）、`expressions.json`（及 `expressions/*.exp3.json`）组成。旧版任务继续使用旧九轴交付文件。
+导出器从[正式交付](../.agents/skills/live2d-maker/workflow/delivery.ts)读取画稿和模型。原任务以任务 Git 当前提交为准，只读成果以 `manifest.json` 为准。未提交的修改和工作区草稿不参与导出。模型快照包含 `character.kra`、`deformers.json`、`parameters.json`、引用的 `forms/*.json`，以及已有的投影、物理、面捕、动作和表情文件。
 
-v3 导出保留参数 ID、范围与默认值。Zipzi 和 CMO3 工程以及 MOC3 的 `.cdi3.json` 共用工作台参数分类，五官按眼部、视线、眉毛和嘴部分组。自定义参数区分面捕映射、其他控制和物理输出。变形器优先使用作者填写的名称，归入所有受控图层共有的最深部件，图层本身的归属和合成顺序不变。
+`parameters.json.version` 标识模型格式。制作只用 v2，v1 仍可加载、在工作台查看和导出。两版均使用版本 3 的 `deformers.json`。导出保留参数 ID、范围与默认值。Zipzi 和 CMO3 工程以及 MOC3 的 `.cdi3.json` 共用工作台参数分类，五官按眼部、视线、眉毛和嘴部分组。自定义参数区分面捕映射、其他控制和物理输出。变形器优先使用作者填写的名称，归入所有受控图层共有的最深部件，图层本身的归属和合成顺序不变。
 
-默认 `hybrid` 模式保留符合条件的父子旋转链、旋转下的四边形 Warp，以及顶层共享或带 BlendShape 的四边形 Warp。不同密度的控制网格按各轴最小公倍数对齐，新增细分最多使用 1024 个控制点。普通关键形与叠加位移绑定在同一个父级，子网格和随动蒙版在父级的局部坐标中采样。曲面下的旋转关节保留原求值器的支点与角度计算。无法保留的层级仍按原求值器采样为网格关键形。
+v2 预检先读取 KRA 图层目录，检查绑定、投影、关键形和驱动关系。实际导出时，Krita 提供画层像素与边界，隐藏画层也提供边界。写包前按这些边界执行与制作共用的[运动几何检查](../.agents/skills/live2d-maker/shared/deformer/motion-geometry.js)。该检查对键间插值和相关参数组合做有限采样。预检通过后，实际导出仍可能发现翻折或退化。
 
-旋转链从父到子处理。子关节的原点在父关节静止坐标系中表示，角度、缩放和位移由当前关节独立采样。仅含叠加轨道的关节也保留一个静止关键形。旋转专用的约束驱动在同一关节已有控制轴时，直接在局部网格内采样约束。遇到无法独立表达的祖先时，其下级一起烘焙，避免重复施加上游变形。
+v2 的 `--deformer-mode` 默认选择 `hybrid`，按父子顺序保留符合条件的 Warp 和旋转变形器。选 `bake` 时，导出器把父级运动采样到画层的 ArtMesh 关键形。Warp 按对象的 `divisions` 取分割数，普通关键形和 BlendShape 共用控制网格。画层的网格密度独立。每个对象的普通轴按自己的联合关键形表采样，子层在父级局部坐标中采样。子关节继承父级形变后的轴心和朝向。Glue 接缝或部分层级需要把父级运动烘焙到画层网格时，报告用 `RIG_V2_BAKED_DEFORMERS` 列出受影响的变形器。此时键间插值可能有差异。
 
 运行时包使用同一套投影关系展开投影源与受影对象。单个受影对象关闭时，导出器将投影的最终轮廓收成零面积，物理增量仍处于该裁切之内。多个受影对象共用一层投影时，动态切换的对象使用独立的透明裁切网格，复用原图集和变形。多个轮廓仍按并集合成，投影只绘制一次。此处理只对 MOC3 生效，KRA 和普通可见网格保留原样。该方案针对显隐切换，半透明渐变期间的裁切强度和复杂的联合显隐仍需用[同帧对照](../web/README.md#对照实际导出包)核对。
 
-原生单轴 BlendShape 按完整强度采样位移和不透明度，约束的控制参数、键位与权重写入 Cubism，由运行时应用一次。多轴组合保留联合采样。如果约束只引用网格已有轴，导出时在权重转折点和变化区间补采样，保留原始键位和权重曲线的共同作用。
+v2 的单轴 BlendShape 由专用参数驱动。导出器按完整强度采样增量，将约束的控制参数、键位与权重写入 Cubism，由运行时应用一次。
 
-同一零默认值物理输出兼做普通轴与独立约束的单轴 BlendShape 时，导出器在原物理组内为不同约束增加同源输出。各输出共用摆链、倍率与写入顺序，原始输入、下游物理和面捕映射保持原 ID。这些额外参数只存在于导出包。仍无法表示的约束会报告损失并停止。采样和网格插值属于常规转换，不触发损失确认。明显变形、穿帮或丢失随动按导出缺陷处理，应使用相同输入对照原始与导出画面。旧版的 Warp 拟合和参数范围重映射只适用于旧九轴模型。
+[v1 兼容导出](../.agents/skills/live2d-maker/cubism-export/legacy-v1.ts) 读取旧绑定，沿用连续场嵌套。多轴修形保留联合采样。约束引用网格已有轴时，可在权重转折点和变化区间补采样。同一零默认值物理输出兼做普通轴与独立限权的单轴修形时，可在原物理组内为不同约束增加同源输出。额外参数只存在于导出包，原工程保持不变。
 
-v3 物理使用源快照的摆锤、归一化、参数绑定和输出比例。可编辑 `.cmo3` 的物理设置包含 X 与 Angle 通道，遇到无法保留的 Y 平移通道时，编码器以 `PHYSICS_Y` 阻止写出残缺工程。运行时包的 `.physics3.json` 保留 Y 输入。
+无法表示的约束会报告损失并停止。采样和网格插值属于常规转换，不触发损失确认。明显变形、穿帮或丢失随动按导出缺陷处理，应使用相同输入对照原始与导出画面。采用版本 3 变形器树的模型选择 `fit` 会触发 `RIG_V3_FIT_UNSUPPORTED`，`--keep-native-ranges` 不改变这些模型的参数范围。
+
+`physics.json` 中的摆锤、归一化、参数绑定和输出比例沿用源快照。可编辑 `.cmo3` 的物理设置包含 X 与 Angle 通道，遇到无法保留的 Y 平移通道时，编码器以 `PHYSICS_Y` 阻止写出残缺工程。运行时包的 `.physics3.json` 保留 Y 输入。
 
 运行时包尝试生成 512 × 512 透明半身图标 `icon.png`。导出时用工作台渲染器绘制模型默认姿态，静态画稿使用 KRA 的保存合成图。取景以脸为中心，保留发顶、头饰和上身。缺少轮廓时根据可见像素取景。成功时 `.vtube.json` 中的 `FileReferences.Icon` 指向图标。图标生成失败时直接跳过，保留模型和 VTube Studio 配置，图标字段留空，导出报告标记 `ICON_SKIPPED`。绑定模型渲染失败时不会改用静态合成图。
 
@@ -86,12 +88,11 @@ MOC3 对照使用同一组参数核对几何与显隐。VTube Studio 的全局�
 
 ## 模块组成
 
-- [sources.ts](../.agents/skills/live2d-maker/cubism-export/sources.ts)：校验已完成产物、`maindoc.xml` 与绑定图层 UUID，生成阻塞与转换损失诊断。
-- [poses.ts](../.agents/skills/live2d-maker/cubism-export/poses.ts)：构建 `ParamAngleX/Y/Z`（默认重映射至 `±30`）、`ParamBodyAngleX/Y/Z`（默认 `±10`）及变形器映射（`hybrid` / `bake` / `fit`、`--keep-native-ranges`）。
-- [rig-poses.ts](../.agents/skills/live2d-maker/cubism-export/rig-poses.ts) 复用 v3 求值器，将关键形和组蒙版映射到 ArtMesh。
-- [physics-bake.ts](../.agents/skills/live2d-maker/cubism-export/physics-bake.ts) 序列化 v3 原生物理配置，并为旧九轴模型通过 `physicsExportChannels` 生成物理 BlendShape。
+- [sources.ts](../.agents/skills/live2d-maker/cubism-export/sources.ts) 读取已交付的模型、KRA 目录与投影，检查图层引用和模型数据。
+- [rig-poses.ts](../.agents/skills/live2d-maker/cubism-export/rig-poses.ts) 根据对象和父级关系保留变形器或烘焙到 ArtMesh。[rig-sampling.ts](../.agents/skills/live2d-maker/cubism-export/rig-sampling.ts) 负责关键形采样，[legacy-v1.ts](../.agents/skills/live2d-maker/cubism-export/legacy-v1.ts) 单独处理 v1 绑定。
+- [physics-bake.ts](../.agents/skills/live2d-maker/cubism-export/physics-bake.ts) 序列化原生物理配置。
 - [mesh-trim.ts](../.agents/skills/live2d-maker/cubism-export/mesh-trim.ts)：按像素覆盖裁剪透明三角形，并以 `clipPolygonToRect` 沿纹理包围盒精确裁剪跨边界三角形。
-- [ir-builder.ts](../.agents/skills/live2d-maker/cubism-export/ir-builder.ts)：组装图层树、投影裁切、选择性 `Offscreen` 离屏组及身体下蹲阴影。
+- [ir-builder.ts](../.agents/skills/live2d-maker/cubism-export/ir-builder.ts) 组装图层树、投影裁切与离屏组，实际导出时读取贴图并检查运动几何。
 - [texture-atlas.ts](../.agents/skills/live2d-maker/cubism-export/texture-atlas.ts)：在映射至 2 的幂次图集页面（最大 `4096`，四周扩展 4px 边缘像素）前先将越界 UV 裁剪到 `[0, 1]`。
 - [wasm-runner.ts](../.agents/skills/live2d-maker/cubism-export/wasm-runner.ts) 与 [tools/cubism-wasm](../tools/cubism-wasm/Cargo.toml)：通过 Node WASI 调用基于 MIT 协议 `zipzi-2d` 编译的编码器，执行预检、`encode` 与 `roundtrip` 校验。
 - [export-cubism.ts](../.agents/skills/live2d-maker/cubism-export/export-cubism.ts)、[cli.ts](../.agents/skills/live2d-maker/cubism-export/cli.ts)、[web/server.ts](../web/server.ts) 与 [web/cubism-export-dialog.js](../web/cubism-export-dialog.js)：提供任务锁保护、输出路径安全校验、CLI `pnpm export:cmo3` 与工作台预检/下载入口。
@@ -99,7 +100,7 @@ MOC3 对照使用同一组参数核对几何与显隐。VTube Studio 的全局�
 ## 关键语义约定
 
 - **导出完整性**。CLI 和工作台使用同一套检查，无法保留的通道或图层会阻止写包，并给出具体原因。
-- **物理坐标系与单位**：重力与风力按 Y 轴向上转换，默认重力为 `{ X: 0, Y: -1 }`。旧版未显式配置 `scale` 的角度输出按 `1 / (maxAngleDeg * π / 180)` 换算为弧度比例。v3 输出比例直接沿用源配置。
+- **物理坐标系与单位**　重力与风力按 Y 轴向上转换，默认重力为 `{ X: 0, Y: -1 }`。角度输出的 `scale` 沿用源配置，以每弧度对应的参数增量计。
 - **离屏与阴影可见性**：透传组不创建 `Offscreen`，仅当非透传组含组蒙版、组不透明度、非正常混合、组级透明继承或未裁切的继承透明子层时启用离屏；当阴影声明的接收层或投射源均不可见时，该阴影网格在导出结果中隐藏（`opacity = 0`）并记录 `EMPTY_CLIPPING_SOURCE`。
 - **MOC3 v5 的组内裁切**。带组蒙版的离屏组转成网格裁切时，若继承透明度的图层使用正向裁切且接收层都在组内，导出以组蒙版限制可见范围。这样组内接收层移出开口时，其原始轮廓不会扩大投影。该转换近似处理嵌套裁切。若接收层只覆盖开口的一部分，应对照工作台检查边界。
 - **绘制顺序归一化**：导出时将 `Part`、`ArtMesh` 及其关键形的 `drawOrder` 统一归一化到 Cubism 的 `0–1000` 整数区间并保持相对先后（避免 Cubism Core 对带 BlendShape 的 `ArtMesh` 截断到 `1000` 后与高序 `Offscreen` 组发生遮挡反转）；若不同绘制顺序值超过 `1001` 个，则单调压缩并报告 `DRAW_ORDER_COMPRESSED`。

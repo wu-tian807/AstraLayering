@@ -35,9 +35,16 @@ pnpm raster-layering --check-krita --krita /绝对路径/krita
 | --- | --- |
 | step01 绘制与返修 | `prepare_part_reference`、`edit_groups`、`edit_occlusion`、`upscale_image` |
 | step01 review | `annotate_review_regions` |
-| step02、step03 | 无 |
+| step02 | `edit_occlusion` |
+| step03 | 无 |
 
-step01 交付时的结构诊断失败只记为“结构检查提示”，不阻止完成，见 [shared](../shared/README.md#多深度与上游修正)。
+### 人物与衣服绘制的验收
+
+[结构编辑工具](../shared/raster/structure-tools.ts) 在保存前检查分组树、终止部件与深度表的一一对应，以及每件的非空 SVG 引用。修改分组时保留 `hiddenInReference`、`outOfParent` 和原拆分依据。终止 ID 改变时一并提供完整深度表。校验失败保留原文件，错误返回当前画师。
+
+画师和返修会话由 [checkedTurn](../shared/harness/checked-turn.ts) 核对必交文件。原地精修时还须保存新的 KRA 内容。缺件等可修复问题在同一工作单元最多返修两次，工具报错不扣次数。视觉审阅另按下方轮次进行。
+
+[Step01 和 Step02 的交付诊断](../shared/raster/part-section.ts) 复查分组、深度和 SVG 引用，发现异常仅记录“结构检查提示”，不触发返修或阻止完成。必交画稿和预览缺失仍会阻止交付。详见[结构回归测试](../shared/tests/structure-tools.test.ts)。
 
 部件原尺寸满足摆放要求时直接使用。需要放大时，可用 [upscale_image](../knowledge/shared/tools/upscale_image/description.md) 等比批量处理，再配准到任务画布。此工具复用[管线准备的 Upscayl CLI](../references/setup.md#超分环境与自动安装)。
 
@@ -55,6 +62,6 @@ step02 沿用已确认结构，先把整图与原图并排看，列出部件瑕�
 
 ## step01 审核与修复
 
-画师与审阅者分别使用独立的持久会话。审阅意见和证据由系统工具保存到对应请求的 `review.json`。首轮通过即结束，要求修改时由原画师逐项修复并复核。最多两轮审阅，第二轮所需修复完成后结束。阻断会暂停工作流。
+画师与审阅者分别使用独立的持久会话。审阅意见和证据保存在对应请求的 `review.json`，并绑定本轮 KRA 版本。首轮通过即结束，要求修改时由原画师修复，再审阅新版本。第二轮仍需修改时，画师修复后结束并记录“已修复，未经再次审阅”。阻断会暂停工作流。
 
 [运行目录与步骤记录](../workflow/README.md#输入产物与续跑) · [继续、恢复与重试](../workflow/README.md#恢复方式)

@@ -1,12 +1,12 @@
 # 五官绑定
 
-`--live` 接续[身体九轴](../body-nine-axis/README.md)的头身面捕映射，制作五官参数、眼部物理、面捕映射与基础表情。Step09 交付后进入[默认动画](../default-motion/README.md)。独立运行也可从[头部九轴](../nine-axis/README.md)接续。素材来自最新 KRA，绑定沿用原生图层 UUID 与上游累计快照。默认姿态还原原画；转头时五官继承头部透视，嘴形、眉形、眨眼、笑眼与视线在局部以 `blend` 叠加。
+`--live` 接续[身体九轴](../body-nine-axis/README.md)的头身面捕映射，制作五官参数、眼部物理、面捕映射与基础表情。Step09 交付后进入[默认动画](../default-motion/README.md)。独立运行也可从[头部九轴](../nine-axis/README.md)接续。素材来自最新 KRA，绑定沿用原生图层 UUID 与上游累计快照。默认姿态还原原画。五官随父级继承头部透视。共同决定局部形状的轴可以放在同一张普通表中，独立增量使用 BlendShape。
 
 优先使用包含头部的已完成身体模型，或从头部模型接续。在任务根原地更新 `character.kra`、`shadows.json`、模型表与关键形。`facial_parts_manifest.json` 记录当前候选图层。
 
 ## 参数
 
-标准五官参数统一登记在 [shared/deformer/parameter-catalog.js](../shared/deformer/parameter-catalog.js) 的 `FACE_PARAM_GROUPS` 中。各绑定步骤按各自允许的参数范围，由制作 Agent 通过 `edit_parameter` 自主配置默认静息点、范围、关键点布局与绑定关系：
+标准五官参数统一登记在 [shared/deformer/parameter-catalog.js](../shared/deformer/parameter-catalog.js) 的 `FACE_PARAM_GROUPS` 中。制作 Agent 根据原画自主选择静息点、范围、关键点布局与绑定关系。
 
 | 部位 | 常用标准参数 | 说明 |
 | --- | --- | --- |
@@ -29,9 +29,7 @@
 | `step08_facial-vtube` | 五官面捕映射：保留上游头身映射与模型几何/物理，为可控五官参数校准 VTube Studio `vtube.json` 映射。 |
 | `step09_expressions` | 基础表情预设：继承五官几何、物理与面捕映射，基于现有可控五官参数制作 12 组标准基础情绪 `.exp3.json` 预设，支持下游增量扩充。 |
 
-每个步骤开始前校验实际输入。内部根据轮次检查交付并记录进度。
-
-步骤依赖与交付文件声明在 `run.ts` 的 `stepSpecs` 中，`runSection` 据此检查交付并在重跑时保留有效步骤。
+[步骤调度](run.ts) 按轮次在[模型校验](../nine-axis/kra-source.md#校验与预览)后核对本轮目标。例如画稿补全时检查新增可见画层是否挂回父变形器，表情轮检查 `expressions.json`。步骤按[交付清单](../shared/model-deliveries.ts)汇总模型表和引用文件。
 
 ## 运行
 
@@ -54,4 +52,4 @@ pnpm facial-rig --name my-character --dry-run
 在 Studio「表情」页先单选预览，再多选叠加。切换到「模型参数」改变转头角度，检查表情与姿态的叠加效果。
 
 - Studio 通过执行记录读取选中版本的模型、KRA 和投影。已完成步骤按提交定位，当前草稿随保存更新。
-- 导出时会把单轴与二维 `blend` 绑定采样为 ArtMesh 关键形，模型包含对应参数时在 `.model3.json` 中自动写入 `EyeBlink` 与 `LipSync` 分组。
+- [混合导出](../../../../docs/cubism-export.md#模型快照)尽量保留变形器及其普通关键形，独立增量保留 BlendShape 语义。运行包按已有标准参数在 `.model3.json` 中写入 `EyeBlink` 与 `LipSync` 分组。

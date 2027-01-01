@@ -46,6 +46,8 @@ AstraLayering 用 AI 拆分立绘、补全遮挡、绑定角色。以下动图�
 
 在[制作工作台](web/README.md#导出模型)选中已完成的任务，点击 **导出模型**，选好格式后依次点击 **预检 → 下载**。
 
+新建、继续、恢复和重试都只支持 v2 模型。工作台按 `parameters.json` 中的版本自动加载工程。v1 模型仍可在工作台查看和导出。
+
 | <img src="docs/icons/zipzi.svg" width="40" alt=""><br>[Zipzi 2D](https://github.com/getzipzi/zipzi-2d/releases/tag/v0.9.0-alpha.2) | <img src="docs/icons/live2d-cubism.png" width="40" alt=""><br>[Live2D Cubism](https://www.live2d.com/zh-CHS/cubism/) | <img src="docs/icons/vtube-studio.png" width="40" alt=""><br>[VTube Studio](demos/readme.md#导出到-vtube-studio) |
 | :---: | :---: | :---: |
 | `.zipzi` · v0.9.0-alpha.2 | `.cmo3` · Editor 5.3+ | MOC3 v5 · ZIP |

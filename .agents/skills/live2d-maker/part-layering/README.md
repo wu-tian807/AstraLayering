@@ -59,10 +59,12 @@ preparation 完成后，总控同时推进人物线（本管线逐层制作 → 
 
 `step08_initial` 从素体参考识别顶层结构。一级 `face` 包含脸型、五官和双耳，下一层可单独登记 `face/ears`。之后每层执行相同的两步。
 
-1. `step09_outline` 制作本层各待办节点的完整三态 SVG（Depth 0 整层处理，Depth ≥ 1 按父组分批，同层不同一级根组可并发绘制，同一根组内按序执行）。蓝色表示保留原图，橙色表示待绘制的形体，透明表示空白。父稿已画出主要外轮廓的简单切分（左右分离对件、单条关节线分段）可直接从父稿裁取，完全遮挡的形体全部标为待绘制。需要生图提取时，`imagegen` 提取透明 PNG（小部件先用 `view_bitmap` 局部裁剪再传 `crop` 给 `trace_part_alpha` 自动回贴原画布），`edit_part_svg` 修正草稿。用 `update_group_note` 可修订本组职责。
-2. `step12_children` 在本层轮廓交付后用 `submit_layer_groups` 登记直属节点。能够继续拆分的节点标为 `group`，终止节点标为 `part`。提交空列表可终止当前组，已标为 `part` 的节点由程序写入空的子节点记录。完成本层后按执行范围与回环次数处理下一层。
+1. `step09_outline` 为待办节点制作完整三态 SVG。第一层整批绘制，后续按直属父组分批。同层不同根组可并发，同一根组按序复用会话。蓝色保留原图，橙色标出待补全的形体，透明处留空。可沿父稿的现有边界裁取简单部件，或追踪透明提取图后局部修形。
+2. `step12_children` 登记直属节点。可继续拆分的节点标为 `group`，终止节点标为 `part`。当前组已是最小制作单元时，登记空的子节点列表与终止依据。已标为 `part` 的节点无需再拆。完成本层后按执行范围与回环次数处理下一层。
 
-`submit_part_svg` 校验父边界，明确标注 `outOfParent` 的子节点可以超出父轮廓。不含待补全区且保留区未超出已配准提取图时（含纯 `erase` 清理杂点）可提交 `reuseExtraction=true`，程序在不放大的前提下将提取图按原画布比例裁齐、按最终 `preserve` 掩膜裁净并发布为 `parts/<id>.png`。Raster Step01 启动时按文件存在性把终止部件的 `parts/<id>.png` 直接预置到 `step01/workspace/reused-parts/<id>.png`（无额外清单 JSON）；需要重绘时，可随时用 `prepare_part_reference` 从正式三态 `parts/<id>.svg` 直接生成绘画参考图与控制图。
+人物与衣服共用 [Paper.js 矢量裁切](../shared/tools/vector-regions.ts)。编辑时将路径及祖先的变换换算到原画布，按填充规则处理自交和孔洞。区域读取和边缘预览按路径的 `data-region` 区分保留与补全，沿用 SVG 的继承变换。绘画参考、复用图和合并预览都保持部件在原画布上的位置。
+
+[`submit_part_svg`](../knowledge/shared/tools/submit_part_svg/description.md) 可用 `reuseExtraction=true` 附带透明提取图。工具核对追踪稿、提取图指纹与配准记录，确认保留区没有新增形体。只擦掉杂点时按最终保留区裁净，按原画布比例对齐且不放大。人物绘制 Step01 把终止部件的同名 PNG 预置到画师工作区的 `reused-parts/<id>.png`。需要补画时可从三态 SVG 生成[绘画参考和控制图](../knowledge/shared/tools/prepare_part_reference/description.md)。
 
 两步分别在自己的角色会话中运行。`agent.json` 的 `main.initial` 用于首次调用，后续使用可重复的 `layer` 轮次。两种提示都在 `"@priors"` 处按 `main.priors` 匹配本轮待办节点，每个先验文件每轮载入一次。轮次中更换会话时，用通用初始规则恢复上下文，部位先验随当前轮次提供。路径与参考见 [人物分件先验](../knowledge/part-layering/README.md)。
 
@@ -71,7 +73,7 @@ preparation 完成后，总控同时推进人物线（本管线逐层制作 → 
 | 步骤 | 产物 |
 | --- | --- |
 | `step08_initial` 首次分组 | `groups.json` |
-| `step09_outline` 轮廓与补形 | `parts/character/<id>.svg` 和按需复用的 `.png` |
+| `step09_outline` 轮廓与补形 | `parts/character/<id>.svg`、按需复用的同名 PNG 和更新说明后的 `groups.json` |
 | `step12_children` 直属拆分 | 原地更新 `groups.json` |
 | `step13_merge` 合并 | `preview.svg` |
 | `step14_occlusion` 深度 | `occlusion.json`、`occlusion.svg` |
@@ -79,6 +81,20 @@ preparation 完成后，总控同时推进人物线（本管线逐层制作 → 
 每层的执行记录按 `depthNN` 区分。例如 `step09_outline/depth01` 和 `step12_children/depth01` 分别交付第一层轮廓和第一层直属拆分。工作单元记录本次派发的批次和成员，同一步骤内的部件共用一次 Git 交付。重试已完成的深度步骤会重做该层对应步骤和受影响的下游。
 
 人物、衣服与其他同时执行的管线共用总调度的 `--jobs` 名额。设为 `1` 时串行绘制。一个根组失败后，停止派发新的根组，等已启动的根组收尾后报告失败，保留已提交的节点。全部轮廓完成后才开始本层直属拆分。
+
+### 人物与衣服的共同验收
+
+工具保存前校验候选数据。每轮结束，[checkedTurn](../shared/harness/checked-turn.ts) 的 `validators` 从正式文件重读本轮数据，脚本直写的结果也按同一规则检查。`check` 确认本轮目标齐全。数据问题和缺件在同一工作单元合计最多返修两次，工具报错直接返回当前会话，不扣次数。步骤汇总各批交付，不再追加返修。
+
+| 数据 | 提交和轮末共用的规则 |
+| --- | --- |
+| [分组树](../shared/part/groups.ts) | `validateGroupTree` 检查 ID 唯一、直属路径、节点类型和布尔标记。首次分组只含非空的一层 snake_case 组。直属拆分不允许用父组包装唯一一个 `part`。 |
+| [轮廓与可选 PNG](../shared/part/outline.ts) | `validateOutline` 检查 SVG 的画布、当前组绑定和可见矢量形体。子件限于父轮廓内，明确登记 `outOfParent=true` 时可越界。`hiddenInReference=true` 的节点全为补全，不能含保留路径或附带 PNG。正式 PNG 须有透明通道，SVG 中不能有可见补全区。 |
+| [遮挡表](../shared/part/occlusion-plan.ts) | `validateOcclusionPlan` 检查表结构、全部终止节点的覆盖和当前输入指纹。 |
+
+轮廓返修只重新开放缺失或损坏的待办节点，保留同批合格稿。中断后继续沿用原会话，恢复由新会话接手未完成的节点及其草稿和提取记录。已交付层的轮廓缺失或损坏时，按提示重试相应步骤。未完成的遮挡规划可复用有效深度表，过期或损坏时重新规划。
+
+若状态为 `saving` 且尚无对应 Git 提交，调度器复查必交文件和该步声明的数据规则，合格后补交，不重新派发 Agent。已有对应提交时只补完成状态。回归用例见[分件交付测试](../shared/tests/part-delivery.test.ts)。
 
 [运行目录与步骤记录](../workflow/README.md#输入产物与续跑) · [继续、恢复与重试](../workflow/README.md#恢复方式)
 
@@ -88,6 +104,8 @@ preparation 完成后，总控同时推进人物线（本管线逐层制作 → 
 
 preview 完成后 `propose_occlusion` 提交全表，按原图、完整部件和可见轮廓核对候选与多深度区域，确认无误后 `submit_occlusion` 发布。组树表示包含关系，深度表表达绘制前后。
 
-当前输出 v3、back-to-front，每个逻辑 part 对应一行：单深度为 `level`，跨层同动整体用 `levels: [{ level, region }]`。数值唯一、越大越靠前，可用小数插层；每个区域带说明与检查依据，v2 单深度表兼容读取。实际跨层像素由 raster step01 拆分，完整协议见 [shared](../shared/README.md#多深度与上游修正)。
+当前输出 v3，方向为 `back-to-front`。每个终止部件占一行，在 `note` 中说明依据。单深度用 `level`，跨层同动整体用 `levels: [{ level, region }]` 描述至少两个区域。深度值非负、全表唯一，越大越靠前，可用小数插层。仍可读取 v2 单深度表。实际跨层像素由 Raster Step01 拆分，详见[多深度与上游修正](../shared/README.md#多深度与上游修正)。
 
-深度预览按每件最靠后的深度叠放完整 SVG。多深度件的穿插依据原图和各区域说明检查，像素分层在 Raster Step01 完成。`sourceHash` 绑定树语义、SVG、参考、合并预览和规划提示词，供恢复未完成的深度步骤时校验已有深度表。完整交付包含合并预览、深度预览与通过检查的深度表。
+深度预览按每件最靠后的深度叠放完整 SVG。多深度件的穿插依据原图和各区域说明检查，像素分层在 Raster Step01 完成。完整交付包含合并预览、深度预览与通过检查的深度表。
+
+未完成的规划用 `sourceHash` 核对分组树、SVG、参考、合并预览和规划提示词。已提交的表可随后续绘制更新。重新进入已完成的分件流程时，检查表结构和当前终止部件的覆盖情况，保留原规划指纹。更新提示词不会让已提交的深度表失效。
