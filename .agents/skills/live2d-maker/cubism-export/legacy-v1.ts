@@ -10,7 +10,16 @@ import { checkTableSize, samples, type Frame, type SampleAxis } from './rig-samp
 import { localPlan, type ParameterCurve } from '../shared/deformer/evaluate.js';
 import type { Diagnostic } from './sources.ts';
 import type { Mode } from './poses.ts';
-import type { BindingAxis, EvaluatedDrawable, ParameterBinding, LegacySnapshot, NodePoseForm, Vec2 } from '../shared/deformer/types.js';
+import type { BindingAxis, BlendShapeConstraint, EvaluatedDrawable, ParameterBinding, ParameterSpec, LegacySnapshot, NodePoseForm, Vec2 } from '../shared/deformer/types.js';
+
+type CurveAxis = {
+  parameterId: string;
+  keys: readonly number[];
+  outOfRange?: BindingAxis['outOfRange'];
+  constraints: readonly BlendShapeConstraint[];
+};
+
+type ConstraintRoute = 'native' | 'grid' | 'sampled';
 
 /** A constraint on an existing grid axis can be evaluated without adding a dimension. */
 function gridWeighted(binding: ParameterBinding) {
@@ -18,21 +27,131 @@ function gridWeighted(binding: ParameterBinding) {
     binding.axes.some(axis => axis.parameterId === c.parameterId));
 }
 
-/** Only enrich the export grid. Changing the binding keys would invalidate its pose indices. */
-function gridSamples(binding: ParameterCurve, axis: BindingAxis) {
-  const keys = [...axis.keys];
-  for (const c of binding.constraints ?? []) {
-    if (c.parameterId !== axis.parameterId) continue;
-    keys.push(...c.keys);
-    // A linear displacement times a linear weight is quadratic. Quartering
-    // the varying intervals reduces linear interpolation error by 16x.
-    for (let i = 1; i < c.keys.length; i++) {
-      if (c.weights[i - 1] === c.weights[i]) continue;
-      const a = c.keys[i - 1], b = c.keys[i];
-      for (let j = 1; j < 4; j++) keys.push(a + (b - a) * j / 4);
+function evalConstraintWeight(c: BlendShapeConstraint, x: number): number {
+  const { keys, weights } = c;
+  if (x <= keys[0]) return weights[0];
+  if (x >= keys.at(-1)!) return weights.at(-1)!;
+  for (let i = 1; i < keys.length; i++) {
+    if (x <= keys[i]) {
+      const span = keys[i] - keys[i - 1];
+      return span ? weights[i - 1] + (weights[i] - weights[i - 1]) * (x - keys[i - 1]) / span : weights[i];
     }
   }
+  return weights.at(-1)!;
+}
+
+function constraintBreakpoints(constraints: readonly BlendShapeConstraint[], upperCap: number): number[] {
+  const knots = [...new Set(constraints.flatMap(c => c.keys))].sort((a, b) => a - b);
+  const breakpoints = [...knots];
+  // Constraints on the same axis combine via Math.min, and evaluate.js caps
+  // effective strength to [0, upperCap]. Add exact crossings so piecewise-linear kinks survive export.
+  for (let i = 1; i < knots.length; i++) {
+    const a = knots[i - 1], b = knots[i];
+    const segments: [number, number][] = [
+      ...constraints.map((c): [number, number] => [evalConstraintWeight(c, a), evalConstraintWeight(c, b)]),
+      [0, 0],
+      [upperCap, upperCap],
+    ];
+    for (let u = 0; u < segments.length; u++) {
+      for (let v = u + 1; v < segments.length; v++) {
+        const d0 = segments[u][0] - segments[v][0];
+        const d1 = segments[u][1] - segments[v][1];
+        if ((d0 < 0 && d1 > 0) || (d0 > 0 && d1 < 0)) {
+          const x = a + (b - a) * (d0 / (d0 - d1));
+          if (x > a && x < b) breakpoints.push(x);
+        }
+      }
+    }
+  }
+  return [...new Set(breakpoints)].sort((a, b) => a - b);
+}
+
+/** Return sample keys contributed by a binding's constraints on one parameter. */
+function constraintSamples(binding: ParameterCurve, parameterId: string): number[] {
+  const byController = Map.groupBy(binding.constraints ?? [], c => c.parameterId);
+  const matching = byController.get(parameterId);
+  if (!matching?.length) return [];
+  // Another controller's combined Math.min peak caps effective strength for this parameter.
+  const evalGroup = (group: readonly BlendShapeConstraint[], cap: number, x: number) =>
+    Math.max(0, Math.min(cap, ...group.map(c => evalConstraintWeight(c, x))));
+  let upperCap = 1;
+  let hasOtherVaryingConstraint = false;
+  for (const [otherId, group] of byController) {
+    if (otherId === parameterId) continue;
+    const pts = constraintBreakpoints(group, 1);
+    const values = pts.map(x => evalGroup(group, 1, x));
+    upperCap = Math.min(upperCap, Math.max(...values));
+    if (values.some(v => v !== values[0])) hasOtherVaryingConstraint = true;
+  }
+  const sorted = constraintBreakpoints(matching, upperCap);
+  const onBindingAxis = binding.axes.some(axis => axis.parameterId === parameterId);
+  const subdivideIntervals = onBindingAxis || hasOtherVaryingConstraint;
+  if (!subdivideIntervals) return sorted;
+  const keys = [...sorted];
+  // A linear displacement times a linear weight on the same axis is quadratic,
+  // and distinct varying constraints combine via Math.min across a diagonal crease.
+  // Quartering varying intervals reduces interpolation error by 4x-16x.
+  for (let i = 1; i < sorted.length; i++) {
+    const a = sorted[i - 1], b = sorted[i];
+    if (evalGroup(matching, upperCap, a) === evalGroup(matching, upperCap, b)) continue;
+    for (let j = 1; j < 4; j++) keys.push(a + (b - a) * j / 4);
+  }
   return keys;
+}
+
+/** Only enrich the export grid. Changing the binding keys would invalidate its pose indices. */
+function gridSamples(binding: ParameterCurve, axis: BindingAxis) {
+  return [...axis.keys, ...constraintSamples(binding, axis.parameterId)];
+}
+
+/**
+ * Partial-range primary tracks with outOfRange='disable' (the v1 default) hide descendants
+ * outside their authored interval. Across hierarchies that contain a sampled constrained track
+ * (which newly participate in native warp extraction and joint grid splitting), record those
+ * axes as appearance dependencies so visibility cutoffs survive without altering legacy models
+ * or unrelated branches that have no sampled constraints.
+ */
+function collectDisablingPrimaryAxes(
+  snapshot: LegacySnapshot,
+  plan: ReturnType<typeof localPlan>,
+  specs: ReadonlyMap<string, ParameterSpec>,
+  constraintRoutes: ReadonlyMap<ParameterCurve, ConstraintRoute>,
+) {
+  const result = new Map<string, Set<string>>();
+  const sampledNodes = new Set<string>();
+  for (const [id, nodeTracks] of plan.tracks) {
+    if (nodeTracks.some(({ curve }) => constraintRoutes.get(plan.curves[curve]) === 'sampled')) sampledNodes.add(id);
+  }
+  if (!sampledNodes.size) return result;
+  const deformerParents = new Map(snapshot.deformers.deformers.map(d => [d.id, d.parent]));
+  const parentOf = (id: string) => deformerParents.get(id) ?? snapshot.deformers.parents?.[id];
+  const sampledAncestors = new Set<string>();
+  for (const id of sampledNodes) {
+    for (let cur: string | null | undefined = id; cur && !sampledAncestors.has(cur); cur = parentOf(cur)) {
+      sampledAncestors.add(cur);
+    }
+  }
+  const inSampledHierarchy = (id: string) => {
+    if (sampledAncestors.has(id)) return true;
+    for (let cur = parentOf(id); cur; cur = parentOf(cur)) if (sampledNodes.has(cur)) return true;
+    return false;
+  };
+  for (const [id, nodeTracks] of plan.tracks) {
+    if (!inSampledHierarchy(id)) continue;
+    for (const { curve, blend } of nodeTracks) {
+      if (blend) continue;
+      const track = plan.curves[curve];
+      for (const axis of track.axes) {
+        if ((axis.outOfRange ?? 'disable') !== 'disable') continue;
+        const spec = specs.get(axis.parameterId);
+        if (!spec || axis.keys[0] > spec.min || axis.keys.at(-1)! < spec.max) {
+          if (!result.has(id)) result.set(id, new Set());
+          result.get(id)!.add(axis.parameterId);
+        }
+      }
+    }
+  }
+  return result;
 }
 
 /**
@@ -145,26 +264,56 @@ export function legacyExport(source: LegacySnapshot, mode: Mode, diagnostics: Di
   for (const spec of doc.parameters) {
     if (spec.default !== 0 || ordinary.has(spec.id) || needsGrid.has(spec.id)) blendIds.delete(spec.id);
   }
+  const specs = new Map(doc.parameters.map(p => [p.id, p]));
+  const constraintRoutes = new Map<ParameterCurve, ConstraintRoute>();
+  for (const track of localConstraints) constraintRoutes.set(track, 'sampled');
+  for (const track of doc.bindings) {
+    if (!track.constraints?.length || constraintRoutes.has(track)) continue;
+    if (track.constraints.some(c => !specs.has(c.parameterId))) continue;
+    if (track.axes.length === 1 && blendIds.has(track.axes[0].parameterId)) {
+      constraintRoutes.set(track, 'native');
+    } else if (gridWeighted(track)) {
+      constraintRoutes.set(track, 'grid');
+    } else if (track.constraints.every(c => !blendIds.has(c.parameterId))) {
+      constraintRoutes.set(track, 'sampled');
+    }
+  }
+  const extraAppearanceAxes = collectDisablingPrimaryAxes(snapshot, plan, specs, constraintRoutes);
   const bindings = doc.bindings.map(track => {
     if (!track.constraints?.length) return track;
-    if (track.axes.length === 1 && blendIds.has(track.axes[0].parameterId)) return { ...track, constraints: [] };
-    if (!gridWeighted(track) && !localConstraints.has(track)) {
-      diagnostics.push({ severity: 'loss', code: 'RIG_V3_BLEND_CONSTRAINT', objectId: track.id,
-        message: `${track.id} 无法作为原生单轴 BlendShape 保留约束。` });
-    }
+    const route = constraintRoutes.get(track);
+    if (route === 'native') return { ...track, constraints: [] };
+    if (route) return track;
+    diagnostics.push({ severity: 'loss', code: 'RIG_V3_BLEND_CONSTRAINT', objectId: track.id,
+      message: `${track.id} 无法作为原生单轴 BlendShape 保留约束。` });
     return track;
   });
 
-  const defaults = new Map(doc.parameters.map(p => [p.id, p.default]));
-  function extendKeys(tracks: ParameterCurve[], runtimeId: string, keys: Set<number>) {
-    for (const track of tracks) {
-      if (!blendIds.has(runtimeId)) for (const axis of track.axes) {
-        if (axis.parameterId === runtimeId) for (const key of gridSamples(track, axis)) keys.add(key);
-      }
-      if (localConstraints.has(track)) {
-        for (const c of track.constraints!) if (c.parameterId === runtimeId) for (const k of c.keys) keys.add(k);
-      }
-    }
+  const cachedCurveAxes = new Map<ParameterCurve, readonly CurveAxis[]>();
+  function curveAxes(track: ParameterCurve): readonly CurveAxis[] {
+    let resolved = cachedCurveAxes.get(track);
+    if (resolved) return resolved;
+    const route = constraintRoutes.get(track);
+    const ownIds = new Set(track.axes.map(axis => axis.parameterId));
+    const extraIds = route === 'sampled'
+      ? [...new Set(track.constraints!.map(c => c.parameterId).filter(id => !ownIds.has(id)))]
+      : [];
+    resolved = [
+      ...track.axes.map((axis): CurveAxis => ({
+        parameterId: axis.parameterId,
+        keys: blendIds.has(axis.parameterId) ? axis.keys : gridSamples(track, axis),
+        outOfRange: axis.outOfRange ?? 'disable',
+        constraints: route === 'native' ? track.constraints! : [],
+      })),
+      ...extraIds.map((parameterId): CurveAxis => ({
+        parameterId,
+        keys: constraintSamples(track, parameterId),
+        outOfRange: undefined,
+        constraints: [],
+      })),
+    ];
+    cachedCurveAxes.set(track, resolved);
+    return resolved;
   }
 
   // Legacy warps use a continuous field. A moving Warp parent cannot be
@@ -197,20 +346,21 @@ export function legacyExport(source: LegacySnapshot, mode: Mode, diagnostics: Di
       if (gridSize(ordinary) > 4096) return;
       if (kind === 'warp' && !parent && children === 1 && ordinary.length === axes.length) return;
       for (const track of tracks) {
-        if (track.constraints?.length && !localConstraints.has(track)) return;
+        if (track.constraints?.length && constraintRoutes.get(track) !== 'sampled') return;
         for (const axis of track.axes) {
-          const value = defaults.get(axis.parameterId)!;
+          const value = specs.get(axis.parameterId)!.default;
           if (value !== 0 && (blendCurves.has(track) || !axis.keys.includes(value))) return;
         }
       }
       return { ...doc, bindings: doc.bindings.filter(b => tracks.includes(b)) };
     },
   };
+  const trackParams = (track: ParameterCurve) => curveAxes(track).map(axis => axis.parameterId);
   function splitMesh(job: MeshJob) {
-    return splitGrids(job, { mode, outputs, blendCurves, localConstraints, primaryIds });
+    return splitGrids(job, { mode, outputs, blendCurves, trackParams, primaryIds });
   }
   return { snapshot, plan, samplingParameters: { ...doc, bindings }, blendIds, deltaParameters: undefined,
-    native, extendKeys, splitMesh, opacityByMesh };
+    native, curveAxes, extraAppearanceAxes, splitMesh, opacityByMesh };
 }
 
 // Rebase one sample on the view-only surface. Start at its known rest UV.
@@ -241,11 +391,11 @@ type MeshJob = {
 
 function splitGrids(job: MeshJob, options: {
   mode: Mode; outputs: Set<string>; primaryIds: Set<string>;
-  blendCurves: Set<ParameterCurve>; localConstraints: Set<ParameterCurve>;
+  blendCurves: Set<ParameterCurve>; trackParams: (track: ParameterCurve) => string[];
 }) {
   const { mesh, paintBounds, groupMask, tracks, meshParams, paramDepth, neutral,
     geometry, geometryCurves, localCurves, partialTree, enqueue, finishCorrections, deformers } = job;
-  const { mode, outputs, primaryIds, blendCurves, localConstraints } = options;
+  const { mode, outputs, primaryIds, blendCurves, trackParams } = options;
   let { primary, project } = job;
   const [px, py, pw, ph] = paintBounds;
   const totalForms = gridSize(primary);
@@ -257,8 +407,7 @@ function splitGrids(job: MeshJob, options: {
   if (!hasMultiAxisDriven && (mode === 'bake' || totalForms <= 64)) return;
   const groups = primary.map(a => [a]);
   for (const track of tracks) {
-    const ids = new Set(track.axes.map(a => a.parameterId));
-    if (localConstraints.has(track)) for (const c of track.constraints!) ids.add(c.parameterId);
+    const ids = new Set(trackParams(track));
     const touched = groups.filter(group => group.some(a => ids.has(a.parameter.runtime_id)));
     if (touched.length < 2) continue;
     for (const other of touched.slice(1)) {
@@ -273,7 +422,7 @@ function splitGrids(job: MeshJob, options: {
     Math.abs(neutral.positions[2 * i] - px - pw * (i % (columns + 1)) / columns) < 0.001 &&
     Math.abs(neutral.positions[2 * i + 1] - py - ph * Math.floor(i / (columns + 1)) / rows) < 0.001);
   const canSplit = regular || (groupMask && columns > 0 && rows > 0 && Number.isInteger(rows));
-  const localAxes = new Set([...localCurves ?? []].flatMap(t => t.axes.map(a => a.parameterId)));
+  const localAxes = new Set([...localCurves ?? []].flatMap(trackParams));
   // Cropping a mask can leave uneven cells along its edges. A Cubism Warp
   // assumes uniform spacing, so keep those local keys on the mask vertices.
   if (groupMask && !regular) {
@@ -289,10 +438,10 @@ function splitGrids(job: MeshJob, options: {
       for (const driver of grid) {
         const id = driver.parameter.runtime_id;
         if (!outputs.has(id) || primaryIds.has(id) || meshParams.has(id)) continue;
-        const uses = tracks.filter(t => t.axes.some(a => a.parameterId === id));
-        const others = new Set(uses.flatMap(t => t.axes.map(a => a.parameterId)).filter(key => key !== id));
+        const uses = tracks.filter(t => trackParams(t).includes(id));
+        const others = new Set(uses.flatMap(trackParams).filter(key => key !== id));
         const view = grid.find(a => others.has(a.parameter.runtime_id) && primaryIds.has(a.parameter.runtime_id));
-        if (!view || others.size !== 1 || uses.some(t => !blendCurves.has(t))) continue;
+        if (!view || others.size !== 1 || uses.some(t => !blendCurves.has(t) || !t.axes.some(a => a.parameterId === id))) continue;
         if (!byView.has(view)) byView.set(view, []);
         byView.get(view)!.push(driver);
       }
@@ -311,8 +460,7 @@ function splitGrids(job: MeshJob, options: {
   // Bind intersecting axes in one table when separating a dense
   // local surface would resample its deformation at the wrong pose.
   if (!corrections.size && (groupMask || columns > 1 || rows > 1)) {
-    const geometry = new Set(geometryCurves()
-      .flatMap(t => t.axes.map(a => a.parameterId)));
+    const geometry = new Set(geometryCurves().flatMap(trackParams));
     const geometric = groups.filter(g => g.some(a => geometry.has(a.parameter.runtime_id)));
     const fits = (axes: SampleAxis[]) => {
       const keys = gridSize(axes);

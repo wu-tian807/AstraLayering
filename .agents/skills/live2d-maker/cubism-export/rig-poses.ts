@@ -68,7 +68,7 @@ function objectExport(snapshot: ObjectSnapshot) {
   }
   const blendIds = new Set(doc.parameters.filter(p => p.kind === 'blend_shape').map(p => p.id));
   return { snapshot, plan: localPlan(doc, snapshot.forms), samplingParameters, blendIds, deltaParameters,
-    extendKeys: undefined, splitMesh: undefined, opacityByMesh: undefined,
+    curveAxes: undefined, extraAppearanceAxes: undefined, splitMesh: undefined, opacityByMesh: undefined,
     native: {
       enabled: () => true,
       warpGrid: (def: { divisions?: Vec2 }) => def.divisions,
@@ -87,8 +87,9 @@ function exportModel(source: StepSnapshot, diagnostics: Diagnostic[], mode: Mode
 
 export function prepareRigPoses(source: StepSnapshot, diagnostics: Diagnostic[], mode: Mode) {
   const deformers: Deformer[] = [];
-  const { snapshot, plan, samplingParameters, blendIds, deltaParameters, native, extendKeys,
-    splitMesh, opacityByMesh } = exportModel(source, diagnostics, mode);
+  const { snapshot, plan, samplingParameters, blendIds, deltaParameters, native, curveAxes,
+    extraAppearanceAxes, splitMesh, opacityByMesh } = exportModel(source, diagnostics, mode);
+  const curveParams = (track: ParameterCurve) => curveAxes?.(track) ?? track.axes;
   const doc = snapshot.parameters;
   const definitions = new Map(snapshot.deformers.deformers.map(node => [node.id, node]));
   const tracksByNode = new Map<string, Set<ParameterCurve>>();
@@ -96,14 +97,15 @@ export function prepareRigPoses(source: StepSnapshot, diagnostics: Diagnostic[],
   const visibilityNodes = new Set<string>();
   const appearanceAxes = new Map<string, Set<string>>();
   for (const [id, tracks] of plan.tracks) {
-    const local = new Set<ParameterCurve>(), geometry = new Set<ParameterCurve>(), paint = new Set<string>();
+    const local = new Set<ParameterCurve>(), geometry = new Set<ParameterCurve>();
+    const paint = new Set<string>(extraAppearanceAxes?.get(id));
     for (const { curve, channels } of tracks) {
       const control = plan.curves[curve];
       local.add(control);
       if (channels.has('geometry') || channels.has('glueIntensity')) geometry.add(control);
       if (channels.has('visible')) visibilityNodes.add(id);
       if (channels.has('visible') || channels.has('color') || channels.has('drawOrder') || channels.has('opacity')) {
-        for (const a of control.axes) paint.add(a.parameterId);
+        for (const a of curveParams(control)) paint.add(a.parameterId);
       }
     }
     tracksByNode.set(id, local);
@@ -152,7 +154,7 @@ export function prepareRigPoses(source: StepSnapshot, diagnostics: Diagnostic[],
       for (const binding of index.get(node) ?? []) {
         tracks.add(binding);
         if (paramDepth) {
-          for (const { parameterId } of binding.axes) {
+          for (const { parameterId } of curveParams(binding)) {
             paramDepth.set(parameterId, Math.max(paramDepth.get(parameterId) ?? 0, depth));
           }
         }
@@ -165,14 +167,13 @@ export function prepareRigPoses(source: StepSnapshot, diagnostics: Diagnostic[],
   }
 
   function axesFor(id: string, tracks = relevantTracks(id)) {
-    const byId = Map.groupBy(tracks.flatMap(track => track.axes.map(axis => ({
+    const byId = Map.groupBy(tracks.flatMap(track => curveAxes?.(track) ?? track.axes.map(axis => ({
       keys: axis.keys,
       parameterId: axis.parameterId, outOfRange: axis.outOfRange, constraints: track.constraints ?? [],
     }))), axis => axis.parameterId);
     return [...byId].map(([runtimeId, axes]): SampleAxis => {
       const parameter = byParameter.get(runtimeId)!;
       const keys = new Set(axes.flatMap(axis => axis.keys));
-      extendKeys?.(tracks, runtimeId, keys);
       const result: SampleAxis = { parameter, keys: completeAxisKeys(keys, parameter.minimum,
         parameter.default_value, parameter.maximum, axes.some(axis => axis.outOfRange === 'disable')) };
       if (parameter.kind === 'blend_shape' && axes.some(axis => axis.constraints.length)) {
