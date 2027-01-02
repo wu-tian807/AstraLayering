@@ -7,6 +7,7 @@ import { hardwarePreviewArgs, launchPreviewBrowser, previewArgs } from '../chrom
 import sharp from 'sharp';
 import { fromTaskPath, toTaskPathReal } from '../task-paths.ts';
 import { shadowLayerIds, shadowUuid } from '../deformer/shadow-visibility.js';
+import { previewTextureLayout } from '../deformer/material-layout.ts';
 import { deformerBrowserModules, threeBrowserModules } from '../deformer/browser-modules.ts';
 import type { Bbox, HostTransform, StepSnapshot, Vec2 } from '../deformer/types.js';
 import { layerSemanticSegments } from '../layer-names.ts';
@@ -52,7 +53,7 @@ try {
   view.renderer.setSize(...size, false);
   const bitmaps = await Promise.all(ids.map(async (id, i) =>
     [id, await createRigBitmap(await (await fetch('/texture/' + i)).blob())]));
-  view.setTextures(snapshot.canvas, new Map(bitmaps), snapshot.layers);
+  view.setTextures(snapshot.canvas, new Map(bitmaps), snapshot.layers, config.textureLayout);
   let state = null;
   const applyConfig = (cfg) => {
     const snap = cfg.snapshot;
@@ -290,8 +291,9 @@ export async function* renderSequence(rig: RenderRig, frames: RenderFrame[], sel
     ...outputOptions,
     ...(baseline && { baseline: { snapshot: baseline, forms: [...baseline.forms] } }),
   };
-  const payload = JSON.stringify({ ...config, ids: textures.map(([id]) => id) });
-  const textureKey = await computeTextureKey(rig.snapshot, textures);
+  const textureLayout = previewTextureLayout(rig.snapshot, rig.textures);
+  const payload = JSON.stringify({ ...config, ids: textures.map(([id]) => id), textureLayout });
+  const textureKey = await computeTextureKey(rig.snapshot, textures) + JSON.stringify(textureLayout);
   signal.throwIfAborted();
 
   activeRenders++;

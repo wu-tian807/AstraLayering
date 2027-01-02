@@ -240,8 +240,8 @@ export interface KraLayerSnapshot {
   alphaInherit: boolean;
   alphaInheritedFrom: string[];
   bbox?: Bbox;
-  /** Tight nonzero mask coverage in canvas coordinates. The texture may span the full canvas. */
-  maskBounds?: Bbox;
+  /** Coverage of a group mask or masked paint projection. Canvas coordinates, null if empty, absent if unknown. */
+  maskBounds?: Bbox | null;
 }
 export interface EvaluatedDrawable {
   groupMasks?: ReadonlyMap<string, Pick<EvaluatedDrawable, 'positions' | 'uvs' | 'indices'>>;

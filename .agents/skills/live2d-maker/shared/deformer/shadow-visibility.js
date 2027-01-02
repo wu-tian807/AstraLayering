@@ -1,3 +1,5 @@
+import { paintHierarchy } from './paint.js';
+
 export const shadowUuid = value => String(value ?? '').replace(/[{}]/g, '').toLowerCase();
 
 // The current table uses the paint UUID itself as its key. Older deliveries
@@ -24,6 +26,12 @@ export function shadowLayerIds(document) {
 
 export function createShadowVisibility(layers, document) {
   const shadowIds = shadowLayerIds(document);
+  // An empty masked projection or group contributes no receiver or caster.
+  // Layers from the XML-only catalog have no pixel coverage information.
+  const groups = layers.some(layer => layer.nodeType === 'transparencymask' && layer.maskBounds === null)
+    ? paintHierarchy(layers).groups : null;
+  const empty = layer => layer.maskBounds === null || groups?.get(layer.uuid)?.empty;
+  const blocked = layer => layer.visible === false || layer.opacity === 0 || empty(layer);
   const byId = new Map(layers.map(layer => [layer.id ?? layer.uuid, layer]));
   const byUuid = new Map(layers.map(layer => [shadowUuid(layer.uuid ?? layer.id), layer]));
   const key = layer => shadowUuid(layer.uuid ?? layer.id);
@@ -66,7 +74,7 @@ export function createShadowVisibility(layers, document) {
       if (visibility.has(id)) return visibility.get(id);
       const layer = byUuid.get(id);
       const p = layer && parent(layer);
-      const value = !!layer && layer.visible !== false && layer.opacity !== 0 && (!p || visible(key(p)));
+      const value = !!layer && !blocked(layer) && (!p || visible(key(p)));
       visibility.set(id, value);
       return value;
     }
@@ -85,10 +93,11 @@ export function createShadowVisibility(layers, document) {
     function shown(id) {
       const drawable = drawables.get(id);
       if (!drawable?.visible || !drawable.enabled || drawable.opacity <= 0 || !allowed(drawable.id)) return false;
+      if (empty(byUuid.get(id))) return false;
       // The evaluated leaf already includes animated visibility and opacity.
       // KRA group visibility is applied separately by the paint stack.
       for (let ancestor = parent(byUuid.get(id)); ancestor; ancestor = parent(ancestor)) {
-        if (ancestor.visible === false || ancestor.opacity === 0) return false;
+        if (blocked(ancestor)) return false;
       }
       return true;
     }

@@ -11,6 +11,7 @@ import { parseClothingMode } from '../.agents/skills/live2d-maker/shared/part/dr
 import { referencePath } from '../.agents/skills/live2d-maker/shadow/preparation.ts';
 import { encodePng } from '../.agents/skills/live2d-maker/shared/png.ts';
 import { runsDirectory, workflowsDirectory } from '../.agents/skills/live2d-maker/shared/paths.ts';
+import { previewTextureLayout } from '../.agents/skills/live2d-maker/shared/deformer/material-layout.ts';
 import { deformerBrowserModules, threeBrowserModules } from '../.agents/skills/live2d-maker/shared/deformer/browser-modules.ts';
 import { modelSectionViews, sectionVideo } from '../.agents/skills/live2d-maker/shared/model-sections.ts';
 import { sectionIds } from '../.agents/skills/live2d-maker/shared/workflow-graph.ts';
@@ -567,6 +568,7 @@ export async function createWorkbench({ settingsPath = join(root, '.web/settings
               document: built.document,
               canvas: built.canvas,
               layers: built.snapshot.layers,
+              textureLayout: previewTextureLayout(built.snapshot, built.textures),
               deformers: built.snapshot.deformers,
               parameters: built.snapshot.parameters,
               forms: Object.fromEntries(built.snapshot.forms),

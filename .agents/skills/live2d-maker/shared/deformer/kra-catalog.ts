@@ -4,6 +4,7 @@ import { inheritsAlpha, kraLayers } from '../kra-catalog.ts';
 import { parseXml } from '../xml.ts';
 import { safeTaskPath } from '../task-paths.ts';
 import { STEP_FILES } from './snapshot.js';
+import { resolvePaintLayers } from './paint.js';
 import type { KraLayerSnapshot, Vec2 } from './types.js';
 
 const BLEND_MAP: Record<string, KraLayerSnapshot['blendMode']> = {
@@ -27,39 +28,9 @@ export function parseRigCatalog(xml: string, raw?: ReturnType<typeof kraLayers>)
   if (!Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0) {
     throw Error('KRA 画布尺寸无效');
   }
-  const childrenByParent = new Map<string, string[]>();
   // kraLayers iterates XML order (top-to-bottom); Krita composites bottom-to-top.
   const allBottomUp = [...raw.keys()].reverse();
-  for (const id of allBottomUp) {
-    const parent = raw.get(id)!.parent ?? '';
-    const list = childrenByParent.get(parent) ?? [];
-    list.push(id);
-    childrenByParent.set(parent, list);
-  }
-
-  const paintByGroup = new Map<string, string[]>();
-  const collectPaintDescendants = (id: string, out: string[]) => {
-    const node = raw.get(id);
-    if (!node) return;
-    if (node.nodetype === 'paintlayer') out.push(id);
-    else if (node.nodetype === 'grouplayer') {
-      for (const child of childrenByParent.get(id) ?? []) collectPaintDescendants(child, out);
-    }
-  };
-  for (const siblings of childrenByParent.values()) {
-    const below: string[] = [];
-    for (const id of siblings) {
-      const node = raw.get(id)!;
-      const alphaInherit = inheritsAlpha(node);
-      if (alphaInherit) {
-        paintByGroup.set(id, [...below]);
-      } else if (node.nodetype === 'paintlayer' || node.nodetype === 'grouplayer') {
-        collectPaintDescendants(id, below);
-      }
-    }
-  }
-
-  const layers: NativeLayer[] = [];
+  const layers: Omit<NativeLayer, 'effectiveVisible' | 'effectiveOpacity' | 'alphaInheritedFrom'>[] = [];
   let drawOrder = 0;
   for (const id of allBottomUp) {
     const node = raw.get(id)!;
@@ -67,16 +38,6 @@ export function parseRigCatalog(xml: string, raw?: ReturnType<typeof kraLayers>)
     const parentUuid = node.parent || null;
     const visible = node.visible !== '0';
     const opacity = Math.max(0, Math.min(1, Number(node.opacity ?? 255) / 255));
-    let effectiveVisible = visible;
-    let effectiveOpacity = opacity;
-    let cursor = parentUuid;
-    while (cursor) {
-      const p = raw.get(cursor);
-      if (!p) break;
-      if (p.visible === '0') effectiveVisible = false;
-      effectiveOpacity *= Math.max(0, Math.min(1, Number(p.opacity ?? 255) / 255));
-      cursor = p.parent || null;
-    }
     const alphaInherit = inheritsAlpha(node);
     const compositeOp = (node.compositeop ?? 'normal').toLowerCase();
     const blendMode = BLEND_MAP[compositeOp] ?? 'normal';
@@ -89,14 +50,11 @@ export function parseRigCatalog(xml: string, raw?: ReturnType<typeof kraLayers>)
       parentUuid: parentUuid ? normalizeUuid(parentUuid) : null,
       order: drawOrder++,
       visible,
-      effectiveVisible,
       opacity,
-      effectiveOpacity,
       blendMode,
       nativeBlend: BLEND_MAP[compositeOp] ?? compositeOp,
       passThrough: node.passthrough === '1',
       alphaInherit,
-      alphaInheritedFrom: alphaInherit ? (paintByGroup.get(id) ?? []) : [],
       bbox: [
         Number.isFinite(x) ? x : 0,
         Number.isFinite(y) ? y : 0,
@@ -105,7 +63,7 @@ export function parseRigCatalog(xml: string, raw?: ReturnType<typeof kraLayers>)
       ],
     });
   }
-  return { canvas: [width, height], layers, raw };
+  return { canvas: [width, height], layers: resolvePaintLayers(layers), raw };
 }
 
 export async function resolveStepKraPath(root: string, _stepDir: string): Promise<string> {

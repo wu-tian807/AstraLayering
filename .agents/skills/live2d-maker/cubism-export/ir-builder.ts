@@ -1,7 +1,7 @@
 import { validateMotionGeometry } from '../shared/deformer/model-validation.js';
 import { maskExtent } from '../shared/deformer/materials.ts';
 import { createShadowVisibility } from '../shared/deformer/shadow-visibility.js';
-import { paintHierarchy } from '../shared/deformer/paint.js';
+import { paintBorder, supportedPaint } from '../shared/deformer/material-layout.ts';
 import { partIdForLayer } from '../shared/deformer/motion.js';
 import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
@@ -16,7 +16,7 @@ import { loadWorkflowEnvironment } from '../shared/harness/environment.ts';
 import { trimMesh, type Bounds, type Triangle } from './mesh-trim.ts';
 import { bakePhysics, type Morph } from './physics-bake.ts';
 import { preparePoses, type Axis, type Deformer, type Form, type Mode, type Motion } from './poses.ts';
-import { inheritsAlpha, supportedPaint, uuidKey, type Diagnostic, type Sources } from './sources.ts';
+import { inheritsAlpha, uuidKey, type Diagnostic, type Sources } from './sources.ts';
 import { prepareRigPoses, type BakeTarget } from './rig-poses.ts';
 
 type Paint = {
@@ -41,6 +41,82 @@ const DRAWABLE_FLAG_DOUBLE_SIDED = 1 << 2;
 const runtimeId = (prefix: string, id: string) => prefix + id.replaceAll('-', '');
 const colorMode = (blend?: string) => blend === 'multiply' ? 2 : blend === 'add' || blend === 'linear_dodge' ? 1 : 0;
 const layerOpacity = (layer: Record<string, string>) => Number(layer.opacity ?? 255) / 255;
+
+// An empty clipping region stays empty at every parameter value. Keep the
+// geometry intact: an explicit mask can still sample the raw ArtMesh.
+export function hideMesh(mesh: Mesh) {
+  mesh.opacity = 0;
+  for (const form of mesh.forms) form.opacity = 0;
+  for (const morph of mesh.morphs) delete morph.opacityDeltas;
+}
+
+// After transparent triangles are trimmed, a union can lose some or all
+// of its members. No surviving mask means zero coverage, not a missing clip.
+export function resolveTrimmedMasks(meshes: Mesh[], offscreens: Offscreen[], diagnostics: Diagnostic[]) {
+  const present = new Set(meshes.map(m => m.id));
+  function surviving(owner: Mesh | Offscreen, ids: string[]) {
+    const by = ids.filter(id => present.has(id));
+    if (!by.length) diagnostics.push({ severity: 'info', code: 'EMPTY_CLIPPING_SOURCE',
+      objectId: owner.id, message: `${owner.name} 的裁切来源没有可见像素` });
+    return by;
+  }
+  for (const mesh of meshes) {
+    if (!mesh.clipBy.length) continue;
+    mesh.clipBy = surviving(mesh, mesh.clipBy);
+    if (mesh.clipBy.length) continue;
+    if (!mesh.invertMask) hideMesh(mesh);
+    mesh.invertMask = false;
+  }
+  for (const group of offscreens) {
+    if (!group.masks.length) continue;
+    group.masks = surviving(group, group.masks);
+    if (!group.masks.length) for (const form of group.keyforms) form.opacity = 0;
+  }
+}
+
+// Parts are emitted parent first. The source artwork remains editable in
+// CMO3, even when all pixels of its containing group are masked out.
+export function emptyPaintParts(parts: Part[], offscreens: Offscreen[]) {
+  const empty = new Set<string>();
+  for (const off of offscreens) {
+    if (off.enabled && off.keyforms.length && off.keyforms.every(f => f.opacity === 0)) empty.add(off.part_id);
+  }
+  for (const part of parts) if (empty.has(part.parent_id)) empty.add(part.id);
+  return empty;
+}
+
+export const canAppear = (mesh: Mesh) => mesh.opacity > 0 || mesh.forms.some(f => (f.opacity ?? 0) > 0)
+  || mesh.morphs.some(m => m.opacityDeltas?.some(d => d > 0));
+
+export type Projection = { shadow: Mesh; casters: Mesh[]; receivers: Mesh[] };
+
+// All formats see the same surviving projection endpoints. A mask can be
+// sampled from raw geometry even if its containing Part paints nothing.
+export function resolveProjections(model: { meshes: Mesh[]; parts: Part[]; offscreens: Offscreen[] },
+  relations: ReturnType<typeof createShadowVisibility>['relations']) {
+  const projections: Projection[] = [];
+  if (!relations.length) return projections;
+  const empty = emptyPaintParts(model.parts, model.offscreens);
+  const live = (m: Mesh) => !empty.has(m.partId) && canAppear(m);
+  const byRuntime = new Map(model.meshes.map(m => [m.runtimeId, m]));
+  const mesh = (id: string) => byRuntime.get(runtimeId('ArtMesh_', id));
+  const endpoints = (ids: string[] | null) => (ids ?? []).flatMap(id => mesh(id) ?? []);
+  for (const link of relations) {
+    const shadow = mesh(link.id);
+    if (!shadow) continue;
+    const targets = endpoints(link.receiver);
+    const receivers = targets.filter(live), casters = endpoints(link.caster).filter(live);
+    const absent = new Set(targets.filter(m => !live(m)).map(m => m.id));
+    const clipped = shadow.clipBy.length && !shadow.invertMask;
+    shadow.clipBy = shadow.clipBy.filter(id => !absent.has(id));
+    if ((clipped && !shadow.clipBy.length) || (link.caster && !casters.length) || (link.receiver && !receivers.length)) {
+      hideMesh(shadow);
+    } else if (live(shadow)) {
+      projections.push({ shadow, casters, receivers });
+    }
+  }
+  return projections;
+}
 
 // File each transform in the deepest Part shared by all its drawables.
 // Never move the drawables themselves: their Parts also define compositing.
@@ -137,12 +213,12 @@ function paintTree(sources: Sources, diagnostics: Diagnostic[], rig?: ReturnType
   );
   const byNode = new Map(headPaint.map(item => [item.node.id, item]));
   const shadowByLayer = new Map(shadows.map(shadow => [uuidKey(shadow.shadowLayerUuid), shadow]));
-  const relations = new Map(sources.rig && createShadowVisibility(sources.rig.layers, { shadows }).relations.map(r => [r.id, r]));
-  const hierarchy = sources.rig && paintHierarchy(sources.rig.layers);
+  const projections = sources.rig && createShadowVisibility(sources.rig.layers, { shadows });
+  const relations = new Map(projections?.relations.map(r => [r.id, r]));
+  const hierarchy = rig?.paint;
   const siblings = hierarchy
     ? new Map([...hierarchy.siblings].map(([id, list]) => [id ?? '', list.map(l => l.uuid)]))
     : Map.groupBy([...layers.keys()].reverse(), id => layers.get(id)!.parent);
-  const anchors = new Set(Array.from(hierarchy?.groups.values() ?? [], g => g.anchor?.uuid));
   const paints: Paint[] = [], parts: Part[] = [], offscreens: Offscreen[] = [], groupCandidates: GroupCandidate[] = [];
   const paintByLayer = new Map<string, Paint[]>(), paintByNode = new Map<string, Paint>();
   let order = 0;
@@ -185,22 +261,23 @@ function paintTree(sources: Sources, diagnostics: Diagnostic[], rig?: ReturnType
         }
         continue;
       }
-      // Krita projects pass-through children directly and drops group masks.
-      const groupMask = hierarchy
-        ? Boolean(hierarchy.groups.get(parent)?.masks.some(m => m.uuid === uuid))
-        : Boolean(parentPart && parentLayer?.passthrough !== '1' && layer.nodetype === 'transparencymask');
       const motions = byLayer.get(uuid) ?? [];
-      const rigMask = layer.visible === '0' && (anchors.has(uuid) || Boolean(rig?.maskSources.has(uuid)));
-      const mask = groupMask || rigMask || motions.length > 0 && motions.every(item => item.node.role === 'mask');
-      if ((!groupMask && !supportedPaint.has(layer.nodetype))
-        || layer.visible === '0' && (!mask || groupMask) && !rig?.animatedVisibility.has(uuid)) continue;
+      const role = hierarchy?.roles.get(uuid);
+      const groupMask = hierarchy ? role === 'groupMask'
+        : Boolean(parentPart && parentLayer?.passthrough !== '1' && layer.nodetype === 'transparencymask');
+      if (hierarchy) {
+        if (!role) continue;
+      } else {
+        const maskOnly = motions.length > 0 && motions.every(item => item.node.role === 'mask');
+        if ((!groupMask && !supportedPaint.has(layer.nodetype)) || (layer.visible === '0' && !maskOnly)) continue;
+      }
       const paintInheritAlpha = inheritedAlpha || inheritsAlpha(layer);
       const rows = (motions.length ? motions : [undefined]).map(motion => {
         const saved = shadowByLayer.get(uuid), authoredCaster = motion?.node.shadow?.casters[0];
         const caster = authoredCaster ? byNode.get(authoredCaster)
           : saved?.casterLayerUuids.map(id => byLayer.get(uuidKey(id))?.[0]).find(Boolean);
         return { uuid, id: randomUUID(), assetId: randomUUID(), name: motion?.node.name ?? name, motion,
-          caster, mask: groupMask || rigMask && !rig?.animatedVisibility.has(uuid) || motion?.node.role === 'mask', groupMask, partId: parentPart,
+          caster, mask: groupMask || role === 'mask' || motion?.node.role === 'mask', groupMask, partId: parentPart,
           groupScope: enclosingGroupId, inheritAlpha: paintInheritAlpha };
       });
       for (const row of rows) {
@@ -224,7 +301,10 @@ function paintTree(sources: Sources, diagnostics: Diagnostic[], rig?: ReturnType
     return members;
   }
   walk('', '', '');
+  // At this stage a layer may be hidden at rest but present in another pose.
+  const suppressed = projections?.hidden(id => (paintByLayer.get(id) ?? []).some(p => !p.mask), true, true);
   function clip(paint: Paint): { by: string[]; declared: boolean; hidden: boolean } {
+    if (suppressed?.has(paint.uuid)) return { by: [], declared: true, hidden: true };
     const override = sources.rig?.deformers.layerOverrides?.[paint.uuid]?.clip;
     if (override) {
       const by = override.by.flatMap(id => (paintByLayer.get(id) ?? []).map(item => item.id));
@@ -252,15 +332,12 @@ function paintTree(sources: Sources, diagnostics: Diagnostic[], rig?: ReturnType
       return { by: hidden ? [] : by, declared: authored.by.length > 0, hidden };
     }
     if (shadow) {
-      const relation = relations.get(paint.uuid);
-      const receivers = relation?.receiver ?? shadow.receiverLayerUuids;
-      const casters = relation?.caster ?? shadow.casterLayerUuids;
+      const receivers = relations.get(paint.uuid)?.receiver ?? shadow.receiverLayerUuids;
       const by = receivers.flatMap(id =>
         (paintByLayer.get(uuidKey(id)) ?? []).filter(item => !item.mask).map(item => item.id));
-      const casterVisible = !shadow.casterLayerUuids.length
-        || casters.some(id => (paintByLayer.get(uuidKey(id)) ?? []).some(item => !item.mask));
-      const hidden = !by.length || !casterVisible;
-      return { by: hidden ? [] : by, declared: true, hidden };
+      const noCaster = !projections && shadow.casterLayerUuids.length > 0
+        && !shadow.casterLayerUuids.some(id => (paintByLayer.get(uuidKey(id)) ?? []).some(item => !item.mask));
+      return { by: noCaster ? [] : by, declared: true, hidden: !by.length || noCaster };
     }
     return { by: [], declared: false, hidden: false };
   }
@@ -297,14 +374,33 @@ function paintTree(sources: Sources, diagnostics: Diagnostic[], rig?: ReturnType
     if (masks.length > 1) diagnostics.push({ severity: 'loss', code: 'KRA_MULTIPLE_GROUP_MASKS', objectId: uuid,
       message: `组 ${name} 只使用最底层原生蒙版` });
   }
-  return { paints, parts, offscreens, clip: (paint: Paint) => clippingByPaint.get(paint.id) ?? clip(paint) };
+  // Retain KRA scopes across the format boundary. No Part-order inference
+  // can distinguish an empty inherited base from an undeclared one.
+  const inherited = new Map<string, string[]>();
+  const receiverClips = new Set<string>();
+  for (const paint of paints) {
+    const layer = rig?.layers.get(paint.uuid);
+    if (!layer) continue;
+    if (paint.inheritAlpha) {
+      inherited.set(paint.id, layer.alphaInheritedFrom.flatMap(id => (paintByLayer.get(id) ?? []).map(p => p.id)));
+    }
+    if (relations.get(paint.uuid)?.receiver && !sources.rig?.deformers.layerOverrides?.[paint.uuid]?.clip) {
+      receiverClips.add(paint.id);
+    }
+  }
+  const paintPlan = hierarchy && projections && {
+    groups: hierarchy.groups, inherited, receiverClips,
+  };
+  return { paints, parts, offscreens, paintPlan, relations: projections?.relations ?? [], clip: (paint: Paint) => clippingByPaint.get(paint.id)! };
 }
 
 function materialRows(paints: Paint[], sources: Sources): MaterialRow[] {
   const parents = Map.groupBy(paints, paint => paint.uuid);
   const materials: MaterialRow[] = [...parents].map(([uuid, [paint]], index) => ({
     id: uuid, uuid, texture: `layer-${index}.png`, groupMask: paint.groupMask,
-    ...(paint.mask && !paint.groupMask && { raw: true }),
+    // A hidden rig clip still uses the saved layer's own effect masks,
+    // just like preview. Only legacy standalone mask parts request raw ink.
+    ...(paint.motion?.node.role === 'mask' && !paint.groupMask && { raw: true }),
   }));
   // Hidden paint may still be bound. Its native bounds also participate in
   // model validation even if it is not packed in the delivery atlas.
@@ -342,7 +438,7 @@ async function readMaterial(native: { path: string; bounds: Bounds }, groupMask:
     x += left; y += top;
     image = image.extract({ left, top, width, height });
   }
-  const border = 4;
+  const border = paintBorder;
   const png = await image.extend({
     top: border, bottom: border, left: border, right: border, background: '#00000000',
   }).png().toBuffer();
@@ -356,7 +452,7 @@ export async function buildCubismIR(
 ) {
   const diagnostics = [...sources.diagnostics];
   const rig = sources.rig && prepareRigPoses(sources.rig, diagnostics, mode);
-  const { paints, parts, offscreens, clip } = paintTree(sources, diagnostics, rig);
+  const { paints, parts, offscreens, paintPlan, relations, clip } = paintTree(sources, diagnostics, rig);
   const partIds = new Set(parts.map(part => part.runtime_id));
   for (const [source, clip] of sources.rig?.animations ?? []) {
     for (const curve of clip.Curves) if (curve.Target === 'PartOpacity' && !partIds.has(curve.Id)) {
@@ -431,34 +527,15 @@ export async function buildCubismIR(
   }
   rig?.bake(rigTargets, Boolean(material));
   normalizeDrawOrders(parts, meshes, diagnostics);
-  // A mask whose sampled coverage is empty suppresses normal clipping and
-  // leaves inverted clipping fully visible. Keep that coverage when no mask
-  // drawable survived transparent-triangle trimming.
-  const ids = new Set(meshes.map(mesh => mesh.id));
-  function discardEmptyMasks(id: string, name: string, maskIds: string[], empty: () => void) {
-    const missing = maskIds.filter(maskId => !ids.has(maskId));
-    if (!missing.length) return;
-    if (missing.length === maskIds.length) {
-      empty();
-      diagnostics.push({ severity: 'info', code: 'EMPTY_CLIPPING_SOURCE',
-        objectId: id, message: `${name} 的裁切来源没有可见像素` });
-    }
-    for (const maskId of missing) maskIds.splice(maskIds.indexOf(maskId), 1);
-  }
-  for (const mesh of meshes) discardEmptyMasks(mesh.id, mesh.name, mesh.clipBy, () => {
-    if (mesh.invertMask) return;
-    mesh.opacity = 0;
-    for (const form of mesh.forms) form.opacity = 0;
-  });
-  for (const item of offscreens) discardEmptyMasks(item.id, item.name, item.masks, () => {
-    for (const form of item.keyforms) form.opacity = 0;
-  });
+  resolveTrimmedMasks(meshes, offscreens, diagnostics);
+  const projections = resolveProjections({ meshes, parts, offscreens }, relations);
   if (!meshes.length) diagnostics.push({ severity: 'blocker', code: 'NO_PAINT', message: 'KRA 没有可导出的有效绘制图层' });
   if (rig) assignDeformerParts(parts, meshes, rig.deformers);
   return { model: { id: randomUUID(), width: sources.width, height: sources.height, parameters: rig?.parameters ?? poses.params,
     ...(rig && { parameterGroups: rig.parameterGroups }), parts, offscreens,
     assets, meshes, deformers: rig?.deformers ?? poses.deformers, physics: (rig?.physics ?? physics)?.persistent },
-  pngs, ...(exports && { materials: exports }), physics: (rig?.physics ?? physics)?.wire, vtube: sources.rig?.vtube, diagnostics,
+  pngs, ...(paintPlan && { paintPlan: { ...paintPlan, projections } }), ...(exports && { materials: exports }),
+  physics: (rig?.physics ?? physics)?.wire, vtube: sources.rig?.vtube, diagnostics,
   ...(sources.rig?.motions?.motions.length && { motions: sources.rig.motions.motions.map(ref => ({
     ref, doc: sources.rig!.animations!.get(ref.source)!,
   })) }),

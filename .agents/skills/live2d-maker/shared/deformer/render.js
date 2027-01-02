@@ -3,9 +3,10 @@ import { paintStack, blendNames } from './paint.js';
 import { prepareGroupMask } from './uv-grid.js';
 
 const vertexShader = /* glsl */ `
+uniform vec4 uTextureRect;
 varying vec2 vUv;
 void main() {
-  vUv = uv;
+  vUv = uTextureRect.xy + uv * uTextureRect.zw;
   gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
 }
 `;
@@ -156,13 +157,25 @@ export async function createRigBitmap(blob) {
   }
 }
 
-function makeTexture(image, repeat = false) {
+function makeTexture(image, tile) {
+  // Keep model UVs and the original canvas-space lattice untouched. An atlas
+  // from Cubism Core already has its final coordinates and needs no padding.
+  const rect = new THREE.Vector4(0, 0, 1, 1);
+  if (tile) {
+    const { x, y, width, height } = tile;
+    const padded = new OffscreenCanvas(width, height);
+    padded.getContext('2d').drawImage(image, x, y);
+    rect.set(x / width, y / height, image.width / width, image.height / height);
+    image.close?.();
+    image = padded.transferToImageBitmap();
+  }
   const texture = new THREE.Texture(image);
+  texture.userData.rect = rect;
   texture.flipY = false;
   texture.colorSpace = THREE.NoColorSpace;
   // ImageBitmap created via createRigBitmap is already premultiplied; avoid double premultiplication.
   texture.premultiplyAlpha = typeof ImageBitmap === 'undefined' || !(image instanceof ImageBitmap);
-  texture.wrapS = texture.wrapT = repeat ? THREE.RepeatWrapping : THREE.ClampToEdgeWrapping;
+  texture.wrapS = texture.wrapT = THREE.ClampToEdgeWrapping;
   texture.minFilter = THREE.LinearMipmapLinearFilter;
   texture.magFilter = THREE.LinearFilter;
   texture.anisotropy = 4;
@@ -221,7 +234,7 @@ export class RigRenderer {
   }
 
   /** Install decoded layer bitmaps keyed by normalized layer UUID. */
-  setTextures(canvasSize, bitmapMap, layers = []) {
+  setTextures(canvasSize, bitmapMap, layers = [], layout = {}) {
     this.disposeMeshes();
     this.canvasSize = [Math.max(1, canvasSize[0]), Math.max(1, canvasSize[1])];
     for (const layer of layers) {
@@ -229,7 +242,7 @@ export class RigRenderer {
     }
     for (const [uuid, bitmap] of bitmapMap.entries()) {
       if (!bitmap) continue;
-      this.textures.set(uuid, makeTexture(bitmap, false));
+      this.textures.set(uuid, makeTexture(bitmap, layout[uuid]));
       this.supportedLayers.add(uuid);
     }
   }
@@ -251,6 +264,7 @@ export class RigRenderer {
       geometry.setIndex(new THREE.BufferAttribute(new Uint32Array(drawable.indices), 1));
       const uniforms = {
         uMap: { value: texture },
+        uTextureRect: { value: texture.userData.rect },
         uMask: { value: this.dummyMask },
         uViewport: { value: new THREE.Vector2(1, 1) },
         uOpacity: { value: 1 },

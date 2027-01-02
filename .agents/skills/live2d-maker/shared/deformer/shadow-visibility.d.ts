@@ -20,6 +20,7 @@ type Layer = {
   mask?: boolean;
   visible?: boolean;
   opacity?: number;
+  maskBounds?: readonly number[] | null;
 };
 
 export function shadowUuid(value: unknown): string;
@@ -29,7 +30,7 @@ export function shadowLayerIds(document: unknown): Set<string>;
 export function createShadowVisibility(layers: readonly Layer[], document: unknown): {
   relations: { id: string; caster: string[] | null; receiver: string[] | null; clipBase: string | null }[];
   casters: Map<string, string[]>;
-  hidden(isVisible?: (id: string) => boolean, enabled?: boolean): Set<string>;
+  hidden(isVisible?: (id: string) => boolean, enabled?: boolean, frameVisibility?: boolean): Set<string>;
   apply(frame: EvaluatedRigFrame, options?: { selected?: ReadonlySet<string>; enabled?: boolean }): EvaluatedRigFrame;
 };
 export function includeVisibleShadows(

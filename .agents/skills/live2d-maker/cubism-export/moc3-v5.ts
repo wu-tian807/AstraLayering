@@ -1,11 +1,9 @@
 // Output-only adapter for hosts whose Cubism Core accepts moc3 v5.
 // Project versions (v1/v2) are independent of the host's binary version.
 import sharp from 'sharp';
-import { paintHierarchy } from '../shared/deformer/paint.js';
-import { createShadowVisibility } from '../shared/deformer/shadow-visibility.js';
-import type { buildCubismIR } from './ir-builder.ts';
-import type { Diagnostic, Sources } from './sources.ts';
-import { canAppear, lowerShadowMasks } from './shadow-masks.ts';
+import { canAppear, emptyPaintParts, hideMesh, type buildCubismIR } from './ir-builder.ts';
+import type { Diagnostic } from './sources.ts';
+import { lowerShadowMasks } from './shadow-masks.ts';
 
 type RuntimeIR = Awaited<ReturnType<typeof buildCubismIR>>;
 const runtime = (uuid: string) => 'ArtMesh_' + uuid.replaceAll('-', '');
@@ -26,29 +24,16 @@ async function coveredByAnchor(materials: NonNullable<RuntimeIR['materials']>, m
   return true;
 }
 
-export async function adaptMoc3V5(ir: RuntimeIR, sources: Sources) {
-  const { model, diagnostics, materials } = ir;
-  const { rig, shadows } = sources;
-  if (!rig) return lowerModelForMoc3V5(model, diagnostics);
+export async function adaptMoc3V5(ir: RuntimeIR) {
+  const { model, diagnostics, materials, paintPlan } = ir;
+  if (!paintPlan) {
+    lowerModelForMoc3V5(model, diagnostics);
+    return;
+  }
   const byRuntime = new Map(model.meshes.map(m => [m.runtimeId, m]));
   const mesh = (id: string) => byRuntime.get(runtime(id));
-  const inherited = new Map<string, string[]>();
-  for (const layer of rig.layers) {
-    const target = mesh(layer.uuid);
-    if (!target || !layer.alphaInherit) continue;
-    const ids = layer.alphaInheritedFrom.flatMap(uuid => {
-      const source = mesh(uuid);
-      return source && canAppear(source) ? [source.id] : [];
-    });
-    if (ids.length) inherited.set(target.id, ids);
-  }
-  const projections = new Set<string>();
-  for (const { id, receiver } of createShadowVisibility(rig.layers, { shadows }).relations) {
-    const target = mesh(id);
-    if (receiver && target && !rig.deformers.layerOverrides?.[id]?.clip) projections.add(target.id);
-  }
   const covered = new Map<string, string>();
-  for (const { masks, anchor } of paintHierarchy(rig.layers).groups.values()) {
+  for (const { masks, anchor } of paintPlan.groups.values()) {
     if (!anchor) continue;
     const base = mesh(anchor.uuid);
     if (!base || base.opacity !== 1 || base.forms.some(f => (f.opacity ?? 1) !== 1) ||
@@ -60,50 +45,64 @@ export async function adaptMoc3V5(ir: RuntimeIR, sources: Sources) {
       if (!materials || await coveredByAnchor(materials, mask.uuid, anchor.uuid)) covered.set(opening.id, base.id);
     }
   }
-  lowerModelForMoc3V5(model, diagnostics, { covered, inherited, projections });
-  lowerShadowMasks(model, rig.layers, shadows, diagnostics, inherited);
+  const inherited = lowerModelForMoc3V5(model, diagnostics, {
+    covered, inherited: paintPlan.inherited, projections: paintPlan.receiverClips,
+  });
+  lowerShadowMasks(model, paintPlan.projections, diagnostics, inherited);
 }
 
 const ALPHA_COMPOSITION_ATOP = 0x100;
 
 /** Lower Cubism 5.3 Offscreen / rawBlend features into VTube Studio-compatible MOC3 v5. */
 export function lowerModelForMoc3V5(model: RuntimeIR['model'], diagnostics: Diagnostic[] = [],
-  { covered = new Map<string, string>(), inherited = new Map<string, string[]>(), projections = new Set<string>() } = {}) {
+  { covered = new Map(), inherited, projections = new Set() }: {
+    covered?: Map<string, string>; inherited?: Map<string, string[]>; projections?: Set<string>;
+  } = {}) {
   const partParents = new Map(model.parts.map(p => [p.id, p.parent_id]));
   const masksByPart = new Map<string, string[]>();
+  const empty = emptyPaintParts(model.parts, model.offscreens);
   for (const off of model.offscreens) {
     if (off.masks?.length) masksByPart.set(off.part_id, [...(masksByPart.get(off.part_id) ?? []), ...off.masks]);
   }
+  // v5 discards the Offscreen. Carry its zero coverage into every keyform.
+  for (const mesh of model.meshes) if (empty.has(mesh.partId)) hideMesh(mesh);
   const groupMaskIds = new Set<string>();
   for (const masks of masksByPart.values()) for (const id of masks) groupMaskIds.add(id);
-  // A visible base can supply both an explicit clipBy and the inherited alpha
-  // of other shadows in its own group or any enclosing group.
   const basesByPart = new Map<string, typeof model.meshes>();
-  for (const mesh of model.meshes) {
-    const raw = mesh.rawBlend ?? 0;
-    if (groupMaskIds.has(mesh.id) || !canAppear(mesh) || (raw & ALPHA_COMPOSITION_ATOP) !== 0) continue;
-    let cur = mesh.partId;
-    while (cur) {
-      let list = basesByPart.get(cur);
-      if (!list) { list = []; basesByPart.set(cur, list); }
-      list.push(mesh);
-      cur = partParents.get(cur) ?? '';
+  const basesByMesh = new Map<string, string[]>();
+  if (inherited) {
+    const visible = new Set(model.meshes.filter(canAppear).map(m => m.id));
+    for (const [id, bases] of inherited) basesByMesh.set(id, bases.filter(base => visible.has(base)));
+  } else {
+    // Standalone IR without a KRA catalog has only Parts and draw order.
+    for (const mesh of model.meshes) {
+      const raw = mesh.rawBlend ?? 0;
+      if (groupMaskIds.has(mesh.id) || !canAppear(mesh) || (raw & ALPHA_COMPOSITION_ATOP) !== 0) continue;
+      let cur = mesh.partId;
+      while (cur) {
+        let list = basesByPart.get(cur);
+        if (!list) { list = []; basesByPart.set(cur, list); }
+        list.push(mesh);
+        cur = partParents.get(cur) ?? '';
+      }
     }
+    for (const list of basesByPart.values()) list.sort((a, b) => a.drawOrder - b.drawOrder);
   }
-  for (const list of basesByPart.values()) list.sort((a, b) => a.drawOrder - b.drawOrder);
 
   for (const mesh of model.meshes) {
     const raw = mesh.rawBlend ?? 0;
     const inherits = (raw & ALPHA_COMPOSITION_ATOP) !== 0;
-    if (!groupMaskIds.has(mesh.id)) {
+    if (!groupMaskIds.has(mesh.id) && canAppear(mesh)) {
       const apertures = new Set<string>();
       for (let cur = mesh.partId; cur; cur = partParents.get(cur) ?? '') {
         for (const mask of masksByPart.get(cur) ?? []) apertures.add(mask);
       }
       const [opening] = apertures;
-      const bases = inherited.get(mesh.id) ?? (basesByPart.get(mesh.partId) ?? [])
+      const bases = basesByMesh.get(mesh.id) ?? (basesByPart.get(mesh.partId) ?? [])
         .filter(s => s.id !== mesh.id && s.drawOrder <= mesh.drawOrder).map(s => s.id);
-      if (!opening) {
+      if (inherits && inherited?.has(mesh.id) && !bases.length) {
+        hideMesh(mesh);
+      } else if (!opening) {
         if (inherits && !mesh.clipBy.length) mesh.clipBy = bases;
       } else {
         // One v5 mask list is a union. It cannot encode two independent
@@ -125,4 +124,5 @@ export function lowerModelForMoc3V5(model: RuntimeIR['model'], diagnostics: Diag
     delete mesh.rawBlend;
   }
   model.offscreens = [];
+  return basesByMesh;
 }

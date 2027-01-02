@@ -1,4 +1,5 @@
 import { t } from '../i18n.js';
+import { resolvePaintLayers } from './deformer/paint.js';
 export const layerFields = [
   "visible",
   "opacity",
@@ -112,51 +113,5 @@ export function applyBaseLayersToSnapshot(snapshotLayers, panelLayers, hiddenUui
     };
   });
 
-  const byUuid = new Map(merged.map((l) => [l.uuid, l]));
-  const childrenByParent = new Map();
-  for (const l of merged) {
-    const p = l.parentUuid ?? "";
-    const list = childrenByParent.get(p) ?? [];
-    list.push(l);
-    childrenByParent.set(p, list);
-  }
-
-  const collectPaint = (layer, out) => {
-    if (layer.nodeType === "paintlayer") out.push(layer.uuid);
-    else if (layer.nodeType === "grouplayer") {
-      for (const child of childrenByParent.get(layer.uuid) ?? []) collectPaint(child, out);
-    }
-  };
-
-  const inheritedMap = new Map();
-  for (const siblings of childrenByParent.values()) {
-    const ordered = [...siblings].sort((a, b) => a.order - b.order);
-    const below = [];
-    for (const layer of ordered) {
-      if (layer.alphaInherit) {
-        inheritedMap.set(layer.uuid, [...below]);
-      } else if (layer.nodeType === "paintlayer" || layer.nodeType === "grouplayer") {
-        collectPaint(layer, below);
-      }
-    }
-  }
-
-  return merged.map((layer) => {
-    let effectiveVisible = layer.visible;
-    let effectiveOpacity = layer.opacity;
-    let cursor = layer.parentUuid;
-    while (cursor) {
-      const parent = byUuid.get(cursor);
-      if (!parent) break;
-      if (!parent.visible) effectiveVisible = false;
-      effectiveOpacity *= parent.opacity;
-      cursor = parent.parentUuid;
-    }
-    return {
-      ...layer,
-      effectiveVisible,
-      effectiveOpacity,
-      alphaInheritedFrom: layer.alphaInherit ? (inheritedMap.get(layer.uuid) ?? []) : [],
-    };
-  });
+  return resolvePaintLayers(merged);
 }

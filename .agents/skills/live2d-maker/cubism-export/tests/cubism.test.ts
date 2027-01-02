@@ -10,8 +10,14 @@ import { strToU8, zipSync } from 'fflate';
 import sharp from 'sharp';
 import { lattice, meshIndices, type HeadNineAxis, type Point } from '../../shared/nine-axis-model.js';
 import type { PhysicsDocument } from '../../shared/physics.js';
-import { buildCubismIR } from '../ir-builder.ts';
+import { buildCubismIR, resolveProjections, resolveTrimmedMasks } from '../ir-builder.ts';
+import { createShadowVisibility } from '../../shared/deformer/shadow-visibility.js';
+import { adaptMoc3V5 } from '../moc3-v5.ts';
+import type { ObjectSnapshot } from '../../shared/deformer/types.js';
 import { lowerShadowMasks } from '../shadow-masks.ts';
+import { previewTextureLayout } from '../../shared/deformer/material-layout.ts';
+import { loadRigMaterials, type RigLayerExporter } from '../../shared/deformer/materials.ts';
+import { createPaintEvaluator } from '../../shared/deformer/evaluate.js';
 import { parseRigCatalog } from '../../shared/deformer/kra-catalog.ts';
 import { lowerModelForMoc3V5 } from '../export-cubism.ts';
 import { trimMesh } from '../mesh-trim.ts';
@@ -67,10 +73,12 @@ function atlasTestIr(
   };
 }
 
+function projection(id: string, receiver: string[], caster: string[] | null = null) {
+  return { id, receiver, caster, clipBase: null };
+}
+
 test('v5 keeps the aperture and gates shared projections by their isolated receivers only', () => {
   const ids = Array.from({ length: 4 }, () => randomUUID());
-  const layers = parseRigCatalog('<DOC><IMAGE width="64" height="64"><layers>' + ids.map(uuid =>
-    `<layer name="paint" uuid="{${uuid}}" nodetype="paintlayer"/>`).join('') + '</layers></IMAGE></DOC>').layers;
   const part = randomUUID(), parameter = randomUUID();
   const { model, diagnostics } = atlasTestIr([], ids.map((id, i) =>
     ({ partId: i === 1 ? '' : part, runtimeId: 'ArtMesh_' + id.replaceAll('-', '') })), new Map());
@@ -94,8 +102,7 @@ test('v5 keeps the aperture and gates shared projections by their isolated recei
   assert.ok(blocked.some(d => d.severity === 'loss' && d.objectId === shade.runtimeId));
   const inherited = new Map([[shade.id, [base.id]]]);
   lowerModelForMoc3V5(model, diagnostics, { inherited, projections: new Set([shade.id]) });
-  lowerShadowMasks(model, layers, [{ shadowLayerUuid: ids[2], receiverLayerUuids: ids.slice(0, 2),
-    casterLayerUuids: [] }], diagnostics, inherited);
+  lowerShadowMasks(model, resolveProjections(model, [projection(ids[2], ids.slice(0, 2))]), diagnostics, inherited);
   assert.deepEqual(shade.clipBy, [opening.id]);
   assert.equal(diagnostics.find(d => d.objectId === shade.runtimeId)?.severity, 'warning');
   const gate = model.deformers.find(d => d.id === shade.parentId)!;
@@ -105,9 +112,6 @@ test('v5 keeps the aperture and gates shared projections by their isolated recei
 
 test('MOC3 uses one moving receiver mask across shared shadows without duplicating visible paint', async () => {
   const ids = Array.from({ length: 4 }, () => randomUUID());
-  const { layers } = parseRigCatalog('<DOC><IMAGE width="512" height="512"><layers>' + ids.map(uuid =>
-    `<layer name="part" uuid="{${uuid}}" nodetype="paintlayer" visible="1" opacity="255"/>`).join('') +
-    '</layers></IMAGE></DOC>');
   const png = await sharp({ create: { width: 10, height: 10, channels: 4, background: 'white' } }).png().toBuffer();
   const asset = { id: randomUUID(), name: 'tile', width: 10, height: 10, bytes: png.length };
   const ir = atlasTestIr([asset], ids.map(id => ({ runtimeId: 'ArtMesh_' + id.replaceAll('-', '') })), new Map([[asset.id, png]]));
@@ -122,9 +126,7 @@ test('MOC3 uses one moving receiver mask across shared shadows without duplicati
     positions: [right.vertices.map(() => [0, 0]), right.vertices.map(() => [3, 4])] }];
   for (const m of [shade, other]) m.clipBy = [right.id, left.id];
   const original = structuredClone(right);
-  lowerShadowMasks(model, layers, ids.slice(2).map(shadowLayerUuid => ({
-    shadowLayerUuid, casterLayerUuids: [], receiverLayerUuids: ids.slice(0, 2),
-  })), ir.diagnostics);
+  lowerShadowMasks(model, resolveProjections(model, ids.slice(2).map(id => projection(id, ids.slice(0, 2)))), ir.diagnostics);
   assert.deepEqual(right, original);
   assert.equal(model.meshes.length, 5);
   const proxy = model.meshes[4];
@@ -142,6 +144,114 @@ test('MOC3 uses one moving receiver mask across shared shadows without duplicati
   assert.ok(result.bytes.includes(Buffer.from(proxy.runtimeId + '\0')));
 });
 
+test('KRA bases survive pass-through, and an empty isolated scope stays empty in v5', async () => {
+  const [bottom, pass, shade, isolated, orphan] = Array.from({ length: 5 }, () => randomUUID());
+  const xml = `<DOC><IMAGE width="16" height="16"><layers>
+    <layer uuid="{${isolated}}" nodetype="grouplayer"><layers>
+      <layer uuid="{${orphan}}" name="orphan" nodetype="paintlayer" alphainherit="1"/>
+    </layers></layer>
+    <layer uuid="{${pass}}" nodetype="grouplayer" passthrough="1"><layers>
+      <layer uuid="{${shade}}" name="shade" nodetype="paintlayer" alphainherit="1"/>
+    </layers></layer>
+    <layer uuid="{${bottom}}" name="bottom" nodetype="paintlayer"/>
+  </layers></IMAGE></DOC>`;
+  const catalog = parseRigCatalog(xml);
+  const rig: ObjectSnapshot = { ...catalog, deformers: { version: 3, kind: 'deformer-tree', deformers: [] },
+    parameters: { version: 2, kind: 'parameters', parameters: [], objects: {} }, forms: new Map() };
+  const ir = await buildCubismIR({ document: '', width: 16, height: 16, layers: catalog.raw,
+    shadows: [], diagnostics: [], rig }, 'hybrid', false);
+  await adaptMoc3V5(ir);
+  const mesh = (name: string) => ir.model.meshes.find(m => m.name === name)!;
+  assert.deepEqual(mesh('shade').clipBy, [mesh('bottom').id]);
+  assert.equal(mesh('orphan').opacity, 0);
+});
+
+test('v5 can approximate an inherited eyelid projection but preserves the loss for the same explicit clip', async () => {
+  const catalog = parseRigCatalog(`<DOC><IMAGE width="16" height="16"><layers>
+    <layer uuid="{lid}" nodetype="paintlayer"/>
+    <layer uuid="{eye}" nodetype="grouplayer"><layers>
+      <layer uuid="{opening}" nodetype="transparencymask"/>
+      <layer uuid="{shade}" nodetype="paintlayer" alphainherit="1"/>
+      <layer uuid="{inside}" nodetype="grouplayer"><layers>
+        <layer uuid="{glint}" nodetype="paintlayer" alphainherit="1"/>
+        <layer uuid="{iris}" nodetype="paintlayer" alphainherit="1"/>
+        <layer uuid="{white}" nodetype="paintlayer"/>
+      </layers></layer>
+    </layers></layer>
+  </layers></IMAGE></DOC>`);
+  const by = ['white', 'iris'];
+  const shadows = [{ shadowLayerUuid: 'shade', casterLayerUuids: ['lid'], receiverLayerUuids: by }];
+  for (const explicit of [false, true]) {
+    const rig: ObjectSnapshot = { ...catalog, forms: new Map(),
+      parameters: { version: 2, kind: 'parameters', parameters: [], objects: {} },
+      deformers: { version: 3, kind: 'deformer-tree', deformers: [],
+        layerOverrides: explicit ? { shade: { clip: { by } } } : {} } };
+    const ir = await buildCubismIR({ document: '', width: 16, height: 16, layers: catalog.raw,
+      shadows, diagnostics: [], rig }, 'hybrid', false);
+    const mesh = (name: string) => ir.model.meshes.find(m => m.name === name)!;
+    const shade = mesh('shade');
+    assert.deepEqual(shade.clipBy, by.map(id => mesh(id).id));
+    assert.deepEqual(ir.paintPlan?.inherited.get(shade.id), [mesh('white').id]);
+    await adaptMoc3V5(ir);
+    assert.deepEqual(shade.clipBy, [mesh('opening').id]);
+    assert.deepEqual(ir.diagnostics.filter(d => d.objectId === shade.runtimeId).map(d => [d.severity, d.code]),
+      explicit ? [['loss', 'MOC3_MASK_INTERSECTION']] : [['warning', 'MOC3_APERTURE_APPROXIMATION']]);
+  }
+});
+
+test('an empty positive clip hides the mesh, an inverse clip reveals it and a union keeps the surviving source', () => {
+  const { model, diagnostics } = atlasTestIr([], [
+    { id: 'source', opacity: 0 },
+    { clipBy: ['trimmed'] },
+    { clipBy: ['trimmed'], invertMask: true },
+    { clipBy: ['trimmed', 'source'] },
+  ], new Map());
+  resolveTrimmedMasks(model.meshes, model.offscreens, diagnostics);
+  assert.deepEqual(model.meshes.slice(1).map(m => [m.opacity, m.invertMask, m.clipBy]),
+    [[0, false, []], [1, false, []], [1, false, ['source']]]);
+  assert.deepEqual(diagnostics.map(d => d.objectId), model.meshes.slice(1, 3).map(m => m.id));
+});
+
+test('v5 retains zero coverage of an isolated group after removing its empty aperture', () => {
+  const [outer, inner, outside] = [randomUUID(), randomUUID(), randomUUID()];
+  const { model, diagnostics } = atlasTestIr([], [
+    { partId: outer },
+    { partId: inner, forms: [{ keys: [1], positions: [], opacity: 1 }],
+      morphs: [{ parameter: 'reveal', keys: [0, 1], baseIndex: 0, opacityDeltas: [0, 1], positions: [[], []] }] },
+    { partId: outside },
+  ], new Map());
+  model.parts = [outer, inner, outside].map((id, i) => ({
+    id, parent_id: id === inner ? outer : '', runtime_id: 'P' + i, name: 'P', enabled: true, draw_order: i,
+  }));
+  model.offscreens.push({ id: randomUUID(), runtime_id: 'Opening', name: 'Opening', part_id: outer, enabled: true,
+    blend_mode: 0, flags: 4, masks: ['trimmed'], part_keyform_indices: [0], keyforms: [{ opacity: 1 }] });
+  resolveTrimmedMasks(model.meshes, model.offscreens, diagnostics);
+  assert.equal(model.offscreens[0].keyforms[0].opacity, 0);
+  lowerModelForMoc3V5(model, diagnostics);
+  assert.deepEqual(model.meshes.map(m => m.opacity), [0, 0, 1]);
+  assert.equal(model.meshes[1].forms[0].opacity, 0);
+  assert.equal(model.meshes[1].morphs[0].opacityDeltas, undefined);
+  assert.equal(model.offscreens.length, 0);
+  assert.deepEqual(diagnostics.map(d => d.code), ['EMPTY_CLIPPING_SOURCE']);
+});
+
+test('all exports drop empty groups from projection endpoints without erasing the editable paint', () => {
+  const { model } = atlasTestIr([], ['ink', 'live', 'cast', 'receive', 'shared'].map(id => ({
+    id, runtimeId: 'ArtMesh_' + id, partId: id === 'ink' ? 'inside' : '',
+  })), new Map());
+  const [ink, , cast, receive, shared] = model.meshes;
+  model.offscreens.push({ id: randomUUID(), runtime_id: 'Opening', name: 'Opening', part_id: 'inside', enabled: true,
+    blend_mode: 0, flags: 4, masks: [], part_keyform_indices: [0], keyforms: [{ opacity: 0 }] });
+  shared.clipBy = ['ink', 'live'];
+  const projections = resolveProjections(model, [
+    projection('cast', ['live'], ['ink']), projection('receive', ['ink']), projection('shared', ['ink', 'live']),
+  ]);
+  assert.equal(ink.opacity, 1);
+  assert.deepEqual([cast.opacity, receive.opacity, shared.opacity], [0, 0, 1]);
+  assert.deepEqual(shared.clipBy, ['live']);
+  assert.deepEqual(projections.map(p => p.shadow.id), ['shared']);
+});
+
 test('inherited alpha includes replacement paint that becomes visible by form or opacity morph', () => {
   const partId = randomUUID();
   const { model } = atlasTestIr([], [
@@ -157,9 +267,6 @@ test('inherited alpha includes replacement paint that becomes visible by form or
 
 test('receiver gates respect positive-only and negative-only parameter domains through MOC3 encoding', async () => {
   const ids = ['a', 'b', 'shade'];
-  const { layers } = parseRigCatalog('<DOC><IMAGE width="32" height="32"><layers>' + ids.map(uuid =>
-    `<layer name="part" uuid="{${uuid}}" nodetype="paintlayer" visible="1" opacity="255"/>`).join('') +
-    '</layers></IMAGE></DOC>');
   const png = await sharp({ create: { width: 10, height: 10, channels: 4, background: 'white' } }).png().toBuffer();
   const asset = { id: randomUUID(), name: 'tile', width: 10, height: 10, bytes: png.length };
   for (const minimum of [2, -4]) {
@@ -172,8 +279,7 @@ test('receiver gates respect positive-only and negative-only parameter domains t
     a.axes = [{ parameter, keys }];
     a.forms = keys.map((k, i) => ({ keys: [k], positions: a.vertices, opacity: i }));
     shade.clipBy = [a.id, b.id];
-    lowerShadowMasks(model, layers, [{ shadowLayerUuid: 'shade', casterLayerUuids: [],
-      receiverLayerUuids: ['a', 'b'] }], ir.diagnostics);
+    lowerShadowMasks(model, resolveProjections(model, [projection('shade', ['a', 'b'])]), ir.diagnostics);
     const axis = model.deformers[0].axes[0];
     assert.ok(axis.keys.includes(minimum + 1));
     assert.ok(axis.keys.every(v => v >= minimum && v <= minimum + 2));
@@ -185,9 +291,6 @@ test('receiver gates respect positive-only and negative-only parameter domains t
 
 test('a shadow switch preserves interior knots of its curved parent', () => {
   const ids = ['caster', 'receiver', 'shadow'];
-  const { layers } = parseRigCatalog('<DOC><IMAGE width="512" height="512"><layers>' + ids.map(uuid =>
-    `<layer name="part" uuid="{${uuid}}" nodetype="paintlayer" visible="1" opacity="255"/>`).join('') +
-    '</layers></IMAGE></DOC>');
   const { model, diagnostics } = atlasTestIr([], ids.map(id => ({ runtimeId: 'ArtMesh_' + id })), new Map());
   const [caster, receiver, shade] = model.meshes;
   const parameter = randomUUID();
@@ -202,8 +305,7 @@ test('a shadow switch preserves interior knots of its curved parent', () => {
   shade.vertices = [[.2, .1], [.8, .1], [.5, .5]];
   const before = structuredClone(shade.vertices);
   shade.clipBy = [receiver.id];
-  lowerShadowMasks(model, layers, [{ shadowLayerUuid: 'shadow', casterLayerUuids: ['caster'],
-    receiverLayerUuids: ['receiver'] }], diagnostics);
+  lowerShadowMasks(model, resolveProjections(model, [projection('shadow', ['receiver'], ['caster'])]), diagnostics);
   const gate = model.deformers.find(d => d.id === shade.parentId);
   assert.ok(gate?.kind === 'warp' && gate.parentId === surface);
   assert.deepEqual([gate.columns, gate.rows], [2, 2]);
@@ -214,9 +316,6 @@ test('a shadow switch preserves interior knots of its curved parent', () => {
 
 test('an authored shadow fade is not multiplied again by the same caster and receiver switch', () => {
   const ids = ['caster', 'receiver', 'shadow'];
-  const { layers } = parseRigCatalog('<DOC><IMAGE width="512" height="512"><layers>' + ids.map(uuid =>
-    `<layer name="part" uuid="{${uuid}}" nodetype="paintlayer" visible="1" opacity="255"/>`).join('') +
-    '</layers></IMAGE></DOC>');
   const ir = atlasTestIr([], ids.map(id => ({ runtimeId: 'ArtMesh_' + id })), new Map());
   const { model } = ir;
   const parameter = randomUUID();
@@ -228,8 +327,7 @@ test('an authored shadow fade is not multiplied again by the same caster and rec
     mesh.morphs = [{ parameter, keys: [0, 1], baseIndex: 0, opacityDeltas: [0, -mesh.opacity],
       positions: [0, 1].map(() => mesh.vertices.map(() => [0, 0])) }];
   }
-  lowerShadowMasks(model, layers, [{ shadowLayerUuid: 'shadow', casterLayerUuids: ['caster'],
-    receiverLayerUuids: ['receiver'] }], ir.diagnostics);
+  lowerShadowMasks(model, resolveProjections(model, [projection('shadow', ['receiver'], ['caster'])]), ir.diagnostics);
   assert.equal(model.deformers.length, 0);
   assert.deepEqual(shade.morphs[0].opacityDeltas, [0, -.6]);
   assert.deepEqual(ir.diagnostics, []);
@@ -237,9 +335,6 @@ test('an authored shadow fade is not multiplied again by the same caster and rec
 
 test('a projection survives either active caster and disappears when both switches turn off', () => {
   const ids = ['a', 'b', 'target', 'shadow'];
-  const { layers } = parseRigCatalog('<DOC><IMAGE width="512" height="512"><layers>' + ids.map(uuid =>
-    `<layer name="part" uuid="{${uuid}}" nodetype="paintlayer" visible="1" opacity="255"/>`).join('') +
-    '</layers></IMAGE></DOC>');
   const ir = atlasTestIr([], ids.map(id => ({ runtimeId: 'ArtMesh_' + id })), new Map());
   const { model } = ir;
   for (const mesh of model.meshes.slice(0, 2)) {
@@ -249,8 +344,7 @@ test('a projection survives either active caster and disappears when both switch
     mesh.forms = [0, 1].map(k => ({ keys: [k], positions: mesh.vertices, opacity: 1 - k }));
   }
   model.meshes[3].clipBy = [model.meshes[2].id];
-  lowerShadowMasks(model, layers, [{ shadowLayerUuid: 'shadow', casterLayerUuids: ['a', 'b'],
-    receiverLayerUuids: ['target'] }], ir.diagnostics);
+  lowerShadowMasks(model, resolveProjections(model, [projection('shadow', ['target'], ['a', 'b'])]), ir.diagnostics);
   const joint = model.deformers[0];
   assert.ok(joint.kind === 'warp');
   assert.equal(joint.axes.length, 2);
@@ -611,6 +705,79 @@ test('MOC3 v5 keeps shared visible receivers for explicit clips and inherited sh
   assert.deepEqual(masks('Slider'), ['Opening']);
   assert.deepEqual(masks('InteriorShade'), ['Opening']);
   assert.deepEqual(masks('Outline'), ['Opening']);
+});
+
+test('a paint layer fully suppressed by its own mask occupies no atlas tile or shadow receiver', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'astra-masked-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const xml = `<DOC><IMAGE width="8" height="8"><layers>
+    <layer uuid="{shade}" nodetype="paintlayer"/>
+    <layer uuid="{ink}" nodetype="paintlayer"><masks>
+      <mask uuid="{cut}" nodetype="transparencymask"/>
+    </masks></layer>
+  </layers></IMAGE></DOC>`;
+  await writeFile(join(root, 'character.kra'), zipSync({ 'maindoc.xml': strToU8(xml) }));
+  const exporter: RigLayerExporter = async (_, directory) => Promise.all(['ink', 'shade'].map(async uuid => {
+    const file = join(directory, uuid + '.png');
+    await sharp({ create: { width: 8, height: 8, channels: 4, background: uuid === 'ink' ? '#00000000' : '#fff' } }).png().toFile(file);
+    return { uuid, file, bbox: [0, 0, 8, 8] as [number, number, number, number] };
+  }));
+  const { canvas, layers, textures } = await loadRigMaterials(root, '.', { exporter });
+  const rig: ObjectSnapshot = { canvas, layers, forms: new Map(),
+    parameters: { version: 2, kind: 'parameters', parameters: [], objects: {} },
+    deformers: { version: 3, kind: 'deformer-tree', deformers: [] } };
+  const layout = previewTextureLayout(rig, textures);
+  assert.deepEqual(Object.keys(layout), ['shade']);
+  assert.equal(layout.shade.x, 8);
+  const visibility = createShadowVisibility(layers, { shadows: [{ shadowLayerUuid: 'shade', receiverLayerUuids: ['ink'] }] });
+  assert.ok(visibility.hidden().has('shade'));
+  assert.equal(visibility.apply(createPaintEvaluator(rig).evaluate()).drawables.find(d => d.id === 'shade')?.visible, false);
+});
+
+test('preview sampling matches packed UVs for an animated replacement, a hidden clip and a cropped group mask', async () => {
+  const catalog = parseRigCatalog(`<DOC><IMAGE width="110" height="76"><layers>
+    <layer uuid="{group}" nodetype="grouplayer"><layers>
+      <layer uuid="{opening}" nodetype="transparencymask"/>
+      <layer uuid="{off}" nodetype="transparencymask" visible="0"/>
+      <layer uuid="{new}" nodetype="paintlayer" visible="0"/>
+      <layer uuid="{unused}" nodetype="paintlayer" visible="0"/>
+      <layer uuid="{base}" nodetype="paintlayer"/>
+    </layers></layer>
+    <layer uuid="{raw}" nodetype="paintlayer" visible="0"/>
+  </layers></IMAGE></DOC>`);
+  const snapshot: ObjectSnapshot = {
+    ...catalog, deformers: { version: 3, kind: 'deformer-tree', deformers: [],
+      layerOverrides: { base: { clip: { by: ['raw'] } } } },
+    parameters: { version: 2, kind: 'parameters', parameters: [{ id: 'Swap', kind: 'ordinary', min: 0, default: 0, max: 1 }],
+      objects: { new: { grid: { source: 'poses', axes: [{ parameterId: 'Swap', keys: [0,1] }], keyforms: { 0: 'rest', 1: 'show' } } } } },
+    forms: new Map([['poses', { version: 1, kind: 'form-group', id: 'poses', poses: { show: { new: { visible: true } } } }]]),
+  };
+  const opening = catalog.layers.find(l => l.uuid === 'opening')!;
+  const crop = [37, 19, 72, 60] as const;
+  opening.maskBounds = [...crop];
+  const textures = new Map(catalog.layers.map(l => [l.uuid, l.uuid]));
+  const tiles = previewTextureLayout(snapshot, textures);
+  assert.deepEqual(Object.keys(tiles), ['raw', 'base', 'new', 'opening']);
+  const assets = await Promise.all(Object.keys(tiles).map(async id => {
+    const [x, y, right, bottom] = id === 'opening' ? crop : [0, 0, 110, 76];
+    const width = right - x + 8, height = bottom - y + 8;
+    const png = await sharp({ create: { width, height, channels: 4, background: '#fff' } }).png().toBuffer();
+    return { id, name: id, width, height, png, bytes: png.length };
+  }));
+  const ir = atlasTestIr(assets, assets.map(({ id }) => ({ name: id, assetId: id })), new Map(assets.map(a => [a.id, a.png])));
+  await packCubismTextures(ir);
+  for (const mesh of ir.model.meshes) {
+    const { width, height } = ir.model.assets.find(a => a.id === mesh.assetId)!;
+    const [u, v] = mesh.uvs[0], tile = tiles[mesh.name];
+    const [x, y] = mesh.name === 'opening' ? crop : [0, 0];
+    assert.equal(tile.width % 16 + tile.height % 16, 0);
+    assert.equal((tile.x + x) % 16, (u * width + 4) % 16);
+    assert.equal((tile.y + y) % 16, ((1 - v) * height + 4) % 16);
+  }
+  opening.maskBounds = null;
+  assert.equal(previewTextureLayout(snapshot, textures).opening, undefined);
+  snapshot.forms.clear();
+  assert.equal(previewTextureLayout(snapshot, textures).new, undefined);
 });
 
 test('packCubismTextures packs multiple textures into power-of-two atlas pages with valid UVs', async () => {
