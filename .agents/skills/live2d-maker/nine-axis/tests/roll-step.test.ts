@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { POSE_AXES } from '../../shared/deformer/parameter-catalog.js';
-import type { Bbox, KraLayerSnapshot, StepSnapshot } from '../../shared/deformer/types.js';
+import type { Bbox, KraLayerSnapshot, ObjectSnapshot } from '../../shared/deformer/types.js';
 import { readCrop } from '../../shared/tools/rig-preview.ts';
 import { withHeadRoll } from '../roll-step.ts';
 
@@ -32,19 +32,19 @@ function layer(
   };
 }
 
-function baseSnapshot(layers: KraLayerSnapshot[], overrides: Partial<StepSnapshot> = {}): StepSnapshot {
+function baseSnapshot(layers: KraLayerSnapshot[], overrides: Partial<ObjectSnapshot> = {}): ObjectSnapshot {
   return {
     canvas: [1000, 1000],
     layers,
     deformers: { version: 3, kind: 'deformer-tree', axis: 500, deformers: [], parents: {}, layerOverrides: {} },
     parameters: {
-      version: 1,
+      version: 2,
       kind: 'parameters',
       parameters: [
-        { id: POSE_AXES.head.X.id, min: -30, max: 30, default: 0 },
-        { id: POSE_AXES.head.Y.id, min: -25, max: 25, default: 0 },
+        { id: POSE_AXES.head.X.id, kind: 'ordinary', min: -30, max: 30, default: 0 },
+        { id: POSE_AXES.head.Y.id, kind: 'ordinary', min: -25, max: 25, default: 0 },
       ],
-      bindings: [],
+      objects: {},
     },
     forms: new Map(),
     ...overrides,
@@ -73,9 +73,9 @@ test('withHeadRoll resolves depth-prefixed, shadow-wrapped, and bullet-suffixed 
       kind: 'deformer-tree',
       axis: 500,
       deformers: [
-        { id: 'FacePlane', parent: null, kind: 'warp', bbox: [280, 180, 720, 640] },
-        { id: 'HeadBack', parent: null, kind: 'warp', bbox: [270, 170, 730, 630] },
-        { id: 'PhonesCupL', parent: null, kind: 'warp', bbox: [670, 350, 770, 530] },
+        { id: 'FacePlane', parent: null, kind: 'warp', divisions: [1, 1], bbox: [280, 180, 720, 640] },
+        { id: 'HeadBack', parent: null, kind: 'warp', divisions: [1, 1], bbox: [270, 170, 730, 630] },
+        { id: 'PhonesCupL', parent: null, kind: 'warp', divisions: [1, 1], bbox: [670, 350, 770, 530] },
       ],
       parents: { [faceBase]: 'FacePlane', [faceShadow]: 'FacePlane', [headBack]: 'HeadBack', [earcup]: 'PhonesCupL' },
       layerOverrides: {},
@@ -109,34 +109,32 @@ test('withHeadRoll supports neckless characters and custom non-standard head lay
       kind: 'deformer-tree',
       axis: 495,
       deformers: [
-        { id: 'SnoutWarp', parent: null, kind: 'warp', bbox: [300, 220, 700, 600] },
-        { id: 'AntennaWarp', parent: 'SnoutWarp', kind: 'warp', bbox: [420, 100, 580, 280] },
+        { id: 'SnoutWarp', parent: null, kind: 'warp', divisions: [1, 1], bbox: [300, 220, 700, 600] },
+        { id: 'AntennaWarp', parent: 'SnoutWarp', kind: 'warp', divisions: [1, 1], bbox: [420, 100, 580, 280] },
       ],
       parents: { [snout]: 'SnoutWarp', [antenna]: 'AntennaWarp' },
       layerOverrides: {},
     },
     parameters: {
-      version: 1,
+      version: 2,
       kind: 'parameters',
       parameters: [
-        { id: POSE_AXES.head.X.id, min: -30, max: 30, default: 0 },
-        { id: POSE_AXES.head.Y.id, min: -25, max: 25, default: 0 },
+        { id: POSE_AXES.head.X.id, kind: 'ordinary', min: -30, max: 30, default: 0 },
+        { id: POSE_AXES.head.Y.id, kind: 'ordinary', min: -25, max: 25, default: 0 },
       ],
-      bindings: [{
-        id: 'headXY',
-        mode: 'primary',
+      objects: { SnoutWarp: { grid: {
         source: 'HeadAngles',
         axes: [{ parameterId: POSE_AXES.head.X.id, keys: [-30, 0, 30], interpolation: 'linear', outOfRange: 'clamp' }],
         keyforms: { '0': 'left', '1': 'rest', '2': 'right' },
-      }],
+      } } },
     },
     forms: new Map([['HeadAngles', {
       version: 1,
       kind: 'form-group',
       id: 'HeadAngles',
       poses: {
-        left: { SnoutWarp: { cols: 1, rows: 1, points: [[290, 220], [690, 220], [290, 600], [690, 600]] } },
-        right: { SnoutWarp: { cols: 1, rows: 1, points: [[310, 220], [710, 220], [310, 600], [710, 600]] } },
+        left: { SnoutWarp: { points: [[290, 220], [690, 220], [290, 600], [690, 600]] } },
+        right: { SnoutWarp: { points: [[310, 220], [710, 220], [310, 600], [710, 600]] } },
       },
     }]]),
   });

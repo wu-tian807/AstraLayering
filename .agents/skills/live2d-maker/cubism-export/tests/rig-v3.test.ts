@@ -13,7 +13,8 @@ import { parseRigCatalog } from '../../shared/deformer/kra-catalog.ts';
 import { initialAngleSnapshot } from '../../nine-axis/tests/head-fixture.ts';
 import { kraTaskPaths } from '../../shared/kra-paths.ts';
 import { saveStepSnapshot } from '../../shared/deformer/snapshot.js';
-import type { Motion3Document, NodePoseForm, StepSnapshot } from '../../shared/deformer/types.js';
+import { installLegacyFixture } from '../../shared/tests/legacy-model.ts';
+import type { Motion3Document, NodePoseForm, LegacySnapshot } from '../../shared/deformer/types.js';
 import { assignDeformerParts, buildCubismIR, normalizeDrawOrders } from '../ir-builder.ts';
 import { lowerModelForMoc3V5, packageRuntime, packageZipzi, processModel, runtimeVtube } from '../export-cubism.ts';
 import { prepareRigPoses } from '../rig-poses.ts';
@@ -33,7 +34,7 @@ test('completed v3 KRA, group masking, native parameters and physics reach the C
     </layers></layer>
   </layers></IMAGE></DOC>`;
   const shift = (x: number): NodePoseForm => ({ cols: 1, rows: 1, points: [[x, 0], [64 + x, 0], [x, 64], [64 + x, 64]] });
-  const snapshot: StepSnapshot = {
+  const snapshot: LegacySnapshot = {
     ...parseRigCatalog(xml),
     deformers: { version: 3, kind: 'deformer-tree',
       deformers: [{ id: 'head', kind: 'warp', bbox: [0, 0, 64, 64], parent: null }],
@@ -111,7 +112,7 @@ test('completed v3 KRA, group masking, native parameters and physics reach the C
     { id: 'angry', source: 'angry', name: 'Angry', fadeIn: 0.8, fadeOut: 0.6 },
   ] };
   driven.expressionDocs = new Map([['angry', angryExp]]);
-  await saveStepSnapshot(root, step, driven);
+  await installLegacyFixture(root, step, driven);
   const sources = await readCubismSources(root, (await seedModel(t, root)).state);
   assert.equal(sources.document, document);
   assert.ok(sources.rig);
@@ -636,7 +637,7 @@ test('high-order v3 snapshots normalize Part, ArtMesh, and form draw orders to [
     ${fillerIds.map((id, i) => `<layer uuid="{${id}}" name="Base${i}" nodetype="paintlayer"/>`).join('\n    ')}
   </layers></IMAGE></DOC>`;
   const shift = (x: number): NodePoseForm => ({ cols: 1, rows: 1, points: [[x, 0], [64 + x, 0], [x, 64], [64 + x, 64]] });
-  const snapshot: StepSnapshot = {
+  const snapshot: LegacySnapshot = {
     ...parseRigCatalog(xml),
     deformers: { version: 3, kind: 'deformer-tree', deformers: [], parents: {} },
     parameters: {
@@ -663,7 +664,7 @@ test('high-order v3 snapshots normalize Part, ArtMesh, and form draw orders to [
   await mkdir(join(root, step), { recursive: true });
   const png = await sharp({ create: { width: 64, height: 64, channels: 4, background: '#f8c3aa' } }).png().toBuffer();
   await writeFile(join(root, step, 'character.kra'), zipSync({ 'maindoc.xml': strToU8(xml), 'mergedimage.png': png }));
-  await saveStepSnapshot(root, step, snapshot);
+  await installLegacyFixture(root, step, snapshot);
   const sources = await readCubismSources(root, (await seedModel(t, root)).state);
   const ir = await buildCubismIR(sources, 'hybrid', false);
   const offscreenPart = ir.model.parts.find(part => part.name === 'FaceGroup')!;
@@ -772,7 +773,7 @@ test('Cubism uses the completed model even when current parameters are missing o
   await assert.rejects(readCubismSources(root, { ...task.state, to: 'nine-axis' }), /物理模型/);
   const sources = await readCubismSources(root, task.state);
   assert.equal(sources.document, assembly);
-  assert.equal(sources.rig?.parameters.bindings[0].id, 'headXY');
+  assert.deepEqual(sources.rig?.parameters, snapshot.parameters);
   assert.ok(sources.rig?.forms.has('head-xy'));
   const files = ['character.kra', 'deformers.json', 'parameters.json', 'forms/head-xy.json'];
   const archive = { ...task.state, archive: true };

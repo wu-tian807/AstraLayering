@@ -1,5 +1,4 @@
 import type { ChainStep } from '../shared/step-chain.ts';
-import { POSE_AXES } from '../shared/deformer/parameter-catalog.js';
 import { join, relative, sep } from 'node:path';
 import { mkdir, readdir } from 'node:fs/promises';
 import { taskDirectory, resolveRunsDirectory } from '../shared/paths.ts';
@@ -13,14 +12,16 @@ import { preflightAgentSteps } from '../shared/agents/preflight.ts';
 import { createBitmapTool } from '../shared/tools/view_bitmap/index.ts';
 import type { FunctionTool } from '../shared/harness/function-tools.ts';
 import { frameOverlay, generateVideo, produceLeftVideo, producePitchVideos, resolveTurnInput, turnViews, viewsY, type ViewY, type Box, type GenerateVideo, type TurnInput, type VideoPrompts } from './turn.ts';
-import { HEAD_ROLL_LIMIT } from '../shared/nine-axis-model.js';
+import { HEAD_ROLL_LIMIT } from '../shared/deformer/parameter-defaults.ts';
 import { stepNumber } from '../shared/step-paths.js';
 import type { AgentStep } from '../shared/agents/models.ts';
 import { prepareFinishingStep, withArtwork } from './finishing-step.ts';
 import { writeHeadRoll } from './roll-step.ts';
 import { prepareHeadPhysics } from './physics-step.ts';
 import { createEditPhysicsTool } from '../shared/tools/edit_physics/index.ts';
-import { completedRounds, modelWorkspace, runModelTurn } from '../shared/agents/model-turn.ts';
+import { completedRounds, workDirectory } from '../shared/agents/work.ts';
+import { asCheck, checkedTurn } from '../shared/harness/checked-turn.ts';
+import { modelValidator } from '../shared/agents/model-validation.ts';
 import { modelDeliveryOutputs, modelOutputs, snapshotFiles } from '../shared/deformer/snapshot-chain.ts';
 import { headPhysicsStep, headRollStep, finishingSteps, headAccessoriesStep, headJawStep, type FinishingStep, headHairStep, headModels, nineAxisSteps, nineAxisProgressSteps } from '../shared/nine-axis.ts';
 import { createFrameTool } from '../shared/tools/extract_video_frame/index.ts';
@@ -35,15 +36,12 @@ createEditContourSvgTool, createTraceAlphaContourTool, createEditDeformerTool, c
 createFitFormTool, createInspectParametersTool, createInspectPhysicsTool, createInspectRigTool, createViewRigTool, type RigToolContext
 } from '../shared/tools/rig.ts';
 import { createSvgPreviewTool } from '../shared/tools/preview_svg/index.ts';
-import {
-angleModelStep, angleCatalog, checkHeadParameters, headParameters, readAngleSnapshot, seedAngleModel,
-verifyAngleRound
-} from './angles-step.ts';
+import { angleModelStep, angleCatalog, checkHeadParameters, readAngleSnapshot, seedAngleModel } from './angles-step.ts';
 import { anglePlan, hairPlan, headPlan } from './rounds.ts';
-import { angleArtwork } from './angle-artwork.ts';
+import { kraTaskPaths } from '../shared/kra-paths.ts';
 import { readOptionalJson } from './internal.ts';
 
-import { hairCallName, isYawRound } from './hair-progress.ts';
+import { hairCallName } from './hair-progress.ts';
 import { prepareHairRound, prepareHairSnapshot } from './hair-step.ts';
 import { createEditShadowsTool } from '../shared/tools/edit_shadows/index.ts';
 import { createKritaTool } from '../shared/krita/tool.ts';
@@ -68,15 +66,6 @@ export const videoPrompt = (view?: ViewY) => stepKnowledge('nine-axis', 'step01_
 const videoPrompts = (): VideoPrompts => ({ turn: videoPrompt(), ...Object.fromEntries(viewsY.map(view => [view, videoPrompt(view)])) as Record<ViewY, string> });
 
 type Agents = Pick<AgentDispatcher, 'run'> & Partial<Pick<AgentDispatcher, 'createSession'>>;
-type AgentTurn = { step: AgentStep; knowledge: string; name: string; unit?: string; resumeContext?: string;
-  tools: FunctionTool[]; prompt: string; verify: () => Promise<unknown>; onImageSaved?: AgentTask['onImageSaved'] };
-
-async function runAgentTurn(agents: Agents, nine: string, directory: string, turn: AgentTurn, signal?: AbortSignal) {
-  await runModelTurn(agents, { step: turn.step, name: turn.name, cwd: nine, outputDirectory: directory,
-    tools: stepKnowledge('nine-axis', turn.knowledge).tools('main', turn.tools),
-    prompt: turn.prompt, resumeContext: turn.resumeContext, onImageSaved: turn.onImageSaved }, turn.verify, signal, turn.unit);
-}
-
 type NineAxisOptions = { name: string; dir?: string; krita?: string; step?: string; selection?: StepSelection;
   dryRun?: boolean; signal?: AbortSignal; progress?: (message: string) => void };
 type NineAxisDependencies = {
@@ -205,32 +194,32 @@ export async function runWorkflow(options: NineAxisOptions, dependencies: NineAx
   };
   const runAngleModel = async () => {
     const prompts = anglePrompts(), completed = completedRounds(prompts.map(round => round.id));
-    const angleModel = await modelWorkspace(join(directory, angleModelStep));
+    const angleModel = await workDirectory(join(directory, angleModelStep));
     if (completed.length < prompts.length) {
-      const kraPath = await angleArtwork(task);
+      const kraPath = kraTaskPaths.characterAssembled;
       await withArtwork({ ...artwork, role: 'nine_axis_head', injected: !!dependencies.angleAgent }, async (instance, exporter) => {
         const context: RigToolContext = { taskRoot: task, stepDir: task, previewDir: angleModel, kraPath,
-          krita: options.krita, signal: options.signal, assertEdit: checkHeadParameters, exporter, ...dependencies.angleRig };
+          krita: options.krita, signal: options.signal, exporter, ...dependencies.angleRig };
         const snapshot = completed.length ? (await readRig(context)).snapshot : await seedAngleModel(context, join(videos, 'crop.json'));
         const observationDirectory = join(angleModel, 'observations');
-        const formTools = (scope: RigToolContext) => [
-          createInspectRigTool(scope), createEditParameterTool(scope), createEditFormTool(scope), createFitFormTool(scope), createInspectParametersTool(scope), createViewRigTool(scope),
+        const formTools = async (scope: RigToolContext) => [
+          createInspectRigTool(scope), await createEditParameterTool(scope), await createEditFormTool(scope), createFitFormTool(scope), await createInspectParametersTool(scope), createViewRigTool(scope),
         ];
         const runner = dependencies.angleAgent ?? agents();
         await runContinuation({
           rounds: prompts, completed, signal: options.signal,
           async run(round) {
             const id = round.id;
-            const turn = { step: 'nine_axis_head' as const, knowledge: angleModelStep, name: round.title,
-              unit: id, prompt: angleKnowledge().render('main', {}, { taskRoot: task, round }) };
             const scope = context;
             await requireStepInputs(angleModelStep, videos, ['crop.json', 'upper-body.png', ...(id === 'xy' ? turnViews : [id]).map(view => view + '.mp4')]);
             const { tools: contours, onImageSaved } = await contourTools(scope, 'nine_axis_head', snapshot.canvas);
-            const tools = [createKritaTool(instance, task), ...formTools(scope), createBitmapTool(directory, observationDirectory), createEditDeformerTool(scope), ...contours];
-            await runAgentTurn(runner, directory, angleModel, {
-              ...turn, tools, onImageSaved,
-              verify: () => verifyAngleRound(context, id),
-            }, options.signal);
+            const tools = [createKritaTool(instance, task), ...await formTools(scope), createBitmapTool(directory, observationDirectory), createEditDeformerTool(scope), ...contours];
+            await checkedTurn({ agents: runner, signal: options.signal, work: { owner: 'author', unit: id },
+              task: { step: 'nine_axis_head', name: round.title, cwd: directory, outputDirectory: angleModel,
+                tools: angleKnowledge().tools('main', tools), onImageSaved,
+                prompt: angleKnowledge().render('main', {}, { taskRoot: task, round }) },
+              validators: [modelValidator(scope)],
+              check: (_, [snapshot]) => asCheck('invalid-output', () => checkHeadParameters(snapshot)) });
           },
           commit: async () => {},
         });
@@ -248,7 +237,7 @@ export async function runWorkflow(options: NineAxisOptions, dependencies: NineAx
     exporter: dependencies.angleRig?.exporter };
   const runHair = async () => {
     const rounds = hairPrompts(), completed = completedRounds(rounds.map(round => round.id));
-    const hairDirectory = await modelWorkspace(join(directory, headHairStep));
+    const hairDirectory = await workDirectory(join(directory, headHairStep));
     const hair = await prepareHair(completed.length ? 'resume' : 'start');
     const role = 'nine_axis_head_hair';
     await withArtwork({ ...artwork, role, injected: !!dependencies.hairAgent }, async (instance, exporter) => {
@@ -260,22 +249,22 @@ export async function runWorkflow(options: NineAxisOptions, dependencies: NineAx
           const direction = round.id === 'up' || round.id === 'down' ? round.id : 'left';
           if (round.id !== 'xy') await requireStepInputs(headHairStep, videos, ['crop.json', 'upper-body.png', direction + '.mp4']);
           const { scope, canvas, shown, verify } = await prepareHairRound(context, round.id);
-          const locked = isYawRound(round.id) ? [POSE_AXES.head.Y.id] : [];
-          const view = createViewRigTool(scope, { lockedIds: locked });
+          const view = createViewRigTool(scope);
           const contour = await contourTools(scope, role, canvas);
           const tools = [createKritaTool(instance, task), createBitmapTool(directory, join(hairDirectory, 'observations')),
-            createInspectRigTool(scope), createEditParameterTool(scope), createEditFormTool(scope), createFitFormTool(scope),
-            createInspectParametersTool(scope, locked), createEditDeformerTool(scope), ...contour.tools, {
+            createInspectRigTool(scope), await createEditParameterTool(scope), await createEditFormTool(scope), createFitFormTool(scope),
+            await createInspectParametersTool(scope), createEditDeformerTool(scope), ...contour.tools, {
               ...view,
               async execute(value: unknown, signal: AbortSignal) {
                 const args = value as { only?: string[] } | null;
                 return view.execute({ ...args, only: args?.only ?? [...shown] }, signal);
               },
             }];
-          await runAgentTurn(runner, directory, hairDirectory, { step: role, knowledge: headHairStep,
-            name: hairCallName(round.id), onImageSaved: contour.onImageSaved,
-            unit: round.id, tools, verify,
-            prompt: hairKnowledge().render('main', {}, { taskRoot: task, round }) }, options.signal);
+          await checkedTurn({ agents: runner, signal: options.signal, work: { owner: 'author', unit: round.id },
+            task: { step: role, name: hairCallName(round.id), cwd: directory, outputDirectory: hairDirectory,
+              tools: hairKnowledge().tools('main', tools), onImageSaved: contour.onImageSaved,
+              prompt: hairKnowledge().render('main', {}, { taskRoot: task, round }) },
+            validators: [modelValidator(scope)], check: (_, [snapshot]) => asCheck('invalid-output', () => verify(snapshot)) });
         },
         commit: async () => {},
       });
@@ -291,7 +280,7 @@ export async function runWorkflow(options: NineAxisOptions, dependencies: NineAx
     if (options.dryRun) return preview(rounds.map(prompt).join('\n'));
     if (accessories) await checkDelivery('step01_video');
     const { context, verify } = await prepareFinishingStep(task, id, 'start');
-    const stepDir = await modelWorkspace(join(directory, id));
+    const stepDir = await workDirectory(join(directory, id));
     const injected = dependencies.finishingAgent;
     await withArtwork({ ...artwork, role, injected: !!injected }, async (instance, exporter) => {
       const scope = { ...context, previewDir: stepDir, exporter };
@@ -299,19 +288,20 @@ export async function runWorkflow(options: NineAxisOptions, dependencies: NineAx
         ? await contourTools(scope, role, (await readRig(scope)).canvas) : undefined;
       const tools = [createKritaTool(instance, task), ...(accessories ? [] : [createEditShadowsTool(task), createInspectPhysicsTool(scope)]),
         createBitmapTool(directory, join(stepDir, 'observations')),
-        createInspectRigTool(scope), createEditDeformerTool(scope), createEditParameterTool(scope), createEditFormTool(scope),
-        createFitFormTool(scope), createInspectParametersTool(scope), createViewRigTool(scope), ...(contour?.tools ?? [])];
+        createInspectRigTool(scope), createEditDeformerTool(scope), await createEditParameterTool(scope), await createEditFormTool(scope),
+        createFitFormTool(scope), await createInspectParametersTool(scope), createViewRigTool(scope), ...(contour?.tools ?? [])];
       const runner = injected ?? agents();
       const completed = completedRounds(rounds.map(round => round.id));
       if (completed.length === rounds.length) await verify();
       await runContinuation({
         rounds, completed, signal: options.signal,
         async run(round, { first }) {
-          await runAgentTurn(runner, directory, stepDir, {
-            step: role, knowledge: id, name: round.title ?? round.id,
-            unit: round.id, tools, prompt: prompt(round), resumeContext: first ? undefined : prompt(rounds[0]), verify,
-            onImageSaved: contour?.onImageSaved,
-          }, options.signal);
+          await checkedTurn({ agents: runner, signal: options.signal, work: { owner: 'author', unit: round.id },
+            task: { step: role, name: round.title ?? round.id, cwd: directory, outputDirectory: stepDir,
+              tools: knowledge.tools('main', tools), prompt: prompt(round), resumeContext: first ? undefined : prompt(rounds[0]),
+              onImageSaved: contour?.onImageSaved },
+            validators: [modelValidator(scope)],
+            check: (_, [snapshot]) => asCheck('invalid-output', () => verify(snapshot)) });
         },
         async commit() {},
       });
@@ -329,13 +319,13 @@ export async function runWorkflow(options: NineAxisOptions, dependencies: NineAx
       if (options.dryRun) return preview(rounds.map(prompt).join('\n\n'));
       const { context, verify } = await prepareHeadPhysics(task, { krita: options.krita, ...dependencies.angleRig });
       const injected = dependencies.physicsAgent;
-      context.previewDir = await modelWorkspace(join(directory, id));
+      context.previewDir = await workDirectory(join(directory, id));
       const completed = completedRounds(rounds.map(round => round.id));
       if (completed.length < rounds.length && !injected) {
         await preflightAgentSteps(environment, [role], { runsRoot: root, progress, env: environment.env });
       }
-      const tools = [createInspectPhysicsTool(context), createEditPhysicsTool(context), createEditDeformerTool(context), createEditParameterTool(context),
-        createEditFormTool(context), createInspectParametersTool(context),
+      const tools = [createInspectPhysicsTool(context), createEditPhysicsTool(context), createEditDeformerTool(context), await createEditParameterTool(context),
+        await createEditFormTool(context), await createInspectParametersTool(context),
         createViewRigTool(context)];
       const runner = injected ?? agents();
       if (completed.length === rounds.length) await verify();
@@ -343,11 +333,11 @@ export async function runWorkflow(options: NineAxisOptions, dependencies: NineAx
         rounds, completed, signal: options.signal,
         async run(round, { first }) {
           const index = rounds.findIndex(item => item.id === round.id);
-          await runAgentTurn(runner, directory, context.previewDir!, {
-            step: role, knowledge: id, name: round.title ?? round.id,
-            unit: round.id, tools, prompt: prompt(round),
-            resumeContext: first ? undefined : rounds.slice(0, index).map(prompt).join('\n\n'), verify,
-          }, options.signal);
+          await checkedTurn({ agents: runner, signal: options.signal, work: { owner: 'author', unit: round.id },
+            task: { step: role, name: round.title ?? round.id, cwd: directory, outputDirectory: context.previewDir,
+              tools: know.tools('main', tools), prompt: prompt(round),
+              resumeContext: first ? undefined : rounds.slice(0, index).map(prompt).join('\n\n') },
+            validators: [modelValidator(context)], check: (_, [snapshot]) => asCheck('invalid-output', () => verify(snapshot)) });
         },
         async commit() {},
       });
@@ -379,6 +369,10 @@ export async function runWorkflow(options: NineAxisOptions, dependencies: NineAx
     },
   };
   const plan = await runSection({ directory, steps, range, dryRun: options.dryRun, signal: options.signal, progress,
+    async validateSaved({ id }) {
+      if (id !== 'step01_video') await modelValidator({ taskRoot: task, stepDir: task,
+        krita: options.krita ?? environment.env.ASTRA_STUDIO_KRITA, ...dependencies.angleRig })();
+    },
     async step(step, status) {
       if (status === 'completed') {
         if (!options.dryRun) await checkDelivery(step.id);

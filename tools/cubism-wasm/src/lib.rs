@@ -106,6 +106,7 @@ fn process(request: &[u8]) -> Result<(Value, Vec<u8>), String> {
     };
     let model = match (format, sidecars) {
         (Format::Zipzi, Some(clips)) => clips.attach(model, &mut diagnostics)?,
+        (Format::Moc3, _) => convert::runtime_draw_groups(model).map_err(convert::describe)?,
         _ => model,
     };
     if matches!(format, Format::Moc3) {

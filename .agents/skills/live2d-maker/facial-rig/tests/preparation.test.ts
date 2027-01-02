@@ -4,17 +4,14 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { strToU8, zipSync } from 'fflate';
-import { createRigEvaluator } from '../../shared/deformer/evaluate.js';
 import { contourKra } from '../../shared/tests/contour-fixture.ts';
 import { kraTaskPaths } from '../../shared/kra-paths.ts';
 import { parseKraCatalog } from '../../shared/deformer/materials.ts';
 import { saveStepSnapshot } from '../../shared/deformer/snapshot.js';
 import type { KraLayerSnapshot } from '../../shared/deformer/types.js';
 import { initialAngleSnapshot } from '../../nine-axis/tests/head-fixture.ts';
-import { seedFacialSpecialOverlays } from '../../shared/facial-rig.ts';
 import {
-auditFacialParts, discoverFacialUpstream, facialArtworkKraName, facialCandidates,
-finalizeFacialArtwork, prepareFacialArtwork,
+  auditFacialParts, discoverFacialUpstream, facialCandidates, readFacialModel, writeFacialManifest,
 } from '../preparation.ts';
 
 test('step01_artwork 发现上游九轴模型、复用画稿并刷新候选清单，不提前新增五官参数', async t => {
@@ -34,18 +31,16 @@ test('step01_artwork 发现上游九轴模型、复用画稿并刷新候选清�
   await manager.seed('nine-axis', ['character.kra', 'parameters.json', 'deformers.json'], 'step02_angles');
   assert.equal(await discoverFacialUpstream(root), upstream);
 
-  const step = 'facial-rig/step01_artwork';
-  const { snapshot, source, manifest } = await prepareFacialArtwork(root, step, upstream);
-  assert.equal(snapshot.parameters.parameters.length, upSnap.parameters.parameters.length);
-  assert.equal(source.document, facialArtworkKraName);
-  assert.deepEqual(await readFile(join(root, source.document)), await readFile(contourKra));
+  const snapshot = await readFacialModel(root);
+  const manifest = await writeFacialManifest(root, upstream, snapshot);
+  assert.deepEqual(snapshot.parameters, upSnap.parameters);
+  assert.deepEqual(await readFile(join(root, kraTaskPaths.characterAssembled)), await readFile(contourKra));
   assert.equal(manifest.step, upstream);
 
   // 再次准备保留已有画稿与来源记录，清单一致。
   await rm(join(root, 'facial_parts_manifest.json'));
-  const repeated = await prepareFacialArtwork(root, step, upstream);
+  await writeFacialManifest(root, upstream, await readFacialModel(root));
   assert.deepEqual(JSON.parse(await readFile(join(root, 'facial_parts_manifest.json'), 'utf8')), manifest);
-  assert.deepEqual(repeated.source, source);
 });
 
 function layer(uuid: string, name: string, order: number, parentUuid: string | null = null): KraLayerSnapshot {
@@ -56,7 +51,7 @@ function layer(uuid: string, name: string, order: number, parentUuid: string | n
   };
 }
 
-test('step01 识别特殊表情图案并默认隐藏，同时不误伤常驻底妆腮红和头饰', () => {
+test('step01 识别特殊表情图案，同时不误伤常驻底妆腮红和头饰', () => {
   const layers: KraLayerSnapshot[] = [
     layer('face-base', 'face/face_base', 1),
     layer('base-cheek', 'face/腮红', 2),
@@ -82,10 +77,10 @@ test('step01 识别特殊表情图案并默认隐藏，同时不误伤常驻底�
   ];
 
   const groups = facialCandidates(layers);
-  assert.deepEqual(groups.special.map(item => [item.uuid, item.kind, item.parameterId]), [
-    ['blush-l', 'blush', 'ParamFacialBlush'],
-    ['blush-r', 'blush', 'ParamFacialBlush'],
-    ['sweat', 'sweat', 'ParamFacialSweat'],
+  assert.deepEqual(groups.special.map(item => [item.uuid, item.kind]), [
+    ['blush-l', 'blush'],
+    ['blush-r', 'blush'],
+    ['sweat', 'sweat'],
   ]);
   const audit = auditFacialParts(groups);
   assert.equal(audit.complete, true);
@@ -94,41 +89,13 @@ test('step01 识别特殊表情图案并默认隐藏，同时不误伤常驻底�
     right: { eyelid: true, lashes: true, crease: true },
   });
 
-  const base = initialAngleSnapshot([512, 512], layers);
-  const withSpecial = seedFacialSpecialOverlays(base, groups.special);
-  assert.deepEqual(seedFacialSpecialOverlays(withSpecial, groups.special), withSpecial);
-
-  const evaluator = createRigEvaluator(withSpecial);
-  const atRest = new Map(evaluator.evaluate({}, { applyPhysics: false, includeHiddenGeometry: true }).drawables.map(d => [d.id, d]));
-  assert.equal(atRest.get('blush-l')?.opacity, 0);
-  assert.equal(atRest.get('blush-l')?.visible, false);
-  assert.equal(atRest.get('blush-r')?.visible, false);
-  assert.equal(atRest.get('sweat')?.visible, false);
-  assert.equal(atRest.get('base-cheek')?.visible, true);
-  assert.equal(atRest.get('hair-clip')?.visible, true);
-
-  const shown = new Map(evaluator.evaluate({ ParamFacialBlush: 1, ParamFacialSweat: 1 }, { applyPhysics: false }).drawables.map(d => [d.id, d]));
-  assert.equal(shown.get('blush-l')?.visible, true);
-  assert.equal(shown.get('blush-l')?.opacity, 1);
-  assert.equal(shown.get('sweat')?.visible, true);
-
-  // KRA 中默认隐藏（visible=false）的星星眼，挂上开关后：0 保持隐藏，1 可正常开启并进入导出 animatedVisibility。
   const kraHiddenStar: KraLayerSnapshot = {
     ...layer('star-eye', 'face/eyes/eye_left/星星眼', 18),
     visible: false,
     effectiveVisible: false,
   };
   const starGroups = facialCandidates([...layers, kraHiddenStar]);
-  const withStar = seedFacialSpecialOverlays(
-    initialAngleSnapshot([512, 512], [...layers, kraHiddenStar]),
-    starGroups.special,
-  );
-  const starEval = createRigEvaluator(withStar);
-  const starOff = new Map(starEval.evaluate({}, { applyPhysics: false, includeHiddenGeometry: true }).drawables.map(d => [d.id, d]));
-  const starOn = new Map(starEval.evaluate({ ParamFacialSpecialEye: 1 }, { applyPhysics: false }).drawables.map(d => [d.id, d]));
-  assert.equal(starOff.get('star-eye')?.visible, false);
-  assert.equal(starOn.get('star-eye')?.visible, true);
-  assert.equal(starOn.get('star-eye')?.opacity, 1);
+  assert.equal(starGroups.special.find(item => item.uuid === 'star-eye')?.kind, 'specialEye');
 });
 
 test('step01 审计能发现星星眼替代常规虹膜/高光时的基础部件缺失', () => {
@@ -158,7 +125,7 @@ test('step01 审计能发现星星眼替代常规虹膜/高光时的基础部件
   ]);
 });
 
-test('finalizeFacialArtwork 在画稿补齐缺失部件后重新解析并刷新审计清单', async t => {
+test('在画稿补齐缺失部件后重新解析并刷新审计清单', async t => {
   const root = await mkdtemp(join(tmpdir(), 'facial-rig-finalize-'));
   t.after(() => rm(root, { recursive: true, force: true }));
 
@@ -169,12 +136,12 @@ test('finalizeFacialArtwork 在画稿补齐缺失部件后重新解析并刷新�
   const { canvas, layers } = parseKraCatalog(await readFile(contourKra));
   await saveStepSnapshot(root, '.', initialAngleSnapshot(canvas, layers));
 
-  const step = 'facial-rig/step01_artwork';
-  const prepared = await prepareFacialArtwork(root, step, upstream);
-  assert.equal(prepared.manifest.audit.complete, false);
+  const prepared = await writeFacialManifest(root, upstream, await readFacialModel(root));
+  assert.equal(prepared.audit.complete, false);
 
   // 模拟 Krita agent 在 step01_artwork 中补齐所有基础五官部件并保留星星眼。
   const specs = [
+    [layers.find(layer => layer.nodeType === 'paintlayer')!.uuid, 'face/face_base'],
     ['eye-l-lid', 'face/eyes/eye_left/upper_eyelid'],
     ['eye-l-lash', 'face/eyes/eye_left/upper_eyelashes'],
     ['eye-l-crease', 'face/eyes/eye_left/eyelid_crease'],
@@ -196,11 +163,11 @@ test('finalizeFacialArtwork 在画稿补齐缺失部件后重新解析并刷新�
   const xml = `<DOC><IMAGE width="64" height="64"><layers>${
     specs.map(([id, name]) => `<layer uuid="{${id}}" name="${name}" nodetype="paintlayer"/>`).join('')
   }</layers></IMAGE></DOC>`;
-  await writeFile(join(root, facialArtworkKraName), zipSync({ 'maindoc.xml': strToU8(xml) }));
+  await writeFile(join(root, kraTaskPaths.characterAssembled), zipSync({ 'maindoc.xml': strToU8(xml) }));
 
-  const finalized = await finalizeFacialArtwork(root, step);
-  assert.notDeepEqual(finalized.manifest.groups, prepared.manifest.groups);
-  assert.equal(finalized.manifest.audit.complete, true);
-  assert.deepEqual(finalized.manifest.audit.upperEye.left, { eyelid: true, lashes: true, crease: true });
-  assert.deepEqual(finalized.manifest.groups.special.map(s => s.parameterId), ['ParamFacialSpecialEye']);
+  const finalized = await writeFacialManifest(root, upstream, await readFacialModel(root));
+  assert.notDeepEqual(finalized.groups, prepared.groups);
+  assert.equal(finalized.audit.complete, true);
+  assert.deepEqual(finalized.audit.upperEye.left, { eyelid: true, lashes: true, crease: true });
+  assert.deepEqual(finalized.groups.special.map(s => s.kind), ['specialEye']);
 });

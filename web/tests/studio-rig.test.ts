@@ -9,7 +9,7 @@ import { strToU8, zipSync } from 'fflate';
 import sharp from 'sharp';
 import { parameterName, t as translate } from '../i18n.js';
 import { openPage, selectLanguage } from './browser-page.ts';
-import { startWorkbench } from './workbench-server.ts';
+import { postTask, startWorkbench } from './workbench-server.ts';
 import { createCoreLocator, readMoc } from '../moc3.ts';
 import { isStudioPath, studioProject } from '../studio-project.ts';
 import { initialAngleSnapshot } from '../../.agents/skills/live2d-maker/nine-axis/tests/head-fixture.ts';
@@ -24,13 +24,14 @@ import { RigMaterials, parseKraCatalog, discoverRigSteps } from '../rig-material
 import { applyBaseLayersToSnapshot } from '../studio/layer-model.js';
 import { createPaintEvaluator, evaluateRig } from '../../.agents/skills/live2d-maker/shared/deformer/index.js';
 import { saveStepSnapshot } from '../../.agents/skills/live2d-maker/shared/deformer/snapshot.js';
-import type { FormGroupDocument, StepSnapshot } from '../../.agents/skills/live2d-maker/shared/deformer/index.js';
+import { installLegacyFixture } from '../../.agents/skills/live2d-maker/shared/tests/legacy-model.ts';
+import type { FormGroupDocument, LegacySnapshot, ObjectSnapshot } from '../../.agents/skills/live2d-maker/shared/deformer/index.js';
 
 async function pngBytes(color: string, width = 32, height = 32) {
   return sharp({ create: { width, height, channels: 4, background: color } }).png().toBuffer();
 }
 
-async function createCubismFixture(t: any, options: { withPhysics?: boolean; withVTube?: boolean; groupOpacity?: number } = {}) {
+async function studioFixtureData(t: any, options: { withPhysics?: boolean; withVTube?: boolean; groupOpacity?: number } = {}) {
   const root = await realpath(await mkdtemp(join(tmpdir(), 'studio-rig-')));
   t.after(() => rm(root, { recursive: true, force: true }));
   const dir = join(root, 'runs');
@@ -62,7 +63,7 @@ async function createCubismFixture(t: any, options: { withPhysics?: boolean; wit
   await writeFile(join(project, stepDir, 'layers', 'badge-1.png'), badgePng);
 
   const { canvas, layers } = parseKraCatalog(kraBytes);
-  const snapshot: StepSnapshot = {
+  const snapshot: LegacySnapshot = {
     canvas,
     layers,
     deformers: {
@@ -171,8 +172,41 @@ async function createCubismFixture(t: any, options: { withPhysics?: boolean; wit
     } : {}),
   };
 
-  await saveStepSnapshot(project, stepDir, snapshot);
   return { root, dir, project, stepDir, snapshot };
+}
+
+async function createCubismFixture(...args: Parameters<typeof studioFixtureData>) {
+  const f = await studioFixtureData(...args);
+  await installLegacyFixture(f.project, f.stepDir, f.snapshot);
+  return f;
+}
+
+async function objectFixture(...args: Parameters<typeof studioFixtureData>) {
+  const f = await studioFixtureData(...args);
+  const { snapshot: base } = f;
+  const head = base.forms.get('head')!;
+  const snapshot: ObjectSnapshot = { ...base,
+    deformers: { ...base.deformers, deformers: [
+      { id: 'headWarp', kind: 'warp', name: '头部变形', parent: null, bbox: [0, 0, 64, 64], divisions: [1, 1] },
+    ] },
+    forms: new Map(base.forms).set('head', { ...head, poses: {
+      left: { headWarp: { points: head.poses.left.headWarp.points } },
+      right: { headWarp: { points: head.poses.right.headWarp.points } },
+    } }),
+    parameters: {
+      version: 2, kind: 'parameters',
+      parameters: base.parameters.parameters.map(p => ({ ...p, kind: 'ordinary' })),
+      objects: {
+        headWarp: { grid: { source: 'head', axes: [{ parameterId: 'ParamAngleX', keys: [-30, 0, 30] }],
+          keyforms: { 0: 'left', 1: 'rest', 2: 'right' } } },
+        'badge-1': { grid: { source: 'expr', axes: [{ parameterId: 'ParamBadge', keys: [0, 1], interpolation: 'step', outOfRange: 'disable' }],
+          keyforms: { 0: 'rest', 1: 'badgeHide' } } },
+        'blush-1': { grid: { source: 'expr', axes: [{ parameterId: 'ParamBlush', keys: [0, 1] }],
+          keyforms: { 0: 'blushOff', 1: 'blushOn' } } },
+      },
+    },
+  };
+  return { ...f, snapshot };
 }
 
 test('RigMaterials discovers Cubism v3 5-file snapshots, parses native alphaInherit, and serves layer textures', async t => {
@@ -198,6 +232,52 @@ test('RigMaterials discovers Cubism v3 5-file snapshots, parses native alphaInhe
   assert.equal(built.snapshot.vtube?.Name, 'DemoMapping');
 });
 
+test('Studio and preview load v2 tables and apply a limited BlendShape through the served browser evaluator', async t => {
+  const page = await openPage(t);
+  if (!page) return;
+  const old = await createCubismFixture(t);
+  await seedModel(t, old.project);
+  const f = await objectFixture(t);
+  const { parameters } = f.snapshot;
+  parameters.parameters.find(p => p.id === 'ParamBlush')!.kind = 'blend_shape';
+  parameters.objects['blush-1'] = { blendShapes: { ParamBlush: {
+    source: 'expr', deltas: [{ value: 1, pose: 'blushOff' }],
+    constraints: [{ parameterId: 'ParamAngleX', keys: [-30, 30], weights: [1, 0] }],
+  } } };
+  await saveStepSnapshot(f.project, f.stepDir, f.snapshot);
+  const { url } = await startWorkbench(t, { defaultDir: f.dir, settingsPath: join(f.root, 'settings.json') });
+  await page.goto(url + '/studio?folder=' + encodeURIComponent(f.project) + '&workspace=rig');
+  const [first, response, last] = await page.evaluate(async folders => {
+    const path = '/studio/deformer/index.js';
+    const { readDisplayModel, createPaintEvaluator } = await import(path);
+    const models = [];
+    for (const folder of folders) {
+      const res = await fetch('/api/studio/rig/snapshot?' + new URLSearchParams({ folder, step: '.' }));
+      if (!res.ok) throw Error(await res.text());
+      const data = await res.json();
+      models.push({ raw: data.parameters, evaluator: createPaintEvaluator({ ...data, ...readDisplayModel(data) }) });
+    }
+    return models.map(({ raw, evaluator }) => {
+      const opacities = [-30, 0, 30].map(ParamAngleX => {
+        const result = evaluator.evaluate({ ParamAngleX, ParamBlush: 0.5 });
+        return result.drawables.find((item: { id: string }) => item.id === 'blush-1').opacity;
+      });
+      return { raw, opacities };
+    });
+  }, [old.project, f.project, old.project]);
+  assert.deepEqual(first.raw, JSON.parse(await readFile(join(old.project, 'parameters.json'), 'utf8')));
+  assert.equal(first.raw.objects, undefined);
+  assert.deepEqual(first.opacities, [0.5, 0.5, 0.5]);
+  assert.deepEqual(last, first);
+  assert.deepEqual(response.raw, JSON.parse(await readFile(join(f.project, 'parameters.json'), 'utf8')));
+  assert.equal(response.raw.bindings, undefined);
+  assert.deepEqual(Object.keys(response.raw.objects).sort(), ['badge-1', 'blush-1', 'headWarp']);
+  assert.deepEqual(response.raw.objects['blush-1'].blendShapes.ParamBlush.deltas, [{ value: 1, pose: 'blushOff' }]);
+  assert.deepEqual(response.opacities, [0.5, 0.75, 1]);
+  await page.locator('[data-param-id="ParamBlush"] button[data-key="1"]').click({ timeout: 6000 });
+  assert.equal(await page.evaluate(() => (window as any).studioDiagnostics().rig.params.ParamBlush), 1);
+});
+
 test('Studio only treats a registered model step as a revision selector', () => {
   for (const section of workflowGraph) {
     for (const step of ['step01', 'step36_example']) {
@@ -214,7 +294,7 @@ test('Studio and rig tools select the same local shadows and refresh when only t
   const f = await createCubismFixture(t);
   for (const id of ['step04_head-accessories', 'step07_jaw-line']) {
     const step = '.', local = 'shadows.json';
-    await saveStepSnapshot(f.project, step, initialAngleSnapshot([24, 20], []));
+    await saveStepSnapshot(f.project, step, initialAngleSnapshot([24, 20], parseKraCatalog(await readFile(contourKra)).layers));
     await copyFile(contourKra, join(f.project, 'character.kra'));
     const data = { version: 2, shadows: [], excluded: [id] };
     await writeFile(join(f.project, local), JSON.stringify(data));
@@ -224,7 +304,7 @@ test('Studio and rig tools select the same local shadows and refresh when only t
     assert.equal(before.rigStepBindings[step].path, local);
     assert.equal(before.rigStepBindings[f.stepDir].path, 'shadows.json');
     assert.equal(isStudioPath(local), true);
-    assert.deepEqual(await readShadowBindings(f.project, join(f.project, step)), data);
+    assert.deepEqual(await readShadowBindings(f.project), data);
     await writeFile(join(f.project, local), JSON.stringify({ ...data, excluded: [] }));
     const after = await project();
     assert.notEqual(after.files.bindings.version, before.files.bindings.version);
@@ -239,13 +319,14 @@ test('Studio selects historical forms and KRA from the same execution without to
   const f = await createCubismFixture(t);
   const step = 'nine-axis/step02_angles';
   await copyFile(contourKra, join(f.project, 'character.kra'));
-  await saveStepSnapshot(f.project, '.', initialAngleSnapshot([24, 20], []));
+  await saveStepSnapshot(f.project, '.', initialAngleSnapshot([24, 20], parseKraCatalog(await readFile(contourKra)).layers));
   const manager = await seedModel(t, f.project);
   const materials = new RigMaterials(() => undefined, exportContourLayer);
   t.after(() => materials.dispose());
   const built = await materials.get(f.project, step);
   assert.equal(built.document, 'character.kra');
-  assert.equal(built.snapshot.parameters.bindings[0].id, 'headXY');
+  assert.equal(built.snapshot.parameters.version, 2);
+  assert.equal(Object.values(built.snapshot.parameters.objects)[0].grid?.source, 'head-xy');
   assert.equal(evaluateRig(built.snapshot, { ParamAngleX: 15, ParamAngleY: -5 }).drawables.length, 1);
   await writeFile(join(f.project, 'character.kra'), 'draft');
   await manager.seed('nine-axis', ['deformers.json', 'parameters.json', 'character.kra'], 'step03_hair');
@@ -257,6 +338,48 @@ test('Studio selects historical forms and KRA from the same execution without to
   const older = await materials.get(f.project, step);
   assert.deepEqual(older.snapshot.parameters, built.snapshot.parameters);
   assert.equal(await readFile(join(f.project, 'character.kra'), 'utf8'), 'draft');
+});
+
+test('a historical v1 project keeps Studio and export but has no production actions', async t => {
+  const f = await createCubismFixture(t, { withPhysics: true });
+  const manager = await seedModel(t, f.project);
+  const done = { status: 'completed' as const, updatedAt: manager.state.updatedAt };
+  manager.state.from = 'character-assembly';
+  manager.state.to = 'nine-axis';
+  manager.state.sections = { 'character-assembly': done, shadow: done, 'nine-axis': done };
+  manager.state.status = 'completed';
+  await manager.persist();
+  const { url } = await startWorkbench(t, { defaultDir: f.dir, settingsPath: join(f.root, 'settings.json') });
+  const task = { name: 'demo', dir: f.dir };
+  const response = await fetch(url + '/api/task?' + new URLSearchParams(task));
+  assert.equal(response.status, 200);
+  const info = await response.json() as { modelReadOnly?: string; canExport: boolean };
+  assert.match(info.modelReadOnly ?? '', /v1/);
+  assert.equal(info.canExport, true);
+  const before = await manager.history.head();
+  const files = () => Promise.all(['run.json', 'parameters.json'].map(file => readFile(join(f.project, file), 'utf8')));
+  const saved = await files(), post = postTask(url, f.dir);
+  for (const path of ['start', 'task-options', 'task-action', 'step-action']) {
+    const result = await post(path, { name: 'demo', action: 'retry', ...(path === 'step-action' && {
+      section: 'nine-axis', step: 'step02_angles',
+    }) });
+    assert.equal(result.status, 409, path + ' ' + JSON.stringify(result.value));
+    assert.match(result.value.error, /v1/);
+  }
+  const page = await openPage(t);
+  if (page) {
+    await page.goto(url + '/?name=demo');
+    await page.waitForSelector('.step-toolbar[title*="v1"]', { state: 'attached', timeout: 8000 });
+    assert.equal(await page.locator('[data-action="run-options"], .step-action').count(), 0);
+    assert.ok(await page.locator('a[href*="studio?"]').count());
+    assert.equal(await page.locator('.step-toolbar [data-cubism-export]').first().isVisible(), true);
+  }
+  const report = await fetch(url + '/api/export/cmo3/inspect?' + new URLSearchParams(task));
+  assert.equal(report.status, 200);
+  assert.ok((await report.json()).summary.meshes > 0);
+  assert.equal((await readCubismSources(f.project, manager.state)).rig?.parameters.version, 1);
+  assert.equal(await manager.history.head(), before);
+  assert.deepEqual(await files(), saved);
 });
 
 test('Studio and Cubism export agree on a completed model and preserve the live route gate', async t => {
@@ -308,7 +431,7 @@ test('parameter panel restores fractional author keys and linked intersections f
   snapshot.parameters.bindings.push({ id: 'jawTransition', source: 'head', mode: 'blend',
     axes: [{ parameterId: 'ParamAngleY', keys: [2, 7.25, 21] }, { parameterId: 'ParamAngleX', keys: [0, 30] }],
     keyforms: { '0,0': 'rest', '0,1': 'rest', '1,0': 'rest', '1,1': 'right', '2,0': 'rest', '2,1': 'rest' } });
-  await saveStepSnapshot(f.project, f.stepDir, snapshot);
+  await installLegacyFixture(f.project, f.stepDir, snapshot);
   const { url } = await startWorkbench(t, { defaultDir: f.dir, settingsPath: join(f.root, 'settings.json') });
   await page.goto(url + '/studio?folder=' + encodeURIComponent(f.project) + '&workspace=rig');
   const values = () => page.evaluate(() => (window as any).studioDiagnostics().rig.params);
@@ -383,7 +506,7 @@ test('Model Parameters combines signal simulation with per-target overrides, fil
   };
   const driven = snapshot;
   driven.vtube = fixtureTracking(driven.parameters, { reverseX: false, reverseZ: false, movement: 'model' });
-  await saveStepSnapshot(f.project, f.stepDir, driven);
+  await installLegacyFixture(f.project, f.stepDir, driven);
   const { url } = await startWorkbench(t, { defaultDir: f.dir, settingsPath: join(f.root, 'settings.json') });
   // Legacy body-nine-axis URL redirects into consolidated Model Parameters (rig)
   await page.goto(`${url}/studio?folder=${encodeURIComponent(f.project)}&workspace=body-nine-axis`);
@@ -634,7 +757,7 @@ test('VTuber edits affect signal bindings and leave direct model bindings indepe
     ...settings[0], Name: 'Head Y', Input: 'FaceAngleY', OutputLive2D: 'ParamAngleY',
     OutputRangeLower: -12, OutputRangeUpper: 12,
   });
-  await saveStepSnapshot(f.project, f.stepDir, f.snapshot);
+  await installLegacyFixture(f.project, f.stepDir, f.snapshot);
   const path = join(f.project, f.stepDir, 'vtube.json');
   const original = await readFile(path, 'utf8');
   const { url } = await startWorkbench(t, { defaultDir: f.dir, settingsPath: join(f.root, 'settings.json') });
@@ -772,7 +895,7 @@ test('Studio excludes inherited mappings to solver outputs and handles a snapsho
   if (!page) return;
   const f = await createCubismFixture(t, { withPhysics: true, withVTube: true });
   f.snapshot.vtube!.ParameterSettings[0].OutputLive2D = 'ParamHairSway';
-  await saveStepSnapshot(f.project, f.stepDir, f.snapshot);
+  await installLegacyFixture(f.project, f.stepDir, f.snapshot);
   const { url } = await startWorkbench(t, { defaultDir: f.dir, settingsPath: join(f.root, 'settings.json') });
   await page.goto(url + '/studio?folder=' + encodeURIComponent(f.project) + '&workspace=rig');
   await page.waitForSelector('#vtube-workspace .inactive', { state: 'attached' });
@@ -946,7 +1069,7 @@ test('Studio and view_rig paint the same mapped pose through a translucent KRA g
   const page = await openPage(t);
   if (!page) return;
   t.after(closePreviewBrowser);
-  const f = await createCubismFixture(t, { withVTube: true, withPhysics: true, groupOpacity: 128 });
+  const f = await objectFixture(t, { withVTube: true, withPhysics: true, groupOpacity: 128 });
   f.snapshot.vtube!.ModelPositionMovement = { Use: true, X: 2, Y: 0, Z: -2, SmoothingX: 0, SmoothingY: 0, SmoothingZ: 0 };
   const settings = f.snapshot.vtube!.ParameterSettings;
   settings.push(
@@ -1222,7 +1345,7 @@ test('Studio lists both upstream groups on a mixed physics input', async t => {
     { ...base, id: 'turn', name: '转头', outputs: [shared] },
     { ...base, id: 'ribbon', name: '飘带', inputs: [{ ...base.inputs[0], param: 'ParamShared' }] },
   ];
-  await saveStepSnapshot(f.project, f.stepDir, f.snapshot);
+  await installLegacyFixture(f.project, f.stepDir, f.snapshot);
   const { url } = await startWorkbench(t, { defaultDir: f.dir, settingsPath: join(f.root, 'settings.json') });
   await page.goto(url + '/studio?folder=' + encodeURIComponent(f.project) + '&workspace=physics');
   await page.click('#physics-kind-filter [data-physics-kind="mixed"]');
@@ -1249,7 +1372,7 @@ test('Studio reads hold and toggle from the snapshot and matches native geometry
     { Action: 'TriggerAnimation', File: 'pose.motion3.json', StopsOnLastFrame: true },
     { Action: 'TriggerAnimation', File: 'once.motion3.json', StopsOnLastFrame: false },
   ] };
-  await saveStepSnapshot(f.project, f.stepDir, f.snapshot);
+  await installLegacyFixture(f.project, f.stepDir, f.snapshot);
   const { url } = await startWorkbench(t, { defaultDir: f.dir, settingsPath: join(f.root, 'settings.json') });
   await page.goto(url + '/studio?folder=' + encodeURIComponent(f.project) + '&workspace=rig');
   await page.waitForSelector('#moc3-open');
@@ -1410,7 +1533,7 @@ test('Studio plays inherited idle, toggles it independently and triggers and aud
     { id: 'hide', name: '隐藏徽章', source: 'hide', role: 'trigger', fadeIn: 0 },
   ] };
   f.snapshot.animations = new Map([[source, idle], ['hide', clip('ParamBadge', 1)]]);
-  await saveStepSnapshot(f.project, f.stepDir, f.snapshot);
+  await installLegacyFixture(f.project, f.stepDir, f.snapshot);
   const { url } = await startWorkbench(t, { defaultDir: f.dir, settingsPath: join(f.root, 'settings.json') });
   await page.goto(url + '/studio?folder=' + encodeURIComponent(f.project) + '&workspace=rig');
   await page.waitForFunction(() => (window as any).studioDiagnostics?.().rig.params.ParamBlush === 0.5);
@@ -1492,7 +1615,7 @@ test('Studio expressions tab supports single/stack preview, preserves model base
     ],
   };
   f.snapshot.expressionDocs = new Map([[source, blushDoc], ['hide_badge', hideBadgeDoc]]);
-  await saveStepSnapshot(f.project, f.stepDir, f.snapshot);
+  await installLegacyFixture(f.project, f.stepDir, f.snapshot);
 
   const { url } = await startWorkbench(t, { defaultDir: f.dir, settingsPath: join(f.root, 'settings.json') });
   await page.goto(url + '/studio?folder=' + encodeURIComponent(f.project) + '&workspace=rig');
@@ -1620,7 +1743,7 @@ test('Studio previews a chord on one clock, freezes physics, replays sampled res
   f.snapshot.expressionDocs = new Map([['smile', { Type: 'Live2D Expression', Parameters: [
     { Id: 'ParamBlush', Value: 1, Blend: 'Overwrite' },
   ] }]]);
-  await saveStepSnapshot(f.project, f.stepDir, f.snapshot);
+  await installLegacyFixture(f.project, f.stepDir, f.snapshot);
   const { url } = await startWorkbench(t, { defaultDir: f.dir, settingsPath: join(f.root, 'settings.json') });
   await page.goto(url + '/studio?folder=' + encodeURIComponent(f.project) + '&workspace=motions');
   await page.waitForSelector('#playback-pause', { timeout: 15_000 });
@@ -1689,7 +1812,7 @@ test('Studio restores the current mapped input over idle after the trigger fades
     { id: 'turn', role: 'trigger', source: 'turn' },
   ] };
   f.snapshot.animations = new Map([['idle', motion(5)], ['turn', motion(-15)]]);
-  await saveStepSnapshot(f.project, f.stepDir, f.snapshot);
+  await installLegacyFixture(f.project, f.stepDir, f.snapshot);
   const { url } = await startWorkbench(t, { defaultDir: f.dir, settingsPath: join(f.root, 'settings.json') });
   await page.goto(url + '/studio?workspace=rig&folder=' + encodeURIComponent(f.project));
   const atAngle = (angle: number) => page.waitForFunction(a => (window as any).studioDiagnostics?.().rig.params.ParamAngleX === a,

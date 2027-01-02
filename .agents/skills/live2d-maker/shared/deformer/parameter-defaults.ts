@@ -1,10 +1,11 @@
 import { angleScale } from '../../nine-axis/angles.ts';
-import { BODY_AXIS_LIMIT } from '../body-nine-axis-model.js';
 import { BREATH_PARAM_SPEC, facialParameterSpecs, POSE_AXES } from './parameter-catalog.js';
 import type { ParameterSpec } from './types.js';
 
 // The Z parameter range is independent of the artwork's actual rotation.
 export const HEAD_Z_PARAMETER_LIMIT = 30;
+export const HEAD_ROLL_LIMIT = 15;
+const BODY_AXIS_LIMIT = 10;
 
 // A first binding uses the same defaults as the corresponding pose stage.
 export function standardParameter(id: string, current: readonly ParameterSpec[]): ParameterSpec | undefined {

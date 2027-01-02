@@ -1,12 +1,12 @@
 import { evaluateRig } from '../../deformer/evaluate.js';
 import * as mutate from '../../deformer/mutate.js';
-import type { Bbox, GlueDef, LayerOverrideDef, StepSnapshot, Vec2, WarpDeformerDef } from '../../deformer/types.js';
+import type { Bbox, GlueDef, LayerOverrideDef, ObjectSnapshot, Vec2, WarpDeformerDef } from '../../deformer/types.js';
 import { editRig, operations, rigTool, type RigToolContext } from '../rig-context.ts';
 
 type Options = { preserveWorld?: boolean; params?: Record<string, number> };
 type CreateFields = Options & { targets?: string[]; id: string; parent?: string | null; name?: string };
 type Operation =
-  | (CreateFields & { op: 'create_warp'; bbox?: Bbox; quad?: boolean })
+  | (CreateFields & { op: 'create_warp'; bbox?: Bbox; divisions?: Vec2; quad?: boolean })
   | (CreateFields & { op: 'create_rotation'; pivot: Vec2; baseAngle?: number })
   | (Options & { op: 'reparent'; targetId: string; parent: string | null })
   | { op: 'remove_deformer'; id: string; cascade?: boolean }
@@ -16,7 +16,7 @@ type Operation =
   | { op: 'set_axis'; axis: number }
   | { op: 'set_mirror_pair'; first: string; second: string };
 
-function automaticBounds(snapshot: StepSnapshot, targets: string[], parent: string | null, params?: Options['params']): Bbox {
+function automaticBounds(snapshot: ObjectSnapshot, targets: string[], parent: string | null, params?: Options['params']): Bbox {
   const selected = new Set(targets), byId = new Map(snapshot.deformers.deformers.map(d => [d.id, d]));
   const geometry = mutate.rigGeometry(snapshot, params);
   const points: Vec2[] = [];
@@ -53,7 +53,7 @@ function automaticBounds(snapshot: StepSnapshot, targets: string[], parent: stri
 }
 
 
-function mirrorPair(snapshot: StepSnapshot, first: string, second: string) {
+function mirrorPair(snapshot: ObjectSnapshot, first: string, second: string) {
   const tree = snapshot.deformers, nodes = new Map(tree.deformers.map(d => [d.id, d]));
   if (first === second || nodes.has(first) !== nodes.has(second) || nodes.get(first)?.kind !== nodes.get(second)?.kind) {
     throw Error('Mirror pair requires distinct targets of the same kind');
@@ -80,7 +80,7 @@ function mirrorPair(snapshot: StepSnapshot, first: string, second: string) {
   };
 }
 
-function edit(snapshot: StepSnapshot, operation: Operation): StepSnapshot {
+function edit(snapshot: ObjectSnapshot, operation: Operation): ObjectSnapshot {
   const tree = snapshot.deformers, validation = { layers: snapshot.layers };
   switch (operation.op) {
     case 'create_warp':
@@ -89,8 +89,8 @@ function edit(snapshot: StepSnapshot, operation: Operation): StepSnapshot {
       const base = { id, parent, ...(name !== undefined && { name }) };
       let nextTree;
       if (operation.op === 'create_warp') {
-        const { quad, bbox = automaticBounds(snapshot, targets, parent, params) } = operation;
-        const def: WarpDeformerDef = { ...base, kind: 'warp', bbox, ...(quad !== undefined && { quad }) };
+        const { quad, divisions = [2, 2], bbox = automaticBounds(snapshot, targets, parent, params) } = operation;
+        const def: WarpDeformerDef = { ...base, kind: 'warp', bbox, divisions, ...(quad !== undefined && { quad }) };
         nextTree = mutate.createWarp(tree, def, validation);
       } else {
         const { pivot, baseAngle } = operation;

@@ -11,6 +11,7 @@ import { startWorkbench } from "./workbench-server.ts";
 import { studioArtifacts } from "../../.agents/skills/live2d-maker/shared/studio-artifacts.ts";
 import { steps } from "../../.agents/skills/live2d-maker/character-assembly/steps.ts";
 import { kraTaskPaths } from '../../.agents/skills/live2d-maker/shared/kra-paths.ts';
+import { deformerBrowserModules, threeBrowserModules } from '../../.agents/skills/live2d-maker/shared/deformer/browser-modules.ts';
 import { shadowArtifacts } from '../../.agents/skills/live2d-maker/shared/shadow.ts';
 
 async function fixture(t: any) {
@@ -112,11 +113,14 @@ test('browser Back restores the installed Studio page and framing from the histo
 
 test('studio serves unified deformer browser ESM modules and returns 404 for removed legacy modules', async t => {
   const { base } = await fixture(t);
-  for (const name of ['index.js', 'uv-grid.js', 'glue.js', 'validate.js', 'physics.js', 'evaluate.js', 'vtube.js', 'mutate.js', 'paint.js', 'render.js', 'preview-frame.js']) {
-    const res = await fetch(`${base}/studio/deformer/${name}`);
-    assert.equal(res.status, 200, name);
+  for (const path of [...deformerBrowserModules.map(name => '/studio/deformer/' + name),
+    ...threeBrowserModules.map(name => '/vendor/' + name)]) {
+    const res = await fetch(base + path);
+    assert.equal(res.status, 200, path);
+    assert.match(res.headers.get('content-type') ?? '', /javascript/, path);
   }
   for (const legacy of [
+    '/studio/deformer/snapshot.js',
     '/studio/physics.js',
     '/studio/nine-axis-model.js',
     '/studio/nine-axis-render.js',

@@ -1,6 +1,5 @@
 import { physicsOutputIds } from '../../deformer/parameter-catalog.js';
 import type { VTubeDocument, VTubeParameterSetting } from '../../deformer/types.js';
-import { validateVTube } from '../../deformer/validate.js';
 import { editRig, readRig, rigTool, type RigToolContext } from '../rig-context.ts';
 import type { FunctionTool } from '../../harness/function-tools.ts';
 
@@ -43,26 +42,7 @@ function mergePositionMovement(base: ModelPositionMovement, patch: Partial<Model
   if (!patch || typeof patch !== 'object' || Array.isArray(patch)) {
     throw Error('请提供有效的宿主位置移动配置 modelPositionMovement');
   }
-  const next: ModelPositionMovement = { ...base };
-  if (patch.Use !== undefined) {
-    if (typeof patch.Use !== 'boolean') throw Error('modelPositionMovement.Use 须为布尔值');
-    next.Use = patch.Use;
-  }
-  for (const key of ['X', 'Y', 'Z'] as const) {
-    const value = patch[key];
-    if (value === undefined) continue;
-    if (typeof value !== 'number' || !Number.isFinite(value)) throw Error(`modelPositionMovement.${key} 须为有限数值`);
-    next[key] = value;
-  }
-  for (const key of ['SmoothingX', 'SmoothingY', 'SmoothingZ'] as const) {
-    const value = patch[key];
-    if (value === undefined) continue;
-    if (typeof value !== 'number' || !Number.isFinite(value) || value < 0) {
-      throw Error(`modelPositionMovement.${key} 须为非负有限数值`);
-    }
-    next[key] = value;
-  }
-  return next;
+  return { ...base, ...patch };
 }
 
 function normalizeSetting(raw: VTubeParameterSetting): VTubeParameterSetting {
@@ -107,8 +87,6 @@ export function createEditVTubeTool(context: RigToolContext): FunctionTool {
     }
 
     return editRig(context, args.revision, signal, ({ snapshot }) => {
-      const paramIds = new Set(snapshot.parameters.parameters.map(spec => spec.id));
-      const physOutputs = physicsOutputIds(snapshot.physics);
       const currentSettings = [...(snapshot.vtube?.ParameterSettings ?? [])];
       let nextPositionMovement = readPositionMovement(snapshot.vtube);
 
@@ -122,10 +100,6 @@ export function createEditVTubeTool(context: RigToolContext): FunctionTool {
           if (typeof target !== 'string' || !target) throw Error('映射缺少有效的 OutputLive2D 目标参数');
           if (seenTargets.has(target)) throw Error(`同一批写入中包含重复的目标参数：${target}`);
           seenTargets.add(target);
-          if (!paramIds.has(target)) throw Error(`目标参数 ${target} 不存在于当前模型中，请先核对参数列表`);
-          if (physOutputs.has(target)) {
-            throw Error(`目标参数 ${target} 是物理输出参数，由物理求解器驱动，不能直接绑定面捕输入`);
-          }
           const normalized = normalizeSetting(item);
           const index = currentSettings.findIndex(existing => existing.OutputLive2D === target);
           if (index < 0) currentSettings.push(normalized);
@@ -146,11 +120,11 @@ export function createEditVTubeTool(context: RigToolContext): FunctionTool {
         throw Error('未知的 edit_vtube action');
       }
 
-      const nextDoc: VTubeDocument = validateVTube({
+      const nextDoc: VTubeDocument = {
         ...(snapshot.vtube ?? {}),
         ModelPositionMovement: nextPositionMovement,
         ParameterSettings: currentSettings,
-      }, snapshot.parameters);
+      };
 
       return {
         snapshot: { ...snapshot, vtube: nextDoc },

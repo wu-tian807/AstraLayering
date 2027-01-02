@@ -1,5 +1,7 @@
-import { createFormGroup, validateSnapshot } from './deformer/mutate.js';
-import type { ParameterSpec, StepSnapshot } from './deformer/types.js';
+import { createFormGroup } from './deformer/mutate.js';
+import { validateSnapshot } from './deformer/validate.js';
+import { appendParameters } from './deformer/parameter-catalog.js';
+import type { ParameterSpec, ObjectSnapshot } from './deformer/types.js';
 
 /** 默认动画与有源物理的独立 section 标识。 */
 export const defaultMotionSection = 'default-motion' as const;
@@ -136,17 +138,15 @@ export function validateDefaultMotionPlan(raw: unknown): DefaultMotionPlan {
  * 1. 确保标准参数 ParamBreath（0..1，默认 0）存在；
  * 2. 确保 motions 清单、animations 映射与 physics 表已初始化（保留上游已有资产）。
  */
-export function seedDefaultMotionSnapshot(upstream: StepSnapshot): StepSnapshot {
-  const existingBreath = upstream.parameters.parameters.find(spec => spec.id === defaultMotionBreathSpec.id);
-  const parameters = existingBreath
-    ? upstream.parameters.parameters
-    : [...upstream.parameters.parameters, { ...defaultMotionBreathSpec }];
+export function seedDefaultMotionSnapshot(upstream: ObjectSnapshot): ObjectSnapshot {
+  const parameters = upstream.parameters.parameters.some(spec => spec.id === defaultMotionBreathSpec.id)
+    ? upstream.parameters : appendParameters(upstream.parameters, [defaultMotionBreathSpec]);
   const motions = upstream.motions ?? { version: 1 as const, kind: 'motions' as const, motions: [] };
   const animations = new Map(upstream.animations ?? []);
   const physics = upstream.physics ?? { version: 2 as const, kind: 'physics3' as const, fps: 60, groups: [] };
   return validateSnapshot({
     ...upstream,
-    parameters: { ...upstream.parameters, parameters },
+    parameters,
     physics,
     motions,
     animations,

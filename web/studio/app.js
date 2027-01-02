@@ -130,10 +130,6 @@ function syncHeadVisibility() {
     appliedHeadVisibility = { id, saved, bindings, epoch: layers.epoch, rows: layers.layers, snapshot: rig.snapshot };
     if (map) layers.applyVisibilityMap(map);
   }
-  if (rigReady()) {
-    rig.refreshLocks();
-    rig.syncControlValues();
-  }
 }
 function toast(message) {
   if (pageState !== 'active') return;
@@ -927,7 +923,6 @@ rig = new RigPanel({
     error: t('studioView.core') }),
   stage,
   layers,
-  headVisibility,
   toolbarChanged: () => sync(),
   requestDraw: requestStudioDraw,
   onMotionsChanged: () => syncDriveGraph(true),

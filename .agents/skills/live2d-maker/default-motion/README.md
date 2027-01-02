@@ -25,7 +25,7 @@ pnpm default-motion --name my-character --retry --step step02_active-idle
 
 ## 产物与导出
 
-- `step01_plan` 通过受控提交工具交付根目录的 `motion-plan.json`。已选择的上游执行保存在计划步骤的 `sources` 中。
-- `step02_active-idle` 在任务根更新当前模型、物理、关键形、`motions.json` 与 `animations/`。轮次与会话进度独立保存。
+- `step01_plan` 读取所选上游执行对应的模型版本，交付任务根目录的 `motion-plan.json`。轮次分别校验上游模型和计划数据，并确认计划已交付。
+- `step02_active-idle` 在任务根目录接续 v2 模型。两轮都执行[模型校验](../nine-axis/kra-source.md#校验与预览)，第一轮核对 `physics.json`，第二轮还要核对 `motions.json`。步骤交付包含引用的关键形和 `animations/` 下的动作文件。
 - [运行目录与步骤记录](../workflow/README.md#输入产物与续跑) · [继续、恢复与重试](../workflow/README.md#恢复方式)
 - Studio 保留独立的待机轨道。导出运行时包时，多条待机合并为 `animations/idle.motion3.json`，由 `.model3.json` 的 `Motions.Idle` 与 `.vtube.json` 的 `IdleAnimation` 引用。

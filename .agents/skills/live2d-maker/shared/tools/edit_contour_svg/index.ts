@@ -4,7 +4,7 @@ import { textResult, type FunctionTool } from '../../harness/function-tools.ts';
 import { fromTaskPath } from '../../task-paths.ts';
 import { writeAtomic } from '../../write-atomic.ts';
 import sharp from 'sharp';
-import { editContour } from '../vector-regions.ts';
+import { canvasPath, editContour } from '../vector-regions.ts';
 import { traceAlpha } from '../alpha-trace.ts';
 import { contourMetadata, contourSvg, withContourSvg, type ContourPaths } from '../contour-svg.ts';
 import { createSvgPreviewTool } from '../preview_svg/index.ts';
@@ -16,13 +16,15 @@ type Args = { path: string; add?: unknown; erase?: unknown; simplifyPx?: number;
 async function contourPaths(file: string, canvas: Canvas) {
   const { bytes, elements, root } = await svgDocument(file, canvas);
   const paths = elements.slice(1).map(({ element }) => element);
-  const plain = Array.from(root.element.attributes).every(attr => ['width', 'height', 'viewBox', 'xmlns', 'id'].includes(attr.name)) &&
-    paths.every(path => path.localName === 'path' && /[zZ]\s*$/.test(path.getAttribute('d') ?? '') &&
-      Array.from(path.attributes).every(attr => ['d', 'id', 'fill', 'fill-rule', 'stroke'].includes(attr.name)) &&
+  const fillRuleStyle = (attr: { name: string; value: string }) => attr.name === 'style' &&
+    /^\s*fill-rule\s*:\s*(?:nonzero|evenodd)\s*;?\s*$/i.test(attr.value);
+  const plain = Array.from(root.element.attributes).every(attr => fillRuleStyle(attr) || ['width', 'height', 'viewBox', 'xmlns', 'id', 'transform', 'fill-rule'].includes(attr.name)) &&
+    paths.every(path => (path.localName === 'g' || path.localName === 'path' && /[zZ]\s*$/.test(path.getAttribute('d') ?? '')) &&
+      Array.from(path.attributes).every(attr => fillRuleStyle(attr) || ['d', 'id', 'fill', 'fill-rule', 'stroke', 'transform'].includes(attr.name)) &&
       (path.getAttribute('stroke') ?? 'none') === 'none' && /^#(?:[\da-f]{3}|[\da-f]{6})$/i.test(path.getAttribute('fill') ?? '#000'));
-  if (plain) return paths.map(path => ({ d: path.getAttribute('d'), fillRule: path.getAttribute('fill-rule') ?? 'nonzero' }));
+  if (plain) return paths.filter(p => p.localName === 'path').map(canvasPath);
 
-  // Import legacy SVG with transforms, strokes or clipping from its visible coverage once.
+  // Import legacy SVG with strokes or clipping from its visible coverage once.
   const mask = await sharp(bytes).ensureAlpha().extractChannel('alpha').raw().toBuffer();
   const d = traceAlpha(mask, canvas);
   return d ? [{ d, fillRule: 'evenodd' }] : [];

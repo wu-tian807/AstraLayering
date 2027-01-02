@@ -124,7 +124,7 @@ function header() {
  const archive=data.run?.archive;
  return `<header class="app-header"><a class="brand" aria-label="AstraLayering" href="./"><img class="brand-mark" src="./swallow.svg" alt=""><span>Astra<span class="brand-light">Layering</span></span></a><span class="version-slot">${versionBadge()}</span>
  <nav class="global-tabs" aria-label="${tHtml('nav.pages')}"><button data-page="project" class="${state.page==='project'||archive&&state.page==='preview'?'active':''}">${icon('branch')}${archive?tHtml('nav.archive'):tHtml('nav.tasks')}</button>${archive?'':`<button data-page="preview" class="${state.page==='preview'?'active':''}">${icon('layers')}${tHtml('nav.preview')}</button>`}<button data-page="config" class="${state.page==='config'?'active':''}">${icon('code')}${tHtml('nav.config')}</button></nav>
- <a class="button" href="./studio?${new URLSearchParams({project:state.name})}">${icon('eye')}${tHtml('nav.studio')}</a><button class="button" data-action="settings" title="${tHtml('nav.settingsHint')}">${icon('settings')}${tHtml('nav.settings')}</button>${languagePicker()}<span class="demo-badge">${archive?tHtml('nav.readonly'):tHtml('nav.sync')}</span></header>`;
+ <a class="button" href="./studio?${new URLSearchParams({project:state.name})}">${icon('eye')}${tHtml('nav.studio')}</a><button class="button" data-action="settings" title="${tHtml('nav.settingsHint')}">${icon('settings')}${tHtml('nav.settings')}</button>${languagePicker()}<span class="demo-badge">${archive||data.modelReadOnly?tHtml('nav.readonly'):tHtml('nav.sync')}</span></header>`;
 }
 // Why a failed lane stopped, unless one of its steps already says so (a step keeps a shortened copy).
 function laneFailure(section){
@@ -133,7 +133,7 @@ function laneFailure(section){
 }
 const taskStatusNames = status => t('taskStatus.' + status, { defaultValue: status });
 function pageHeading() {
- return `<div class="page-heading"><div class="task-heading"><select id="task-select" aria-label="${tHtml('task.select')}"><option value="" ${!state.name?'selected':''}>${tHtml('task.select')}</option>${tasks.map(task=>`<option value="${esc(task.name)}" ${task.name===state.name?'selected':''}>${esc(task.displayName||task.name)} · ${esc(taskStatusNames(task.status))}</option>`).join('')}</select></div><div class="heading-actions"><button class="button" data-action="new">${icon('plus')}${tHtml('task.new')}</button>${state.name?`${!data.run?.archive&&!data.runnerAlive&&!data.lockHeld?`<button class="button" data-action="run-options">${tHtml('task.options')}</button>`:''}<button class="button" data-action="files">${icon('folder')}${tHtml('task.files')}</button>${stepToolbar()}`:''}</div></div>`;
+ return `<div class="page-heading"><div class="task-heading"><select id="task-select" aria-label="${tHtml('task.select')}"><option value="" ${!state.name?'selected':''}>${tHtml('task.select')}</option>${tasks.map(task=>`<option value="${esc(task.name)}" ${task.name===state.name?'selected':''}>${esc(task.displayName||task.name)} · ${esc(taskStatusNames(task.status))}</option>`).join('')}</select></div><div class="heading-actions"><button class="button" data-action="new">${icon('plus')}${tHtml('task.new')}</button>${state.name?`${!data.run?.archive&&!data.modelReadOnly&&!data.runnerAlive&&!data.lockHeld?`<button class="button" data-action="run-options">${tHtml('task.options')}</button>`:''}<button class="button" data-action="files">${icon('folder')}${tHtml('task.files')}</button>${stepToolbar()}`:''}</div></div>`;
 }
 let archivedFiles = new Set();
 const assetLookup = new Map();
@@ -309,7 +309,7 @@ const stepLabel=target=>`${stages[target.index].name} ${target.id}`;
 function stepToolbar() {
  if(!state.name)return '';
  const exportButton=data.canExport?`<button type="button" class="button" data-cubism-export title="${tHtml('task.exportHint')}">${tHtml('task.export')}</button>`:'';
- if(data.run?.archive)return `<div class="step-toolbar" role="group" aria-label="${tHtml('task.export')}">${exportButton}</div>`;
+ if(data.run?.archive||data.modelReadOnly)return `<div class="step-toolbar" role="group" aria-label="${tHtml('task.export')}" title="${esc(data.modelReadOnly||'')}">${exportButton}</div>`;
  const targets=stepTargets(),busy=data.runnerAlive||data.lockHeld;
  if(busy)return `<div class="step-toolbar" role="group" aria-label="${tHtml('task.controls')}"><button class="button" data-action="stop" title="${data.canStop?tHtml('task.stopHint'):tHtml('task.cannotStop')}" ${data.canStop?'':'disabled'}>${icon('stop')}${tHtml('task.stop')}</button></div>`;
  const allowed=action=>action==='continue'||recoverySteps(targets,action).length>0;

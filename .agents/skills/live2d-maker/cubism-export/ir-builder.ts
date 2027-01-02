@@ -1,3 +1,7 @@
+import { validateMotionGeometry } from '../shared/deformer/model-validation.js';
+import { maskExtent } from '../shared/deformer/materials.ts';
+import { createShadowVisibility } from '../shared/deformer/shadow-visibility.js';
+import { paintHierarchy } from '../shared/deformer/paint.js';
 import { partIdForLayer } from '../shared/deformer/motion.js';
 import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
@@ -6,8 +10,8 @@ import sharp from 'sharp';
 import { SectionKrita } from '../shared/krita/section-krita.ts';
 import { meshIndices, type Point } from '../shared/nine-axis-model.js';
 import { renderMeshSamples } from '../shared/nine-axis-render.js';
-import { nativeMaterialExport, type MaterialRow } from '../nine-axis/kra-materials.ts';
-import { savedLayerVisible } from '../nine-axis/materials.ts';
+import { nativeMaterialExport, type MaterialRow } from '../shared/krita/material-export.ts';
+import { savedLayerVisible } from '../shared/kra-catalog.ts';
 import { loadWorkflowEnvironment } from '../shared/harness/environment.ts';
 import { trimMesh, type Bounds, type Triangle } from './mesh-trim.ts';
 import { bakePhysics, type Morph } from './physics-bake.ts';
@@ -60,16 +64,34 @@ export function assignDeformerParts(parts: Part[], meshes: Mesh[], deformers: De
 /** Normalize Part, ArtMesh, and form draw orders into Cubism's [0, 1000] integer range. */
 export function normalizeDrawOrders(
   parts: { draw_order: number }[],
-  meshes: Pick<Mesh, 'drawOrder' | 'forms'>[],
+  meshes: (Pick<Mesh, 'drawOrder' | 'forms'> & Partial<Pick<Mesh, 'morphs'>>)[],
   diagnostics: Diagnostic[],
 ) {
   const values: number[] = [];
   for (const part of parts) values.push(part.draw_order);
   for (const mesh of meshes) {
     values.push(mesh.drawOrder);
+    let low = mesh.drawOrder, high = mesh.drawOrder;
     for (const form of mesh.forms) {
-      if (form.drawOrder !== undefined) values.push(form.drawOrder);
+      if (form.drawOrder === undefined) continue;
+      values.push(form.drawOrder);
+      low = Math.min(low, form.drawOrder);
+      high = Math.max(high, form.drawOrder);
     }
+    for (const morph of mesh.morphs ?? []) {
+      if (!morph.drawOrderDeltas) continue;
+      let min = 0, max = 0;
+      for (const delta of morph.drawOrderDeltas) {
+        values.push(mesh.drawOrder + delta);
+        min = Math.min(min, delta);
+        max = Math.max(max, delta);
+      }
+      low += min;
+      high += max;
+    }
+    // Independent limits can all be open at once. Include their combined
+    // extremes so they share the same normalization as ordinary forms.
+    if (low < 0 || high > 1000) values.push(low, high);
   }
   if (!values.length || values.every(value => Number.isInteger(value) && value >= 0 && value <= 1000)) return;
   const unique = [...new Set(values)].sort((a, b) => a - b);
@@ -95,7 +117,11 @@ export function normalizeDrawOrders(
   }
   for (const part of parts) part.draw_order = mapping.get(part.draw_order)!;
   for (const mesh of meshes) {
-    mesh.drawOrder = mapping.get(mesh.drawOrder)!;
+    const base = mesh.drawOrder;
+    mesh.drawOrder = mapping.get(base)!;
+    for (const morph of mesh.morphs ?? []) {
+      if (morph.drawOrderDeltas) morph.drawOrderDeltas = morph.drawOrderDeltas.map(delta => mapping.get(base + delta)! - mesh.drawOrder);
+    }
     for (const form of mesh.forms) {
       if (form.drawOrder !== undefined) form.drawOrder = mapping.get(form.drawOrder)!;
     }
@@ -111,20 +137,15 @@ function paintTree(sources: Sources, diagnostics: Diagnostic[], rig?: ReturnType
   );
   const byNode = new Map(headPaint.map(item => [item.node.id, item]));
   const shadowByLayer = new Map(shadows.map(shadow => [uuidKey(shadow.shadowLayerUuid), shadow]));
-  const siblings = Map.groupBy([...layers.keys()].reverse(), id => layers.get(id)!.parent);
+  const relations = new Map(sources.rig && createShadowVisibility(sources.rig.layers, { shadows }).relations.map(r => [r.id, r]));
+  const hierarchy = sources.rig && paintHierarchy(sources.rig.layers);
+  const siblings = hierarchy
+    ? new Map([...hierarchy.siblings].map(([id, list]) => [id ?? '', list.map(l => l.uuid)]))
+    : Map.groupBy([...layers.keys()].reverse(), id => layers.get(id)!.parent);
+  const anchors = new Set(Array.from(hierarchy?.groups.values() ?? [], g => g.anchor?.uuid));
   const paints: Paint[] = [], parts: Part[] = [], offscreens: Offscreen[] = [], groupCandidates: GroupCandidate[] = [];
   const paintByLayer = new Map<string, Paint[]>(), paintByNode = new Map<string, Paint>();
   let order = 0;
-  function bottomPaint(parent: string): string | undefined {
-    for (const id of siblings.get(parent) ?? []) {
-      const type = layers.get(id)?.nodetype;
-      if (type === 'paintlayer') return id;
-      if (type === 'grouplayer') {
-        const child = bottomPaint(id);
-        if (child) return child;
-      }
-    }
-  }
   function walk(parent: string, parentPart: string, enclosingGroupId: string, inheritedAlpha = false) {
     const members: Paint[] = [];
     const parentLayer = parent ? layers.get(parent) : undefined;
@@ -165,9 +186,11 @@ function paintTree(sources: Sources, diagnostics: Diagnostic[], rig?: ReturnType
         continue;
       }
       // Krita projects pass-through children directly and drops group masks.
-      const groupMask = Boolean(parentPart && parentLayer?.passthrough !== '1' && layer.nodetype === 'transparencymask');
+      const groupMask = hierarchy
+        ? Boolean(hierarchy.groups.get(parent)?.masks.some(m => m.uuid === uuid))
+        : Boolean(parentPart && parentLayer?.passthrough !== '1' && layer.nodetype === 'transparencymask');
       const motions = byLayer.get(uuid) ?? [];
-      const rigMask = layer.visible === '0' && Boolean(rig?.maskSources.has(uuid));
+      const rigMask = layer.visible === '0' && (anchors.has(uuid) || Boolean(rig?.maskSources.has(uuid)));
       const mask = groupMask || rigMask || motions.length > 0 && motions.every(item => item.node.role === 'mask');
       if ((!groupMask && !supportedPaint.has(layer.nodetype))
         || layer.visible === '0' && (!mask || groupMask) && !rig?.animatedVisibility.has(uuid)) continue;
@@ -191,7 +214,7 @@ function paintTree(sources: Sources, diagnostics: Diagnostic[], rig?: ReturnType
     const masks = members.filter(item => item.groupMask && layers.get(item.uuid)?.parent === parent);
     if (masks.length) {
       if (rig) {
-        const anchor = bottomPaint(parent);
+        const anchor = hierarchy?.groups.get(parent)?.anchor?.uuid;
         for (const mask of masks) mask.maskAnchor = anchor;
       } else {
         const anchor = members.find(item => item.motion && !item.mask)?.motion;
@@ -229,10 +252,13 @@ function paintTree(sources: Sources, diagnostics: Diagnostic[], rig?: ReturnType
       return { by: hidden ? [] : by, declared: authored.by.length > 0, hidden };
     }
     if (shadow) {
-      const by = shadow.receiverLayerUuids.flatMap(id =>
+      const relation = relations.get(paint.uuid);
+      const receivers = relation?.receiver ?? shadow.receiverLayerUuids;
+      const casters = relation?.caster ?? shadow.casterLayerUuids;
+      const by = receivers.flatMap(id =>
         (paintByLayer.get(uuidKey(id)) ?? []).filter(item => !item.mask).map(item => item.id));
       const casterVisible = !shadow.casterLayerUuids.length
-        || shadow.casterLayerUuids.some(id => (paintByLayer.get(uuidKey(id)) ?? []).some(item => !item.mask));
+        || casters.some(id => (paintByLayer.get(uuidKey(id)) ?? []).some(item => !item.mask));
       const hidden = !by.length || !casterVisible;
       return { by: hidden ? [] : by, declared: true, hidden };
     }
@@ -276,23 +302,26 @@ function paintTree(sources: Sources, diagnostics: Diagnostic[], rig?: ReturnType
 
 function materialRows(paints: Paint[], sources: Sources): MaterialRow[] {
   const parents = Map.groupBy(paints, paint => paint.uuid);
-  const childrenByParent = Map.groupBy([...sources.layers.values()], layer => layer.parent);
-  return [...parents].map(([uuid, rows], index) => {
-    const paint = rows[0];
-    const hasNativeMask = (childrenByParent.get(uuid) ?? []).some(layer =>
-      layer.visible !== '0' && layer.nodetype.endsWith('mask') && layer.nodetype !== 'selectionmask');
-    return {
-      id: uuid, uuid, texture: `layer-${index}.png`, groupMask: paint.groupMask,
-      // A mask on a paint layer is already baked into its native projection.
-      raw: paint.mask && !paint.groupMask || sources.layers.get(uuid)?.nodetype === 'paintlayer' && !hasNativeMask,
-    };
-  });
+  const materials: MaterialRow[] = [...parents].map(([uuid, [paint]], index) => ({
+    id: uuid, uuid, texture: `layer-${index}.png`, groupMask: paint.groupMask,
+    ...(paint.mask && !paint.groupMask && { raw: true }),
+  }));
+  // Hidden paint may still be bound. Its native bounds also participate in
+  // model validation even if it is not packed in the delivery atlas.
+  if (sources.rig?.parameters.version === 2) {
+    for (const { uuid, nodeType } of sources.rig.layers) {
+      if (nodeType === 'paintlayer' && !parents.has(uuid)) {
+        materials.push({ id: uuid, uuid, texture: `layer-${materials.length}.png`, raw: true });
+      }
+    }
+  }
+  return materials;
 }
 
 async function exportMaterials(sources: Sources, paints: Paint[], temporary: string, executable: string) {
   const krita = new SectionKrita({ section: temporary, krita: executable, env: loadWorkflowEnvironment().env });
   try {
-    const rows = await nativeMaterialExport(async () => krita)(sources.document, temporary, materialRows(paints, sources), []);
+    const rows = await nativeMaterialExport(async () => krita)(sources.document, temporary, materialRows(paints, sources));
     const data = new Map<string, { path: string; bounds: Bounds }>();
     for (const row of rows) data.set(row.id, { path: join(temporary, row.texture), bounds: row.bounds });
     return data;
@@ -303,18 +332,12 @@ async function exportMaterials(sources: Sources, paints: Paint[], temporary: str
 
 async function readMaterial(native: { path: string; bounds: Bounds }, groupMask: boolean) {
   let [x, y, width, height] = native.bounds;
-  let image = sharp(await readFile(native.path)).ensureAlpha();
+  const bytes = await readFile(native.path);
+  let image = sharp(bytes).ensureAlpha();
   if (groupMask) {
-    const pixels = await image.clone().raw().toBuffer();
-    let left = width, top = height, right = 0, bottom = 0;
-    for (let py = 0; py < height; py++) {
-      for (let px = 0; px < width; px++) {
-        if (!pixels[(py * width + px) * 4 + 3]) continue;
-        left = Math.min(left, px); top = Math.min(top, py);
-        right = Math.max(right, px + 1); bottom = Math.max(bottom, py + 1);
-      }
-    }
-    if (left === width) return;
+    const coverage = await maskExtent(bytes);
+    if (!coverage) return;
+    const [left, top, right, bottom] = coverage;
     width = right - left; height = bottom - top;
     x += left; y += top;
     image = image.extract({ left, top, width, height });
@@ -346,6 +369,14 @@ export async function buildCubismIR(
   const rigTargets = new Map<string, BakeTarget>();
   const pngs = new Map<string, Uint8Array>(), assets: Asset[] = [], meshes: Mesh[] = [];
   const exports = material && await exportMaterials(sources, paints, material.directory, material.krita);
+  if (sources.rig?.parameters.version === 2 && exports) {
+    validateMotionGeometry({ ...sources.rig, layers: sources.rig.layers.map(layer => {
+      const bounds = exports.get(layer.uuid)?.bounds;
+      if (!bounds) return layer;
+      const [x, y, w, h] = bounds;
+      return { ...layer, bbox: [x, y, x + w, y + h] };
+    }) });
+  }
   // Sequential decode keeps temporary RGBA memory bounded to a layer.
   for (const [uuid, rows] of Map.groupBy(paints, p => p.uuid)) {
     const native = exports?.get(uuid);

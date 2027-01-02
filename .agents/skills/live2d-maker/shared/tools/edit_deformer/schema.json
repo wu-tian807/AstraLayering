@@ -104,6 +104,13 @@
           "minItems": 4,
           "maxItems": 4
         },
+        "divisions": {
+          "description": "Warp cells [columns, rows], default [2, 2]. One grid for all keyforms and BlendShapes.",
+          "type": "array",
+          "items": { "type": "integer", "minimum": 1 },
+          "minItems": 2,
+          "maxItems": 2
+        },
         "quad": {
           "description": "Use bilinear quad interpolation (default true) or triangle interpolation (false).",
           "type": "boolean"

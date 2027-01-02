@@ -2,9 +2,9 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { test } from 'node:test';
 import sharp from 'sharp';
-import { kraLayers } from '../../shadow/delivery.ts';
+import { kraLayers } from '../../shared/kra-catalog.ts';
 import { parseRigCatalog } from '../../shared/deformer/kra-catalog.ts';
-import type { NodePoseForm, ParameterBinding, StepSnapshot } from '../../shared/deformer/types.js';
+import type { NodePoseForm, ParameterBinding, LegacySnapshot } from '../../shared/deformer/types.js';
 import { lowerModelForMoc3V5 } from '../export-cubism.ts';
 import { buildCubismIR } from '../ir-builder.ts';
 import { prepareRigPoses } from '../rig-poses.ts';
@@ -23,7 +23,7 @@ function fixture() {
     constraints: [{ parameterId, keys: [0, 1], weights: [0, 1] }],
   });
   const range = { minimum: -10, default: 0, maximum: 10 };
-  const rig: StepSnapshot = {
+  const rig: LegacySnapshot = {
     ...parseRigCatalog(xml),
     deformers: { version: 3, kind: 'deformer-tree', deformers: [] },
     parameters: {

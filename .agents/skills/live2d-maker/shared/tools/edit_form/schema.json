@@ -15,7 +15,7 @@
       "minLength": 1
     },
     "params": {
-      "description": "Parameter values used to evaluate parent geometry when space is \"world\" (and for mirror destination).",
+      "description": "Parameter values for world space and mirror destination. Omit pose to edit each target's ordinary keyform at exact existing keys on all its axes. Shared or rest slots become independent. Each returned node identifies its slot, pose and previousPose.",
       "type": "object",
       "additionalProperties": {
         "type": "number"
@@ -41,7 +41,8 @@
   },
   "required": ["revision", "source"],
   "oneOf": [
-    { "required": ["pose", "operations"], "not": { "required": ["poses"] } },
+    { "required": ["params", "operations"], "not": { "anyOf": [{ "required": ["pose"] }, { "required": ["poses"] }] } },
+    { "required": ["pose", "operations"], "not": { "anyOf": [{ "required": ["poses"] }] } },
     {
       "required": ["poses"],
       "not": { "anyOf": [{ "required": ["pose"] }, { "required": ["operations"] }, { "required": ["params"] }] }
@@ -111,11 +112,13 @@
               ]
             },
             "cols": {
+              "description": "Paint layers only. Warp edits use the object's divisions.",
               "type": "integer",
               "minimum": 1,
               "maximum": 65535
             },
             "rows": {
+              "description": "Paint layers only. Warp edits use the object's divisions.",
               "type": "integer",
               "minimum": 1,
               "maximum": 65535
@@ -173,11 +176,13 @@
               ]
             },
             "cols": {
+              "description": "Paint layers only. Warp edits use the object's divisions.",
               "type": "integer",
               "minimum": 1,
               "maximum": 65535
             },
             "rows": {
+              "description": "Paint layers only. Warp edits use the object's divisions.",
               "type": "integer",
               "minimum": 1,
               "maximum": 65535
@@ -245,11 +250,13 @@
           ]
         },
         "cols": {
+          "description": "Paint layers only. Warp edits use the object's divisions.",
           "type": "integer",
           "minimum": 1,
           "maximum": 65535
         },
         "rows": {
+          "description": "Paint layers only. Warp edits use the object's divisions.",
           "type": "integer",
           "minimum": 1,
           "maximum": 65535
@@ -307,11 +314,13 @@
           ]
         },
         "cols": {
+          "description": "Paint layers only. Warp edits use the object's divisions.",
           "type": "integer",
           "minimum": 1,
           "maximum": 65535
         },
         "rows": {
+          "description": "Paint layers only. Warp edits use the object's divisions.",
           "type": "integer",
           "minimum": 1,
           "maximum": 65535
@@ -417,6 +426,7 @@
     },
     "resample": {
       "type": "object",
+      "not": { "required": ["scope", "exact"] },
       "additionalProperties": false,
       "properties": {
         "op": {
@@ -439,8 +449,13 @@
           "minimum": 1,
           "maximum": 65535
         },
+        "scope": {
+          "type": "string",
+          "enum": ["warp"],
+          "description": "Explicitly resize all lattices of this Warp across every source. Anchor with an existing named pose. Omit only when resizing a paint layer pose."
+        },
         "exact": {
-          "description": "Require lossless reproduction of the existing lattice (default false; true fails unless exact match or integer quad subdivision).",
+          "description": "Paint layer pose only. Require exact lattice interpolation (default false).",
           "type": "boolean"
         }
       },
@@ -554,11 +569,13 @@
           ]
         },
         "cols": {
+          "description": "Paint layers only. Warp edits use the object's divisions.",
           "type": "integer",
           "minimum": 1,
           "maximum": 65535
         },
         "rows": {
+          "description": "Paint layers only. Warp edits use the object's divisions.",
           "type": "integer",
           "minimum": 1,
           "maximum": 65535

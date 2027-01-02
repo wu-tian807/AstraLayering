@@ -4,10 +4,11 @@ import { mkdtemp, readFile, writeFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { zipSync, strToU8 } from 'fflate';
-import { kraLayers, validateClipBase, validateMaskStructure, validateProjectionLayers } from '../delivery.ts';
+import { kraLayers } from '../../shared/kra-catalog.ts';
+import { validateClipBase, validateMaskStructure, validateProjectionLayers } from '../../shared/projection-validation.ts';
 import { createEditShadowsTool } from '../../shared/tools/edit_shadows/index.ts';
-import { selectHeadMaterials } from '../../nine-axis/materials.ts';
-import { selectBodyMaterials } from '../../body-nine-axis/materials.ts';
+import { createShadowVisibility } from '../../shared/deformer/shadow-visibility.js';
+import { parseKraCatalog } from '../../shared/deformer/materials.ts';
 const xml = (extra='',reverse=false) => `<layers><layer uuid="group" name="Clipping" nodetype="grouplayer" passthrough="0"><layers>${reverse?'<layer uuid="base" name="Base" nodetype="grouplayer"/>':''}<layer uuid="shadow" name="Shadow" nodetype="paintlayer" colorspacename="RGBA" channelflags="1110" compositeop="normal"/>${!reverse?'<layer uuid="base" name="Base" nodetype="grouplayer"><layers><layer uuid="left" name="人物 | 001 legs/left" nodetype="paintlayer"/><layer uuid="right" name="人物 | 002 legs/right" nodetype="paintlayer"/></layers></layer>':''}${extra}</layers></layer></layers>`;
 const relation = {id:'skirt',casterPartId:'clothing:skirt',receiverPartIds:['character:legs/left','character:legs/right'],casterLayerUuids:['right'],receiverLayerUuids:['left','right'],shadowLayerUuid:'shadow',clipBaseLayerUuid:'base',follow:'caster',blendMode:'normal',testOffsets:[[0,0],[10,0]],notes:'test'};
 test('合法阴影名的 > 与 XML 实体不会漏掉 UUID；真实缺失和重复仍报错',()=>{
@@ -66,8 +67,16 @@ test('edit_shadows creates, patches and removes links without changing the saved
     { shadowLayerUuid: 'shadow', casterLayerUuids: ['skirt'], receiverLayerUuids: ['left', 'right'] },
   ] });
   validateProjectionLayers(kraLayers(layers), saved);
-  const materials = selectBodyMaterials(kraLayers(layers), ['clothing:Skirt'], saved.shadows);
-  assert.equal(materials.find(m => m.role === 'shadow')?.casterPartId, 'clothing:Skirt');
+  // Both UUIDs are valid, but only the first is under the clipping base.
+  const invalid = structuredClone(saved);
+  invalid.shadows[0].receiverLayerUuids = ['left', 'skirt'];
+  const reason = /受影图层不属于实际裁切底层/;
+  await assert.rejects(edit({ op: 'set_shadow', shadow: 'shadow', receivers: ['left', 'skirt'] }), reason);
+  assert.deepEqual(await read(), saved);
+  assert.throws(() => validateProjectionLayers(kraLayers(layers), invalid), reason);
+  const visibility = createShadowVisibility(parseKraCatalog(bytes).layers, saved);
+  assert.deepEqual(visibility.casters.get('shadow'), ['skirt']);
+  assert.ok(visibility.hidden(id => id !== 'skirt').has('shadow'));
   await assert.rejects(edit({ op: 'remove_shadow', shadow: 'shadow' },
     { op: 'create_shadow', shadow: 'shadow', casters: ['missing'], receivers: ['right'] }));
   assert.deepEqual(await read(), saved);
@@ -79,10 +88,14 @@ test('edit_shadows creates, patches and removes links without changing the saved
   assert.deepEqual(await readFile(document), Buffer.from(bytes));
 });
 
-test('a UUID-only projection belongs to its caster even when stored with a receiver', () => {
-  const layers = kraLayers(xml().replace('人物 | 002 legs/right', 'hair/bangs'));
-  const rows = selectHeadMaterials(layers, ['character:hair/bangs'], [
+test('a projection follows the UUIDs of its caster and receivers regardless of layer names', () => {
+  const source = xml().replace('人物 | 002 legs/right', 'renamed');
+  const { layers } = parseKraCatalog(zipSync({ 'maindoc.xml': strToU8(
+    '<DOC><IMAGE width="10" height="10">' + source + '</IMAGE></DOC>') }));
+  const shadow = createShadowVisibility(layers, { version: 3, shadows: [
     { shadowLayerUuid: 'shadow', casterLayerUuids: ['right'], receiverLayerUuids: ['left'] },
-  ]);
-  assert.equal(rows.find(row => row.role === 'shadow')?.scope, 'hair');
+  ] });
+  assert.deepEqual(shadow.casters.get('shadow'), ['right']);
+  assert.equal(shadow.hidden().has('shadow'), false);
+  for (const absent of ['left', 'right']) assert.ok(shadow.hidden(id => id !== absent).has('shadow'));
 });

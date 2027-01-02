@@ -14,6 +14,8 @@ interface DeformerDef {
 export interface WarpDeformerDef extends DeformerDef {
   kind: 'warp';
   bbox: Bbox;
+  /** Cell counts [columns, rows] shared by all local keys and deltas. */
+  divisions: Vec2;
   quad?: boolean;
 }
 export interface RotationDeformerDef extends DeformerDef {
@@ -43,11 +45,12 @@ export interface GlueDef {
   intensity: number;
   pairs: GluePairDef[];
 }
-export interface DeformerTreeDocument {
+export type LegacyWarpDeformerDef = Omit<WarpDeformerDef, 'divisions'> & { divisions?: never };
+export interface DeformerTreeDocument<P extends ParameterDocument = ObjectParameters> {
   version: 3;
   kind: 'deformer-tree';
   axis?: number;
-  deformers: (WarpDeformerDef | RotationDeformerDef)[];
+  deformers: (RotationDeformerDef | (P extends LegacyParameters ? LegacyWarpDeformerDef : WarpDeformerDef))[];
   parents?: Record<string, string>;
   layerOverrides?: Record<string, LayerOverrideDef>;
   glues?: GlueDef[];
@@ -62,6 +65,7 @@ export interface RotationPoseForm {
   reflectY?: boolean;
 }
 export interface NodePoseForm {
+  /** Only ArtMesh samples and legacy forms carry per-pose dimensions. */
   cols?: number;
   rows?: number;
   points?: Vec2[] | number[];
@@ -80,6 +84,8 @@ export interface FormGroupDocument {
   poses: Record<string, Record<string, NodePoseForm>>;
 }
 export interface ParameterSpec {
+  /** Required in parameters.json v2. Legacy v1 has no parameter-level kind. */
+  kind?: 'ordinary' | 'blend_shape';
   description?: string;
   id: string;
   name?: string;
@@ -99,22 +105,44 @@ export interface BlendShapeConstraint {
   keys: number[];
   weights: number[];
 }
-interface BindingDef {
-  id: string;
+/** Ownership is the object ID. A slot points at that object's geometry in a named pose. */
+export interface KeyformGrid {
   source: string;
   axes: BindingAxis[];
   keyforms: Record<string, string>;
 }
-export type ParameterBinding = BindingDef & (
+export interface BlendShape {
+  source: string;
+  deltas: { value: number; pose: string }[];
+  constraints?: BlendShapeConstraint[];
+}
+export interface ObjectForms {
+  grid?: KeyformGrid;
+  blendShapes?: Record<string, BlendShape>;
+}
+export type TypedParameter = ParameterSpec & { kind: 'ordinary' | 'blend_shape' };
+export interface ObjectParameters {
+  version: 2;
+  kind: 'parameters';
+  parameters: TypedParameter[];
+  /** Indexed by deformer ID, paint layer UUID or Glue ID. */
+  objects: Record<string, ObjectForms>;
+}
+
+/** Legacy named groups and bindings belong only to v1 projects. */
+export type ParameterBinding = KeyformGrid & { id: string } & (
   | { mode: 'primary'; constraints?: never; baseKeyIndex?: never }
   | { mode: 'blend'; constraints?: BlendShapeConstraint[]; baseKeyIndex?: number }
 );
-export interface ParameterDocument {
+export interface LegacyParameters {
   version: 1;
   kind: 'parameters';
   parameters: ParameterSpec[];
   bindings: ParameterBinding[];
 }
+export type ParameterDocument = ObjectParameters | LegacyParameters;
+export type LegacySnapshot = StepSnapshot<LegacyParameters>;
+export type ObjectSnapshot = StepSnapshot<ObjectParameters>;
 
 export interface PhysicsRange { minimum: number; maximum: number; default: number }
 export interface PhysicsInputDef {
@@ -212,8 +240,11 @@ export interface KraLayerSnapshot {
   alphaInherit: boolean;
   alphaInheritedFrom: string[];
   bbox?: Bbox;
+  /** Tight nonzero mask coverage in canvas coordinates. The texture may span the full canvas. */
+  maskBounds?: Bbox;
 }
 export interface EvaluatedDrawable {
+  groupMasks?: ReadonlyMap<string, Pick<EvaluatedDrawable, 'positions' | 'uvs' | 'indices'>>;
   opacityFades?: ReadonlyMap<number, number>;
   id: string;
   /** Optional atlas page and raw mask coverage supplied by the native Core renderer. */
@@ -238,12 +269,12 @@ export interface EvaluatedRigFrame {
   parameters: Record<string, number>;
   drawables: EvaluatedDrawable[];
 }
-export interface StepSnapshot {
+export interface StepSnapshot<P extends ParameterDocument = ParameterDocument> {
   canvas: Vec2;
   layers: KraLayerSnapshot[];
-  deformers: DeformerTreeDocument;
+  deformers: DeformerTreeDocument<P>;
   forms: Map<string, FormGroupDocument>;
-  parameters: ParameterDocument;
+  parameters: P;
   physics?: PhysicsDocument;
   vtube?: VTubeDocument;
   motions?: MotionDocument;

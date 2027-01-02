@@ -20,7 +20,7 @@ export type OcclusionPlan = {
   sourceHash: string;
   layers: OcclusionLayer[];
 };
-export const terminalParts = (context: OcclusionContext) => walkGroups(context.groups).filter(({ group }) => !group.groups.length);
+export const terminalParts = (context: Pick<OcclusionContext, 'groups'>) => walkGroups(context.groups).filter(({ group }) => !group.groups.length);
 export function depthRegions(row: OcclusionLayer): DepthRegion[] {
   return row.levels ?? [{ level: row.level!, region: '整个部件' }];
 }
@@ -102,19 +102,35 @@ export async function occlusionSourceHash(context: OcclusionContext): Promise<st
   return svgHash(JSON.stringify({ schema: 2, inputs, files: hashes }));
 }
 
+export function checkOcclusionCoverage(plan: OcclusionPlan, groups: OcclusionContext['groups']) {
+  const leaves = terminalParts({ groups });
+  const ids = new Set(leaves.map(({ group }) => group.id));
+  for (const [index, row] of plan.layers.entries()) {
+    if (!ids.delete(row.id)) throw new Error(`occlusion.layers[${index}].id：${row.id} 不是当前终止部件`);
+  }
+  if (ids.size) throw new Error('层级表必须完整覆盖全部终止 part，缺少 ' + [...ids].join('、'));
+  return leaves;
+}
+
 export function validateOcclusionPlan(value: unknown, context: OcclusionContext, sourceHash: string): OcclusionPlan {
   const plan = validateOcclusionDocument(value);
   if (plan.sourceHash !== sourceHash) throw new Error('层级表输入指纹不符');
-  const ids = new Set(terminalParts(context).map(({ group }) => group.id));
-  if (!ids.size || plan.layers.length !== ids.size) throw new Error('层级表必须完整覆盖全部终止 part');
-  if (plan.layers.some(row => !ids.has(row.id))) throw new Error('层级表包含非终止节点');
-  return structuredClone(plan);
+  checkOcclusionCoverage(plan, context.groups);
+  return plan;
 }
 
-export async function restoreOcclusionPlan(context: OcclusionContext): Promise<OcclusionPlan | undefined> {
+export async function readOcclusionPlan(context: OcclusionContext, expectedSource?: string): Promise<OcclusionPlan | undefined> {
   const bytes = await readOptional(occlusionPath(context.directory));
   if (!bytes) return;
   const sourceHash = await occlusionSourceHash(context);
-  try { return validateOcclusionPlan(JSON.parse(bytes.toString()), context, sourceHash); }
-  catch { return; } // 不完整、旧版本、损坏或过期的表只重做最后一步。
+  if (expectedSource && expectedSource !== sourceHash) throw new Error('层级规划期间输入发生变化，请重新规划');
+  return validateOcclusionPlan(JSON.parse(bytes.toString()), context, sourceHash);
+}
+
+export async function restoreOcclusionPlan(context: OcclusionContext): Promise<OcclusionPlan | undefined> {
+  try { return await readOcclusionPlan(context); }
+  catch (error) {
+    if ((error as NodeJS.ErrnoException).code) throw error;
+    return; // 不完整、损坏或过期的表只重做最后一步。
+  }
 }

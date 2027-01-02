@@ -1,4 +1,5 @@
 import { paintStack } from './paint.js';
+import { parameterReader } from './model-reader.js';
 import { createPositionMovementMapper } from './vtube.js';
 
 // Use the same painted layers as RigRenderer. Mask-only meshes, disabled
@@ -40,9 +41,10 @@ export function artworkHalfBodyRect({ contentBounds: art }, neckY = art.y) {
 
 // Pack compatible keyforms into one evaluation, including intermediate keys
 // and joint poses that would be missed by just moving each axis to its ends.
-function* framingPoses({ bindings, parameters }) {
+function* framingPoses(doc) {
+  const { parameters } = doc;
   const poses = [];
-  for (const { axes, keyforms, constraints = [] } of bindings) {
+  function sample(axes, { keyforms, deltas, constraints = [] }) {
     const gates = constraints.map(c => [c.parameterId, c.keys[c.weights.indexOf(Math.max(...c.weights))]]);
     function add(values) {
       const pose = Object.fromEntries([...gates, ...values]);
@@ -51,7 +53,9 @@ function* framingPoses({ bindings, parameters }) {
       if (row) Object.assign(row, pose);
       else poses.push(pose);
     }
-    for (const [tuple, name] of Object.entries(keyforms)) {
+    if (deltas) {
+      for (const { value } of deltas) add([[axes[0].parameterId, value]]);
+    } else for (const [tuple, name] of Object.entries(keyforms)) {
       if (name === 'rest') continue;
       const indices = tuple.split(',');
       add(axes.map(({ parameterId, keys }, i) => [parameterId, keys[indices[i]]]));
@@ -64,6 +68,7 @@ function* framingPoses({ bindings, parameters }) {
       }
     }
   }
+  parameterReader(doc).visitTables(doc, (_, axes, table) => sample(axes, table));
   yield* poses;
   // Every pair of controls gets all four combinations of endpoints. Each
   // pair differs in at least one index bit. The last bit puts all on one side.

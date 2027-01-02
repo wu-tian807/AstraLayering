@@ -75,11 +75,13 @@
       "$ref": "#/$defs/completion"
     },
     "cols": {
+      "description": "Paint layers only. Warp edits use the object's divisions.",
       "type": "integer",
       "minimum": 1,
       "maximum": 65535
     },
     "rows": {
+      "description": "Paint layers only. Warp edits use the object's divisions.",
       "type": "integer",
       "minimum": 1,
       "maximum": 65535

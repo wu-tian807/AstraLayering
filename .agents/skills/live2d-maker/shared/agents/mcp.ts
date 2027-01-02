@@ -2,11 +2,11 @@ import { createServer } from 'node:http';
 import { once } from 'node:events';
 import { randomBytes } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
-import type { FunctionTool } from '../harness/function-tools.ts';
+import { toolSpec, toolsByName, type FunctionTool } from '../harness/function-tools.ts';
 
 export async function createMcpBridge(tools: readonly FunctionTool[], signal: AbortSignal,
   record?: (event: any) => Promise<unknown>) {
-  const token = randomBytes(24).toString('hex'), byName = new Map(tools.map(t => [t.name, t]));
+  const token = randomBytes(24).toString('hex'), byName = toolsByName(tools);
   const server = createServer(async (req, res) => {
     if (req.headers.authorization !== `Bearer ${token}`) { res.writeHead(401); res.end(); return; }
     let message: any;
@@ -16,7 +16,7 @@ export async function createMcpBridge(tools: readonly FunctionTool[], signal: Ab
       if (message.id === undefined) { res.writeHead(202); res.end(); return; }
       let result: unknown;
       if (message.method === 'initialize') result = { protocolVersion: message.params.protocolVersion, capabilities: { tools: {} }, serverInfo: { name: 'layering', version: '1' } };
-      else if (message.method === 'tools/list') result = { tools: [...byName.values()].map(({ name, description, inputSchema }) => ({ name, description, inputSchema })) };
+      else if (message.method === 'tools/list') result = { tools: [...byName.values()].map(toolSpec) };
       else if (message.method === 'ping') result = {};
       else if (message.method === 'tools/call') {
         const tool = byName.get(message.params.name); if (!tool) throw new Error('未注册的工具');

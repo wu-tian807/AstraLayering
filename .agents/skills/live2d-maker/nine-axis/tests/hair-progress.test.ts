@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { activeExecution, type Execution } from '../../workflow/executions.ts';
-import { completedRounds } from '../../shared/agents/model-turn.ts';
+import { completedRounds } from '../../shared/agents/work.ts';
 import { hairRounds } from '../hair-progress.ts';
 
 test('仅按本次执行已完成的连续头发轮次续跑，拒绝跳轮', () => {

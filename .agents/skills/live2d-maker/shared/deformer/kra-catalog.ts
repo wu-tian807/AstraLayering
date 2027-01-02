@@ -1,6 +1,6 @@
 import { lstat, readFile } from 'node:fs/promises';
 import { modelSteps, modelVersion } from '../../workflow/model-files.ts';
-import { kraLayers } from '../../shadow/delivery.ts';
+import { inheritsAlpha, kraLayers } from '../kra-catalog.ts';
 import { parseXml } from '../xml.ts';
 import { safeTaskPath } from '../task-paths.ts';
 import { STEP_FILES } from './snapshot.js';
@@ -16,10 +16,11 @@ const BLEND_MAP: Record<string, KraLayerSnapshot['blendMode']> = {
 
 const normalizeUuid = (value: string) => value.replace(/[{}]/g, '').toLowerCase();
 
-type NativeLayer = KraLayerSnapshot & { passThrough: boolean; nativeBlend: string };
+export type NativeLayer = KraLayerSnapshot & { passThrough: boolean; nativeBlend: string };
 
-export function parseRigCatalog(xml: string, raw = kraLayers(xml)): { canvas: Vec2; layers: NativeLayer[] } {
+export function parseRigCatalog(xml: string, raw?: ReturnType<typeof kraLayers>): { canvas: Vec2; layers: NativeLayer[]; raw: ReturnType<typeof kraLayers> } {
   const dom = parseXml(xml);
+  raw ??= kraLayers(xml, dom);
   const image = dom.getElementsByTagName('IMAGE')[0];
   const width = Number(image?.getAttribute('width'));
   const height = Number(image?.getAttribute('height'));
@@ -45,12 +46,11 @@ export function parseRigCatalog(xml: string, raw = kraLayers(xml)): { canvas: Ve
       for (const child of childrenByParent.get(id) ?? []) collectPaintDescendants(child, out);
     }
   };
-  for (const [parent, siblings] of childrenByParent) {
+  for (const siblings of childrenByParent.values()) {
     const below: string[] = [];
     for (const id of siblings) {
       const node = raw.get(id)!;
-      const alphaInherit = node.alphainherit === '1'
-        || (node.colorspacename === 'RGBA' && node.channelflags === '1110');
+      const alphaInherit = inheritsAlpha(node);
       if (alphaInherit) {
         paintByGroup.set(id, [...below]);
       } else if (node.nodetype === 'paintlayer' || node.nodetype === 'grouplayer') {
@@ -77,8 +77,7 @@ export function parseRigCatalog(xml: string, raw = kraLayers(xml)): { canvas: Ve
       effectiveOpacity *= Math.max(0, Math.min(1, Number(p.opacity ?? 255) / 255));
       cursor = p.parent || null;
     }
-    const alphaInherit = node.alphainherit === '1'
-      || (node.colorspacename === 'RGBA' && node.channelflags === '1110');
+    const alphaInherit = inheritsAlpha(node);
     const compositeOp = (node.compositeop ?? 'normal').toLowerCase();
     const blendMode = BLEND_MAP[compositeOp] ?? 'normal';
     const x = Number(node.x ?? 0);
@@ -106,7 +105,7 @@ export function parseRigCatalog(xml: string, raw = kraLayers(xml)): { canvas: Ve
       ],
     });
   }
-  return { canvas: [width, height], layers };
+  return { canvas: [width, height], layers, raw };
 }
 
 export async function resolveStepKraPath(root: string, _stepDir: string): Promise<string> {
@@ -126,7 +125,7 @@ export async function isCubismStep(root: string, stepDir: string): Promise<boole
       readFile(paramsPath, 'utf8').then(JSON.parse),
     ]);
     return dJson?.version === 3 && dJson?.kind === 'deformer-tree'
-      && pJson?.version === 1 && pJson?.kind === 'parameters';
+      && pJson?.kind === 'parameters' && (pJson.version === 1 || pJson.version === 2);
   } catch {
     return false;
   }

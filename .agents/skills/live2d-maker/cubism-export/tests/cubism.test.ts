@@ -67,6 +67,42 @@ function atlasTestIr(
   };
 }
 
+test('v5 keeps the aperture and gates shared projections by their isolated receivers only', () => {
+  const ids = Array.from({ length: 4 }, () => randomUUID());
+  const layers = parseRigCatalog('<DOC><IMAGE width="64" height="64"><layers>' + ids.map(uuid =>
+    `<layer name="paint" uuid="{${uuid}}" nodetype="paintlayer"/>`).join('') + '</layers></IMAGE></DOC>').layers;
+  const part = randomUUID(), parameter = randomUUID();
+  const { model, diagnostics } = atlasTestIr([], ids.map((id, i) =>
+    ({ partId: i === 1 ? '' : part, runtimeId: 'ArtMesh_' + id.replaceAll('-', '') })), new Map());
+  const [base, outside, shade, opening] = model.meshes;
+  model.parameters.push({ id: parameter, runtime_id: 'Open', name: 'Open', minimum: 0, maximum: 1, default_value: 1 });
+  base.axes = [{ parameter, keys: [0, 1] }];
+  base.forms = [0, 1].map(k => ({ keys: [k], positions: base.vertices, opacity: k }));
+  opening.opacity = 0;
+  shade.rawBlend = 0x102;
+  shade.clipBy = [base.id, outside.id];
+  model.offscreens.push({ id: randomUUID(), runtime_id: 'Window', name: 'Window', part_id: part, enabled: true,
+    blend_mode: 0, flags: 4, masks: [opening.id], part_keyform_indices: [0], keyforms: [{ opacity: 1 }] });
+  const ordinary = structuredClone(model);
+  const errors: typeof diagnostics = [];
+  lowerModelForMoc3V5(ordinary, errors);
+  assert.ok(errors.some(d => d.code === 'MOC3_MASK_INTERSECTION' && d.objectId === shade.runtimeId));
+  const inverted = structuredClone(model);
+  inverted.meshes[2].invertMask = true;
+  const blocked: typeof diagnostics = [];
+  lowerModelForMoc3V5(inverted, blocked);
+  assert.ok(blocked.some(d => d.severity === 'loss' && d.objectId === shade.runtimeId));
+  const inherited = new Map([[shade.id, [base.id]]]);
+  lowerModelForMoc3V5(model, diagnostics, { inherited, projections: new Set([shade.id]) });
+  lowerShadowMasks(model, layers, [{ shadowLayerUuid: ids[2], receiverLayerUuids: ids.slice(0, 2),
+    casterLayerUuids: [] }], diagnostics, inherited);
+  assert.deepEqual(shade.clipBy, [opening.id]);
+  assert.equal(diagnostics.find(d => d.objectId === shade.runtimeId)?.severity, 'warning');
+  const gate = model.deformers.find(d => d.id === shade.parentId)!;
+  assert.deepEqual(gate.forms.map(f => f.opacity), [0, 1]);
+  assert.equal(model.meshes.length, 4);
+});
+
 test('MOC3 uses one moving receiver mask across shared shadows without duplicating visible paint', async () => {
   const ids = Array.from({ length: 4 }, () => randomUUID());
   const { layers } = parseRigCatalog('<DOC><IMAGE width="512" height="512"><layers>' + ids.map(uuid =>
@@ -544,7 +580,10 @@ test('MOC3 v5 keeps shared visible receivers for explicit clips and inherited sh
     id: randomUUID(), runtime_id: 'Window', name: 'Window', part_id: window, enabled: true,
     blend_mode: 0, flags: 4, masks: [opening], part_keyform_indices: [0], keyforms: [{ opacity: 1 }],
   });
-  lowerModelForMoc3V5(model);
+  const messages: CubismIR['diagnostics'] = [];
+  const interior = model.meshes.find(m => m.runtimeId === 'InteriorShade')!;
+  lowerModelForMoc3V5(model, messages, { projections: new Set([interior.id]) });
+  assert.equal(messages.some(d => d.severity === 'loss'), false);
   assert.equal(model.meshes.find(m => m.runtimeId === 'Outline')!.invertMask, true);
   const { bytes } = await runCubismWasm({ operation: 'encode', format: 'moc3', name: 'shared-clips', model }, [png]);
   assert.equal(bytes.toString('ascii', 0, 4), 'MOC3');

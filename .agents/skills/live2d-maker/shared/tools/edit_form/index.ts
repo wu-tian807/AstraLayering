@@ -1,11 +1,15 @@
 import { readFile } from 'node:fs/promises';
 import { isAbsolute } from 'node:path';
 import * as mutate from '../../deformer/mutate.js';
+import { warpLattices } from '../../deformer/snapshot.js';
+import { formTables, poseNames } from '../../deformer/parameter-catalog.js';
+import { cornerCoverage, editKeyform } from '../keyform-edit.ts';
 import { buildRestLattice, resampleGrid, warpPointUV } from '../../deformer/uv-grid.js';
-import type { Bbox, NodePoseForm, RotationPoseForm, StepSnapshot, Vec2 } from '../../deformer/types.js';
+import type { Bbox, NodePoseForm, RotationPoseForm, ObjectSnapshot, Vec2 } from '../../deformer/types.js';
 import { fromTaskPath } from '../../task-paths.ts';
-import { editRig, operations, rigTool, stepPath, type RigToolContext } from '../rig-context.ts';
-import { checkLattice, groupFor, latticeTarget, own, pairs, poseAt, putPose, vector, withGroup } from '../rig-form-state.ts';
+import schema from './schema.json' with { type: 'json' };
+import { checkFields, editRig, operations, rigTool, stepPath, type RigToolContext } from '../rig-context.ts';
+import { formDraft, groupFor, own, pairs, poseAt, putPose, vector, withGroup } from '../rig-form-state.ts';
 
 type Appearance = Pick<NodePoseForm, 'visible' | 'opacity' | 'drawOrder' | 'multiplyColor' | 'screenColor' | 'glueIntensity'>;
 type Space = { space?: 'local' | 'world' };
@@ -32,7 +36,7 @@ type Operation =
     | (Space & Density & { op: 'transform'; translate?: Vec2; scale?: Vec2 | number; rotateDeg?: number; origin?: Vec2 })
     | (Space & { op: 'set_rotation'; rotation: RotationPoseForm })
     | { op: 'set_appearance'; appearance: Appearance }
-    | { op: 'resample'; cols: number; rows: number; exact?: boolean }
+    | { op: 'resample'; cols: number; rows: number; exact?: boolean; scope?: 'warp' }
     | {
       op: 'mirror';
       sourcePose: string;
@@ -48,6 +52,8 @@ type Operation =
   | BrushOp;
 type Args = { revision: string; source: string; pose: string; params?: Record<string, number>; operations: Operation[] };
 type Batch = { revision: string; source: string; poses: Omit<Args, 'revision' | 'source'>[] };
+type ByKey = Omit<Args, 'pose'> & { params: Record<string, number> };
+type Destination = (state: ObjectSnapshot, targetId: string) => Args;
 type GridOperation = Extract<Operation, { op: 'set_points' | 'drag' | 'transform' }>;
 
 function index(row: number, col: number, cols: number, rows: number) {
@@ -57,12 +63,8 @@ function index(row: number, col: number, cols: number, rows: number) {
   return row * (cols + 1) + col;
 }
 
-function gridEdit(snapshot: StepSnapshot, args: Args, op: GridOperation, previous: NodePoseForm) {
-  const { bbox } = latticeTarget(snapshot, op.targetId);
-  const structuralMesh = own(snapshot.deformers.layerOverrides, op.targetId)?.mesh;
-  const cols = op.cols ?? previous.cols ?? structuralMesh?.[0] ?? 2;
-  const rows = op.rows ?? previous.rows ?? structuralMesh?.[1] ?? 2;
-  const old = previous.cols === cols && previous.rows === rows ? previous.points : undefined;
+function gridEdit(snapshot: ObjectSnapshot, args: Args, op: GridOperation, previous: NodePoseForm) {
+  const { bbox, cols, rows, size, points: old } = mutate.editLattice(snapshot, op.targetId, previous, op);
   if (previous.points && !old && !(op.op === 'set_points' && op.points)) throw Error('Use resample to change an existing lattice density');
   const space = op.space === 'world' ? mutate.rigGeometry(snapshot, args.params).parentSpace(op.targetId) : undefined;
   if (op.op === 'set_points' && (op.points === undefined) === (op.updates === undefined)) {
@@ -70,7 +72,7 @@ function gridEdit(snapshot: StepSnapshot, args: Args, op: GridOperation, previou
   }
   if (op.op === 'set_points' && op.points) {
     const points = pairs(op.points).map(point => vector(point, 'points'));
-    return { ...previous, cols, rows, points: space ? points.map(space.inverse) : points };
+    return { ...previous, ...size, points: space ? points.map(space.inverse) : points };
   }
 
   const local = pairs(old ?? buildRestLattice(bbox, cols, rows));
@@ -108,7 +110,7 @@ function gridEdit(snapshot: StepSnapshot, args: Args, op: GridOperation, previou
     });
   }
   if (space) points = points.map((point, i) => !changed || changed.has(i) ? space.inverse(point) : local[i]);
-  return { ...previous, cols, rows, points };
+  return { ...previous, ...size, points };
 }
 
 function smoothstep(edge: number, inset: number, dist: number) {
@@ -169,7 +171,7 @@ function brushTargets(op: BrushOp): string[] {
   return [...new Set(list)];
 }
 
-function applyBrush(snapshot: StepSnapshot, args: Args, op: BrushOp, contours: Map<BrushOp, Vec2[]>): StepSnapshot {
+function applyBrush(snapshot: ObjectSnapshot, destination: Destination, op: BrushOp, contours: Map<BrushOp, Vec2[]>): ObjectSnapshot {
   const [cx, cy] = vector(op.center, 'center');
   const [dx, dy] = vector(op.delta, 'delta');
   const [rx, ry] = vector(typeof op.radius === 'number' ? [op.radius, op.radius] : op.radius, 'radius');
@@ -178,19 +180,15 @@ function applyBrush(snapshot: StepSnapshot, args: Args, op: BrushOp, contours: M
   if (!Number.isFinite(pinEdge) || pinEdge < 0) throw Error('pinEdge must be finite and nonnegative');
   if (!Number.isFinite(pinInset) || pinInset < 0) throw Error('pinInset must be finite and nonnegative');
   const contour = contours.get(op);
-  const group = groupFor(snapshot, args.source);
   let next = snapshot;
   for (const targetId of brushTargets(op)) {
-    const previous = own(own(group.poses, args.pose), targetId) ?? {};
-    const { bbox } = latticeTarget(next, targetId);
-    const structuralMesh = own(next.deformers.layerOverrides, targetId)?.mesh;
-    const cols = op.cols ?? previous.cols ?? structuralMesh?.[0] ?? 2;
-    const rows = op.rows ?? previous.rows ?? structuralMesh?.[1] ?? 2;
-    const old = previous.cols === cols && previous.rows === rows ? previous.points : undefined;
+    const args = destination(next, targetId);
+    const previous = poseAt(next, args.source, args.pose, targetId) ?? {};
+    const { bbox, cols, rows, size, points: old } = mutate.editLattice(next, targetId, previous, op);
     if (previous.points && !old) throw Error('Use resample to change an existing lattice density');
     const space = op.space === 'world' ? mutate.rigGeometry(next, args.params).parentSpace(targetId) : undefined;
     const rest = pairs(buildRestLattice(bbox, cols, rows));
-    const local = pairs(old ?? buildRestLattice(bbox, cols, rows));
+    const local = old ? pairs(old) : rest;
     const working = space ? local.map(space.point) : local;
     const [x0, y0, x1, y1] = bbox;
     const moved: Vec2[] = working.map(([x, y], i) => {
@@ -205,12 +203,12 @@ function applyBrush(snapshot: StepSnapshot, args: Args, op: BrushOp, contours: M
       return [x + weight * dx, y + weight * dy];
     });
     const points = space ? moved.map(space.inverse) : moved;
-    next = putPose(next, args.source, args.pose, targetId, { ...previous, cols, rows, points });
+    next = putPose(next, args.source, args.pose, targetId, { ...previous, ...size, points });
   }
   return next;
 }
 
-function mirrorPose(snapshot: StepSnapshot, args: Args, op: Extract<Operation, { op: 'mirror' }>) {
+function mirrorPose(snapshot: ObjectSnapshot, args: Args, op: Extract<Operation, { op: 'mirror' }>) {
   const { source, params } = args, { targetId, sourcePose, sourceParams = params } = op, tree = snapshot.deformers;
   const flip = op.flip ?? 'x';
   if (flip !== 'x' && flip !== 'y') throw Error('mirror flip must be x or y');
@@ -241,21 +239,24 @@ function mirrorPose(snapshot: StepSnapshot, args: Args, op: Extract<Operation, {
       : ([x, y]: Vec2): Vec2 => [x, 2 * line - y];
 
   if (form.points) {
-    const original = pairs(form.points), cols = form.cols!, rows = form.rows!;
-    const { bbox: srcBbox, quad: srcQuad } = latticeTarget(snapshot, pair);
-    const { bbox: dstBbox } = latticeTarget(snapshot, targetId);
+    const original = pairs(form.points);
+    const { cols: srcCols, rows: srcRows, ...channels } = form;
+    const { bbox: srcBbox, quad: srcQuad, cols: sourceCols, rows: sourceRows } = mutate.editLattice(snapshot, pair, form);
+    const { bbox: dstBbox, cols, rows, size } = mutate.editLattice(snapshot, targetId, { cols: srcCols, rows: srcRows });
     const dstRest = pairs(buildRestLattice(dstBbox, cols, rows));
     if (op.sourceGroup && groupFor(snapshot, fromGroup) !== groupFor(snapshot, source)) {
       if (op.axis !== undefined || op.origin !== undefined) throw Error('Cross-group lattice mirroring matches the two rest lattices; omit axis and origin');
-      const srcRest = pairs(buildRestLattice(srcBbox, cols, rows));
+      const srcRest = buildRestLattice(srcBbox, sourceCols, sourceRows);
       const points = dstRest.map((point, index): Vec2 => {
         const row = Math.floor(index / (cols + 1)), col = index % (cols + 1);
-        const reflected = (flip === 'y' ? rows - row : row) * (cols + 1) + (flip === 'x' ? cols - col : col);
-        const [sx, sy] = from.point(srcRest[reflected]), [px, py] = from.point(original[reflected]);
+        const u = (flip === 'x' ? cols - col : col) / cols;
+        const v = (flip === 'y' ? rows - row : row) / rows;
+        const [sx, sy] = from.point(warpPointUV(srcRest, sourceCols, sourceRows, u, v, srcQuad));
+        const [px, py] = from.point(warpPointUV(original, sourceCols, sourceRows, u, v, srcQuad));
         const [dx, dy] = to.point(point);
         return to.inverse([dx + (flip === 'x' ? sx - px : px - sx), dy + (flip === 'y' ? sy - py : py - sy)]);
       });
-      return putPose(snapshot, source, args.pose, targetId, { ...form, points });
+      return putPose(snapshot, source, args.pose, targetId, { ...channels, ...size, points });
     }
     const selfCenter = flip === 'x' ? (dstBbox[0] + dstBbox[2]) / 2 : (dstBbox[1] + dstBbox[3]) / 2;
     const reflect = makeReflect(resolveLine(selfCenter));
@@ -272,10 +273,10 @@ function mirrorPose(snapshot: StepSnapshot, args: Args, op: Extract<Operation, {
     const points: Vec2[] = dstRest.map(([qx, qy]) => {
       const [rx, ry] = reflect([qx, qy]);
       const u = (rx - sx0) / sw, v = (ry - sy0) / sh;
-      const sampled = warpPointUV(srcWorld, cols, rows, u, v, srcQuad) as Vec2;
+      const sampled = warpPointUV(srcWorld, sourceCols, sourceRows, u, v, srcQuad) as Vec2;
       return to.inverse(reflect(sampled));
     });
-    return putPose(snapshot, source, args.pose, targetId, { ...form, points });
+    return putPose(snapshot, source, args.pose, targetId, { ...channels, ...size, points });
   }
   if (form.rotation) {
     const def = tree.deformers.find(d => d.id === pair);
@@ -293,8 +294,7 @@ function mirrorPose(snapshot: StepSnapshot, args: Args, op: Extract<Operation, {
   return putPose(snapshot, source, args.pose, targetId, form);
 }
 
-function applyDeformation(snapshot: StepSnapshot, args: Args, op: ApplyDeformationOp, touched: Set<string>) {
-  const { source, pose } = args;
+function applyDeformation(snapshot: ObjectSnapshot, source: string, destination: Destination, op: ApplyDeformationOp) {
   const { factor = 1 } = op;
   if (!Number.isFinite(factor)) throw Error('Expected a finite deformation factor');
   const forms = own(groupFor(snapshot, source).poses, op.sourcePose);
@@ -306,30 +306,29 @@ function applyDeformation(snapshot: StepSnapshot, args: Args, op: ApplyDeformati
 
   let next = snapshot;
   for (const [id, from] of entries) {
+    const { pose } = destination(next, id);
     const current = poseAt(next, source, pose, id) ?? {};
     const form = from.points
       ? addLatticeDeformation(snapshot, id, current, from, factor)
       : { ...current, rotation: addRotationDeformation(snapshot, id, current.rotation, from.rotation!, factor) };
     next = putPose(next, source, pose, id, form);
-    touched.add(id);
   }
   return next;
 }
 
-function addLatticeDeformation(snapshot: StepSnapshot, id: string, current: NodePoseForm, from: NodePoseForm,
+function addLatticeDeformation(snapshot: ObjectSnapshot, id: string, current: NodePoseForm, from: NodePoseForm,
   factor: number): NodePoseForm {
-  if (!current.points && factor === 1) return { ...current, cols: from.cols, rows: from.rows, points: from.points };
-  const { bbox, quad } = latticeTarget(snapshot, id);
-  const cols = current.cols ?? from.cols!, rows = current.rows ?? from.rows!;
-  const sourcePoints = from.cols === cols && from.rows === rows ? pairs(from.points!)
-    : pairs(resampleGrid(from.points!, from.cols!, from.rows!, cols, rows, quad));
+  const { bbox, quad, cols, rows, size } = mutate.editLattice(snapshot, id, current.points ? current : from);
+  if (!current.points && factor === 1) return { ...current, ...size, points: from.points };
+  const sourcePoints = from.cols === undefined || (from.cols === cols && from.rows === rows) ? pairs(from.points!)
+    : pairs(resampleGrid(from.points!, from.cols, from.rows!, cols, rows, quad));
   const rest = buildRestLattice(bbox, cols, rows);
   const points = pairs(current.points ?? rest).map(([x, y], i): Vec2 =>
     [x + factor * (sourcePoints[i][0] - rest[2 * i]), y + factor * (sourcePoints[i][1] - rest[2 * i + 1])]);
-  return { ...current, cols, rows, points };
+  return { ...current, ...size, points };
 }
 
-function addRotationDeformation(snapshot: StepSnapshot, id: string, current: RotationPoseForm | undefined,
+function addRotationDeformation(snapshot: ObjectSnapshot, id: string, current: RotationPoseForm | undefined,
   from: RotationPoseForm, factor: number): RotationPoseForm {
   if (!current && factor === 1) return from;
   current ??= {};
@@ -350,14 +349,46 @@ function addRotationDeformation(snapshot: StepSnapshot, id: string, current: Rot
   };
 }
 
-function apply(snapshot: StepSnapshot, args: Args, op: Operation, contours: Map<BrushOp, Vec2[]>, touched: Set<string>): StepSnapshot {
-  if (op.op === 'apply_deformation') return applyDeformation(snapshot, args, op, touched);
-  if (op.op === 'brush') {
-    for (const id of brushTargets(op)) touched.add(id);
-    return applyBrush(snapshot, args, op, contours);
+function resampleWarp(snapshot: ObjectSnapshot, op: Extract<Operation, { op: 'resample' }>) {
+  const { targetId, cols, rows } = op;
+  if ('exact' in op) throw Error('Whole-Warp resampling does not accept exact. Omit it to resize the Warp.');
+  const draft = formDraft(snapshot);
+  const { quad, cols: oldCols, rows: oldRows } = mutate.editLattice(snapshot, targetId);
+  draft.deformers = { ...snapshot.deformers, deformers: snapshot.deformers.deformers.map(node =>
+    node.id === targetId && node.kind === 'warp' ? { ...node, divisions: [cols, rows] } : node) };
+  const sources = new Map<string, number>();
+  let maxControlPointErrorPx = 0;
+  let worst: { source: string; pose: string; col: number; row: number } | undefined;
+  for (const { group, pose, form } of warpLattices(draft, targetId)) {
+    if (oldCols === cols && oldRows === rows) continue;
+    try {
+      const resized = resampleGrid(form.points!, oldCols, oldRows, cols, rows, quad);
+      // Sample back at the original controls. New knots alone always match by construction.
+      const original = pairs(form.points!);
+      for (const [i, [x, y]] of original.entries()) {
+        const col = i % (oldCols + 1), row = Math.floor(i / (oldCols + 1));
+        const [u, v] = warpPointUV(resized, cols, rows, col / oldCols, row / oldRows, quad);
+        const error = Math.hypot(u - x, v - y);
+        if (error > maxControlPointErrorPx) {
+          maxControlPointErrorPx = error;
+          worst = { source: group.id, pose, col, row };
+        }
+      }
+      form.points = Array.from(resized);
+    } catch (error) {
+      throw Error(`${targetId} at ${group.id}/${pose}: ${(error as Error).message}`);
+    }
+    sources.set(group.id, (sources.get(group.id) ?? 0) + 1);
   }
-  const { source, pose, params } = args, { targetId } = op;
-  touched.add(targetId);
+  return { draft, summary: { targetId, cols, rows, maxControlPointErrorPx, worst, changedPosesBySource: Object.fromEntries(sources) } };
+}
+
+function apply(snapshot: ObjectSnapshot, source: string, destination: Destination, op: Operation, contours: Map<BrushOp, Vec2[]>): ObjectSnapshot {
+  if (op.op === 'apply_deformation') return applyDeformation(snapshot, source, destination, op);
+  if (op.op === 'brush') return applyBrush(snapshot, destination, op, contours);
+  const { targetId } = op;
+  const args = destination(snapshot, targetId);
+  const { pose, params } = args;
   const group = groupFor(snapshot, source);
   const previous = own(own(group.poses, pose), targetId) ?? {};
   switch (op.op) {
@@ -398,15 +429,15 @@ function apply(snapshot: StepSnapshot, args: Args, op: Operation, contours: Map<
       });
     }
     case 'resample': {
-      const { quad } = latticeTarget(snapshot, targetId);
+      const { quad } = mutate.editLattice(snapshot, targetId);
       return withGroup(snapshot, source, group, mutate.resampleNodePose(group, pose, targetId, op.cols, op.rows, { quad, exact: op.exact }));
     }
     case 'mirror': return mirrorPose(snapshot, args, op);
     case 'remove_pose': {
       if (!own(own(group.poses, pose), targetId)) throw Error('No node form to remove: ' + targetId);
       const removed = mutate.removeNodePose(group, pose, targetId);
-      const referenced = snapshot.parameters.bindings.some(b =>
-        mutate.resolveGroup(snapshot.forms, b.source) === group && Object.values(b.keyforms).includes(pose));
+      const referenced = Array.from(formTables(snapshot.parameters)).some(table =>
+        mutate.resolveGroup(snapshot.forms, table.source) === group && poseNames(table).includes(pose));
       if (referenced && !own(removed.poses, pose)) removed.poses = { ...removed.poses, [pose]: {} };
       return withGroup(snapshot, source, group, removed);
     }
@@ -415,38 +446,67 @@ function apply(snapshot: StepSnapshot, args: Args, op: Operation, contours: Map<
 }
 
 export function createEditFormTool(context: RigToolContext) {
-  return rigTool<Args | Batch>('edit_form', async (args, signal) => {
+  return rigTool<Args | Batch | ByKey>('edit_form', async (args, signal) => {
+    checkFields(args, schema.properties, 'edit_form');
+    const byKey = !('poses' in args) && !('pose' in args);
+    if (byKey && !args.params) throw Error('Choose named poses or exact params');
     if ('poses' in args && ('pose' in args || 'operations' in args || 'params' in args)) {
       throw Error('Use either one pose or the poses batch');
     }
     const requested = 'poses' in args ? operations(args.poses).map(pose => ({ ...pose, source: args.source, revision: args.revision })) : [args];
-    if (requested.length > 16 || new Set(requested.map(item => item.pose)).size !== requested.length) {
+    if (requested.length > 16 || new Set(requested.map(item => 'pose' in item ? item.pose : null)).size !== requested.length) {
       throw Error('A batch accepts up to 16 distinct poses');
     }
     const contours = new Map<BrushOp, Vec2[]>();
     for (const item of requested) {
-      if (typeof item.pose !== 'string' || !item.pose || item.pose === 'rest') throw Error('Choose a named pose other than rest');
+      if (!byKey && (!('pose' in item) || typeof item.pose !== 'string' || !item.pose || item.pose === 'rest')) throw Error('Choose a named pose other than rest');
       for (const op of operations(item.operations)) {
         if (op.op === 'brush' && op.pinContour) contours.set(op, await loadContourPolygon(context, op.pinContour));
       }
     }
     return editRig(context, args.revision, signal, rig => {
-      let snapshot = rig.snapshot;
-      const results = requested.map(item => {
-        const touched = new Set<string>();
-        snapshot = item.operations.reduce((state, op) => apply(state, item, op, contours, touched), snapshot);
-        const nodes = Array.from(touched, targetId => {
-          const form = poseAt(snapshot, item.source, item.pose, targetId);
-          if (form) checkLattice(snapshot, targetId, form, context.latticeJacobianFloors?.get(targetId));
+      let snapshot = byKey ? formDraft(rig.snapshot) : rig.snapshot;
+      const keys = new Map<string, ReturnType<typeof editKeyform>>();
+      const resampled: ReturnType<typeof resampleWarp>['summary'][] = [];
+      const results = requested.map(request => {
+        const touched = new Map<string, string>();
+        const destination: Destination = (state, target) => {
+          if (!('pose' in request) && !keys.has(target)) keys.set(target, editKeyform(state, target, args.source, request.params));
+          const pose = 'pose' in request ? request.pose : keys.get(target)!.pose;
+          touched.set(target, pose);
+          return { ...request, pose };
+        };
+        for (const op of request.operations) {
+          if (op.op !== 'resample' || op.scope === undefined) {
+            snapshot = apply(snapshot, args.source, destination, op, contours);
+            continue;
+          }
+          const id = op.targetId;
+          if (op.scope !== 'warp' ||
+              !snapshot.deformers.deformers.some(d => d.id === id && d.kind === 'warp')) {
+            throw Error('scope "warp" requires a Warp deformer');
+          }
+          if (!('pose' in request) || !poseAt(snapshot, args.source, request.pose, id)?.points) {
+            throw Error('Choose an existing named lattice on ' + id + ' for whole-Warp resampling');
+          }
+          const { draft, summary } = resampleWarp(snapshot, op);
+          snapshot = draft;
+          touched.set(id, request.pose);
+          resampled.push(summary);
+        }
+        const nodes = Array.from(touched, ([targetId, pose]) => {
+          const form = poseAt(snapshot, args.source, pose, targetId);
+          const node = { targetId, ...(byKey && keys.get(targetId)) };
           if (form?.points) {
             const { points, ...properties } = form;
-            return { targetId, form: properties, pointCount: (form.cols! + 1) * (form.rows! + 1) };
+            return { ...node, form: properties, pointCount: Array.isArray(points[0]) ? points.length : points.length / 2 };
           }
-          return { targetId, form: form ?? null };
+          return { ...node, form: form ?? null };
         });
-        return { pose: item.pose, nodes };
+        return { ...('pose' in request && { pose: request.pose }), nodes };
       });
-      return { snapshot, result: { source: args.source, ...('poses' in args ? { poses: results } : results[0]) } };
+      return { snapshot, result: { source: args.source, ...(resampled.length && { resampled }), ...cornerCoverage(snapshot, keys.keys()),
+        ...('poses' in args ? { poses: results } : results[0]) } };
     });
   });
 }

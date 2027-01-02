@@ -11,10 +11,11 @@ import { parseClothingMode } from '../.agents/skills/live2d-maker/shared/part/dr
 import { referencePath } from '../.agents/skills/live2d-maker/shadow/preparation.ts';
 import { encodePng } from '../.agents/skills/live2d-maker/shared/png.ts';
 import { runsDirectory, workflowsDirectory } from '../.agents/skills/live2d-maker/shared/paths.ts';
+import { deformerBrowserModules, threeBrowserModules } from '../.agents/skills/live2d-maker/shared/deformer/browser-modules.ts';
 import { modelSectionViews, sectionVideo } from '../.agents/skills/live2d-maker/shared/model-sections.ts';
 import { sectionIds } from '../.agents/skills/live2d-maker/shared/workflow-graph.ts';
 import { visibleTaskFile } from '../.agents/skills/live2d-maker/shared/run-layout.ts';
-import { acquireTaskLock, configureRun, directoryFor, readRun, saveRun, selectedSections, sectionId, registeredSectionId, observeRun, taskExecutionRoute, taskKrita, taskPreparationRoute, type TaskOptions } from '../.agents/skills/live2d-maker/workflow/state.ts';
+import { acquireProductionLock, assertProductionModel, configureRun, directoryFor, readRun, saveRun, selectedSections, sectionId, registeredSectionId, observeRun, taskExecutionRoute, taskKrita, taskPreparationRoute, type TaskOptions } from '../.agents/skills/live2d-maker/workflow/state.ts';
 import { applyStepAction, applyTaskAction, validStepId } from '../.agents/skills/live2d-maker/workflow/step-actions.ts';
 import { configAPI, configRaw, mediaTypes, streamMediaFile } from './config.ts';
 import { createEnvironmentConfig, EnvironmentConflict } from './environment-config.ts';
@@ -342,7 +343,7 @@ export async function createWorkbench({ settingsPath = join(root, '.web/settings
               await writeFile(join(directory, 'input/original.png'), await encodePng(input), { flag: 'wx', mode: 0o600 });
               delete opts.image;
             }
-            const release = await acquireTaskLock(directory);
+            const release = await acquireProductionLock(directory);
             try {
               await saveRun(directory, await configureRun(opts, directory));
               await saveProjectDisplayName(directory, displayName);
@@ -354,6 +355,10 @@ export async function createWorkbench({ settingsPath = join(root, '.web/settings
           return;
         }
         await task(opts.name, requestDir);
+        if (['/api/start', '/api/task-options', '/api/task-action', '/api/step-action'].includes(path)) {
+          try { await assertProductionModel(directory); }
+          catch (error) { json({ error: (error as Error).message }, 409); return; }
+        }
         if (path === '/api/step-action') {
           const section = registeredSectionId(value.section), step = value.step;
           if (!validStepId(section, step)) throw new Error(`${section} 没有步骤 ${step}`);
@@ -386,7 +391,7 @@ export async function createWorkbench({ settingsPath = join(root, '.web/settings
           if (value.image !== undefined || value.upload !== undefined) throw new Error('执行参数不更换任务原图');
           const displayName = value.displayName === undefined ? undefined : validateDisplayName(value.displayName);
           if (value.krita === undefined) delete opts.krita;
-          const release = await acquireTaskLock(directory);
+          const release = await acquireProductionLock(directory);
           try {
             const configured = await configureRun(opts, directory);
             if (configured.status === 'completed' && selectedSections(configured.from, configured.to, configured.normalDepth, configured.clothingMode).some(id => configured.sections[id]?.status !== 'completed')) {
@@ -655,12 +660,11 @@ export async function createWorkbench({ settingsPath = join(root, '.web/settings
       }
       const vendor: Record<string,string> = {
         '/vendor/i18next.js': 'node_modules/i18next/dist/esm/i18next.js',
-        '/vendor/three.module.js': 'node_modules/three/build/three.module.js',
-        '/vendor/three.core.js': 'node_modules/three/build/three.core.js',
         '/vendor/mtoon.js': 'node_modules/@pixiv/three-vrm-materials-mtoon/lib/three-vrm-materials-mtoon.module.js',
         '/vendor/ag-psd.js': 'node_modules/ag-psd/dist/bundle.js',
         '/vendor/fflate.js': 'node_modules/fflate/umd/index.js',
       };
+      for (const name of threeBrowserModules) vendor['/vendor/' + name] = 'node_modules/three/build/' + name;
       if (vendor[path]) { response.writeHead(200, { 'Content-Type': 'text/javascript; charset=utf-8' }); response.end(await readFile(join(root, vendor[path]))); return; }
       const staticFiles: Record<string, string> = { '/': 'index.html', '/app.js': 'app.js', '/process-files.js': 'process-files.js', '/progress.js': 'progress.js', '/rig-preview.js': 'rig-preview.js', '/head-motion.js': 'head-motion.js', '/report-markdown.js': 'report-markdown.js', '/task-selection.js': 'task-selection.js', '/dom-morph.js': 'dom-morph.js', '/env-editor.js': 'env-editor.js', '/settings-dialog.js': 'settings-dialog.js', '/server-picker.js': 'server-picker.js', '/styles.css': 'styles.css', '/studio': 'studio/index.html', '/studio/app.js': 'studio/app.js', '/studio/styles.css': 'studio/styles.css', '/studio/renderer.js': 'studio/renderer.js', '/studio/lighting-model.js': 'studio/lighting-model.js' };
       staticFiles['/model-patterns.js'] = '../.agents/skills/live2d-maker/shared/model-patterns.js';
@@ -672,9 +676,8 @@ export async function createWorkbench({ settingsPath = join(root, '.web/settings
       staticFiles['/unit-progress.js'] = 'unit-progress.js';
       staticFiles['/cubism-export-dialog.js'] = 'cubism-export-dialog.js';
       staticFiles['/video-preview.js'] = 'video-preview.js';
-      staticFiles['/parameter-catalog.js'] = '../.agents/skills/live2d-maker/shared/deformer/parameter-catalog.js';
       staticFiles['/step-paths.js'] = '../.agents/skills/live2d-maker/shared/step-paths.js';
-      for (const name of ['index.js', 'uv-grid.js', 'glue.js', 'validate.js', 'physics.js', 'motion.js', 'expression.js', 'evaluate.js', 'vtube.js', 'mutate.js', 'paint.js', 'render.js', 'preview-frame.js', 'shadow-visibility.js']) {
+      for (const name of deformerBrowserModules) {
         staticFiles['/studio/deformer/' + name] = '../.agents/skills/live2d-maker/shared/deformer/' + name;
       }
       for (const name of ['moc3-compare.js', 'document-loader.js', 'document-worker.js', 'layer-panel.js', 'layer-model.js', 'head-visibility.js', 'surface-preview.js', 'surface-worker.js', 'surface-coverage.js', 'part-maps.js', 'harmonic-fill.js', 'projection-model.js', 'projection-panel.js', 'drive-graph.js', 'motion-panel.js', 'rig-renderer.js', 'rig-paint.js', 'rig-panel.js', 'vtuber-panel.js', 'physics-panel.js', 'camera-focus.js', 'nine-axis-follow.js', 'project-discovery.js', 'project-document.js', 'presentation.js']) staticFiles['/studio/' + name] = 'studio/' + name;

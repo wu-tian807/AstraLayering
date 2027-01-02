@@ -1,3 +1,4 @@
+import { dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
 import { readShadowBindings } from '../shared/deformer/materials.ts';
@@ -49,7 +50,7 @@ function midpoint(a: Vec2, b: Vec2): Vec2 {
 async function guideSheet(context: RigToolContext, name: string, rig: Rig, view: View, frames: RenderFrame[],
   overlay: (locate: Locate, crop: Bbox, size: Vec2, index: number) => string, signal: AbortSignal, columns?: number) {
   const crop = readCrop(rig.snapshot, view.crop), size = previewSize(crop, view.size ?? 960);
-  const shadows = await readShadowBindings(context.taskRoot, context.stepDir);
+  const shadows = await readShadowBindings(dirname(rig.kraPath));
   const selection = selectedLayers(rig.snapshot, view.only, view.hidden, shadows);
   const images: Buffer[] = [];
   // The renderer already stabilized the snapshot. Project marks with its exact parameters.

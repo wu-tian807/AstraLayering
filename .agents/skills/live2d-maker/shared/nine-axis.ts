@@ -10,9 +10,6 @@ export const headJawStep = 'step07_jaw-line';
 export const headRollStep = 'step05_head-roll';
 export const finishingSteps = [headAccessoriesStep, headJawStep] as const;
 export type FinishingStep = typeof finishingSteps[number];
-export const headAngleSource = 'head-xy';
-export const hairSource = 'hair-xy';
-export const hairBindingId = 'hairXY';
 // Only these steps publish native model snapshots, in inheritance order.
 export const headModels = defineSnapshotChain('nine-axis', [
   { id: headAngleModelStep, artwork: kraFileNames.characterNineAxis },

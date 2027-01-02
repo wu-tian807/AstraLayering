@@ -1,36 +1,22 @@
 import { createShadowVisibility } from '../../deformer/shadow-visibility.js';
-import type { StepSnapshot, Bbox, PhysicsInputDef } from '../../deformer/types.js';
-import type { PhysicsScene } from '../../physics.js';
+import type { ObjectSnapshot, PhysicsInputDef } from '../../deformer/types.js';
 import { layerPaths, type RigToolContext } from '../rig-context.ts';
 
 export interface PhysicsContext extends RigToolContext {
-  base: StepSnapshot;
-  source?: string;
+  base: ObjectSnapshot;
   drivers: Partial<Record<PhysicsInputDef['type'], string | readonly string[]>>;
-  allowOpacity?: boolean;
 }
 
-export function physicsParts(context: PhysicsContext, shadows: unknown) {
-  const { base } = context, paths = layerPaths(base);
+export function physicsCandidates(base: Pick<ObjectSnapshot, 'layers' | 'deformers'>, shadows: unknown) {
+  const paths = layerPaths(base);
   const casts = createShadowVisibility(base.layers, shadows).casters;
-  const boxes = new Map<string, Bbox>();
-  const parts: PhysicsScene['parts'] = [];
-  const candidates = [];
-  for (const { uuid, name, nodeType, bbox } of base.layers) {
-    if (!bbox || nodeType !== 'paintlayer') continue;
-    const casters = casts.get(uuid);
-    boxes.set(uuid, bbox);
-    if (casters) {
-      if (casters.length) parts.push({ id: uuid, uuid, bbox, shadow: { casters } });
-    } else {
-      parts.push({ id: uuid, uuid, bbox });
-      candidates.push({ uuid, name, path: paths.get(uuid), bbox, parent: base.deformers.parents?.[uuid] ?? null,
-        shadows: [...casts].filter(([, ids]) => ids.includes(uuid)).map(([id]) => id) });
-    }
-  }
-  return { parts, candidates, boxes };
+  return base.layers.flatMap(({ uuid, name, nodeType, bbox }) => {
+    if (!bbox || nodeType !== 'paintlayer' || casts.has(uuid)) return [];
+    return [{ uuid, name, path: paths.get(uuid), bbox, parent: base.deformers.parents?.[uuid] ?? null,
+      shadows: [...casts].filter(([, ids]) => ids.includes(uuid)).map(([id]) => id) }];
+  });
 }
 
-export function seedPhysics({ base }: Pick<PhysicsContext, 'base'>): StepSnapshot {
+export function seedPhysics({ base }: Pick<PhysicsContext, 'base'>): ObjectSnapshot {
   return { ...base, physics: base.physics ?? { version: 2, kind: 'physics3', fps: 60, groups: [] } };
 }

@@ -68,4 +68,3 @@ export function physicsExportChannels(doc: HeadNineAxis, physicsDoc: PhysicsDocu
   group: string; kind: 'lift' | 'squash' | 'joint' | 'output'; channel: string | number;
   negative: PhysicsEvaluator; positive: PhysicsEvaluator;
 }[];
-export function checkPhysicsGeometry(nineAxisDoc: HeadNineAxis, physicsDoc: PhysicsDocument, options?: { poses?: Point[]; subdivision?: number }): true;

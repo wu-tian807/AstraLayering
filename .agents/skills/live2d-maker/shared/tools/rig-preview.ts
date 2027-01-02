@@ -7,6 +7,7 @@ import { hardwarePreviewArgs, launchPreviewBrowser, previewArgs } from '../chrom
 import sharp from 'sharp';
 import { fromTaskPath, toTaskPathReal } from '../task-paths.ts';
 import { shadowLayerIds, shadowUuid } from '../deformer/shadow-visibility.js';
+import { deformerBrowserModules, threeBrowserModules } from '../deformer/browser-modules.ts';
 import type { Bbox, HostTransform, StepSnapshot, Vec2 } from '../deformer/types.js';
 import { layerSemanticSegments } from '../layer-names.ts';
 import { headAngleDrivenTargets, isNeckSegments, layerPaths, matchesPath, stepPath, type readRig, type RigToolContext } from './rig-context.ts';
@@ -21,13 +22,13 @@ export type RenderOptions = {
   framing?: 'full' | 'half'; zoom?: number; center?: Vec2;
 };
 export type Rig = Awaited<ReturnType<typeof readRig>>;
-type RenderRig = Pick<Rig, 'snapshot' | 'textures'>;
+type RenderRig = { snapshot: StepSnapshot; textures: ReadonlyMap<string, string> };
 
 const origin = 'http://rig-preview.local';
 const modules = new Map([
-  ...['render.js', 'paint.js', 'preview-frame.js', 'evaluate.js', 'uv-grid.js', 'validate.js', 'glue.js', 'physics.js', 'motion.js', 'vtube.js', 'shadow-visibility.js'].map(name =>
+  ...deformerBrowserModules.map(name =>
     ['/' + name, new URL('../deformer/' + name, import.meta.url)] as const),
-  ...['three.module.js', 'three.core.js'].map(name =>
+  ...threeBrowserModules.map(name =>
     ['/' + name, new URL(name, import.meta.resolve('three'))] as const),
 ]);
 const html = `<!doctype html><meta charset="utf-8">
@@ -147,8 +148,8 @@ export function previewSize(crop: Bbox, size: number | Vec2 = 640): Vec2 {
   const dimensions: Vec2 = Array.isArray(size) ? size :
     [Math.max(1, Math.round(size * w / Math.max(w, h))), Math.max(1, Math.round(size * h / Math.max(w, h)))];
   if (dimensions.length !== 2 || dimensions.some(n => !Number.isInteger(n) || n < 1 || n > 2048) ||
-    dimensions[0] * dimensions[1] > 2_000_000 || (!Array.isArray(size) && (!Number.isInteger(size) || size < 1))) {
-    throw Error('Preview size must be positive, with up to 2048 pixels per side and 2 megapixels per frame');
+    (!Array.isArray(size) && (!Number.isInteger(size) || size < 1))) {
+    throw Error('Preview size must use positive integers up to 2048 pixels per side');
   }
   return dimensions;
 }

@@ -1,9 +1,9 @@
 import { POSE_AXES } from '../../shared/deformer/parameter-catalog.js';
 import { bodyZposStep, bodyXposStep, bodyTiltStep, bodyTurnStep, bodyVerticalStep } from '../../shared/body-nine-axis.ts';
-import { BODY_AXIS_LIMIT as limit } from '../../shared/body-nine-axis-model.js';
 import { createFormGroup } from '../../shared/deformer/mutate.js';
-import type { ParameterBinding, StepSnapshot } from '../../shared/deformer/types.js';
+import type { LegacySnapshot, ParameterBinding, StepSnapshot } from '../../shared/deformer/types.js';
 
+const limit = 10;
 const drivers = { x: POSE_AXES.body.X.id, y: POSE_AXES.body.Y.id, angle: POSE_AXES.body.Z.id };
 const axes = {
   [bodyTurnStep]: [drivers.x, 'left', 'right'],
@@ -15,7 +15,8 @@ const axes = {
 type PoseStep = keyof typeof axes;
 const axis = (parameterId: string) => ({ parameterId, keys: [-limit, 0, limit] });
 
-export function fixturePose(base: StepSnapshot, id: PoseStep, source: string, combined = true): StepSnapshot {
+export function fixturePose(base: StepSnapshot, id: PoseStep, source: string, combined = true): LegacySnapshot {
+  if (base.parameters.version !== 1) throw Error('This fixture uses legacy multi-axis blend bindings');
   const [driver, negative, positive] = axes[id];
   const parameters = [...base.parameters.parameters];
   if (!parameters.some(p => p.id === driver)) {

@@ -46,6 +46,8 @@ It starts with a breath.
 
 Select a completed task in the [workbench](web/README.md#导出模型). Click **Export model**, choose a format, then click **Preflight → Download**.
 
+Only v2 models support new runs, continuation, recovery, and retries. The workbench reads the version from `parameters.json` and opens v1 models in read-only mode for preview and export.
+
 | <img src="docs/icons/zipzi.svg" width="40" alt=""><br>[Zipzi 2D](https://github.com/getzipzi/zipzi-2d/releases/tag/v0.9.0-alpha.2) | <img src="docs/icons/live2d-cubism.png" width="40" alt=""><br>[Live2D Cubism](https://www.live2d.com/en/cubism/) | <img src="docs/icons/vtube-studio.png" width="40" alt=""><br>[VTube Studio](demos/readme.md#导出到-vtube-studio) |
 | :---: | :---: | :---: |
 | `.zipzi` · v0.9.0-alpha.2 | `.cmo3` · Editor 5.3+ | MOC3 v5 · ZIP |

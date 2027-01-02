@@ -2,8 +2,9 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { nineAxisAngleRounds } from '../../shared/nine-axis.ts';
 import { initialAngleSnapshot as seed } from '../angles-step.ts';
-import { createFormGroup, validateSnapshot } from '../../shared/deformer/mutate.js';
-import type { ParameterBinding } from '../../shared/deformer/types.js';
+import { createFormGroup } from '../../shared/deformer/mutate.js';
+import { validateSnapshot } from '../../shared/deformer/validate.js';
+import type { KeyformGrid } from '../../shared/deformer/types.js';
 
 export const headPoseNames = {
   '0,0': 'left-down', '1,0': 'down', '2,0': 'right-down',
@@ -11,8 +12,8 @@ export const headPoseNames = {
   '0,2': 'left-up', '1,2': 'up', '2,2': 'right-up',
 };
 
-export const xyBinding = (id = 'headXY', source = 'head-xy'): ParameterBinding => ({
-  id, source, mode: 'primary',
+export const xyGrid = (source = 'head-xy'): KeyformGrid => ({
+  source,
   axes: ['ParamAngleX','ParamAngleY'].map((parameterId, i) => ({
     parameterId, keys: i ? [-25, 0, 25] : [-30, 0, 30], interpolation: 'linear', outOfRange: 'clamp',
   })),
@@ -20,10 +21,11 @@ export const xyBinding = (id = 'headXY', source = 'head-xy'): ParameterBinding =
 });
 
 export function initialAngleSnapshot(...args: Parameters<typeof seed>) {
-  const snap = seed(...args), b = xyBinding();
+  const snap = seed(...args), b = xyGrid();
   snap.forms.set(b.source, createFormGroup(b.source, Object.fromEntries(
     Object.values(b.keyforms).filter(k => k !== 'rest').map(k => [k, {}]))));
-  snap.parameters.bindings.push(b);
+  const target = snap.layers.find(layer => layer.nodeType === 'paintlayer')!;
+  snap.parameters.objects[target.uuid] = { grid: b };
   return validateSnapshot(snap);
 }
 

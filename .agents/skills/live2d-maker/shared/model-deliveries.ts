@@ -42,6 +42,7 @@ const tables = ['deformers.json', 'parameters.json'];
 
 export function facialFiles(id: string) {
   if (Object.hasOwn(artworkRoles, id)) return [...tables, 'character.kra', facialManifest];
+  if (id === 'step06_eyes') return [...tables, 'character.kra'];
   if (id === 'step07_eye-physics') return [...tables, 'physics.json'];
   if (id === 'step08_facial-vtube') return [...tables, 'vtube.json'];
   if (id === 'step09_expressions') return [...tables, 'expressions.json'];

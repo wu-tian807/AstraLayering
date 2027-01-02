@@ -27,14 +27,36 @@
 3. `outputs` 给出任务根目录内必须交付的文件，动态清单可在交付时计算。`optionalOutputs` 可提前登记可能改写的文件。仅存在的可选文件随提交保存。
 4. `step` 返回执行函数。内部自行安排轮次、分工和验收。使用 [runSection](step-section.ts) 协调开工检查、进度和提交。新文件类型需要专用预览时再扩展展示层。
 
+## 轮次与数据校验
+
+制作、审阅、返修共用 [checkedTurn](harness/checked-turn.ts)。[工作单元](agents/work.ts) 用 `unit` 标识本轮结果，用 `owner` 关联会话。同一会话可以负责多轮。每次收到或复用答复后，调度器依次执行业务声明的 `validators`，把返回值按顺序传给 `check`。没有额外数据规则时只提供 `check`。
+
+以[头部角度](../nine-axis/run.ts)为例，`modelValidator` 读取并校验模型，`checkHeadParameters` 核对本轮需要的参数。
+
+```ts
+await checkedTurn({
+  agents, task, work: { owner: 'author', unit: round.id },
+  validators: [modelValidator(scope)],
+  check: (_, [snapshot]) => asCheck('invalid-output', () => checkHeadParameters(snapshot)),
+})
+```
+
+工具检查入参、版本、操作可行性及本次操作特有的证据，再用数据层规则校验候选。轮末从正式路径重读数据，覆盖 Shell 脚本和原生编辑器直接写入的结果。相同数据和输入应得到相同结论。规则由业务显式选用，独立于 `outputs` 和 `optionalOutputs`。程序不拦截 CLI 调用、不监听文件变化，也不按 Git 差异判定合法性。
+
+- **模型**　[工具保存](deformer/snapshot.js)和[轮末验收](agents/model-validation.ts)共用 [validateModel](deformer/model-validation.js)。[loadRigMaterials](deformer/materials.ts) 提供同一份 KRA 画布和实际图层边界。模型规则只依赖数据及格式，与步骤、角色、目录无关。
+- **分件**　人物和服装共用 [validateOutline](part/outline.ts)。提交、轮末和恢复均核对 SVG、父轮廓边界及 `outOfParent`、`hiddenInReference` 和可选透明 PNG 的一致性。`reuseExtraction` 的追踪哈希和配准记录由[提交工具](part/svg-layer-agents.ts)核对。首轮分组、直属拆分和遮挡分别重读正式分组树或深度表。未完成批次可以只补交问题节点。
+- **阴影**　`edit_shadows`、阴影交付和带投影表的建模轮次共用 [validateProjectionLayers](projection-validation.ts)，核对原生图层引用、透明度继承和受影裁切底层。阴影交付还用 `validateMaskStructure` 核对原部件和既有蒙版。
+
+`validators` 保留已标记的 `CheckFailure`，其余异常按 `invalid-output` 反馈。`check` 可抛出 `CheckFailure` 或用 `asCheck` 标记可修复的问题，其他异常直接上抛。每个工作单元的两类检查共享最多两次自动返修，工具错误不占次数。步骤检查最终交付完整性，不再开启返修循环。遇到未提交的 `saving` 时，用 `validateSaved` 复查本步适用的数据规则，详见[提交与恢复](../workflow/README.md#git-与完成状态)。
+
 ## 累计模型快照
 
-当前模型保存在任务根目录。同一路径在不同提交中形成连续的版本。使用 [defineSnapshotChain](deformer/snapshot-chain.ts) 声明有序模型步骤和必要表。`snapshotFiles` 校验输入，`modelDeliveryOutputs` 动态合并当前绑定的 `forms/*.json` 作为写入与交付范围。动作、Studio、普通导出和 Cubism 通过当前执行记录查找版本。
+当前模型保存在任务根目录。同一路径在不同提交中形成连续的版本。使用 [defineSnapshotChain](deformer/snapshot-chain.ts) 声明有序模型步骤和必要表。`snapshotFiles` 列出累计输入，严格模式还检查文件是否存在且非空。`modelDeliveryOutputs` 把当前绑定的形状文件并入本步交付。动作、Studio、普通导出和 Cubism 通过当前执行记录查找版本。
 
 - `character.kra` 的原生 UUID 是图层依据。`deformers.json` 和 `parameters.json` 保留累计几何与参数，读取时只应用一次上游变形。
 - 关键形文件放在 `forms/`，由制作者按形变应用自由命名、创建和编辑（推荐一个形变应用一个独立 `forms/<id>.json`），不按步骤预设固定文件白名单。
 - `motions.json`、`expressions.json` 分别列出 `animations/` 和 `expressions/` 的资源。切换提交时按同一版本读取参数、图层、关键形和资源。
-- 参数与关键形编辑保持开放，仅阻止删除内置标准参数及破坏引用/几何合法性。[任务 Git 历史](../workflow/README.md#git-与完成状态)用于版本追溯与恢复。禁止从历史、开工快照和创建者推断编辑或删除权限。
+- 编辑权限取决于当前模型与步骤提供的能力。[任务 Git 历史](../workflow/README.md#git-与完成状态)用于版本追溯与恢复。禁止从历史、开工快照和创建者推断编辑或删除权限。
 
 ### Cubism 动画
 
@@ -54,7 +76,7 @@ Studio 和连续 `view_rig` 共用 [motion.js](deformer/motion.js)。直接参�
 
 `inspect_paramaters` 的 `standard` 列出标准 ID。首次编辑或绑定时才将对应定义写入快照。自定义 ID 先用 `create_parameter` 创建，后续和标准参数共用 `set_parameter`。
 
-`inspect_paramaters` 和 Studio 从 `buildParameterCatalog` 读取可控输入、物理输出和全部参数的分组及计数。参数是否存在及其范围、默认值取自 `parameters.json`。物理输出取自所有物理组的 `outputs`，即使同时作为下游输入也保留输出身份。外部可控项排除物理输出与本轮锁定项，物理页再从中选出物理组实际使用的输入。
+`inspect_paramaters` 和 Studio 从 `buildParameterCatalog` 读取可控输入、物理输出和全部参数的分组及计数。参数是否存在及其范围、默认值取自 `parameters.json`。物理输出取自所有物理组的 `outputs`，即使同时作为下游输入也保留输出身份。外部可控项排除物理输出，物理页再从中选出物理组实际使用的输入。制作轮次和图层显隐不改变可控参数。
 
 `vtube.json` 按信号列出有效目标与失效原因，目标参数同时保留原功能分组。无映射时仍可查直接输入。自定义 ID 归入其他，同样参与物理和面捕关系计算。
 
@@ -83,11 +105,17 @@ Krita 的操作由 [krita 工具说明](../knowledge/shared/tools/krita/descript
 
 总调度完成预检后为本次任务生成一份直接工具调用模型目录，各 section 进程只读复用。独立 section 在进程内按配置共享；连接或认证配置变更时重新准备，动态认证保留逐次加载。配置缓存放在任务目录，运行中不覆盖。
 
-Codex 的每个回合都经 App Server（`codex app-server`）执行；工作目录、工具定义、shell 或生图开关改变时重建连接，按当前配置恢复 thread。Claude／AGV 的工具活动按长度截断后镜像到 `workflow.log`，完整记录在请求目录的 `events.jsonl`。总控并发运行的管线各在独立 worker 进程中，agent 名额由总调度统一按 `--jobs` 分配，跨进程共享。工具执行上下文在统一派发层绑定，各 CLI 共用；只有工具内部明确等待另一个模型的分支才临时释放本地与共享名额，等待结束后重新取得名额再返回工具结果。普通工具及服务退避仍保留名额，取消的父回合不重新排队等待名额。
+每轮按当前任务组装工具，绑定工作区，生成对外声明和本地执行表。工具变更本身不会触发会话替换。工具调用失败时把错误交给 Agent，Agent 可自行使用仍可用的工具或 Shell。工作流不自动执行替代命令。
 
-视频读取由会话统一提供，与单步工具清单、模型名称无关。Codex 仅授权官方 Video Understanding 的 `get_metadata` 和 `video_view`，其余应用和个人插件保持关闭。新建线程时查询当前连接器的工具清单。两项可用时直接用官方连接器，读取本地视频可能上传文件。清单缺项或不可用时，将本地 [video_view](../knowledge/shared/tools/video_view/description.md) 与步骤工具一起注册到 `dynamicTools`。恢复沿用原线程声明的工具，切换工具集时通过重试新建线程。
+Codex 通过 App Server（`codex app-server`）执行。工作目录、工具定义或生图开关改变时会重连原线程。Codex 保留创建线程时的动态工具声明，新增工具和修改后的参数定义在新线程中生效。旧线程按名称调用当前实现，已移除的工具会返回未注册错误。
 
-Gemini 和 Claude Code 在首轮提供本地 `video_view` 与当前步骤工具的完整说明和参数。Claude Code 对工作流的 MCP 服务启用 `alwaysLoad`。Gemini 走 Vertex ADC、OpenAI 兼容接口或原生登录时，`agy` 对本轮每个工具启用 `eager`。自定义 GenAI 网关直接注入函数定义，工具执行仍通过本地服务，`agy` 的 MCP 清单留空。每次启动或恢复会话都按实际连接重写这份配置。
+Claude／AGV 的工具活动按长度截断后镜像到 `workflow.log`，完整记录在请求目录的 `events.jsonl`。总控并发运行的管线各在独立 worker 进程中，agent 名额由总调度统一按 `--jobs` 分配，跨进程共享。只有工具内部明确等待另一个模型的分支才临时释放本地与共享名额，等待结束后重新取得名额再返回工具结果。普通工具及服务退避仍保留名额，取消的父回合不重新排队等待名额。
+
+每个分区首次新建 Codex 会话时确认一次视频查看能力，后续会话复用结果，并发启动也只查询一次。分区独立启动和总调度启动的行为一致。不同分区各自确认，结果只留在当前进程内。
+
+查询使用当前 App Server。查询时只允许官方 Video Understanding 的 `video_view`，通过 `app/installed` 刷新可调用状态。正式会话仍授权 `get_metadata` 和 `video_view`，其余应用和个人插件保持关闭。使用官方工具时，本地视频可能上传。只有明确缺失、停用或不可调用时才提供本地 [video_view](../knowledge/shared/tools/video_view/description.md) 并记录选择。查询失败时记录提示，保留原生配置并继续。响应快慢和模型网关不决定选择。续接时只给原有本地声明接回当前工作区的实现。原线程只提供官方视频工具时，即使后来失去访问权限，也不会自动补入本地工具。
+
+Claude Code 和 `agy` 启动或续接时都按本轮工具重写配置，包括本地 `video_view`。Claude Code 对工作流的 MCP 服务启用 `alwaysLoad`。`agy` 走 Vertex ADC、OpenAI 兼容接口或原生登录时，对本轮每个 MCP 工具启用 `eager`。自定义 GenAI 网关保留请求中的原生声明，仅为该请求实际补入的函数转发本地调用。同名原生工具沿用原生处理。该模式下 `agy` 的 MCP 清单留空。
 
 会话恢复由 CLI 适配层处理。Codex 的 `shared/codex/tool-agent.ts` 为工作流子会话关闭 `features.goals`，防止原生 goal 自动续跑抢先启动回合；恢复时若仍有活动回合，先请求 `turn/interrupt` 并等待该回合的 `turn/completed`（最多 30 秒），再提交原始输入和 outputSchema。
 
@@ -101,11 +129,11 @@ Claude 使用一次性 `--print --resume` 且禁用定时唤醒工具；AGV 使�
 
 `occlusion.json` v3 每个逻辑 part 只有一条：单深度使用 `level`，多深度使用 `levels: [{ level, region }]`，二者互斥。深度数值唯一，从后往前排序，可用小数插入；v2 单深度仍兼容。多深度表示同动整体跨层，不强制回 part 拆树，实际绘画分片由 raster step01 在 Krita 中实现，保持连接和归属。
 
-step01 绘制与返修对轮廓、隐藏补全、画风和结构负责。读取结构使用内置文件工具，修改分组使用 [edit_groups](../knowledge/shared/tools/edit_groups/description.md)，修改深度使用 [edit_occlusion](../knowledge/shared/tools/edit_occlusion/description.md)。工具校验分组、全部终止节点的深度覆盖及 SVG 引用后保存；终止部件 ID 改变时同时提交完整深度表。版本、方向及上游 sourceHash 由程序管理，图层名与部件的映射写在绘画报告中，并同步对应 SVG、当前 KRA 与预览。
+人物和服装的 step01 绘制与返修可用 [edit_groups](../knowledge/shared/tools/edit_groups/description.md) 修改分组，用 [edit_occlusion](../knowledge/shared/tools/edit_occlusion/description.md) 修改深度。两条线的 step02 也都提供 `edit_occlusion`。step01 审阅者可用框选工具标注问题。各角色使用的工具见[绘制流程](raster/part-section.ts)和相应步骤的 `agent.json`。
 
-工具校验失败直接向当前 agent 返回具体字段路径与原因，保留原文件，修正参数后再次提交。step01 结束时的额外结构诊断记录为日志“结构检查提示”，供前端查看；这项诊断继续保留完成与后续执行，也保留原有视觉 review 轮数。完成标记表示已通过当前交付检查，结构诊断与视觉检查应分别核对。
+[结构工具](raster/structure-tools.ts)保存前核对分组树、全部终止节点的深度覆盖和 SVG 引用。写回时保留 `outOfParent`、`hiddenInReference` 等字段。终止部件 ID 改变时同时提交完整深度表。版本、方向和上游 `sourceHash` 由程序管理。校验失败会保留原文件并向当前 Agent 返回原因。
 
-各环节的流程工具见 [raster 工具表](../raster-layering/README.md#三步交付)：结构编辑工具仅提供给两套 raster step01 绘制／返修，reviewer 只用框选工具，step02、step03 只用 Krita；需要 Krita 的步骤中，绘制、review 与返修 agent 都另有 `krita` 工具。各 CLI 沿用共用函数工具通道和原有会话恢复能力。职责约定与受控工具校验之外没有写入沙箱：Codex 使用 `danger-full-access`，Claude／AGV 使用 `--dangerously-skip-permissions`。
+两条绘制线在 step01、step02 结束时通过 `deliveryWarnings` 记录额外的“结构检查提示”。这些提示保留步骤完成状态和原有视觉审阅轮数。需要 Krita 的步骤中，绘制、审阅与返修 Agent 均有 `krita` 工具。各 CLI 沿用共用函数工具通道和原有会话恢复能力。Codex 使用 `danger-full-access`，Claude 和 agy 使用 `--dangerously-skip-permissions`。
 
 ### Harness 登录与会话契约
 
@@ -179,7 +207,7 @@ step01 绘制与返修对轮廓、隐藏补全、画风和结构负责。读取�
 
 [运行目录与恢复](../workflow/README.md#输入产物与续跑)定义持久文件布局。`agents/agent.jsonl` 追加分配，重启从索引恢复每个步骤的编号。并行任务先分配再执行，编号与完成顺序无关。`workspace/<section>/<step>/<编号>/` 是会话工作目录。`agents/progress/<executionId>.json` 关联执行、工作单元、分配与当前请求。
 
-普通请求由 [checkedTurn](harness/checked-turn.ts) 校验真实成果。未通过时给出具体问题并最多返修两次，耗尽时优先显示 Agent 的最后解释。所有 Agent 自动获得 `report_blocker`。工具确认阻断后在请求目录原子写入 `blocker.json` 并停止。
+[轮次验收](#轮次与数据校验)耗尽返修次数时优先显示 Agent 的最后解释。所有 Agent 自动获得 `report_blocker`。工具确认阻断后在请求目录原子写入 `blocker.json` 并停止。
 
 审阅者自动获得 `submit_review`。工具校验并原子保存一份 `review.json`，结论为 `pass`、`revise` 或 `blocked`。修复时通过 `read_review` 读取原提交。预览按请求索引读取同一份结论和证据，无需生成 Markdown 报告。工具说明统一维护在 [system-tools.ts](agents/system-tools.ts)，无需写入步骤的 `agent.json` 或重复进制作提示词。
 
@@ -195,10 +223,36 @@ step01 绘制与返修对轮廓、隐藏补全、画风和结构负责。读取�
 
 跨流程调用 `defineSnapshotChain` 时可传入前一段的末步作为第三个参数。物理编辑步骤声明 `writes: ['physics']`。`edit_physics` 按 ID 编辑和删除当前模型中的物理组，沿用的组和新建的组规则相同。`inspect_physics` 按当前输出绑定展示分组。只改输入时沿用原有关键形。
 
-制作时的权重取值 0–1，原生表中的权重取值 0–100。发布文件是 `physics.json`（版本 2，`kind: physics3`）、`parameters.json` 和对应的本地关键形。续作、预览和导出都直接使用这些文件。工作台和工具均用 [deformer/physics.js](deformer/physics.js) 推进模拟。摆链和关键形可以各自调整数量与细节。旧版链条的拟合只在显式迁移脚本中执行。
+`edit_physics` 和原生表的输入、输出 `weight` 都是 0–100 的百分比。同组同类型输入的权重合计最多 100。输出按组顺序依次混合，权重 100 会覆盖当前值。发布文件是 `physics.json`（版本 2，`kind: physics3`）、`parameters.json` 和对应的本地关键形。续作、预览和导出都直接使用这些文件。工作台和工具均用 [deformer/physics.js](deformer/physics.js) 推进模拟。摆链和关键形可以各自调整数量与细节。
 
 ### 参数定义与关键形
 
 参数目录统一提供标准 ID、分组、用途和建议起点。实际范围、默认值、说明与绑定键位由 `parameters.json` 保存，内置标准参数不可删除。物理输出根据当前物理组推导，未归类的自定义参数列入其他。工作台与 `inspect_paramaters` 使用同一份目录，`view_rig` 只接收当前有效输入并渲染。
 
-关键形文件由制作者按形变应用在 `forms/` 下自由创建，绑定名称、轴和键位由制作者决定。插键从当前插值生成独立姿势，多轴绑定同步补齐相交位置。工作台单轴标记取实际键值并集，二维标记仅取共同绑定中的交点。导出按受影响目标保留主形和修形的键。
+每个对象持有自己的关键形表和 BlendShape。制作者决定几何文件名、轴和键位。插键从当前插值生成独立姿势，多轴表同步补齐相交位置。工作台单轴标记取实际键值并集，二维标记仅取同一张表中的交点。
+
+制作工作流只接受 v2 的 `parameters.json`，包括新建、继续、恢复和重试。制作读取使用 `loadAuthoringSnapshot`，跨步骤继承与保存只接受 `ObjectSnapshot`。`deformers.json` 和形状文件独立版本化，分别使用版本 3 和版本 1。
+
+- `parameters` 保存参数定义，`objects` 以变形器 ID、画层 UUID 或 Glue ID 为键。制作、预览和导出直接读取对象的表。
+- `forms/<source>.json` 按 `poses[姿势名][对象 ID]` 保存几何和外观。多个对象可以共用文件和姿势名，未被对应对象的表引用的草稿不会参与求值。表操作的 `targetIds` 只在工具层批量选取对象，无需持久化组 ID。
+- `kind: "ordinary"` 是普通参数。每个对象有至多一张 `grid`，含 `source`、`axes` 和 `keyforms`，可以含多条轴，默认值可以非零。X、Y 共同决定肩部形状时，直接修改肩部的联合关键形。
+- `kind: "blend_shape"` 是有独立输入的增量。`objects[对象 ID].blendShapes[参数 ID]` 保存 `source`、非零键的 `deltas` 和可选的 `constraints`。零点固定无增量。其他普通参数或 BlendShape 可以限权，多条曲线取最小值。限制只衰减已有输入，不能驱动该参数。导出采样完整增量，运行时只应用一次权重。画层和变形器支持几何、透明度、正片叠底色和滤色，画层另支持绘制顺序。显隐开关、反射和 Glue 强度使用普通表。
+- 在普通 X 表上扩展 Y 时，新行共享原姿势。对单格编辑会分离共享引用。两轴基准交叉处是 B，对应单轴局部形状是 X 和 Y。合成起稿按 X + Y − B 组合点、旋转原点和角度，缩放按 X × Y ÷ B 组合。结果写入普通关键形，不额外保存运行时修正量。显式原形、已有独立几何和外观保留，指定覆盖槽位时只重建所选几何。反射需单独制作。
+- 扩维、合成和覆盖都由制作者发起。`dryRun` 可预览本批的新增定义、姿势增删、合成交点和表规模。按交点编辑时回执列出原姿势和实际保存的姿势。同一姿势也可按名字整体编辑。换表和解绑保留本地草稿，交付仍只包含被引用的形状文件。
+- 共同运动可放在父级，局部组合只在需要它的节点上展开。数量反馈按实际目标分别统计本层和全部父级展开后的普通表，独立增量单列。计数包含导出需要的默认键与端点，省略没有动态轴的常量。规模估算和角落覆盖信息供创作判断，不触发自动拆表、加键或改层级。
+- `deformers.json` 中的 Warp 以 `divisions: [列数, 行数]` 保存分割数。默认 2 × 2 格有 9 个控制点。普通关键形、BlendShape 和未绑定草稿使用同一个 Warp 的分割数。带几何的姿势按行保存 `(列数 + 1) × (行数 + 1)` 个点，省略 `cols` 和 `rows`。Mesh 姿势仍用这两个字段声明局部网格。主动调整 Warp 分割数时，所有来源的形状同时重采样，报告原控制点处的最大偏移。
+- v2 的嵌套 Warp 先将子层控制点移到父层变形后的位置，再在子格内插值。每个子层在休止和运动中都使用自己的分割数。父层不会替子层加密。旋转关节跟随父层的轴心位置和局部朝向，后代绕关节转动。制作端正逆变换、浏览器和默认混合导出共享此约定。Glue 接缝和不支持的层级仍可能烘焙到画层，导出报告列出受影响的变形器。
+
+### 几何校验
+
+制作时检查当前模型中的所有局部形状，包括 `forms/` 下未绑定的草稿。网格按单元检查方向，计入显式镜像后，雅可比行列式须为有限正值。压缩比例没有额外下限。
+
+[运动检查](deformer/motion-geometry.js)按实际绑定、父子关系和 Glue 接缝选择相关对象。在声明的键位间抽查四分之一、中点和四分之三位置，覆盖单轴和双轴插值，并抽查普通形、BlendShape、限权与父子变形的相关键位组合。阶跃段只取键位。有限采样可发现部分中途翻折或退化，无法证明连续参数域内每个姿势都安全。校验只报告问题，如何修形由制作者决定。
+
+### 工作台读取与旧工程兼容
+
+磁盘读取 `loadStepSnapshot` 和工作台的 `readDisplayModel` 均由 [model-reader.js](deformer/model-reader.js) 按当前快照的 `parameters.json.version` 选择解析器。v2 使用 [object-model.js](deformer/object-model.js)。缺失版本号、未知版本或混用两种表结构都会报错。
+
+v1 仅支持加载、工作台展示和导出。[只读解析器](deformer/legacy-v1.js) 处理旧绑定、对象归属推断和连续场嵌套。[旧版导出](../cubism-export/legacy-v1.ts) 负责旧绑定的联合采样与约束转换。读取时保留原格式，切换工程或历史提交时重新按所选快照识别。
+
+预览和 Studio 从 [browser-modules.ts](deformer/browser-modules.ts) 共享浏览器模块清单。增加浏览器依赖时同时检查入口导入图和工作台 HTTP 路由，持久化依赖仅在 Node 端加载。

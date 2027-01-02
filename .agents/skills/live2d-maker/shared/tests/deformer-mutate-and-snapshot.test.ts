@@ -4,11 +4,15 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import * as k from '../deformer/index.js';
+import { rigGeometry } from '../deformer/mutate.js';
+import { installLegacyFixture } from './legacy-model.ts';
+import { editKey, expandAxis } from '../tools/keyform-edit.ts';
+import { deformerBrowserModules } from '../deformer/browser-modules.ts';
 import { defineSnapshotChain, openSnapshotStage, snapshotFiles } from '../deformer/snapshot-chain.ts';
-import { inheritStepSnapshot, loadStepSnapshot, saveStepSnapshot, STEP_FILES } from '../deformer/snapshot.js';
+import { inheritStepSnapshot, loadAuthoringSnapshot, loadStepSnapshot, saveStepSnapshot, STEP_FILES } from '../deformer/snapshot.js';
 import type {
-Bbox, BindingAxis, FormGroupDocument, NodePoseForm, ParameterBinding, PhysicsDocument, PhysicsGroupDef,
-StepSnapshot, VTubeParameterSetting, Vec2
+Bbox, BindingAxis, FormGroupDocument, NodePoseForm, KeyformGrid, PhysicsDocument, PhysicsGroupDef,
+LegacySnapshot, ObjectSnapshot, StepSnapshot, VTubeParameterSetting, Vec2
 } from '../deformer/index.js';
 
 function freeze<T>(value: T): T {
@@ -25,33 +29,42 @@ function freeze<T>(value: T): T {
 }
 const code = (code: string) => (e: unknown) => e instanceof k.DeformerValidationError && e.code === code;
 const bbox: Bbox = [0, 0, 16, 16];
-const warp = { id: 'warp', parent: null, kind: 'warp' as const, bbox };
+const warp = { id: 'warp', parent: null, kind: 'warp' as const, divisions: [2, 2] as Vec2, bbox };
 const turn = { id: 'turn', parent: null, kind: 'rotation' as const, pivot: [4, 4] as Vec2 };
 const glue = { id: 'seam', meshA: 'mesh', meshB: 'mesh', pairs: [], intensity: 0.2 };
-const spec = (id: string) => ({ id, min: 0, max: 1, default: 0 });
+const spec = (id: string) => ({ id, kind: 'ordinary' as const, min: 0, max: 1, default: 0 });
 const axis = (parameterId: string): BindingAxis => ({ parameterId, keys: [0, 1] });
-const binding = (id: string, param = 'x'): ParameterBinding => ({
-  id, source: id, mode: 'primary', axes: [axis(param)], keyforms: { 0: 'rest', 1: 'on' },
+const table = (source: string, param = 'x'): KeyformGrid => ({
+  source, axes: [axis(param)], keyforms: { 0: 'rest', 1: 'on' },
 });
-function rig(): StepSnapshot {
+function rig(): ObjectSnapshot {
   return { canvas: [16, 16], deformers: { version: 3, kind: 'deformer-tree', deformers: [] }, forms: new Map(),
-    parameters: { version: 1, kind: 'parameters', parameters: ['x', 'y', 'z'].map(spec), bindings: [] },
+    parameters: { version: 2, kind: 'parameters', parameters: ['x', 'y', 'z'].map(spec), objects: {} },
     layers: [{ uuid: 'mesh', name: 'mesh', nodeType: 'paintlayer', parentUuid: null, order: 2, visible: true,
       effectiveVisible: true, opacity: 1, effectiveOpacity: 0.75, blendMode: 'normal', alphaInherit: false,
       alphaInheritedFrom: [], bbox: [2, 2, 8, 8] }],
   };
 }
-function drive(s: StepSnapshot, b: ParameterBinding, poses: FormGroupDocument['poses']) {
-  s.parameters.bindings.push(b);
-  s.forms.set(b.source, k.createFormGroup(b.id, poses));
+function drive(s: ObjectSnapshot, grid: KeyformGrid, poses: FormGroupDocument['poses']) {
+  for (const id of new Set(Object.values(poses).flatMap(p => Object.keys(p)))) {
+    s.parameters.objects[id] = { grid: structuredClone(grid) };
+  }
+  s.forms.set(grid.source, k.createFormGroup(grid.source, poses));
+}
+function addShape(s: ObjectSnapshot, id: string, param: string, source: string, form: NodePoseForm) {
+  s.parameters.parameters.find(p => p.id === param)!.kind = 'blend_shape';
+  const object = s.parameters.objects[id] ??= {};
+  (object.blendShapes ??= {})[param] = { source, deltas: [{ value: 1, pose: 'on' }] };
+  s.forms.set(source, k.createFormGroup(source, { on: { [id]: form } }));
 }
 function grid(cols: number, rows: number, f: (u: number, v: number) => Vec2): NodePoseForm {
   const points: Vec2[] = [];
   for (let r = 0; r <= rows; r++) for (let c = 0; c <= cols; c++) points.push(f(c / cols, r / rows));
   return { cols, rows, points };
 }
+const controls = (...args: Parameters<typeof grid>) => ({ points: grid(...args).points });
 const meshPose = grid(2, 1, (u, v) => [3 + 6 * u, 2 + 6 * v + u]);
-const bend = grid(2, 2, (u, v) => [16 * u + 2 * v * u, 16 * v + 2 * (1 - Math.abs(2 * u - 1))]);
+const bend = controls(2, 2, (u, v) => [16 * u + 2 * v * u, 16 * v + 2 * (1 - Math.abs(2 * u - 1))]);
 const physical: PhysicsGroupDef = {
   id: 'pendulum', inputs: [{ param: 'x', type: 'angle', weight: 100 }],
   outputs: [{ param: 'y', type: 'angle', weight: 100, vertexIndex: 1, scale: 1 }],
@@ -98,7 +111,7 @@ test('reference checks and cascade preserve surviving parents, poses and group i
   const s = rig();
   s.deformers = { ...s.deformers, deformers: [warp, { ...turn, parent: 'warp' },
     { ...turn, id: 'child', mirror: 'turn', parent: 'turn' }], parents: { mesh: 'turn' }, glues: [glue] };
-  drive(s, binding('drives'), { on: { turn: { rotation: { angle: 30 } }, seam: { glueIntensity: 1 } } });
+  drive(s, table('drives'), { on: { turn: { rotation: { angle: 30 } }, seam: { glueIntensity: 1 } } });
   s.forms.set('unused', k.createFormGroup('unused'));
   freeze(s);
   assert.throws(() => k.removeDeformer(s, 'turn'), code('REFERENCE'));
@@ -115,11 +128,29 @@ test('reference checks and cascade preserve surviving parents, poses and group i
   assert.equal(s.deformers.deformers[2].parent, 'turn');
 });
 
-function parentRig(): StepSnapshot {
+test('v2 removal cascades to the deleted owner and leaves its pose siblings intact', () => {
+  const grid = { source: 'move', axes: [axis('x')], keyforms: { 0: 'rest', 1: 'on' } };
+  const s: ObjectSnapshot = { ...rig(),
+    parameters: { version: 2, kind: 'parameters', parameters: [{ ...spec('x'), kind: 'ordinary' }],
+      objects: { turn: { grid }, seam: { grid }, mesh: { grid } } },
+    forms: new Map([['move', k.createFormGroup('move', { on: {
+      turn: { rotation: { angle: 30 } }, seam: { glueIntensity: 1 }, mesh: meshPose,
+    } })]]),
+  };
+  s.deformers = { ...s.deformers, deformers: [turn], glues: [glue] };
+  freeze(s);
+  assert.throws(() => k.removeGlue(s, 'seam'), code('REFERENCE'));
+  const next = k.removeDeformer(k.removeGlue(s, 'seam', { cascade: true }), 'turn', { cascade: true });
+  assert.deepEqual(next.parameters.objects, { mesh: { grid } });
+  assert.deepEqual(next.forms.get('move')!.poses.on, { mesh: meshPose });
+  assert.ok(s.parameters.objects.turn.grid);
+});
+
+function parentRig(): ObjectSnapshot {
   const s = rig();
   s.deformers = { ...s.deformers, deformers: [warp, { ...turn, baseAngle: 23 }], parents: { mesh: 'warp' } };
-  drive(s, binding('parents'), { on: { warp: bend, turn: { rotation: { origin: [6, 5], angle: 35, scale: 1.2, reflectX: true } } } });
-  drive(s, binding('child'), { on: { mesh: meshPose } });
+  drive(s, table('parents'), { on: { warp: bend, turn: { rotation: { origin: [6, 5], angle: 35, scale: 1.2, reflectX: true } } } });
+  drive(s, table('child'), { on: { mesh: meshPose } });
   s.forms.set('other', k.createFormGroup('other'));
   return s;
 }
@@ -141,6 +172,91 @@ test('reparent round-trips mesh vertices between curved and reflected parents an
   assert.throws(() => k.reparent(s, 'mesh', 'unknown'), code('REFERENCE'));
 });
 
+test('v2 interpolates a child Warp from its posed controls at rest and in motion, keeping v1 continuous', () => {
+  const s = rig();
+  s.layers[0].bbox = bbox;
+  s.deformers.deformers.push(warp, { ...warp, id: 'inner', divisions: [1, 1], parent: 'warp' });
+  s.deformers.parents = { mesh: 'inner' };
+  const curve = grid(2, 2, (u, v) => [16 * u + (u === .5 && v === .5 ? 3 : 0), 16 * v]);
+  const coarse = grid(1, 1, (u, v) => [16 * u, 16 * v + 1]);
+  drive(s, table('outer'), { on: { warp: { points: curve.points } } });
+  drive(s, table('inner', 'y'), { on: { inner: { points: coarse.points } } });
+  drive(s, table('detail', 'z'), { on: { mesh: grid(2, 2, (u, v) => [16 * u, 16 * v]) } });
+  const v2 = freeze(s);
+  const legacy: LegacySnapshot = { ...s,
+    deformers: { ...s.deformers, deformers: [
+      { id: 'warp', parent: null, kind: 'warp', bbox }, { id: 'inner', parent: 'warp', kind: 'warp', bbox },
+    ] },
+    forms: new Map(s.forms).set('outer', k.createFormGroup('outer', { on: { warp: curve } }))
+      .set('inner', k.createFormGroup('inner', { on: { inner: coarse } })),
+    parameters: { version: 1, kind: 'parameters',
+      parameters: ['x', 'y', 'z'].map(id => ({ id, min: 0, max: 1, default: 0 })),
+      bindings: [['outer', 'x'], ['inner', 'y'], ['detail', 'z']].map(([id, param]) =>
+        ({ id, mode: 'primary', ...table(id, param) })),
+    },
+  };
+  const center = (model: StepSnapshot, y: number) => {
+    const params = { x: 1, y, z: 0 };
+    const geometry = rigGeometry(model, params);
+    const point = geometry.point('mesh', [8, 8]);
+    close(geometry.parentSpace('mesh').inverse(point), [8, 8]);
+    close(vertices(model, params).slice(8, 10), point);
+    return point;
+  };
+  close(center(legacy, 0), [11, 8]);
+  close(center(v2, 0), [8, 8]);
+  close(center(v2, .5), [8, 8.5]);
+  close(center(v2, 1), [8, 9]);
+  // One Studio process may alternate between projects with identical object IDs.
+  const display = (model: StepSnapshot) => {
+    const decoded = k.readDisplayModel({ ...model, forms: Object.fromEntries(model.forms) });
+    return k.createPaintEvaluator({ ...model, ...decoded });
+  };
+  assert.throws(() => display({ ...legacy, deformers: v2.deformers }), /divisions/);
+  assert.throws(() => display({ ...v2, deformers: legacy.deformers }), /divisions/);
+  const previous = display(legacy), current = display(v2), reopened = display(legacy);
+  for (const [reader, x] of [[previous, 11], [current, 8], [reopened, 11]] as const) {
+    close(reader.evaluate({ x: 1 }).drawables[0].positions.slice(8, 10), [x, 8]);
+  }
+  const params = { x: 1, y: .5, z: 1 };
+  const world = grid(2, 2, (u, v) => [16 * u - 1, 16 * v + 2]);
+  const edited = k.setNodePoseWorld(v2, 'detail', 'on', 'mesh', world, { params });
+  close(vertices(edited, params), world.points!.flat());
+  assert.deepEqual(edited.forms.get('inner')!.poses.on.inner, { points: coarse.points });
+  // A denser cage is an authored choice. Its middle control follows the parent
+  // even at the implicit rest key.
+  const revised = k.setNodePose(v2.forms.get('inner')!, 'on', 'inner', controls(2, 2, (u, v) => [16 * u, 16 * v + 1]));
+  const dense: ObjectSnapshot = { ...v2, deformers: { ...v2.deformers, deformers: [warp, { ...warp, id: 'inner', parent: 'warp' }] },
+    forms: new Map(v2.forms).set('inner', revised) };
+  close(center(dense, 0), [11, 8]);
+  close(center(dense, 1), [10.625, 9]);
+});
+
+test('a legacy snapshot can be read but cannot be inherited, edited or saved as a production model', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'read-only-model-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const current = rig();
+  const legacy: LegacySnapshot = { ...current, deformers: { ...current.deformers, deformers: [] }, parameters: {
+    version: 1, kind: 'parameters', parameters: [], bindings: [],
+  } };
+  await installLegacyFixture(root, '.', legacy);
+  const file = join(root, 'parameters.json');
+  const original = await readFile(file);
+  const loaded = await loadStepSnapshot(root, '.', legacy.layers);
+  assert.deepEqual(loaded.parameters, legacy.parameters);
+  await assert.rejects(loadAuthoringSnapshot(root, '.', legacy.layers, { allowEmpty: true }), /v1/);
+  // @ts-expect-error The runtime boundary must also hold for untyped callers.
+  await assert.rejects(inheritStepSnapshot(root, '.', legacy), /v1/);
+  // @ts-expect-error A v1 snapshot cannot enter the v2 writer.
+  await assert.rejects(saveStepSnapshot(root, '.', legacy), /v1/);
+  assert.deepEqual(await readFile(file), original);
+  assert.throws(() => k.validateParameters({ ...current.parameters, bindings: [] }), code('UNKNOWN_FIELD'));
+  assert.throws(() => k.validateParameters({ ...legacy.parameters, objects: {} }), code('UNKNOWN_FIELD'));
+  for (const version of [undefined, '2', 3]) {
+    assert.throws(() => k.validateParameters({ ...current.parameters, version }), code('VERSION'));
+  }
+});
+
 test('world-space authoring inverts nested Warps and Rotations and preserves appearance', () => {
   for (const parent of ['warp', 'turn']) {
     const s = parentRig(), params = { x: 1 };
@@ -159,7 +275,7 @@ test('rotation origins, tangents, scale and reflection survive reparenting a def
   const dial = { ...turn, id: 'dial', parent: 'warp', baseAngle: 42 };
   s.deformers.deformers.push(dial);
   s.deformers.parents = { mesh: 'dial' };
-  drive(s, binding('dialPose'), { on: { dial: { rotation: { translate: [1, 2], angle: 12, scale: 2, reflectY: true } } } });
+  drive(s, table('dialPose'), { on: { dial: { rotation: { translate: [1, 2], angle: 12, scale: 2, reflectY: true } } } });
   const next = k.reparent(freeze(s), 'dial', 'turn', { params });
   close(vertices(next), vertices(s));
   const r = { origin: [7, 8] as Vec2, angle: 50, scale: 0.8, reflectX: true };
@@ -172,7 +288,7 @@ test('rotation origins, tangents, scale and reflection survive reparenting a def
 });
 
 test('parameter and tracking edits validate whole documents, including every reference type', () => {
-  const s = rig(), b = binding('look'), extra = spec('extra');
+  const s = rig(), b = table('look'), extra = spec('extra');
   drive(s, b, { on: { mesh: { visible: true } } });
   s.physics = k.setPhysicsGroup(freeze(emptyPhysics), freeze(physical), s.parameters);
   s.vtube = k.setVTubeParameterSetting(freeze({ ParameterSettings: [] }), freeze(setting), { parameterDoc: s.parameters });
@@ -183,13 +299,15 @@ test('parameter and tracking edits validate whole documents, including every ref
   assert.throws(() => k.updateParameterRange(doc, 'x', { max: .5 }), code('RANGE'));
   assert.equal(k.updateParameterRange(doc, 'x', { repeat: true, name: 'Repeat' }).parameters[0].name, 'Repeat');
   for (const id of ['x', 'y', 'z']) assert.throws(() => k.removeParameter(s, id), code('REFERENCE'));
-  const blend: ParameterBinding = { ...b, mode: 'blend', constraints: [{ parameterId: 'extra', keys: [0, 1], weights: [0, 1] }] };
-  const bound = freeze(k.setBinding(doc, blend, { layers: s.layers, formGroups: s.forms, deformerTree: s.deformers }));
-  assert.equal(bound.bindings.length, 1);
+  const bound = structuredClone(doc);
+  bound.parameters.push({ ...spec('shade'), kind: 'blend_shape' });
+  bound.objects.mesh.blendShapes = { shade: { source: 'look', deltas: [{ value: 1, pose: 'on' }],
+    constraints: [{ parameterId: 'extra', keys: [0, 1], weights: [0, 1] }] } };
   assert.throws(() => k.updateParameterRange(bound, 'extra', { max: .5 }), code('RANGE'));
   assert.throws(() => k.removeParameter({ ...s, parameters: bound }, 'extra'), code('REFERENCE'));
-  assert.deepEqual(k.removeBinding(bound, b.id).bindings, []);
-  assert.throws(() => k.setBinding(doc, { ...b, source: 'missing' }, { formGroups: s.forms }), code('REFERENCE'));
+  assert.throws(() => k.removeParameter({ ...s, parameters: bound }, 'shade'), code('REFERENCE'));
+  bound.objects.mesh.grid!.source = 'missing';
+  assert.throws(() => k.validateParameters(bound, { formGroups: s.forms }), code('REFERENCE'));
   assert.equal(k.setPhysicsGroup(s.physics!, { ...physical, name: 'new' }).groups[0].name, 'new');
   assert.deepEqual(k.removePhysicsGroup(s.physics!, physical.id).groups, []);
   assert.throws(() => k.setPhysicsGroup(s.physics!, { ...physical, vertices: [] }), code('LENGTH'));
@@ -200,7 +318,7 @@ test('parameter and tracking edits validate whole documents, including every ref
   assert.throws(() => k.removeVTubeParameterSetting(s.vtube!, 1), code('RANGE'));
 });
 
-function cartesian(dimensions: number, blend: boolean) {
+function cartesian(dimensions: number) {
   const s = rig(), axes = ['x', 'y', 'z'].slice(0, dimensions).map(axis);
   const keys: Record<string, string> = {}, poses: FormGroupDocument['poses'] = {};
   s.deformers.deformers = [turn];
@@ -213,8 +331,7 @@ function cartesian(dimensions: number, blend: boolean) {
       drawOrder: 200 + i * i, multiplyColor: [.75, i / 10, 1], screenColor: [0, .02 * i, 0], opacity: .6 },
       turn: { rotation: { angle: i * 7, translate: [i, .25], scale: 1 + .05 * i } } };
   }
-  const def = { ...binding('motion'), axes, keyforms: keys };
-  drive(s, blend ? { ...def, mode: 'blend', baseKeyIndex: 2 ** dimensions - 1 } : def, poses);
+  drive(s, { source: 'motion', axes, keyforms: keys }, poses);
   s.forms.set('spare', k.createFormGroup('spare'));
   return s;
 }
@@ -227,92 +344,96 @@ function sameCurve(a: StepSnapshot, b: StepSnapshot) {
     assert.deepEqual([l.enabled, l.visible], [r.enabled, r.visible]);
   }
 }
-test('subdivision preserves evaluated curves on each axis in 1D, 2D and 3D, including nonzero blend bases', () => {
-  for (const n of [1, 2, 3]) for (const blend of [false, true]) for (let a = 0; a < n; a++) {
-    const s = freeze(cartesian(n, blend)), mid = freeze(k.insertKeyform(s, 'motion', a, .25, { posePrefix: 'added' }));
-    const b = mid.parameters.bindings[0];
-    assert.deepEqual(b.axes[a].keys, [0, .25, 1]);
-    assert.equal(Object.keys(b.keyforms).length, 3 * 2 ** (n - 1));
-    if (blend) assert.equal(b.baseKeyIndex, 3 * 2 ** (n - 1) - 1);
-    assert.equal(mid.forms.get('spare'), s.forms.get('spare'));
+function insert(s: ObjectSnapshot, id: string, value: number, parameterId = 'x') {
+  const next = structuredClone(s);
+  editKey(next, id, { op: 'insert_key', parameterId, value });
+  return next;
+}
+
+test('subdivision preserves evaluated curves on each object axis in 1D, 2D and 3D', () => {
+  for (const n of [1, 2, 3]) for (let a = 0; a < n; a++) {
+    const s = freeze(cartesian(n));
+    const parameterId = ['x', 'y', 'z'][a];
+    const mid = structuredClone(s);
+    for (const id of ['mesh', 'turn']) {
+      editKey(mid, id, { op: 'insert_key', parameterId, value: .25 });
+      const b = mid.parameters.objects[id].grid!;
+      assert.deepEqual(b.axes[a].keys, [0, .25, 1]);
+      assert.equal(Object.keys(b.keyforms).length, 3 * 2 ** (n - 1));
+    }
     sameCurve(s, mid);
-    const restored = k.removeKeyform(mid, 'motion', a, 1);
-    assert.deepEqual(restored.parameters.bindings[0], s.parameters.bindings[0]);
-    assert.equal(restored.forms, mid.forms);
+    for (const id of ['mesh', 'turn']) editKey(mid, id, { op: 'remove_key', parameterId, value: .25 });
+    assert.deepEqual(mid.parameters, s.parameters);
+    sameCurve(s, mid);
   }
 });
 
 test('subdivision uses held keys, rejects invalid slices and preserves shared forms', () => {
-  const s = cartesian(1, false);
-  s.parameters.bindings[0].axes[0].interpolation = 'step';
+  const s = cartesian(1);
+  s.parameters.objects.mesh.grid!.axes[0].interpolation = 'step';
   s.forms.get('motion')!.poses.p1.mesh.visible = false;
-  drive(s, { ...binding('other', 'y'), mode: 'blend' }, {});
-  s.parameters.bindings[1].source = 'motion';
-  s.parameters.bindings[1].keyforms = { 0: 'rest', 1: 'p1' };
   freeze(s);
-  const mid = k.insertKeyform(s, 'motion', 0, .25);
-  const held = mid.parameters.bindings[0].keyforms['1'];
+  const mid = insert(s, 'mesh', .25);
+  const held = mid.parameters.objects.mesh.grid!.keyforms['1'];
   assert.notEqual(held, 'rest');
   assert.deepEqual(mid.forms.get('motion')!.poses[held], {});
   sameCurve(s, mid);
-  for (const v of [-1, 2, NaN]) assert.throws(() => k.insertKeyform(s, 'motion', 0, v), code('RANGE'));
-  assert.throws(() => k.insertKeyform(s, 'motion', 0, 1), code('DUPLICATE'));
-  assert.throws(() => k.insertKeyform(s, 'motion', 9, .5), code('RANGE'));
-  const reduced = k.removeKeyform(mid, 'motion', 0, 2);
-  assert.ok(reduced.forms.get('motion')!.poses.p1);
-  const last = k.removeKeyform(reduced, 'motion', 0, 1);
-  assert.throws(() => k.removeKeyform(last, 'motion', 0, 0), code('LENGTH'));
-  const linear = cartesian(1, false);
+  for (const v of [-1, 2, NaN]) assert.throws(() => insert(s, 'mesh', v), code('RANGE'));
+  assert.throws(() => insert(s, 'mesh', 1), code('DUPLICATE'));
+  assert.throws(() => insert(s, 'mesh', .5, 'unknown'), /unknown/);
+  editKey(mid, 'mesh', { op: 'remove_key', parameterId: 'x', value: 1 });
+  assert.ok(mid.forms.get('motion')!.poses.p1.turn);
+  editKey(mid, 'mesh', { op: 'remove_key', parameterId: 'x', value: .25 });
+  editKey(mid, 'mesh', { op: 'remove_key', parameterId: 'x', value: 0 });
+  assert.throws(() => k.validateParameters(mid.parameters), code('LENGTH'));
+  const linear = cartesian(1);
   linear.forms.get('motion')!.poses.p1.mesh.visible = false;
-  assert.throws(() => k.insertKeyform(freeze(linear), 'motion', 0, .25), code('INTERPOLATION'));
+  assert.throws(() => insert(linear, 'mesh', .25), code('INTERPOLATION'));
 });
 
-test('axis expansion repeats slots and preserves default coordinates and the blend base', () => {
-  const s = cartesian(1, true);
+test('axis expansion preserves default coordinates and leaves other owners unchanged', () => {
+  const s = cartesian(1);
   s.parameters.parameters[1].default = .5;
   freeze(s);
-  const y = freeze({ parameterId: 'y', keys: [0, .5, 1] });
-  for (const selected of [undefined, 2]) {
-    const expanded = k.expandBindingAxis(s, 'motion', y, { defaultKeyIndex: selected });
-    const b = expanded.parameters.bindings[0];
-    assert.equal(b.baseKeyIndex, 1 + 2 * (selected ?? 1));
-    assert.deepEqual(b.keyforms, { '0,0': 'rest', '1,0': 'p1', '0,1': 'rest', '1,1': 'p1', '0,2': 'rest', '1,2': 'p1' });
-    sameCurve(s, expanded);
-    assert.throws(() => k.removeKeyform(expanded, 'motion', 1, selected ?? 1), code('REFERENCE'));
-    const reduced = k.removeKeyform(expanded, 'motion', 1, 0);
-    assert.equal(reduced.parameters.bindings[0].baseKeyIndex, b.baseKeyIndex! - 2);
-  }
-  assert.throws(() => k.expandBindingAxis(s, 'motion', axis('x')), code('DUPLICATE'));
-  assert.throws(() => k.expandBindingAxis(s, 'motion', axis('unknown')), code('REFERENCE'));
-  assert.throws(() => k.expandBindingAxis(s, 'motion', y, { defaultKeyIndex: 3 }), code('RANGE'));
-  const d = cartesian(1, false);
-  d.parameters.parameters[0].default = .5;
-  const original = d.parameters.bindings[0];
-  original.axes[0].keys = [0, .5, 1];
-  original.keyforms = { 0: 'p1', 1: 'rest', 2: 'p1' };
-  assert.throws(() => k.removeKeyform(freeze(d), 'motion', 0, 1), code('DEFAULT'));
+  const expanded = structuredClone(s);
+  expandAxis(expanded, 'mesh', { parameterId: 'y', keys: [0, .5, 1] });
+  const b = expanded.parameters.objects.mesh.grid!;
+  assert.deepEqual(b.keyforms, { '0,0': 'rest', '1,0': 'p1', '0,1': 'rest', '1,1': 'p1', '0,2': 'rest', '1,2': 'p1' });
+  assert.deepEqual(expanded.parameters.objects.turn, s.parameters.objects.turn);
+  sameCurve(s, expanded);
+  const duplicate = structuredClone(s);
+  expandAxis(duplicate, 'mesh', axis('x'));
+  assert.throws(() => k.validateParameters(duplicate.parameters), code('DUPLICATE'));
+  assert.throws(() => expandAxis(structuredClone(s), 'mesh', axis('unknown')), /unknown/);
+  assert.throws(() => expandAxis(structuredClone(s), 'mesh', axis('y')), /y/);
+  b.keyforms['0,0'] = 'p1';
+  k.validateParameters(expanded.parameters);
+  editKey(expanded, 'mesh', { op: 'remove_key', parameterId: 'y', value: .5 });
+  assert.throws(() => k.validateParameters(expanded.parameters), code('DEFAULT'));
 });
 
 test('step files inherit upstream forms by reference and round-trip optional documents', async t => {
   const root = await mkdtemp(join(tmpdir(), 'deformer-snapshot-'));
   t.after(() => rm(root, { recursive: true, force: true }));
   const s = rig();
-  drive(s, binding('face'), { on: { mesh: { opacity: .5 } } });
+  drive(s, table('face'), { on: { mesh: { opacity: .5 } } });
   await saveStepSnapshot(root, 'step01', freeze(s));
   const face = join(root, 'step01/forms/face.json');
   const stamp = (await stat(face, { bigint: true })).mtimeNs, bytes = await readFile(face);
-  const upstream = await loadStepSnapshot(root, join(root, 'step01'), s.layers);
+  const upstream = await loadAuthoringSnapshot(root, join(root, 'step01'), s.layers);
   assert.deepEqual(upstream.canvas, [8, 8]);
   assert.deepEqual((await readdir(join(root, 'step01'))).sort(), ['deformers.json', 'forms', 'parameters.json']);
   const source = 'step01/forms/face.json', hair = 'forms/hair.json';
   const inherited = await inheritStepSnapshot(root, join(root, 'step01'), freeze(upstream));
   assert.deepEqual([...inherited.forms.keys()], [source]);
-  assert.equal(upstream.parameters.bindings[0].source, 'face');
-  const both = { ...inherited, forms: new Map([...inherited.forms,
-    [hair, k.createFormGroup('hair', { on: { mesh: { drawOrder: 22 } } })]]),
-    parameters: { ...s.parameters, bindings: [...inherited.parameters.bindings, { ...binding('hair', 'y'), source: hair }] } };
+  assert.equal(upstream.parameters.objects.mesh.grid!.source, 'face');
+  const both = structuredClone(inherited);
+  addShape(both, 'mesh', 'y', 'hair', { drawOrder: 22 });
+  both.parameters.objects.mesh.blendShapes!.y.source = hair;
+  both.forms.set(hair, both.forms.get('hair')!);
+  both.forms.delete('hair');
   await saveStepSnapshot(root, 'step02', freeze(both));
-  const loaded = await loadStepSnapshot(root, 'step02', s.layers, { canvas: [20, 30] });
+  const loaded = await loadAuthoringSnapshot(root, 'step02', s.layers, { canvas: [20, 30] });
   assert.deepEqual(loaded.canvas, [20, 30]);
   assert.deepEqual([...loaded.forms.keys()], [source, hair]);
   assert.deepEqual(await readdir(join(root, 'step02/forms')), ['hair.json']);
@@ -326,12 +447,14 @@ test('step files inherit upstream forms by reference and round-trip optional doc
   await assert.rejects(stat(join(root, 'invalid')), { code: 'ENOENT' });
   const extras = freeze({ ...loaded, physics: k.setPhysicsGroup(emptyPhysics, physical), vtube: { ParameterSettings: [setting] } });
   await saveStepSnapshot(root, 'step02', extras);
-  const saved = await loadStepSnapshot(root, 'step02', s.layers);
+  const saved = await loadAuthoringSnapshot(root, 'step02', s.layers);
   const moved = 'step02/forms/hair.json';
   await saveStepSnapshot(root, 'step03', await inheritStepSnapshot(root, 'step02', saved));
-  const child = await loadStepSnapshot(root, 'step03', s.layers);
+  const child = await loadAuthoringSnapshot(root, 'step03', s.layers);
   assert.deepEqual([...child.forms.keys()], [source, moved]);
-  assert.deepEqual(child.parameters.bindings.map(b => b.source), [source, moved]);
+  assert.equal(child.parameters.version, 2);
+  assert.equal(child.parameters.objects.mesh.grid!.source, source);
+  assert.equal(child.parameters.objects.mesh.blendShapes!.y.source, moved);
   assert.deepEqual(child.vtube, extras.vtube);
   assert.deepEqual(child.physics, extras.physics);
   assert.deepEqual((await readdir(join(root, 'step03'))).sort(), ['deformers.json', 'parameters.json', 'physics.json', 'vtube.json']);
@@ -351,7 +474,7 @@ test('independent stages retain original owners and accumulate optional tables a
     { id: 'final' },
   ]);
   const s = rig();
-  drive(s, binding('pose'), { on: { mesh: { opacity: .5 } } });
+  drive(s, table('pose'), { on: { mesh: { opacity: .5 } } });
   const first = chain.stage('start/rig'), mapping = chain.stage('mapping'), motion = chain.stage('motion');
   await assert.rejects(openSnapshotStage(root, mapping, s), /deformers.json/);
   await saveStepSnapshot(root, '.', s);
@@ -360,17 +483,17 @@ test('independent stages retain original owners and accumulate optional tables a
   assert.equal(preview.vtube, undefined);
   await assert.rejects(snapshotFiles(root, mapping, true), /vtube.json/);
   const mapped = { ...second.base, vtube: { ParameterSettings: [setting] } };
-  await second.repairTables(mapped);
+  await second.seed(mapped);
   await snapshotFiles(root, mapping, true);
   const third = await openSnapshotStage(root, motion, s);
   const draft = third.base;
-  drive(draft, binding('sway', 'y'), { on: {} });
+  addShape(draft, 'mesh', 'y', 'sway', { opacity: .8 });
   draft.physics = emptyPhysics;
   const pose = 'pose';
   draft.parameters.parameters[0].max = 2;
-  draft.forms.set('sway', k.createFormGroup('sway', { on: { mesh: { opacity: .8 } } }));
-  await assert.rejects(third.seed(draft), /already driven/);
-  draft.forms.set('sway', k.createFormGroup('sway', { on: {} }));
+  const invalid = structuredClone(draft);
+  invalid.parameters.objects.mesh.blendShapes!.y.source = 'unknown';
+  await assert.rejects(third.seed(invalid), code('REFERENCE'));
   await third.seed(draft);
   await assert.rejects(snapshotFiles(root, motion, true), /edited.kra/);
   await writeFile(join(root, motion.artwork!), 'artwork');
@@ -391,19 +514,51 @@ test('independent stages retain original owners and accumulate optional tables a
   await assert.rejects(openSnapshotStage(root, last, s), /vtube.json/);
 });
 
+test('v2 shared sources keep object ownership across two handoffs and reload', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'rig-owners-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const grid = { source: 'pose', axes: [axis('x')], keyforms: { 0: 'rest', 1: 'on' } };
+  const shape = { source: 'forms/pose.json', deltas: [{ value: 1, pose: 'lift' }] };
+  const s: ObjectSnapshot = { ...rig(),
+    parameters: { version: 2, kind: 'parameters', parameters: [
+      { ...spec('x'), kind: 'ordinary' }, { ...spec('z'), kind: 'blend_shape' },
+    ], objects: { turn: { grid }, mesh: { grid, blendShapes: { z: shape } } } },
+    forms: new Map([['pose', k.createFormGroup('pose', {
+      on: { turn: { rotation: { angle: 15 } }, mesh: meshPose },
+      lift: { mesh: { opacity: 0.6 }, turn: { rotation: { angle: 80 } } },
+    })]]),
+  };
+  s.deformers = { ...s.deformers, deformers: [turn], parents: { mesh: 'turn' } };
+  await saveStepSnapshot(root, 'start', freeze(s));
+  const next = await inheritStepSnapshot(root, 'start', s);
+  assert.equal(grid.source, 'pose');
+  await saveStepSnapshot(root, 'mid', next);
+  await saveStepSnapshot(root, 'end', await inheritStepSnapshot(root, 'mid', next));
+  const loaded = await loadAuthoringSnapshot(root, 'end', s.layers, { canvas: s.canvas });
+  assert.equal(loaded.parameters.version, 2);
+  assert.deepEqual([...loaded.forms.keys()], ['start/forms/pose.json']);
+  const { mesh, turn: parent } = loaded.parameters.objects;
+  assert.equal(mesh.blendShapes!.z.source, mesh.grid!.source);
+  assert.equal(parent.grid!.source, mesh.grid!.source);
+  assert.notEqual(parent.grid, mesh.grid);
+  assert.deepEqual(k.evaluateRig(loaded, { x: 1, z: 1 }), k.evaluateRig(s, { x: 1, z: 1 }));
+});
+
 test('source aliases share an on-disk document and conflicting writes are rejected before mkdir', async t => {
   const root = await mkdtemp(join(tmpdir(), 'deformer-alias-'));
   t.after(() => rm(root, { recursive: true, force: true }));
   const s = rig(), group = k.createFormGroup('g', { on: {} });
-  s.parameters.bindings.push(binding('g'), { ...binding('alias'), source: 'forms/g.json' });
+  s.deformers.deformers.push(warp, turn);
+  s.parameters.objects = { warp: { grid: table('g') }, turn: { grid: table('forms/g.json') } };
   s.forms = new Map([['g', group], ['forms/g.json', group]]);
   await saveStepSnapshot(root, 'step', s);
-  const result = await loadStepSnapshot(root, 'step', []);
+  const result = await loadAuthoringSnapshot(root, 'step', []);
   assert.deepEqual(result.canvas, [1, 1]);
   assert.equal(result.forms.get('g'), result.forms.get('forms/g.json'));
   const inherited = await inheritStepSnapshot(root, 'step', result);
   assert.deepEqual([...inherited.forms.keys()], ['step/forms/g.json']);
-  assert.deepEqual(inherited.parameters.bindings.map(b => b.source), ['step/forms/g.json', 'step/forms/g.json']);
+  assert.deepEqual(Object.values(inherited.parameters.objects).map(o => o.grid!.source),
+    ['step/forms/g.json', 'step/forms/g.json']);
   await assert.rejects(inheritStepSnapshot(root, '../step', result), code('PATH'));
   const conflict = new Map(s.forms).set('forms/g.json', k.createFormGroup('other', { on: {} }));
   await assert.rejects(saveStepSnapshot(root, 'bad', { ...s, forms: conflict }), code('POLICY'));
@@ -417,13 +572,13 @@ test('load and save reject traversal, linked ancestors, linked files and special
   await mkdir(root);
   await mkdir(outside);
   const s = rig();
-  drive(s, binding('face'), { on: { mesh: { opacity: .2 } } });
+  drive(s, table('face'), { on: { mesh: { opacity: .2 } } });
   await saveStepSnapshot(root, 'safe', s);
   // Directory junctions exercise the same path guard without Windows symlink privileges.
   await symlink(outside, join(root, 'linked'), process.platform === 'win32' ? 'junction' : 'dir');
   for (const bad of ['../outside', outside, 'linked/missing/step']) {
     await assert.rejects(saveStepSnapshot(root, bad, s), code('PATH'));
-    await assert.rejects(loadStepSnapshot(root, bad, s.layers), code('PATH'));
+    await assert.rejects(loadAuthoringSnapshot(root, bad, s.layers), code('PATH'));
   }
   assert.deepEqual(await readdir(outside), []);
   await t.test('load and save reject symlinked required and optional files', {
@@ -434,24 +589,25 @@ test('load and save reject traversal, linked ancestors, linked files and special
     const formFile = join(root, 'file-links/forms/face.json');
     await unlink(formFile);
     await symlink(join(outside, 'missing'), formFile);
-    await assert.rejects(loadStepSnapshot(root, 'file-links', s.layers), code('PATH'));
+    await assert.rejects(loadAuthoringSnapshot(root, 'file-links', s.layers), code('PATH'));
     await assert.rejects(saveStepSnapshot(root, 'file-links', s), code('PATH'));
     await unlink(formFile);
     await saveStepSnapshot(root, 'file-links', s);
     const optional = join(root, 'file-links', STEP_FILES.physics);
     await symlink(formFile, optional);
-    await assert.rejects(loadStepSnapshot(root, 'file-links', s.layers), code('PATH'));
+    await assert.rejects(loadAuthoringSnapshot(root, 'file-links', s.layers), code('PATH'));
     await assert.rejects(saveStepSnapshot(root, 'file-links', s), code('PATH'));
   });
   const optional = join(root, 'safe', STEP_FILES.physics);
   await mkdir(optional);
-  await assert.rejects(loadStepSnapshot(root, 'safe', s.layers), code('PATH'));
+  await assert.rejects(loadAuthoringSnapshot(root, 'safe', s.layers), code('PATH'));
   await assert.rejects(saveStepSnapshot(root, 'safe', s), code('PATH'));
-  const invalid = { ...s, parameters: { ...s.parameters, bindings: [{ ...s.parameters.bindings[0], source: '../outside/forms/a.json' }] } };
+  const invalid = structuredClone(s);
+  invalid.parameters.objects.mesh.grid!.source = '../outside/forms/a.json';
   await assert.rejects(saveStepSnapshot(root, 'invalid', invalid), code('SOURCE'));
   await writeFile(join(root, 'safe/parameters.json'), JSON.stringify(invalid.parameters));
   await rm(optional, { recursive: true });
-  await assert.rejects(loadStepSnapshot(root, 'safe', s.layers), code('SOURCE'));
+  await assert.rejects(loadAuthoringSnapshot(root, 'safe', s.layers), code('SOURCE'));
   const extra = { ...s, forms: new Map(s.forms).set('../outside/forms/unused.json', k.createFormGroup('unused')) };
   await assert.rejects(saveStepSnapshot(root, 'invalid', extra), code('PATH'));
   await assert.rejects(stat(join(root, 'invalid')), { code: 'ENOENT' });
@@ -465,13 +621,14 @@ test('the complete browser entry graph resolves to local ESM, and Node persisten
     const js = await readFile(url, 'utf8');
     const imports = /\b(?:from\s*|import\s*(?:\(\s*)?)['"]([^'"]+)['"]/g;
     for (const [, specifier] of js.matchAll(imports)) {
+      if (specifier === 'three') continue;
       assert.ok(specifier.startsWith('./') && specifier.endsWith('.js'), specifier);
       await visit(new URL(specifier, url));
     }
   }
-  await visit(new URL('../deformer/index.js', import.meta.url));
-  assert.deepEqual([...seen].map(u => u.split('/').at(-1)).sort(),
-    ['evaluate.js', 'expression.js', 'glue.js', 'index.js', 'motion.js', 'mutate.js', 'physics.js', 'uv-grid.js', 'validate.js', 'vtube.js']);
+  const directory = new URL('../deformer/', import.meta.url);
+  for (const entry of ['index.js', 'render.js', 'preview-frame.js', 'shadow-visibility.js']) await visit(new URL(entry, directory));
+  assert.deepEqual([...seen].sort(), deformerBrowserModules.map(name => new URL(name, directory).href).sort());
   assert.ok(!('loadStepSnapshot' in k));
 });
 
@@ -484,12 +641,12 @@ test('reparent preserves intermediate geometry with a weighted rest contribution
     const dial = { ...turn, id: 'dial', parent: 'warp' };
     rotation.deformers.deformers.push(dial);
     rotation.deformers.parents = { mesh: 'dial' };
-    drive(rotation, binding('dial'), { on: { dial: { rotation: { translate: [1, 2], angle: 25, scale: .8 } } } });
+    drive(rotation, table('dial'), { on: { dial: { rotation: { translate: [1, 2], angle: 25, scale: .8 } } } });
     const repaired = k.reparent(freeze(rotation), 'dial', 'turn', { params: { x } });
     close(vertices(repaired, { x }), vertices(rotation, { x }));
   }
   const implicit = parentRig();
-  implicit.parameters.bindings = implicit.parameters.bindings.filter(b => b.id !== 'child');
+  delete implicit.parameters.objects.mesh;
   implicit.forms.delete('child');
   assert.throws(() => k.reparent(freeze(implicit), 'mesh', null, { params: { x: 1 } }), code('REPRESENTATION'));
 });
@@ -500,7 +657,8 @@ test('a posed child Warp can move between a Rotation and a Warp without moving i
   s.layers[0].bbox = bbox;
   s.deformers.deformers.push(child);
   s.deformers.parents = { mesh: child.id };
-  s.forms.set('child', k.createFormGroup('child', { on: { childWarp: grid(2, 2, (u, v) => [16 * u, 16 * v]) } }));
+  delete s.parameters.objects.mesh;
+  drive(s, table('child'), { on: { childWarp: controls(2, 2, (u, v) => [16 * u, 16 * v]) } });
   const next = k.reparent(freeze(s), child.id, 'turn', { params: { x: 1 } });
   assert.equal(next.deformers.deformers.at(-1)!.parent, 'turn');
   close(vertices(next), vertices(s));
@@ -508,67 +666,60 @@ test('a posed child Warp can move between a Rotation and a Warp without moving i
   close(vertices(back), vertices(s));
 });
 
-test('cross-density continuous Warp subdivision preserves interior knots and a held reflection', () => {
+test('Warp subdivision preserves interior knots and a held reflection', () => {
   const s = rig();
-  s.deformers = { ...s.deformers, deformers: [warp, { ...turn, parent: 'warp' }], parents: { mesh: 'turn' } };
-  const b = binding('curve');
+  s.deformers = { ...s.deformers, deformers: [{ ...warp, divisions: [6, 2] }, { ...turn, parent: 'warp' }], parents: { mesh: 'turn' } };
+  const b = table('curve');
   b.keyforms = { 0: 'left', 1: 'right' };
   drive(s, b, {
-    left: { warp: grid(2, 2, (u, v) => [16 * u, 16 * v + (u === .5 && v === .5 ? 4 : 0)]), turn: { rotation: { reflectX: true } } },
-    right: { warp: grid(3, 2, (u, v) => [16 * u + 1, 16 * v + (u > 0 && u < 1 && v === .5 ? 2 : 0)]),
+    left: { warp: controls(6, 2, (u, v) => [16 * u, 16 * v + (v === .5 ? 4 * (1 - Math.abs(2 * u - 1)) : 0)]),
+      turn: { rotation: { reflectX: true } } },
+    right: { warp: controls(6, 2, (u, v) => [16 * u + 1, 16 * v + (v === .5 ? 2 * Math.min(3*u, 1, 3 - 3*u) : 0)]),
       turn: { rotation: { reflectX: false } } },
   });
-  const next = k.insertKeyform(freeze(s), 'curve', 0, .25);
-  const middle = next.forms.get('curve')!.poses[next.parameters.bindings[0].keyforms['1']];
-  assert.equal(middle.warp.cols, 6);
-  assert.equal(middle.turn.rotation!.reflectX, true);
+  const next = insert(freeze(s), 'warp', .25);
+  editKey(next, 'turn', { op: 'insert_key', parameterId: 'x', value: .25 });
+  const keys = next.parameters.objects, poses = next.forms.get('curve')!.poses;
+  assert.equal(poses[keys.warp.grid!.keyforms['1']].warp.points!.flat().length, 42);
+  assert.equal(poses[keys.turn.grid!.keyforms['1']].turn.rotation!.reflectX, true);
   sameCurve(s, next);
-  const old = s.forms.get('curve')!;
-  const exterior = k.setNodePose(old, 'left', 'warp', grid(2, 2, (u, v) => [16 * u, 16 * v + (u === .5 ? 4 : 0)]));
-  assert.throws(() => k.insertKeyform({ ...s, forms: new Map([['curve', exterior]]) }, 'curve', 0, .25), code('INTERPOLATION'));
 });
 
-test('axis activation and fractional blend visibility cannot silently change a frame', () => {
-  const s = cartesian(1, false);
-  assert.throws(() => k.expandBindingAxis(s, 'motion', { parameterId: 'y', keys: [.5, 1] }), code('DEFAULT'));
-  const b = s.parameters.bindings[0];
+test('axis activation and BlendShape visibility cannot silently change a frame', () => {
+  const s = cartesian(1);
+  assert.throws(() => expandAxis(s, 'mesh', { parameterId: 'y', keys: [.5, 1] }), /y/);
+  const b = s.parameters.objects.mesh.grid!;
   b.axes[0].keys = [0, .5];
-  assert.throws(() => k.insertKeyform(s, 'motion', 0, .75), code('INTERPOLATION'));
+  assert.throws(() => insert(s, 'mesh', .75), code('INTERPOLATION'));
   b.axes[0].outOfRange = 'clamp';
-  sameCurve(s, k.insertKeyform(s, 'motion', 0, .75));
+  sameCurve(s, insert(s, 'mesh', .75));
   const hidden = rig();
-  drive(hidden, { ...binding('blend'), mode: 'blend', axes: [axis('x'), axis('y')],
-    keyforms: { '0,0': 'hide', '1,0': 'hide', '0,1': 'rest', '1,1': 'rest' } }, { hide: { mesh: { visible: false } } });
-  assert.throws(() => k.insertKeyform(freeze(hidden), 'blend', 0, .25), code('INTERPOLATION'));
+  addShape(hidden, 'mesh', 'y', 'blink', { visible: false });
+  assert.throws(() => k.validateParameters(hidden.parameters, { formGroups: hidden.forms }), code('BLEND_CHANNEL'));
 });
 
-test('world authoring inverts the actual cross-density parent at interior and exterior coordinates', () => {
+test('world authoring inverts a Warp with an additive correction at interior and exterior coordinates', () => {
   const s = rig();
-  s.deformers = { ...s.deformers, deformers: [warp], parents: { mesh: 'warp' } };
-  drive(s, binding('coarse'), { on: { warp: grid(2, 2, (u, v) => [16 * u, 16 * v + (u === .5 ? 3 : 0)]) } });
-  drive(s, { ...binding('fine', 'y'), mode: 'blend' },
-    { on: { warp: grid(3, 1, (u, v) => [16 * u + v, 16 * v - (u > 0 && u < 1 ? 2 : 0)]) } });
-  drive(s, binding('meshPose', 'z'), { on: { mesh: meshPose } });
+  s.deformers = { ...s.deformers, deformers: [{ ...warp, divisions: [6, 2] }], parents: { mesh: 'warp' } };
+  drive(s, table('coarse'), { on: { warp: controls(6, 2, (u, v) => [16 * u, 16 * v + 3 * (1 - Math.abs(2 * u - 1))]) } });
+  addShape(s, 'warp', 'y', 'fine', controls(6, 2, (u, v) => [16 * u + v, 16 * v - 2 * Math.min(3*u, 1, 3 - 3*u)]));
+  drive(s, table('meshPose', 'z'), { on: { mesh: meshPose } });
   const world = { cols: 2, rows: 1, points: [3, -8, 6, -9, 9, -7, 3, 9, 6, 9, 9, 9] };
   const params = { x: .7, y: .45, z: 1 };
   const next = k.setNodePoseWorld(freeze(s), 'meshPose', 'on', 'mesh', world, { params });
   close(vertices(next, params), world.points);
 });
 
-test('damped mixed-density Warp inversion converges and unreachable Rotation scale throws RANGE', () => {
+test('Warp inversion handles steep bends and unreachable Rotation scale throws RANGE', () => {
   const s = rig();
-  s.deformers = { ...s.deformers, deformers: [warp], parents: { mesh: 'warp' } };
-  // Steep monotonic piecewise-linear slope (1, 10, 1) across 2x1 + 3x1 Warps
-  drive(s, binding('coarse'), {
-    on: { warp: grid(2, 1, (u, v) => [u * 1.2, v * 16]) },
-  });
-  drive(s, { ...binding('fine', 'y'), mode: 'blend' }, {
-    on: { warp: grid(3, 1, (u, v) => {
-      const x = u <= 1 / 3 ? u * 0.2 : u <= 2 / 3 ? 0.2 / 3 + (u - 1 / 3) * 10 : 0.2 / 3 + 10 / 3 + (u - 2 / 3) * 0.2;
-      return [x, v * 16];
-    }) },
-  });
-  drive(s, binding('meshPose', 'z'), { on: { mesh: meshPose } });
+  s.deformers = { ...s.deformers, deformers: [{ ...warp, divisions: [3, 1] }], parents: { mesh: 'warp' } };
+  // A steep monotonic piecewise-linear bend plus a shape on the same lattice.
+  drive(s, table('coarse'), { on: { warp: controls(3, 1, (u, v) => [u * 15, v * 16]) } });
+  addShape(s, 'warp', 'y', 'fine', controls(3, 1, (u, v) => {
+    const x = u <= 1 / 3 ? u : u <= 2 / 3 ? 1 / 3 + (u - 1 / 3) * 10 : 11 / 3 + (u - 2 / 3);
+    return [x + u, v * 16];
+  }));
+  drive(s, table('meshPose', 'z'), { on: { mesh: meshPose } });
   const world = { cols: 1, rows: 1, points: [1.2, 2, 2.4, 2, 1.2, 10, 2.4, 10] };
   const params = { x: 1, y: 1, z: 1 };
   const next = k.setNodePoseWorld(freeze(s), 'meshPose', 'on', 'mesh', world, { params });
@@ -577,8 +728,8 @@ test('damped mixed-density Warp inversion converges and unreachable Rotation sca
   // Unreachable local Rotation scale (> 100) must fail with RANGE instead of writing an un-evaluable scale
   const rotRig = rig();
   rotRig.deformers = { ...rotRig.deformers, deformers: [turn, { ...turn, id: 'child', parent: 'turn' }], parents: { mesh: 'child' } };
-  drive(rotRig, binding('parentScale'), { on: { turn: { rotation: { scale: 0.005 } } } });
-  drive(rotRig, binding('childPose', 'y'), { on: { child: { rotation: { scale: 1 } } } });
+  drive(rotRig, table('parentScale'), { on: { turn: { rotation: { scale: 0.005 } } } });
+  drive(rotRig, table('childPose', 'y'), { on: { child: { rotation: { scale: 1 } } } });
   assert.throws(
     () => k.setNodePoseWorld(freeze(rotRig), 'childPose', 'on', 'child', { rotation: { scale: 1 } }, { params: { x: 1, y: 1 } }),
     code('RANGE'),

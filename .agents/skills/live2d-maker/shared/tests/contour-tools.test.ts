@@ -203,3 +203,20 @@ for (const fillRule of [undefined, 'nonzero', 'evenodd'] as const) {
     }
   });
 }
+
+test('inherited inline fill rules preserve holes and cubic paths in part and contour edits', async t => {
+  const options = await fixture(t), canvas = { width: 100, height: 100 };
+  const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100" viewBox="0 0 100 100">' +
+    '<g transform="translate(5 5)" fill-rule="nonzero" style="fill-rule: evenodd;">' +
+    '<path d="M10 35C10 15 70 15 70 35V80H10ZM30 40H45V60H30Z"/></g></svg>';
+  const file = join(options.stepDir, 'part.svg'), erase = [rect(1, 1, 2, 2)];
+  await writeFile(file, svg);
+  const expected = await renderSvgAlpha(file, canvas);
+  assert.equal(expected[55 * canvas.width + 40], 0);
+  await call(createEditContourSvgTool({ ...options, canvas }), { path: 'part.svg', erase });
+  const part = await editPartition('part', canvas, svg.replace('<path ', '<path data-region="preserve" '), { erase });
+  for (const text of [part, await readFile(file, 'utf8')]) {
+    assert.deepEqual(await alpha(Buffer.from(text)), expected);
+    assert.match(text, /[Cc]\d/);
+  }
+});

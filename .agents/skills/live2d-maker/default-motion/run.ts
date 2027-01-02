@@ -31,7 +31,9 @@ import { createBitmapTool } from '../shared/tools/view_bitmap/index.ts';
 import { modelAction, modelSection } from '../workflow/model-section.ts';
 import { modelVersion, modelInputs } from '../workflow/model-files.ts';
 import { activeFiles, activeOutputs } from '../shared/model-deliveries.ts';
-import { runModelTurn, modelWorkspace, completedRounds } from '../shared/agents/model-turn.ts';
+import { completedRounds, workDirectory } from '../shared/agents/work.ts';
+import { asCheck, checkedTurn, missingSubmit } from '../shared/harness/checked-turn.ts';
+import { modelValidator } from '../shared/agents/model-validation.ts';
 import {
 discoverDefaultMotionUpstream,
 prepareDefaultMotionActiveIdle,
@@ -132,6 +134,10 @@ export async function runWorkflow(options: DefaultMotionOptions, dependencies: D
       dryRun: options.dryRun,
       signal: options.signal,
       progress,
+      async validateSaved({ id }) {
+        if (id === defaultMotionPlanStep) return readDefaultMotionPlan(task);
+        return modelValidator({ taskRoot: task, stepDir: task, krita: options.krita ?? environment.env.ASTRA_STUDIO_KRITA })();
+      },
       async step(step, status): Promise<(() => Promise<void>) | undefined> {
         if (status === 'completed') {
           summary = `${defaultMotionSection}/${step.id} 已完成（沿用已有交付）`;
@@ -151,7 +157,7 @@ export async function runWorkflow(options: DefaultMotionOptions, dependencies: D
               injectedAgents: Boolean(dependencies.agents),
             });
             const knowledge = stepKnowledge(defaultMotionSection, id);
-            const output = await modelWorkspace(stepDirectory(id));
+            const output = await workDirectory(stepDirectory(id));
             context.previewDir = output;
             const planPath = join(task, 'motion-plan.json');
             const role: AgentStep = 'default_motion_plan';
@@ -161,7 +167,7 @@ export async function runWorkflow(options: DefaultMotionOptions, dependencies: D
             }
             const provided = [
               createInspectRigTool(context),
-              createInspectParametersTool(context),
+              await createInspectParametersTool(context),
               createInspectPhysicsTool(context),
               createInspectVTubeTool(context),
               createViewRigTool(context),
@@ -169,11 +175,13 @@ export async function runWorkflow(options: DefaultMotionOptions, dependencies: D
               createSubmitDefaultMotionPlanTool(planPath),
             ];
             const started = performance.now();
-            await runModelTurn(agents(), { step: role, name: title, cwd: sectionDir, outputDirectory: output,
-              tools: knowledge.tools('main', provided), prompt: knowledge.render('main', {}, { taskRoot: task }).trim() },
-            async () => {
-              if (!await readDefaultMotionPlan(task)) throw Error('尚未通过 submit_default_motion_plan 提交有效的 motion-plan.json');
-            }, options.signal);
+            await checkedTurn({ agents: agents(), signal: options.signal, work: { owner: 'author', unit: 'main' },
+              task: { step: role, name: title, cwd: sectionDir, outputDirectory: output,
+                tools: knowledge.tools('main', provided), prompt: knowledge.render('main', {}, { taskRoot: task }).trim() },
+              validators: [modelValidator(context), () => readDefaultMotionPlan(task)],
+              check: (_, [, plan]) => {
+                if (!plan) throw missingSubmit('submit_default_motion_plan', '缺少 motion-plan.json');
+              } });
             progress(`${defaultMotionSection}/${id} 已完成，${Math.round((performance.now() - started) / 1000)} 秒`);
             summary = `${defaultMotionSection}/${id} 已完成：${title}`;
           };
@@ -191,7 +199,7 @@ export async function runWorkflow(options: DefaultMotionOptions, dependencies: D
             });
             const knowledge = stepKnowledge(defaultMotionSection, id);
             const configuredRounds = knowledge.rounds('main');
-            const output = await modelWorkspace(stepDirectory(id));
+            const output = await workDirectory(stepDirectory(id));
             context.previewDir = output;
             const role: AgentStep = 'default_motion_active_idle';
             if (!dependencies.agents) {
@@ -199,12 +207,12 @@ export async function runWorkflow(options: DefaultMotionOptions, dependencies: D
             }
             const provided = [
               createInspectRigTool(context),
-              createInspectParametersTool(context),
+              await createInspectParametersTool(context),
               createInspectPhysicsTool(context),
               createInspectVTubeTool(context),
               createEditDeformerTool(context),
-              createEditParameterTool(context),
-              createEditFormTool(context),
+              await createEditParameterTool(context),
+              await createEditFormTool(context),
               createEditPhysicsTool(context),
               createEditMotionTool(context),
               createViewRigTool(context),
@@ -219,9 +227,11 @@ export async function runWorkflow(options: DefaultMotionOptions, dependencies: D
               rounds: configuredRounds, completed, signal: options.signal,
               async run(round, { first, last }) {
                 const name = first ? '有源物理与呼吸底座制作' : '默认循环动画制作与联检';
-                await runModelTurn(runner, { step: role, name, cwd: sectionDir, outputDirectory: output, tools,
-                  prompt: prompt(round), resumeContext: first ? undefined : prompt(configuredRounds[0]) },
-                last ? verifyFinal : verifyPhysicsRound, options.signal, round.id);
+                await checkedTurn({ agents: runner, signal: options.signal, work: { owner: 'author', unit: round.id },
+                  task: { step: role, name, cwd: sectionDir, outputDirectory: output, tools,
+                    prompt: prompt(round), resumeContext: first ? undefined : prompt(configuredRounds[0]) },
+                  validators: [modelValidator(context)],
+                  check: () => asCheck('invalid-output', last ? verifyFinal : verifyPhysicsRound) });
               },
               async commit() {},
             });

@@ -4,28 +4,28 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { zipSync, strToU8 } from 'fflate';
-import { shadowBindingsPath } from '../../nine-axis/angle-artwork.ts';
+import { readShadowBindings } from '../../shared/deformer/materials.ts';
 import type { AgentTask } from '../../shared/agents/dispatcher.ts';
 import { validateDefaultMotionPlan } from '../../shared/default-motion.ts';
 import { resolveStepKraPath } from '../../shared/deformer/kra-catalog.ts';
 import { saveStepSnapshot } from '../../shared/deformer/snapshot.js';
-import type { StepSnapshot } from '../../shared/deformer/types.js';
+import type { ObjectSnapshot } from '../../shared/deformer/types.js';
 import { stepKnowledge } from '../../shared/knowledge.ts';
 import { previewPath } from '../../shared/tools/rig-preview.ts';
 import { discoverDefaultMotionUpstream, prepareDefaultMotionPlan, readDefaultMotionPlan } from '../preparation.ts';
 import { runWorkflow } from '../run.ts';
 
-function minimalSnapshot(): StepSnapshot {
+function minimalSnapshot(): ObjectSnapshot {
   return {
     canvas: [512, 512],
     layers: [],
     forms: new Map(),
     deformers: { version: 3, kind: 'deformer-tree', deformers: [] },
     parameters: {
-      version: 1,
+      version: 2,
       kind: 'parameters',
-      bindings: [],
-      parameters: [{ id: 'ParamAngleX', min: -30, max: 30, default: 0 }],
+      objects: {},
+      parameters: [{ id: 'ParamAngleX', kind: 'ordinary', min: -30, max: 30, default: 0 }],
     },
   };
 }
@@ -83,7 +83,7 @@ test('step01_plan discovers facial-rig upstream, keeps previews local, and runs 
   await writeFile(join(artDir, 'character.kra'), Buffer.from(zipSync({
     'maindoc.xml': strToU8('<?xml version="1.0" encoding="UTF-8"?><DOC xmlns="http://www.calligra.org/DTD/krita"><IMAGE width="512" height="512" name="demo" colorspacename="RGBA"><layers /></IMAGE></DOC>'),
   })));
-  await writeFile(join(artDir, 'shadows.json'), JSON.stringify({ shadows: [] }));
+  await writeFile(join(artDir, 'shadows.json'), JSON.stringify({ version: 3, shadows: [] }));
   await saveStepSnapshot(task, '.', minimalSnapshot());
   await manager.seed('facial-rig', ['character.kra', 'shadows.json', 'deformers.json', 'parameters.json'], 'step09_expressions');
   assert.equal(await discoverDefaultMotionUpstream(task), 'facial-rig/step09_expressions');
@@ -180,7 +180,7 @@ test('step01_plan discovers facial-rig upstream, keeps previews local, and runs 
   assert.equal(savedPlan?.motionClips.length, 2);
   assert.equal(savedPlan?.skippedParts[0].name, '双手');
   assert.equal(await resolveStepKraPath(task, 'default-motion/step01_plan'), 'character.kra');
-  assert.equal(shadowBindingsPath(task, 'default-motion/step01_plan'), 'shadows.json');
+  assert.deepEqual(await readShadowBindings(task), { version: 3, shadows: [] });
   await assert.rejects(stat(join(task, 'default-motion/step01_plan/deformers.json')), { code: 'ENOENT' });
   const result = await manager.execution('default-motion/step01_plan');
   assert.equal(result.state, 'completed');

@@ -8,7 +8,7 @@ import { safeTaskPath, toTaskPath } from '../task-paths.ts';
 import { visibleTaskFile } from '../run-layout.ts';
 import { AgentCallError } from './runtime.ts';
 import type { AgentTask } from './dispatcher.ts';
-import type { ExecutionPaths } from './workspace.ts';
+import { workspaceTool, type ExecutionPaths } from './workspace.ts';
 
 export type RequestScope = { executionId: string; unit: string; assignment: string; revision?: string };
 type Review = { verdict: 'pass' | 'revise' | 'blocked'; summary: string;
@@ -120,12 +120,14 @@ async function evidence(input: string[], context: ExecutionPaths, reviewer: bool
 
 // Each transport owns one instance per request. Only the live tool implementation
 // publishes a decision. The workflow never interprets messages as tool calls.
-export function systemTurn(task: AgentTask, context: ExecutionPaths) {
+export function systemTurn(task: AgentTask, context: ExecutionPaths, permittedImages = true) {
   const reviewer = task.role === 'review';
   const notify = blockerSink.getStore();
   let directory: string | undefined, closed = false, accepted: Receipt | undefined, storageError: AgentCallError | undefined;
   let writes = Promise.resolve();
-  const tools: FunctionTool[] = (task.tools ?? []).filter(tool => !Object.hasOwn(definitions, tool.name));
+  const tools = (task.tools ?? [])
+    .filter(tool => !Object.hasOwn(definitions, tool.name) && (permittedImages || tool.name !== 'imagegen'))
+    .map(tool => workspaceTool(tool, context));
   function add(name: keyof typeof definitions, execute: FunctionTool['execute']) {
     tools.push({ name, ...definitions[name], async execute(input, signal) {
       signal.throwIfAborted();

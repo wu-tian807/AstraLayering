@@ -365,7 +365,7 @@ export default {
   },
   rigControls: {
     resetPose: "Reset parameters",
-    rigEmpty: "Open a project with Cubism v3 model data to preview it.",
+    rigEmpty: "Open a project with model data to preview it.",
     preset: "Apply 9-axis preset",
     clearMouse: "Clear bindings",
     mouse: "Mouse 2DOF",
@@ -1398,7 +1398,6 @@ export default {
     inputs: "Inputs",
     outputs: "Physics Output",
     all: "All",
-    locked: "Locked",
     missing: "Missing target",
     mixed: "Mixed",
     group: "{{label}} ({{size}})",

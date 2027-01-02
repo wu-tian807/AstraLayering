@@ -5,11 +5,10 @@ import { kritaRecordFile, SectionKrita } from '../shared/krita/section-krita.ts'
 import { checkKrita } from '../shared/raster/krita.ts';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { kraContents, kraLayers, validateProjectionLayers } from '../shadow/delivery.ts';
 import { createKritaRigExporter, parseKraCatalog, type RigLayerExporter } from '../shared/deformer/materials.ts';
 import { openSnapshotStage, type SnapshotStage } from '../shared/deformer/snapshot-chain.ts';
-import { loadStepSnapshot } from '../shared/deformer/snapshot.js';
-import type { StepSnapshot } from '../shared/deformer/types.js';
+import { loadAuthoringSnapshot } from '../shared/deformer/snapshot.js';
+import type { ObjectSnapshot } from '../shared/deformer/types.js';
 import { headModels, type FinishingStep } from '../shared/nine-axis.ts';
 import { readStep } from '../shared/step-chain.ts';
 import { hasFile } from '../shared/step-section.ts';
@@ -34,13 +33,13 @@ export async function withArtwork(
 }
 
 export async function prepareFinishingStep(root: string,
-  step: FinishingStep | { stage: SnapshotStage; initial?: (base: StepSnapshot) => StepSnapshot },
+  step: FinishingStep | { stage: SnapshotStage; initial?: (base: ObjectSnapshot) => ObjectSnapshot },
   _mode: 'start' | 'resume') {
   const stage = typeof step === 'string' ? headModels.stage(step) : step.stage;
   const kraPath = join(root, stage.artwork!);
   const read = async (path: string) => readFile(await safeTaskPath(root, path));
   const catalog = parseKraCatalog(await read(stage.artwork!));
-  const { check: assertEdit } = await openSnapshotStage(root, stage, catalog);
+  const { check } = await openSnapshotStage(root, stage, catalog);
   const shadowPath = stage.shadowPath;
   if (shadowPath && !await hasFile(join(root, shadowPath))) {
     if (stage.previous?.shadowPath || (await readStep(join(root, 'shadow/step01_mask'))).status === 'completed') {
@@ -48,12 +47,9 @@ export async function prepareFinishingStep(root: string,
     }
     await writeAtomic(join(root, shadowPath), '{"version":3,"shadows":[]}\n');
   }
-  const context = { taskRoot: root, stepDir: root, kraPath, assertEdit };
-  return { context, async verify() {
-    const bytes = await read(stage.artwork!);
-    const { canvas, layers } = parseKraCatalog(bytes);
-    const result = await loadStepSnapshot(root, '.', layers, { canvas });
-    assertEdit(result);
-    if (shadowPath) validateProjectionLayers(kraLayers(kraContents(bytes).xml), JSON.parse((await read(shadowPath)).toString()));
+  const context = { taskRoot: root, stepDir: root, kraPath };
+  return { context, async verify(snapshot?: ObjectSnapshot) {
+    check(snapshot ?? await loadAuthoringSnapshot(root, '.', catalog.layers, { canvas: catalog.canvas }));
+    if (shadowPath && !await hasFile(join(root, shadowPath))) throw Error('缺少 ' + shadowPath);
   } };
 }

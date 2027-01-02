@@ -14,7 +14,7 @@
       ]
     },
     "includeReadOnly": {
-      "description": "目录总览是否附带物理输出和本轮锁定参数（默认 false，仅返回可调输入）。",
+      "description": "目录总览是否附带物理输出参数（默认 false，仅返回可调输入）。",
       "type": "boolean"
     },
     "targetIds": {

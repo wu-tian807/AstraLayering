@@ -2,8 +2,16 @@
   "type": "object",
   "additionalProperties": false,
   "required": ["revision", "operations"],
+  "$defs": {
+    "targets": {
+      "type": "array", "minItems": 1, "uniqueItems": true,
+      "items": { "type": "string", "minLength": 1 },
+      "description": "一个或多个变形器 ID、绘制层 UUID 或 Glue ID。每个对象独立持有自己的键表。"
+    }
+  },
   "properties": {
     "revision": { "type": "string", "minLength": 1 },
+    "dryRun": { "type": "boolean", "description": "按相同规则校验和估算编辑后的直接轴、父级与展开成本，不写入工程。" },
     "operations": {
       "type": "array",
       "minItems": 1,
@@ -21,6 +29,7 @@
                 "required": ["id", "min", "max", "default"],
                 "properties": {
                   "id": { "type": "string", "minLength": 1 },
+                  "kind": { "enum": ["ordinary", "blend_shape"], "description": "新参数默认为 ordinary。独立增量用 blend_shape，默认值须为 0。设键后类型固定。" },
                   "name": { "type": "string" },
                   "description": { "type": "string" },
                   "min": { "type": "number" },
@@ -34,10 +43,36 @@
           {
             "type": "object",
             "additionalProperties": false,
-            "required": ["op", "id", "parameterId", "value"],
+            "required": ["op", "targetIds", "axis"],
+            "properties": {
+              "op": { "const": "expand_axis" },
+              "targetIds": { "$ref": "#/$defs/targets" },
+              "axis": {
+                "type": "object", "additionalProperties": false, "required": ["parameterId", "keys"],
+                "properties": {
+                  "parameterId": { "type": "string", "minLength": 1 },
+                  "keys": { "type": "array", "minItems": 1, "items": { "type": "number" } },
+                  "interpolation": { "enum": ["linear", "step"], "description": "新增轴默认线性插值。离散切换可设 step，沿用前一键直至下一键。" },
+                  "outOfRange": { "enum": ["clamp", "disable"], "description": "扩维默认保持端点姿势。设 disable 时键须覆盖参数范围，以保留原有动作。" }
+                }
+              }
+            }
+          },
+          {
+            "type": "object", "additionalProperties": false, "required": ["op", "targetIds"],
+            "properties": {
+              "op": { "const": "synthesize_corners" },
+              "targetIds": { "$ref": "#/$defs/targets" },
+              "reference": { "enum": ["default", "center"], "description": "基准行列选参数默认值或各自范围中点，均须为已有键。默认用 default。" },
+              "overwriteSlots": { "type": "array", "minItems": 1, "description": "只重算这些离轴槽位，允许覆盖原形与手修。零基索引顺序同 axes。", "items": { "type": "string", "minLength": 1 } }
+            }
+          },
+          {
+            "type": "object", "additionalProperties": false,
+            "required": ["op", "targetIds", "parameterId", "value"],
             "properties": {
               "op": { "enum": ["insert_key", "remove_key", "move_key"] },
-              "id": { "type": "string", "minLength": 1 },
+              "targetIds": { "$ref": "#/$defs/targets" },
               "parameterId": { "type": "string", "minLength": 1 },
               "value": { "type": "number" },
               "to": { "type": "number", "description": "仅 move_key 使用：移动后的目标键值，移动后轴上键序须严格递增。" }
@@ -55,17 +90,16 @@
           {
             "type": "object",
             "additionalProperties": false,
-            "required": ["op", "binding"],
+            "required": ["op", "targetIds", "grid"],
             "properties": {
-              "op": { "const": "set_binding" },
-              "binding": {
+              "op": { "const": "set_grid", "description": "定义或替换一张普通参数关键形表。所有轴共用一套联合关键形。" },
+              "targetIds": { "$ref": "#/$defs/targets" },
+              "grid": {
                 "type": "object",
                 "additionalProperties": false,
-                "required": ["id", "source", "axes", "keyforms", "mode"],
+                "required": ["source", "axes", "keyforms"],
                 "properties": {
-                  "id": { "type": "string", "minLength": 1 },
                   "source": { "type": "string", "minLength": 1, "description": "关键形文件标识（自由命名，自动对应并创建 forms/<source>.json）。" },
-                  "mode": { "enum": ["primary", "blend"], "description": "primary 为主姿态基线；blend 为相对基准关键形（baseKeyIndex，缺省为 rest）的增量叠加。" },
                   "axes": {
                     "type": "array",
                     "minItems": 1,
@@ -81,7 +115,7 @@
                           "items": { "type": "number" }
                         },
                         "interpolation": { "enum": ["linear", "step"], "description": "键间插值方式（默认 linear）：linear 为线性插值；step 保持前一键形态直至到达下一键。" },
-                        "outOfRange": { "enum": ["disable", "clamp"], "description": "参数值超出 [keys[0], keys[last]] 时的行为（默认 disable）：disable 停用整条绑定（primary 下会隐藏绑定目标，对齐 Cubism 原生；blend 下不叠加增量）；clamp 钳位到最近边界键并保持可见。" }
+                        "outOfRange": { "enum": ["disable", "clamp"], "description": "超出首尾键时默认 disable，隐藏绑定目标。clamp 保持端点姿势。" }
                       }
                     }
                   },
@@ -89,11 +123,39 @@
                     "type": "object",
                     "description": "按轴顺序的零基键索引（如 \"2,1\"）到姿势名的映射，\"rest\" 表示静止原形。",
                     "additionalProperties": { "type": "string", "minLength": 1 }
+                  }
+                }
+              }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["op", "targetIds", "blendShape"],
+            "properties": {
+              "op": { "const": "set_blend_shape", "description": "定义或替换一个专用参数的增量形变，使用线性插值并保持端点。零点自动为原形。" },
+              "targetIds": { "$ref": "#/$defs/targets" },
+              "blendShape": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["source", "parameterId", "deltas"],
+                "properties": {
+                  "source": { "type": "string", "minLength": 1, "description": "姿势文件标识，对应 forms/<source>.json。" },
+                  "parameterId": { "type": "string", "minLength": 1, "description": "已声明的 blend_shape 参数 ID，使用该参数自身的输入值。" },
+                  "deltas": {
+                    "type": "array",
+                    "description": "按参数值严格递增排列的非零键。pose 指向姿势名，rest 表示该键没有增量。",
+                    "items": {
+                      "type": "object", "additionalProperties": false, "required": ["value", "pose"],
+                      "properties": {
+                        "value": { "type": "number", "not": { "const": 0 } },
+                        "pose": { "type": "string", "minLength": 1 }
+                      }
+                    }
                   },
-                  "baseKeyIndex": { "type": "integer", "minimum": 0, "description": "仅 blend 模式可用：扁平行主序的基准关键形槽位索引（从 0 起），省略时以 rest 为基准。" },
                   "constraints": {
                     "type": "array",
-                    "description": "仅 blend 模式可用：按其他参数的 (keys, weights) 分段线性曲线调节整条绑定的影响权重。",
+                    "description": "其他普通参数或 BlendShape 参数的分段线性曲线只限制幅度，取各曲线最小权重（0 到 1）。专用参数仍需要自己的输入。",
                     "items": {
                       "type": "object",
                       "additionalProperties": false,
@@ -101,7 +163,7 @@
                       "properties": {
                         "parameterId": { "type": "string", "minLength": 1 },
                         "keys": { "type": "array", "minItems": 1, "items": { "type": "number" } },
-                        "weights": { "type": "array", "minItems": 1, "items": { "type": "number" } }
+                        "weights": { "type": "array", "minItems": 1, "items": { "type": "number", "minimum": 0, "maximum": 1 } }
                       }
                     }
                   }
@@ -112,10 +174,19 @@
           {
             "type": "object",
             "additionalProperties": false,
-            "required": ["op", "id"],
+            "required": ["op", "targetIds"],
             "properties": {
-              "op": { "const": "remove_binding" },
-              "id": { "type": "string", "minLength": 1 }
+              "op": { "const": "remove_grid" },
+              "targetIds": { "$ref": "#/$defs/targets" }
+            }
+          },
+          {
+            "type": "object", "additionalProperties": false,
+            "required": ["op", "targetIds", "parameterId"],
+            "properties": {
+              "op": { "const": "remove_blend_shape" },
+              "targetIds": { "$ref": "#/$defs/targets" },
+              "parameterId": { "type": "string", "minLength": 1 }
             }
           }
         ]

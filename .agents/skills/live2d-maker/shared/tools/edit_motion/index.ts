@@ -1,5 +1,4 @@
 import type { Motion3Document, Motion3Curve, MotionRef } from '../../deformer/types.js';
-import { validateMotion3Document } from '../../deformer/validate.js';
 import { stepAnimationSource } from '../../deformer/snapshot.js';
 import { editRig, readRig, rigTool, type RigToolContext } from '../rig-context.ts';
 import type { FunctionTool } from '../../harness/function-tools.ts';
@@ -51,7 +50,7 @@ export function createEditMotionTool(context: RigToolContext): FunctionTool {
         const ref = { ...args.ref, source };
         if (index < 0) motions.push(ref);
         else motions[index] = ref;
-        animations.set(source, validateMotion3Document(args.doc ?? fromKeys(args), snapshot.parameters));
+        animations.set(source, args.doc ?? fromKeys(args));
       } else throw Error('Unknown edit_motion action');
       return { snapshot: { ...snapshot, motions: { version: 1, kind: 'motions', motions }, animations }, result: { motions } };
     });

@@ -17,8 +17,8 @@ pnpm start --name my-character --from shadow --to shadow --normal-depth
 
 | 阶段 | 输入 | 交付 |
 | --- | --- | --- |
-| `shadow` | 组装提交的 KRA / PNG、简化图和分组 | `character.kra`、`character.png`、`shadows.json`、`face-review.png` |
-| `normal-depth` | 同一份组装稿、简化图 | `lighting/normal.png`、`lighting/depth.png` |
+| `shadow` | 组装提交的 KRA / PNG、简化图、人物及已拆衣服的分组与遮挡表 | `character.kra`、`character.png`、`shadows.json`、`face-review.png` |
+| `normal-depth` | 与蒙版相同的组装稿、简化图和结构文件 | `lighting/normal.png`、`lighting/depth.png` |
 
 只制作随部件运动的投影，褶皱等固有明暗保留。用 simplified 判断实际投影范围，以组装图的位置和尺寸制作。优先复用分件绘制已经去掉投影的底色；残留旧影时仅局部补画新工程。蒙版直接在 Krita 绘制，完整面积一般远大于静帧可见投影，并包含充分运动延伸，按投影物运动设计形变、由受影面裁切；后续可独立修正阴影形状与相位，不强制同一 deformer；本工作流不制作动作关键形。
 
@@ -26,7 +26,7 @@ Krita 阴影采用隔离组和透明度继承，投影关系以保存后的图�
 
 [运行目录与步骤记录](../workflow/README.md#输入产物与续跑) · [继续、恢复与重试](../workflow/README.md#恢复方式)
 
-检查原尺寸、KRA 合成与 PNG 一致、真实图层引用、原生裁切和模式；地图检查原尺寸、深度灰度、原画 alpha。通过 `inspect_rig` 核对已保存工程的图层、蒙版和透明度继承。画法与偏移后的覆盖余量由 agent 看图判断。
+画法与偏移后的覆盖余量由制作者看图判断。贴图交付前沿用组装原画的 alpha，检查原尺寸 PNG、透明度一致性和非透明区域的深度灰度。
 
 法线和深度始终对齐组装稿。阴影完成后可以继续修改 `character.kra`，后启动的贴图流程仍从组装提交取图。
 
@@ -46,6 +46,10 @@ Krita 阴影采用隔离组和透明度继承，投影关系以保存后的图�
 
 [edit_shadows](../knowledge/shared/tools/edit_shadows/description.md) 在任务根目录维护 `shadows.json`。v3 以影层 UUID 为键，只记录投射来源和实际受影层的 UUID。多个接收面可共用一个裁切组，受影层可以是其中一部分。裁切底层、透明度继承及混合方式直接取自 KRA。旧表可继续读取，编辑时转为精简格式。动作由模型关键形表达。
 
-基础投影、头发、头饰、头颈衔接、身体明暗与五官画稿共用此工具。已有关系可直接沿用。交付检查读取实际画稿与关系表，画面由制作者判断。
+[投影校验](../shared/projection-validation.ts) 以已保存的 `character.kra` 为准。`edit_shadows` 保存候选表前、蒙版轮末、建模验收与 Cubism 导出读取关系表时共用 `validateProjectionLayers`。每个影层只能登记一次，投射层和受影层须真实存在。影层是隔离组中开启透明度继承的绘画层。所有受影层须归属影层下方的同一裁切底层。同组内影层下方不能混入其他可见的 alpha 来源。无投影时允许提交空的 `shadows` 数组。
+
+[蒙版交付](delivery.ts) 还对照组装稿检查原有图层的 UUID 和类型、原蒙版归属与状态、画布尺寸以及 KRA 合成与导出 PNG 的像素一致性。轮末 `validators` 读取正式画稿与关系表，`check` 核对必交文件和本轮画稿保存情况。两类问题共用最多两次返修，工具错误不占次数。
+
+若在 `saving` 时中断且尚未写入任务提交，恢复会重验正式文件。画稿或关系表不合格时停止发布，修正后只补交，不重新派发画师。见[裁切与蒙版测试](tests/structure.test.ts)及[恢复与导出测试](tests/workflow.test.ts)。
 
 工作台展示合成图、头脸对照、KRA、跟随与裁切关系和绘制报告。运动中的裁切效果可在模型预览中观察。

@@ -3,7 +3,7 @@ import { formatAgentError } from '../shared/harness/diagnostics.ts';
 import { loadWorkflowEnvironment } from '../shared/harness/environment.ts';
 import { checkKrita } from '../shared/raster/krita.ts';
 import { coordinator, steps, type Coordinator } from './executions.ts';
-import { acquireTaskLock, configureRun, readRun, saveRun, registeredSectionId } from './state.ts';
+import { acquireProductionLock, configureRun, readRun, saveRun, registeredSectionId } from './state.ts';
 import { applyStepAction, applyTaskAction, validStepId } from './step-actions.ts';
 import { prepareSectionInvocation, sectionOptionsFrom, sections, type SectionDefinition } from './sections.ts';
 import { prepareRuntime, type RuntimeServices } from './runtime-preparation.ts';
@@ -73,7 +73,7 @@ export async function runSectionCommand(
     }
     if (options.dryRun) { if (sizeNotice) log(sizeNotice); }
     else {
-      release = await acquireTaskLock(directory);
+      release = await acquireProductionLock(directory);
       const taskLog = createTaskLog(directory, log);
       try {
         if (sizeNotice) taskLog.write(sizeNotice);

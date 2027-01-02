@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import sharp from 'sharp';
-import { kraContents } from '../shadow/delivery.ts';
+import { kraContents } from '../shared/kra-catalog.ts';
 import { alphaBounds, portraitCrop, type Box, type HeadOutlines } from '../shared/portrait.ts';
 import type { Bbox, StepSnapshot } from '../shared/deformer/types.js';
 import type { Bounds } from './mesh-trim.ts';

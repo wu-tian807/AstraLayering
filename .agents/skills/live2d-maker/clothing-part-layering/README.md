@@ -8,7 +8,7 @@
 
 ## 单独运行本 section
 
-需要 Node 24.12+、pnpm，以及外部已配置好的 Codex。先准备同名人物 part 的简化穿衣图与素体图，停止同任务总调度，再从 skill 根目录执行本 section；制作结果保存在衣服 part 目录：
+需要 Node 24.12+、pnpm 和所选模型对应的 CLI。先准备同名任务的简化穿衣图与素体图，停止同任务总调度，再从 skill 根目录执行。正式产物保存在任务根目录。
 
 ```bash
 pnpm clothing-part-layering --name my-character --knowledge /绝对路径/knowledge
@@ -31,7 +31,7 @@ preparation 使用当前配置的生图工具，将两张参考按顺序放入�
 
 1. 在任务根读取 `simplified-subject.png` 和 `base-subject.png`，发布 `clothing.png`。
 2. `step08_initial` 查看纯衣服图与原穿衣角色，按外到内检查结构、建立顶层节点。纯衣服图是衣片轮廓与绘画标准，原角色用于判断穿插与随动关系。group 表示结构归属，绘制顺序由深度表表达。
-3. 每层沿用[人物分件的两步调度](../part-layering/README.md#逐层制作)。`step09_outline` 用衣服先验与纯衣服参考交付三态 SVG，完全遮挡的衣片直接绘制待重绘范围。已配准的透明提取图与正式 SVG 形体一致时可通过 `reuseExtraction=true` 发布画布对齐的原生分辨率 `parts/<id>.png`，供衣服 Raster Step01 直接复用。`step12_children` 从已交付的 SVG 判断部件职责，登记直属子节点。绘制和拆分各自从 `main.initial` 开始，后续使用 `main.then` 的可重复 `layer` 轮次。
+3. 每层沿用[人物分件的两步调度](../part-layering/README.md#逐层制作)。`step09_outline` 对照纯衣服参考交付三态 SVG，完全遮挡的衣片全部标为待补全。无待补全区且保留区未超出已配准提取图时，可用 `reuseExtraction=true` 附带画布对齐的透明 PNG。`step12_children` 从已交付的 SVG 判断部件职责，登记直属子节点。绘制和拆分各自从 `main.initial` 开始，同一会话的后续批次使用可重复的 `layer` 轮次。
 4. 所有衣片完成后合并为 `clothing-preview.svg`，再生成 `clothing-occlusion.json` 和 `clothing-occlusion.svg`。
 
 轮廓提取使用 `clothing_outline_image_model` 选择生图模型，留空时继承 `default_image_model`。Nano Banana 3 可通过 Vertex ADC 输出透明 PNG。轮廓工具可按需精确替换 `note` 中的原句，下一步读取更新后的职责说明。
@@ -42,7 +42,7 @@ preparation 使用当前配置的生图工具，将两张参考按顺序放入�
 
 ## 输出与恢复
 
-衣服分组保存在 `clothing-groups.json`。各层更新同一份树，正式轮廓与复用图位于 `parts/clothing/<id>.svg` 和同名 PNG。工作台按当前执行索引聚合各层的请求进度和草稿。
+衣服分组保存在 `clothing-groups.json`。各层更新同一份树，正式轮廓与复用图位于 `parts/clothing/<id>.svg` 和同名 PNG。轮末和中断续跑都按[人物与衣服的共同验收](../part-layering/README.md#人物与衣服的共同验收)复核正式文件。未完成批次中只重开缺失或损坏的衣片，已通过的同批轮廓保留。
 
 [运行目录与步骤记录](../workflow/README.md#输入产物与续跑) · [继续、恢复与重试](../workflow/README.md#恢复方式)
 
@@ -60,4 +60,4 @@ pnpm check
 
 共享测试覆盖衣服参考准备、分组调度与失败恢复。测试范围和历史案例见 [验证记录](VALIDATION.md)。
 
-共享安装、路径规则、工具配置和临时错误恢复见 [live2d-maker 使用说明](../SKILL.md)。所有相对输入路径从 `<运行根目录>/<name>/` 解析；本管线只管理自身目录。
+共享安装、路径规则、工具配置和临时错误恢复见 [live2d-maker 使用说明](../SKILL.md)。所有相对输入路径从 `<运行根目录>/<name>/` 解析。

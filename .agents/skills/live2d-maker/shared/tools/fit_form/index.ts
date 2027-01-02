@@ -1,3 +1,4 @@
+import { dirname } from 'node:path';
 import { readShadowBindings } from '../../deformer/materials.ts';
 import sharp from 'sharp';
 import { fitFormToTraces, projectTraces, type FitOptions } from '../../deformer/fit.js';
@@ -37,14 +38,11 @@ export function createFitFormTool(context: RigToolContext) {
       if (completionMismatch.length) throw Error('completionMismatch: contours differ by more than 2 canvas pixels: ' +
         JSON.stringify(completionMismatch));
       return editRig(context, rig.revision, signal, ({ snapshot }) => {
-        const structuralMesh = Object.hasOwn(snapshot.deformers.layerOverrides ?? {}, targetId)
-          ? snapshot.deformers.layerOverrides![targetId]?.mesh : undefined;
-        const fitCols = args.cols ?? structuralMesh?.[0];
-        const fitRows = args.rows ?? structuralMesh?.[1];
-        const fit = fitFormToTraces(snapshot, { ...args, ...(fitCols !== undefined && { cols: fitCols }), ...(fitRows !== undefined && { rows: fitRows }), source, pose, targetId, features });
+        const fit = fitFormToTraces(snapshot, { ...args, source, pose, targetId, features });
         const { points, ...summary } = fit;
         const previous = poseAt(snapshot, source, pose, targetId);
-        const next = putPose(snapshot, source, pose, targetId, { ...previous, points, cols: summary.cols, rows: summary.rows });
+        const warp = snapshot.deformers.deformers.some(node => node.id === targetId && node.kind === 'warp');
+        const next = putPose(snapshot, source, pose, targetId, { ...previous, points, ...(!warp && { cols: summary.cols, rows: summary.rows }) });
         return { snapshot: next, result: { source, pose, targetId, ...summary, pointCount: points.length / 2 } };
       });
     }
@@ -58,7 +56,7 @@ export function createFitFormTool(context: RigToolContext) {
     if (completion) parts.add(completion.part);
     const { alpha, alphaParts } = await alphaOutlines(rig, parts, geometry, place, signal);
     const overlays = traceOverlays(selected, traces, completion, geometry, place, size, alpha);
-    const shadows = await readShadowBindings(context.taskRoot, context.stepDir);
+    const shadows = await readShadowBindings(dirname(rig.kraPath));
     const [model] = await renderRigFrames(rig, [{ params: args.params ?? {} }], selectedLayers(rig.snapshot), crop, size, signal, shadows);
     const images = await Promise.all([model.png, await alignedReference(reference, crop, size)]
       .map((input, i) => sharp(input).composite([{ input: overlays[i] }]).png().toBuffer()));

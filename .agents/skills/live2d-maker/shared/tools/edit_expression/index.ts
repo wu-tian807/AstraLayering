@@ -1,6 +1,5 @@
 import { physicsOutputIds } from '../../deformer/parameter-catalog.js';
 import type { Expression3Document, ExpressionParameter, ExpressionRef } from '../../deformer/types.js';
-import { validateExpression3Document } from '../../deformer/validate.js';
 import { stepExpressionSource } from '../../deformer/snapshot.js';
 import { editRig, readRig, rigTool, type RigToolContext } from '../rig-context.ts';
 import type { FunctionTool } from '../../harness/function-tools.ts';
@@ -58,7 +57,6 @@ export function createEditExpressionTool(context: RigToolContext): FunctionTool 
     return editRig(context, args.revision, signal, ({ snapshot }) => {
       const expressions = [...(snapshot.expressions?.expressions ?? [])];
       const expressionDocs = new Map(snapshot.expressionDocs);
-      const physOutputs = physicsOutputIds(snapshot.physics);
       const id = args.action === 'set_expression' ? args.ref.id : args.id;
       const index = expressions.findIndex(ref => ref.id === id);
 
@@ -107,13 +105,6 @@ export function createEditExpressionTool(context: RigToolContext): FunctionTool 
           };
         }
 
-        const checkedDoc = validateExpression3Document(nextDoc, snapshot.parameters);
-        for (const param of checkedDoc.Parameters) {
-          if (physOutputs.has(param.Id)) {
-            throw Error(`参数 ${param.Id} 是物理输出参数，由物理求解器驱动，不能写入表情预设`);
-          }
-        }
-
         const ref: ExpressionRef = {
           ...(args.merge && index >= 0 ? expressions[index] : {}),
           ...args.ref,
@@ -121,7 +112,7 @@ export function createEditExpressionTool(context: RigToolContext): FunctionTool 
         };
         if (index < 0) expressions.push(ref);
         else expressions[index] = ref;
-        expressionDocs.set(source, checkedDoc);
+        expressionDocs.set(source, nextDoc);
       } else {
         throw Error('Unknown edit_expression action');
       }

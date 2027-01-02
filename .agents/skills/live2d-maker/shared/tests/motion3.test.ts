@@ -4,14 +4,13 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { applyMotionAppearance, partIdForLayer, createMotionPlayer, evaluateMotion3Curve, mergeIdleMotions, parseMotion3 } from '../deformer/motion.js';
-import { validateMotion3Document, validateMotionDocument } from '../deformer/validate.js';
-import { validateSnapshot } from '../deformer/mutate.js';
+import { validateMotion3Document, validateMotionDocument, validateSnapshot } from '../deformer/validate.js';
 import { defineSnapshotChain, openSnapshotStage, snapshotFiles } from '../deformer/snapshot-chain.ts';
-import { inheritStepSnapshot, loadStepSnapshot, saveStepSnapshot, stepAnimationSource } from '../deformer/snapshot.js';
+import { inheritStepSnapshot, loadAuthoringSnapshot, loadStepSnapshot, saveStepSnapshot, stepAnimationSource } from '../deformer/snapshot.js';
 import { managedTask } from './managed-task.ts';
 import { createPhysicsRuntime } from '../deformer/physics.js';
 import { fps, planPreview } from '../tools/view_rig/motion.ts';
-import type { Motion3Document, MotionDocument, MotionRef, StepSnapshot } from '../deformer/types.js';
+import type { Motion3Document, MotionDocument, MotionRef, ObjectSnapshot, StepSnapshot } from '../deformer/types.js';
 
 const idle: MotionRef = { id: 'eye-sparkle', source: 'eye-sparkle', role: 'idle', fadeIn: 0 };
 const trigger: MotionRef = { id: 'tap', source: 'tap', role: 'trigger', fadeIn: 0.5, fadeOut: 0.5 };
@@ -21,9 +20,9 @@ function clip(Id = 'x', Duration = 2, value = 1): Motion3Document {
     CurveCount: 1, TotalSegmentCount: 2, TotalPointCount: 3, UserDataCount: 0, TotalUserDataSize: 0 },
     Curves: [{ Target: 'Parameter', Id, Segments: [0, 0, 0, Duration / 2, value, 0, Duration, 0] }] };
 }
-function rig(): StepSnapshot {
+function rig(): ObjectSnapshot {
   return { canvas: [16, 16], layers: [], forms: new Map(), deformers: { version: 3, kind: 'deformer-tree', deformers: [] },
-    parameters: { version: 1, kind: 'parameters', bindings: [], parameters: ['x', 'y'].map(id => ({ id, min: -1, default: 0, max: 1 })) },
+    parameters: { version: 2, kind: 'parameters', objects: {}, parameters: ['x', 'y'].map(id => ({ id, kind: 'ordinary' as const, min: -1, default: 0, max: 1 })) },
     motions: manifest(idle), animations: new Map([[idle.source, clip()]]) };
 }
 const near = (a: number, b: number) => assert.ok(Math.abs(a - b) < 1e-8, a + ' != ' + b);
@@ -306,7 +305,7 @@ test('multi-step publication reuses root motion clips, checks missing indexes an
   await unlink(join(root, owner));
   await assert.rejects(snapshotFiles(root, c, true), /eye-sparkle/);
   await saveStepSnapshot(root, 'legacy', { ...original, motions: undefined, animations: undefined });
-  const legacy = await loadStepSnapshot(root, 'legacy', []);
+  const legacy = await loadAuthoringSnapshot(root, 'legacy', []);
   assert.deepEqual(legacy.motions, manifest());
   assert.equal(legacy.animations?.size, 0);
   await saveStepSnapshot(root, 'next', await inheritStepSnapshot(root, 'legacy', legacy));

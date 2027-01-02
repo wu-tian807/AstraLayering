@@ -304,7 +304,7 @@ test('提交追踪稿时发布画布对齐 PNG，参考图只依赖正式 SVG', 
   await rm(published);
   assert.deepEqual(await missingDeliveries(f.directory, 'part-layering', step.id), []);
   assert.deepEqual(await reconcileLayer(f.directory, 'face', canvas), { status: 'completed', complete: true });
-  const tree = await readStepTree(f.directory, new Map());
+  const tree = await readStepTree(f.directory);
   assert.deepEqual((tree.groups.find((group: any) => group.id === 'face') as { steps: object }).steps,
     { outline: { status: 'completed', output: { path: formal } }, children: { status: 'pending' } });
   const redraw = await prepare('redraw');

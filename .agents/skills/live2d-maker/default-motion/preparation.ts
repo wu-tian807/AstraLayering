@@ -10,8 +10,8 @@ type DefaultMotionSource,
 } from '../shared/default-motion.ts';
 import { loadRigMaterials, parseKraCatalog } from '../shared/deformer/materials.ts';
 import { POSE_AXES } from '../shared/deformer/parameter-catalog.js';
-import { loadStepSnapshot, saveStepSnapshot } from '../shared/deformer/snapshot.js';
-import type { StepSnapshot } from '../shared/deformer/types.js';
+import { loadAuthoringSnapshot, saveStepSnapshot } from '../shared/deformer/snapshot.js';
+import { hasFile } from '../shared/step-section.ts';
 import { safeTaskPath } from '../shared/task-paths.ts';
 import type { PhysicsContext } from '../shared/tools/edit_physics/author.ts';
 import { modelSteps, modelVersion } from '../workflow/model-files.ts';
@@ -60,7 +60,7 @@ async function currentModel(root: string, options: DefaultMotionPrepareOptions) 
   const path = await safeTaskPath(root, 'character.kra');
   const catalog = options.injectedAgents && !options.materialBounds ? parseKraCatalog(await readFile(path))
     : await loadRigMaterials(root, '.', { kraPath: path, krita: options.krita });
-  return loadStepSnapshot(root, '.', catalog.layers, { canvas: catalog.canvas, includeLocalForms: true });
+  return loadAuthoringSnapshot(root, '.', catalog.layers, { canvas: catalog.canvas, includeLocalForms: true });
 }
 
 export async function prepareDefaultMotionPlan(taskRoot: string, planStepDir: string, options: DefaultMotionPrepareOptions = {}) {
@@ -68,7 +68,7 @@ export async function prepareDefaultMotionPlan(taskRoot: string, planStepDir: st
   const source = { upstream, document: 'character.kra', shadows: 'shadows.json' };
   const root = await modelVersion(taskRoot, upstream);
   const context: PhysicsContext = { taskRoot, stepDir: root, previewDir: planStepDir, kraPath: join(root, source.document),
-    krita: options.krita, base: await currentModel(root, options), source: '', drivers: {} };
+    krita: options.krita, base: await currentModel(root, options), drivers: {} };
   return { source, context };
 }
 
@@ -86,7 +86,6 @@ export async function prepareDefaultMotionActiveIdle(taskRoot: string, _stepDir:
     kraPath: sourceRecord.document,
     krita: options.krita,
     base,
-    allowOpacity: true,
     drivers: {
       x: [defaultMotionBreathSpec.id, POSE_AXES.head.X.id, POSE_AXES.body.X.id],
       y: [defaultMotionBreathSpec.id, POSE_AXES.head.Y.id, POSE_AXES.body.Y.id],
@@ -94,15 +93,12 @@ export async function prepareDefaultMotionActiveIdle(taskRoot: string, _stepDir:
     },
   };
 
-  const loadCurrent = () => loadStepSnapshot(taskRoot, '.', base.layers, { canvas: base.canvas, includeLocalForms: true });
   await saveStepSnapshot(taskRoot, '.', base, { beforeWrite: reserveOutputs, writeMotions: true });
-  await loadCurrent();
-
-  return {
-    plan,
-    source: sourceRecord,
-    context,
-    verifyPhysicsRound: async () => { await loadCurrent(); },
-    verifyFinal: async () => { await loadCurrent(); },
+  const verifyPhysicsRound = async () => {
+    if (!await hasFile(join(taskRoot, 'physics.json'))) throw Error('缺少 physics.json');
   };
+  return { plan, source: sourceRecord, context, verifyPhysicsRound, async verifyFinal() {
+    await verifyPhysicsRound();
+    if (!await hasFile(join(taskRoot, 'motions.json'))) throw Error('缺少 motions.json');
+  } };
 }

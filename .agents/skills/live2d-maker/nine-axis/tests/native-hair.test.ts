@@ -2,7 +2,7 @@ import { seedModel, mockRequest } from '../../shared/tests/managed-task.ts';
 import { videoFiles } from '../../shared/step-deliveries.ts';
 import { rounds } from './head-fixture.ts';
 import { realpath } from 'node:fs/promises';
-import { fixturePose } from '../../body-nine-axis/tests/pose-fixture.ts';
+import { bodyAxes } from '../../body-nine-axis/body-poses.ts';
 import '../../shared/tests/ignore-local-env.ts';
 import assert from 'node:assert/strict';
 import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
@@ -19,7 +19,7 @@ import { sectionDeliveryAvailable } from '../../workflow/readiness.ts';
 import { exportFiles } from '../../workflow/export.ts';
 import { createRigEvaluator, evaluateVTubeMapping } from '../../shared/deformer/index.js';
 import { saveStepSnapshot } from '../../shared/deformer/snapshot.js';
-import { insertKeyform, resolveGroup } from '../../shared/deformer/mutate.js';
+import { resolveGroup } from '../../shared/deformer/mutate.js';
 import type { PhysicsDocument } from '../../shared/deformer/types.js';
 import { loadWorkflowEnvironment } from '../../shared/harness/environment.ts';
 import { stepKnowledge } from '../../shared/knowledge.ts';
@@ -32,7 +32,7 @@ import { headPhysicsStep, headRollStep, headHairStep } from '../../shared/nine-a
 import { readStep } from '../../shared/step-chain.ts';
 import { readRig } from '../../shared/tools/rig-context.ts';
 import { angleModelStep } from '../angles-step.ts';
-import { initialAngleSnapshot, xyBinding, writeVideoFixtures } from './head-fixture.ts';
+import { initialAngleSnapshot, xyGrid, writeVideoFixtures } from './head-fixture.ts';
 import { hairRounds } from '../hair-progress.ts';
 import { runWorkflow as startHead } from '../run.ts';
 import { runWorkflow as startBody } from '../../body-nine-axis/run.ts';
@@ -60,7 +60,9 @@ test('native hair continues the same seven-round snapshot after interruption wit
   const { canvas, layers } = await readRig(base);
   const physics: PhysicsDocument = { version: 2, kind: 'physics3', groups: [], fps: 30, gravity: [0, 1], wind: [0, 0] };
   const animation = 'nod';
-  await saveStepSnapshot(taskRoot, model, { ...initialAngleSnapshot(canvas, layers), physics,
+  const seed = initialAngleSnapshot(canvas, layers);
+  seed.parameters.objects = { [ids[0]]: { grid: xyGrid() } };
+  await saveStepSnapshot(taskRoot, model, { ...seed, physics,
     motions: { version: 1, kind: 'motions', motions: [{ id: 'nod', source: 'nod', role: 'trigger' }] },
     animations: new Map([['nod', { Version: 3, Meta: { Duration: 1, Fps: 30, Loop: false, AreBeziersRestricted: true,
       CurveCount: 1, TotalSegmentCount: 2, TotalPointCount: 3, UserDataCount: 0, TotalUserDataSize: 0 },
@@ -104,9 +106,11 @@ test('native hair continues the same seven-round snapshot after interruption wit
     const edit = task.tools?.find(tool => tool.name === 'edit_form');
     assert.ok(edit);
     const signal = new AbortController().signal;
-    if (!(await readRig(scope)).snapshot.parameters.bindings.some(b => b.source === 'hair-xy')) {
+    const { parameters } = (await readRig(scope)).snapshot;
+    assert.equal(parameters.version, 2);
+    if (!parameters.objects[ids[1]]?.grid) {
       const result = await task.tools!.find(t => t.name === 'edit_parameter')!.execute({
-        revision: (await readRig(scope)).revision, operations: [{ op: 'set_binding', binding: xyBinding('hairXY','hair-xy') }],
+        revision: (await readRig(scope)).revision, operations: [{ op: 'set_grid', targetIds: ids.slice(1, 5), grid: xyGrid('hair-xy') }],
       }, signal);
       assert.equal(result.success, true);
     }
@@ -114,8 +118,13 @@ test('native hair continues the same seven-round snapshot after interruption wit
     const [answer] = (await query.execute({ group: 'head' }, signal)).contentItems;
     assert.equal(answer.type, 'inputText');
     const { head } = JSON.parse(answer.text);
-    assert.equal(head.some((entry: { id: string }) => entry.id === 'ParamAngleY'), !yaw);
+    assert.ok(head.some((entry: { id: string }) => entry.id === 'ParamAngleY'));
     if (state.next === 'front') {
+      const view = task.tools!.find(tool => tool.name === 'view_rig')!;
+      const preview = await view.execute({ size: 96, frames: [0, 12, -12].map(ParamAngleY => ({
+        params: { ParamAngleX: -15, ParamAngleY },
+      })) }, signal);
+      assert.ok(preview.success && preview.contentItems.some(item => item.type === 'inputImage'));
       const trace = task.tools!.find(tool => tool.name === 'trace_alpha_contour')!;
       const path = task.tools!.find(tool => tool.name === 'edit_contour_svg')!;
       const fit = task.tools!.find(tool => tool.name === 'fit_form')!;
@@ -170,8 +179,8 @@ test('native hair continues the same seven-round snapshot after interruption wit
   await assert.rejects(readFile(join(model, 'vtube.json')), { code: 'ENOENT' });
   const paramsPath = join(hair, 'parameters.json'), localHead = join(hair, 'forms/head-xy.json');
   const params = JSON.parse(await readFile(paramsPath, 'utf8'));
-  assert.equal(params.bindings[0].source, source);
-  assert.equal(params.bindings[1].source, 'hair-xy');
+  assert.equal(params.objects[ids[0]].grid.source, source);
+  assert.equal(params.objects[ids[1]].grid.source, 'hair-xy');
   assert.deepEqual(await readdir(join(hair, 'forms')), ['hair-xy.json', 'head-xy.json']);
   await assert.rejects(readFile(join(hair, 'vtube.json')), { code: 'ENOENT' });
   assert.deepEqual(JSON.parse(await readFile(join(hair, 'physics.json'), 'utf8')), physics);
@@ -254,20 +263,21 @@ test('native hair continues the same seven-round snapshot after interruption wit
       if (!first) await writeFile(bindings, document('jaw'));
       if (!first) {
         const { snapshot } = await readRig({ taskRoot, stepDir: dir, exporter });
-        assert.equal(snapshot.parameters.bindings.find(b => b.id === 'headZ')?.source,
-          'head-z');
+        assert.equal(snapshot.parameters.version, 2);
+        assert.equal(snapshot.parameters.objects.HeadRoll.grid?.source, 'head-z');
         assert.ok(snapshot.deformers.deformers.some(node => node.id === 'HeadRoll'));
         if (calls === 2) {
           const made = await task.tools!.find(t => t.name === 'edit_parameter')!.execute({
             revision: (await readRig({ taskRoot, stepDir: dir, exporter })).revision,
-            operations: [{ op: 'set_binding', binding: xyBinding('jawXY','jaw-xy') }],
+            operations: [
+              { op: 'set_grid', targetIds: [ids[5]], grid: xyGrid('jaw-xy') },
+              { op: 'insert_key', targetIds: [ids[5]], parameterId: 'ParamAngleY', value: 9 },
+            ],
           }, new AbortController().signal);
           assert.equal(made.success, true);
-          const refined = insertKeyform((await readRig({ taskRoot, stepDir: dir, exporter })).snapshot, 'jawXY', 1, 9);
-          await saveStepSnapshot(taskRoot, dir, refined);
           throw Error('interrupted jaw');
         }
-        assert.ok(snapshot.parameters.bindings.find(b => b.id === 'jawXY')?.axes[1].keys.includes(9));
+        assert.ok(snapshot.parameters.objects[ids[5]].grid?.axes[1].keys.includes(9));
       }
       if (calls === 3 || calls === 4) await writeFile(bindings, '{}');
       if (!first && calls >= 5) {
@@ -388,10 +398,11 @@ test('native hair continues the same seven-round snapshot after interruption wit
           { op: 'create_warp', id: 'FringeWarp', parent: snapshot.deformers.parents?.[ids[1]] ?? null,
             bbox: [0, 0, 32, 32], targets: [ids[1]], preserveWorld: false },
         ] }, 'edit_deformer');
-        const params = await call({ revision: warp.revision, operations: ['ParamFringe', 'ParamTip', 'ParamEcho'].flatMap(id => [
-          { op: 'create_parameter', parameter: { id, min: -16, max: 16, default: 0 } },
-          { op: 'set_binding', binding: { id, mode: 'blend', source, axes: [{ parameterId: id, keys: [-16, 0, 16] }],
-            keyforms: { 0: id + 'In', 1: 'rest', 2: id + 'Out' } } },
+        const targets = { ParamFringe: 'FringeWarp', ParamTip: ids[2], ParamEcho: ids[4] };
+        const params = await call({ revision: warp.revision, operations: Object.entries(targets).flatMap(([id, target]) => [
+          { op: 'create_parameter', parameter: { id, kind: 'blend_shape', min: -16, max: 16, default: 0 } },
+          { op: 'set_blend_shape', targetIds: [target], blendShape: { parameterId: id, source,
+            deltas: [{ value: -16, pose: id + 'In' }, { value: 16, pose: id + 'Out' }] } },
         ]) }, 'edit_parameter');
         const sculpt = await call({ source, revision: params.revision, poses: [
           { pose: 'ParamFringeIn', operations: [{ op: 'transform', targetId: 'FringeWarp', rotateDeg: -8, origin: [16, 0] }] },
@@ -482,9 +493,11 @@ test('native hair continues the same seven-round snapshot after interruption wit
     assert.equal(stream.outputs[0].scale, .7 * (180 / Math.PI));
     assert.equal(stream.outputs[0].reflect, true);
     assert.equal(stream.outputs[0].vertexIndex, 5);
-    assert.equal(dynamic.parameters.bindings.filter(b => b.source === 'head-physics').length, 3);
-    assert.equal(planPreview(dynamic, [{ params: { ParamFringe: 16 } }], {}, { physics: false }).frames.length, 1);
-    assert.throws(() => planPreview(dynamic, [{ signals: {} }], {}, { physics: false }), /static params/);
+    assert.equal(dynamic.parameters.version, 2);
+    assert.equal(Object.values(dynamic.parameters.objects).flatMap(o =>
+      Object.values(o.blendShapes ?? {})).filter(b => b.source === 'head-physics').length, 3);
+    assert.equal(planPreview(dynamic, [{ params: { ParamFringe: 16 } }], { physics: false }).frames.length, 1);
+    assert.throws(() => planPreview(dynamic, [{ signals: {} }], { physics: false }), /static params/);
     const { frames } = planPreview(dynamic, [{ time: 0, params: {} },
       { time: .15, params: { ParamAngleX: 22 } }, { time: .3, params: { ParamAngleX: 0 } }]);
     const motion = [frames[0], frames[9], frames[18], frames.at(-1)!];
@@ -585,18 +598,31 @@ test('native hair continues the same seven-round snapshot after interruption wit
           assert.equal(tools.has('draw_hip_line'), false);
           if (!calls) {
             const before = await readRig({ taskRoot, stepDir: path, exporter });
-            const local = fixturePose(before.snapshot, id, source).parameters.bindings.filter(b => b.source === source);
-            const result = await tools.get('edit_parameter')!.execute({ revision: before.revision,
-              operations: local.map(binding => ({ op: 'set_binding', binding })) }, new AbortController().signal);
+            const signal = new AbortController().signal;
+            const warp = await tools.get('edit_deformer')!.execute({ revision: before.revision, operations: [
+              { op: 'create_warp', id: source, parent: before.snapshot.deformers.parents?.[ids[6]] ?? null,
+                bbox: [0, 0, 32, 32], targets: [ids[6]], preserveWorld: false },
+            ] }, signal);
+            assert.equal(warp.success, true);
+            const axis = { parameterId: bodyAxes[id], keys: [-10, 0, 10] };
+            const grid = id === bodyVerticalStep
+              ? { source, axes: [{ parameterId: bodyAxes[bodyTurnStep], keys: [-10, 0, 10] }, axis],
+                keyforms: { '0,0': 'leftDown', '1,0': negative, '2,0': 'rightDown',
+                  '0,1': 'rest', '1,1': 'rest', '2,1': 'rest', '0,2': 'leftUp', '1,2': positive, '2,2': 'rightUp' } }
+              : { source, axes: [axis], keyforms: { 0: negative, 1: 'rest', 2: positive } };
+            const { revision } = await readRig({ taskRoot, stepDir: path, exporter });
+            const result = await tools.get('edit_parameter')!.execute({ revision,
+              operations: [{ op: 'set_grid', targetIds: [source], grid }] }, signal);
             assert.notEqual(result.success, false, JSON.stringify(result.contentItems));
           }
           const { snapshot, revision } = await readRig({ taskRoot, stepDir: path, exporter: stageDeps.rig.exporter });
-          const axes = snapshot.parameters.bindings.filter(b => b.source === source).map(b => b.axes[0].parameterId);
+          assert.equal(snapshot.parameters.version, 2);
+          const axes = snapshot.parameters.objects[source].grid!.axes.map(axis => axis.parameterId);
           const pose = ++calls === 1 ? negative : positive;
           if (calls > 2) {
             assert.ok(task.resumeContext);
             if (clip) assert.ok(task.resumeContext.includes(clip));
-            assert.ok(resolveGroup(snapshot.forms, source).poses[positive][ids[6]]);
+            assert.ok(resolveGroup(snapshot.forms, source).poses[positive][source]);
             if (calls === 3) throw Error('interrupt self check');
             const guide = tools.get('draw_body_axis');
             if (guide) {
@@ -627,7 +653,7 @@ test('native hair continues the same seven-round snapshot after interruption wit
               assert.equal((await readRig({ taskRoot, stepDir: path, exporter })).revision, revision);
             }
             if (id === bodyXposStep) {
-              assert.ok(resolveGroup(snapshot.forms, source).poses.left[ids[6]]);
+              assert.ok(resolveGroup(snapshot.forms, source).poses.left[source]);
               const pair = (y: number) => [10, 22].map(x => ({ id: ids[6], point: [x, y] }));
               const guide = tools.get('draw_step_guide')!;
               const marks = { hips: pair(14), knees: pair(21), feet: pair(29), only: [ids[6]], size: 128 };
@@ -646,9 +672,9 @@ test('native hair continues the same seven-round snapshot after interruption wit
           }
           assert.equal(task.resumeContext, undefined);
           const translate = calls === 1 ? delta : delta.map(v => -v);
-          if (calls === 2) assert.ok(resolveGroup(snapshot.forms, source).poses[negative][ids[6]]);
+          if (calls === 2) assert.ok(resolveGroup(snapshot.forms, source).poses[negative][source]);
           const move = (pose: string, translate: readonly number[]) => ({ pose,
-            operations: [{ op: 'transform', targetId: ids[6], translate }] });
+            operations: [{ op: 'transform', targetId: source, translate }] });
           const poses = [move(pose, translate)];
           if (calls === 1 && id === bodyVerticalStep) {
             poses.push(move('rightUp', [0, 1]));
@@ -677,8 +703,9 @@ test('native hair continues the same seven-round snapshot after interruption wit
           assert.ok(partial.entries.has('forms/bodyX.json'));
           assert.ok(![...partial.entries.keys()].some(file => file.startsWith('body-nine-axis/' + id + '/')));
           const current = await readCubismSources(taskRoot, { ...run.run, to: 'nine-axis' });
-          assert.ok(current.rig?.parameters.bindings.some(b => b.id === 'bodyX'));
-          assert.ok(!current.rig?.parameters.bindings.some(b => b.id === 'bodyY' || b.id === 'bodyXY'));
+          assert.equal(current.rig?.parameters.version, 2);
+          assert.equal(current.rig.parameters.objects.bodyX.grid?.source, 'bodyX');
+          assert.equal(current.rig.parameters.objects.bodyY, undefined);
         }
         await continueBody(id);
         await runBody(stageInput, stageDeps);
@@ -687,19 +714,15 @@ test('native hair continues the same seven-round snapshot after interruption wit
         assert.equal(await statusOf(id), 'completed');
         const next = await readRig({ taskRoot, stepDir: path, exporter: stageDeps.rig.exporter });
         assert.deepEqual(next.snapshot.physics, upstream.snapshot.physics);
-        const bindings = next.snapshot.parameters.bindings;
-        if (id === bodyTurnStep) {
-          assert.equal(bindings.find(b => b.id === 'bodyX')?.source, 'bodyX');
-          assert.ok(!bindings.some(b => b.id === 'bodyY' || b.id === 'bodyXY'));
-        } else {
-          assert.equal(bindings.find(b => b.id === 'bodyX')?.source, 'bodyX');
-          assert.equal(bindings.find(b => b.id === 'bodyXY')?.source,
-            'bodyY');
-        }
+        assert.equal(next.snapshot.parameters.version, 2);
+        const { objects } = next.snapshot.parameters;
+        assert.equal(objects.bodyX.grid?.source, 'bodyX');
+        if (id === bodyTurnStep) assert.equal(objects.bodyY, undefined);
+        else assert.equal(objects.bodyY.grid?.axes.length, 2);
         assert.equal(next.snapshot.vtube, undefined);
         const saved = await exportFiles(run.root, { ...run.run, to: 'nine-axis' });
         if (id === bodyZposStep || id === bodyXposStep) {
-          assert.equal(bindings.find(b => b.id === 'depth')?.source, 'depth');
+          assert.equal(objects.depth.grid?.source, 'depth');
           assert.ok(saved.entries.has('forms/depth.json'));
         }
         for (const file of nativeBodyFiles[id]) assert.ok(saved.entries.has(file));
@@ -737,9 +760,9 @@ test('native hair continues the same seven-round snapshot after interruption wit
           assert.deepEqual(groups.map((g: {id: string}) => g.id), dynamic.physics!.groups.map(g => g.id));
           const param = 'ParamCloth';
           const defined = await call({ revision, operations: [
-            { op: 'create_parameter', parameter: { id: param, min: -16, max: 16, default: 0 } },
-            { op: 'set_binding', binding: { id: 'cloth', mode: 'blend', source,
-              axes: [{ parameterId: param, keys: [-16, 0, 16] }], keyforms: { 0: 'back', 1: 'rest', 2: 'forward' } } },
+            { op: 'create_parameter', parameter: { id: param, kind: 'blend_shape', min: -16, max: 16, default: 0 } },
+            { op: 'set_blend_shape', targetIds: [ids[6]], blendShape: { parameterId: param, source,
+              deltas: [{ value: -16, pose: 'back' }, { value: 16, pose: 'forward' }] } },
           ] }, 'edit_parameter');
           const sculpt = await call({ revision: defined.revision, source, pose: 'forward',
             operations: [{ op: 'transform', targetId: ids[6], rotateDeg: 16, origin: [16, 0] }] }, 'edit_form');
@@ -814,11 +837,11 @@ test('native hair continues the same seven-round snapshot after interruption wit
             { op: 'create_shadow', shadow: shadowId, casters: ['neck'], receivers: ['body'] },
           ] }, new AbortController().signal);
           const before = await readRig({ taskRoot, stepDir: shade, exporter: bodyExporter });
-          const binding = { id: 'stepShade', source: 'bodyShading', mode: 'blend',
+          const grid = { source: 'bodyShading',
             axes: [{ parameterId: 'ParamBodyPosX', keys: [-10, 0, 10] }],
             keyforms: { '0': 'shiftLeft', '1': 'rest', '2': 'rest' } };
           await tools.get('edit_parameter')!.execute({ revision: before.revision,
-            operations: [{ op: 'set_binding', binding }] }, new AbortController().signal);
+            operations: [{ op: 'set_grid', targetIds: [shadowId], grid }] }, new AbortController().signal);
           const { revision } = await readRig({ taskRoot, stepDir: shade, exporter: bodyExporter });
           await tools.get('edit_form')!.execute({ revision, source: 'bodyShading', pose: 'shiftLeft',
             operations: [{ op: 'set_appearance', targetId: shadowId, appearance: { opacity: .8 } },
@@ -913,8 +936,8 @@ test('native hair continues the same seven-round snapshot after interruption wit
       assert.ok(archive.entries.has('animations/nod.motion3.json'));
       assert.ok(final.rig?.forms.has('depth'));
       assert.ok(final.rig?.forms.has('bodyPosX'));
-      assert.equal(final.rig?.parameters.bindings.find(b => b.id === 'bodyPosX')?.source,
-        'bodyPosX');
+      assert.equal(final.rig?.parameters.version, 2);
+      assert.equal(final.rig.parameters.objects.bodyPosX.grid?.source, 'bodyPosX');
       await rm(join(body, 'forms/cloth-sway.json'));
       await assert.rejects(runBody(input, deps), /cloth-sway\.json/);
       attempts.length = 0;
@@ -945,9 +968,10 @@ test('native hair continues the same seven-round snapshot after interruption wit
       assert.equal(fixedSources.rig.vtube?.ParameterSettings.length, 6);
       assert.deepEqual(fixedSources.rig.parameters.parameters.filter(p => p.id.startsWith('ParamBodyPos')).map(p => p.id),
         ['ParamBodyPosZ', 'ParamBodyPosX']);
-      assert.ok(!fixedSources.rig.parameters.bindings.some(b => b.axes.some(a => a.parameterId === 'ParamBodyPosX')));
+      assert.equal(fixedSources.rig.parameters.version, 2);
+      assert.ok(!Object.values(fixedSources.rig.parameters.objects).some(o => o.grid?.axes.some(a => a.parameterId === 'ParamBodyPosX')));
       assert.ok(fixedSources.rig.forms.has('depth'));
-      assert.ok(!fixedSources.rig.parameters.bindings.some(b => b.id === 'bodyShadePosX'));
+      assert.equal(fixedSources.rig.parameters.objects[shadowId]?.grid, undefined);
     });
     await rm(join(stepDir, 'forms/head-physics.json'));
     assert.equal(await sectionDeliveryAvailable(taskRoot, 'nine-axis'), false);

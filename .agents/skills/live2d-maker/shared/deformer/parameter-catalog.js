@@ -1,3 +1,7 @@
+import { parameterReader, requireAuthoringParameters } from './model-reader.js';
+export { requireAuthoringParameters };
+export { blendAxis, objectAxes, objectTables } from './object-model.js';
+
 // 标准参数只定义身份和展示顺序。实际范围、物理角色和面捕关系以当前快照为准。
 // 保持五官制作时的写入顺序，工作台按 section 展示。
 const face = [
@@ -44,7 +48,7 @@ export const PARAMETER_GROUPS = {
 };
 export const BREATH_PARAM_SPEC = { id: 'ParamBreath', name: '呼吸', min: 0, max: 1, default: 0 };
 const definitions = new Map();
-const POSE_AXIS_IDS = new Set();
+export const POSE_AXIS_IDS = new Set();
 for (const { id, description } of face) definitions.set(id, { group: 'face', description });
 for (const [group, axes] of Object.entries(POSE_AXES)) {
   for (const { id, description } of Object.values(axes)) {
@@ -58,6 +62,49 @@ export function parameterDescription(spec) {
   return spec.description ?? definitions.get(spec.id)?.description;
 }
 export const STANDARD_PARAM_IDS = new Set(definitions.keys());
+
+export function gridEntries({ parameters, forms }) {
+  return parameterReader(parameters).grids(parameters, source => findFormGroup(forms, source));
+}
+
+export function keyedTargets({ parameters, forms }) {
+  const targets = new Set();
+  parameterReader(parameters).tracks(parameters, source => findFormGroup(forms, source)?.poses, undefined,
+    (id, _curve, poses) => { if (poses.some(Boolean)) targets.add(id); });
+  return targets;
+}
+
+export function poseNames(table) {
+  return table.keyforms ? Object.values(table.keyforms) : table.deltas.map(d => d.pose);
+}
+
+export function formTables(doc) {
+  return parameterReader(doc).tables(doc);
+}
+
+// A path selects exactly one file. A bare ID can also refer to a group
+// loaded under its path. Null denotes two different owners of that ID.
+export function findFormGroup(forms, source) {
+  const exact = forms.get(source);
+  if (exact) return exact;
+  if (source.includes('/')) return /^forms\/[^/]+\.json$/.test(source) ? forms.get(source.slice(6, -5)) : undefined;
+  let found;
+  for (const group of forms.values()) if (group.id === source) {
+    if (found && found !== group) return null;
+    found = group;
+  }
+  return found;
+}
+
+export function formSources(doc) {
+  return new Set(Array.from(formTables(doc), table => table.source));
+}
+
+export function appendParameters(doc, specs) {
+  requireAuthoringParameters(doc);
+  const added = specs.map(spec => ({ kind: 'ordinary', ...spec }));
+  return { ...doc, parameters: [...doc.parameters, ...added] };
+}
 
 // The registry is searchable before a model uses any of its parameters.
 // Only actual snapshot entries participate in simulation and mapping.
@@ -88,8 +135,7 @@ export function physicsOutputIds(physics) {
 }
 
 // 一条中间通道可以同时是上游的输出和下游的输入，不能作为外部驱动。
-export function buildParameterCatalog({ parameters, physics, vtube }, lockedIds = []) {
-  const locked = new Set(lockedIds);
+export function buildParameterCatalog({ parameters, physics, vtube }) {
   const outputs = physicsOutputIds(physics);
   const inputTypes = new Map();
   const poseDrivers = new Map();
@@ -97,7 +143,7 @@ export function buildParameterCatalog({ parameters, physics, vtube }, lockedIds 
     for (const input of group.inputs) {
       if (!inputTypes.has(input.param)) inputTypes.set(input.param, input.type);
     }
-    const driver = group.inputs.find(input => !outputs.has(input.param) && !locked.has(input.param))?.param;
+    const driver = group.inputs.find(input => !outputs.has(input.param))?.param;
     if (driver) {
       for (const output of group.outputs) {
         if (POSE_AXIS_IDS.has(output.param) && !poseDrivers.has(output.param)) poseDrivers.set(output.param, driver);
@@ -107,25 +153,27 @@ export function buildParameterCatalog({ parameters, physics, vtube }, lockedIds 
   const byId = new Map();
   for (const spec of parameters.parameters) {
     const id = spec.id;
-    const reason = outputs.has(id) ? '物理输出' : locked.has(id) ? '本轮锁定' : undefined;
+    const reason = outputs.has(id) ? '物理输出' : undefined;
     const driver = poseDrivers.get(id);
     byId.set(id, {
       spec, ...(definitions.get(id) ?? { group: 'other' }), ...(driver ? { driver } : {}),
-      description: parameterDescription(spec), reason, keys: new Map(), bindings: [],
+      description: parameterDescription(spec), reason, keys: new Map(), grids: new Map(), axes: [],
       physicsInput: !reason ? inputTypes.get(id) : undefined, mappings: [],
     });
   }
-  for (const binding of parameters.bindings ?? []) {
-    for (const axis of binding.axes) {
-      const entry = byId.get(axis.parameterId);
-      if (!entry) continue;
-      entry.bindings.push(binding);
-      for (const key of axis.keys) {
-        if (!entry.keys.has(key)) entry.keys.set(key, []);
-        entry.keys.get(key).push(binding.id);
-      }
+  function index(id, axis, grid) {
+    const entry = byId.get(axis.parameterId);
+    if (!entry) return;
+    if (grid) entry.grids.set(id, grid);
+    entry.axes.push(axis);
+    for (const key of axis.keys) {
+      if (!entry.keys.has(key)) entry.keys.set(key, []);
+      entry.keys.get(key).push(id);
     }
   }
+  parameterReader(parameters).visitTables(parameters, (id, axes, table) => {
+    for (const axis of axes) index(id, axis, table.keyforms ? table : undefined);
+  });
   // 已知参数按枚举顺序，其他参数保留模型中的顺序。
   const entries = [];
   for (const id of definitions.keys()) if (byId.has(id)) entries.push(byId.get(id));

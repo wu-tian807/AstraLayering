@@ -6,7 +6,7 @@ import { test, type TestContext } from 'node:test';
 import { createExpressionPlayer } from '../deformer/expression.js';
 import { loadStepSnapshot, saveStepSnapshot, stepExpressionFiles } from '../deformer/snapshot.js';
 import { defineSnapshotChain, openSnapshotStage, snapshotFiles } from '../deformer/snapshot-chain.ts';
-import type { Expression3Document, StepSnapshot } from '../deformer/types.js';
+import type { Expression3Document, ObjectSnapshot } from '../deformer/types.js';
 import { validateExpression3Document, validateExpressionDocument } from '../deformer/validate.js';
 
 const layer = (uuid: string) => ({
@@ -14,19 +14,19 @@ const layer = (uuid: string) => ({
   opacity: 1, effectiveOpacity: 1, blendMode: 'normal' as const, alphaInherit: false, alphaInheritedFrom: [], bbox: [0, 0, 32, 32] as [number, number, number, number],
 });
 
-function baseSnapshot(): StepSnapshot {
+function baseSnapshot(): ObjectSnapshot {
   return {
     canvas: [32, 32],
     layers: [layer('face')],
     deformers: { version: 3, kind: 'deformer-tree', deformers: [], parents: {} },
     forms: new Map(),
     parameters: {
-      version: 1, kind: 'parameters', bindings: [],
+      version: 2, kind: 'parameters', objects: {},
       parameters: [
-        { id: 'ParamEyeLOpen', min: 0, max: 1.25, default: 1 },
-        { id: 'ParamBrowLForm', min: -1, max: 1, default: 0 },
-        { id: 'ParamMouthForm', min: -1, max: 1, default: 0 },
-        { id: 'ParamCheekPuff', min: 0, max: 1, default: 0 },
+        { id: 'ParamEyeLOpen', kind: 'ordinary', min: 0, max: 1.25, default: 1 },
+        { id: 'ParamBrowLForm', kind: 'ordinary', min: -1, max: 1, default: 0 },
+        { id: 'ParamMouthForm', kind: 'ordinary', min: -1, max: 1, default: 0 },
+        { id: 'ParamCheekPuff', kind: 'ordinary', min: 0, max: 1, default: 0 },
       ],
     },
   };
@@ -135,7 +135,7 @@ test('expressions persist across stages and allow editing one clip without copyi
 
   const smileDoc: Expression3Document = { Type: 'Live2D Expression', Parameters: [{ Id: 'ParamMouthForm', Value: 0.8, Blend: 'Add' }] };
   const poutDoc: Expression3Document = { Type: 'Live2D Expression', Parameters: [{ Id: 'ParamMouthForm', Value: -0.7, Blend: 'Add' }] };
-  const snap1: StepSnapshot = {
+  const snap1: ObjectSnapshot = {
     ...baseSnapshot(),
     expressions: { version: 1, kind: 'expressions', expressions: [{ id: 'smile', source: 'smile' }, { id: 'pout', source: 'pout' }] },
     expressionDocs: new Map([['smile', smileDoc], ['pout', poutDoc]]),
@@ -162,7 +162,7 @@ test('expressions persist across stages and allow editing one clip without copyi
     Type: 'Live2D Expression',
     Parameters: [{ Id: 'ParamMouthForm', Value: -0.7, Blend: 'Add' }, { Id: 'ParamCheekPuff', Value: 0.9, Blend: 'Add' }],
   };
-  const next3: StepSnapshot = {
+  const next3: ObjectSnapshot = {
     ...opened3.base,
     expressions: {
       version: 1,
@@ -187,7 +187,7 @@ test('expressions persist across stages and allow editing one clip without copyi
   const required3 = await snapshotFiles(root, s3, true);
   assert.ok(required3.some(p => p.replaceAll('\\', '/').endsWith('expressions/pout.exp3.json')));
 
-  // Legacy compatibility: saving a snapshot with no expressions never writes expressions.json unless requested.
+  // Saving a snapshot with no expressions never writes expressions.json unless requested.
   await mkdir(join(root, 'legacy'), { recursive: true });
   await saveStepSnapshot(root, 'legacy', baseSnapshot());
   assert.deepEqual(await stepExpressionFiles(root, 'legacy'), []);

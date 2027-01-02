@@ -13,9 +13,9 @@ import { AgentLog } from '../harness/agent-log.ts';
 import { AgentCallError } from '../agents/runtime.ts';
 import { systemTurn, AgentBlocked } from '../agents/system-tools.ts';
 import { type AgentOptions, type AgentSession, type AgentTask, type GeneratedImage } from '../agents/dispatcher.ts';
-import type { FunctionTool, ToolResult } from '../harness/function-tools.ts';
+import { toolSpec, toolsByName, type FunctionTool, type ToolResult } from '../harness/function-tools.ts';
 import { validateProviderModel } from '../agents/providers.ts';
-import { prepareWorkspace, workspacePrompt, workspaceTools } from '../agents/workspace.ts';
+import { prepareWorkspace, workspacePrompt, workspaceTool, type ExecutionPaths } from '../agents/workspace.ts';
 import { fromTaskPath, imagePath, toTaskPath, toTaskPathReal } from '../task-paths.ts';
 import { validateImageSelection } from '../agents/images.ts';
 import { agentImageGeneration } from '../agent-knowledge.ts';
@@ -44,8 +44,8 @@ async function abortable<T>(operation: Promise<T>, signal: AbortSignal): Promise
   finally { signal.removeEventListener('abort', abort); }
 }
 
-function dynamicTool({ name, description, inputSchema }: FunctionTool) {
-  return { type: 'function', name, description, inputSchema };
+function dynamicTool(tool: FunctionTool) {
+  return { type: 'function', ...toolSpec(tool) };
 }
 
 const initialization = {
@@ -112,6 +112,19 @@ export async function preflightCodexLogin(settings: WorkflowEnvironment) {
   } finally { await rm(scratch, { recursive: true, force: true, maxRetries: 3 }); }
 }
 
+// Each section creates one workflow environment. Share even an in-flight
+// lookup between its sessions, without saving the decision to the task.
+type VideoViewer = 'native' | 'local' | 'unknown';
+const videoViewers = new WeakMap<WorkflowEnvironment, Promise<VideoViewer>>();
+
+function installedVideoViewer(result?: Record<string, unknown>): VideoViewer {
+  const apps = result?.apps;
+  if (!Array.isArray(apps) || apps.some(app => typeof app?.id !== 'string')) return 'unknown';
+  const app = apps.find(item => item.id === 'connector_openai_video_tool');
+  if (!app || app.enabled === false || app.callable === false) return 'local';
+  return app.enabled === true && app.callable === true ? 'native' : 'unknown';
+}
+
 export function createFunctionToolSession(options: AgentOptions, resumeThreadId?: string): AgentSession {
   const environment = options.environment ?? loadWorkflowEnvironment(options.env);
   options = { ...options, ...workflowCodexOptions(environment, options) };
@@ -138,7 +151,7 @@ export function createFunctionToolSession(options: AgentOptions, resumeThreadId?
   let current: {
     task: AgentTask; log: AgentLog; signal: AbortSignal; turnId?: string;
     completion: ReturnType<typeof Promise.withResolvers<void>>;
-    tools: Map<string, NonNullable<AgentTask['tools']>[number]>;
+    tools: Map<string, FunctionTool>;
     done: boolean; finalResponse: string; usage: unknown; images: GeneratedImage[]; errors: unknown[];
     // Tool calls and other work items this turn completed; messages and reasoning are not work.
     progress: number;
@@ -175,7 +188,7 @@ export function createFunctionToolSession(options: AgentOptions, resumeThreadId?
     pending.set(id, waiter);
     if (method === 'turn/start') { startRequestId = id; startEvents = []; }
     if (method === 'account/read') accountReadId = id;
-    if (method === 'mcpServerStatus/list') videoInventoryId = id;
+    if (method === 'app/installed') videoInventoryId = id;
     void send({ id, method, params }).catch(fail);
     return waiter.promise;
   };
@@ -329,33 +342,19 @@ export function createFunctionToolSession(options: AgentOptions, resumeThreadId?
     }
   }
 
-  // A provider URL or model name does not tell us whether Apps is connected.
-  // Query only the allowed connector, once per app-server (also on resume).
-  function hasVideoTools(result?: Record<string, any>) {
-    return result?.data?.some((server: { name: string; tools?: Record<string, { name: string }> }) => {
-      if (server.name !== 'codex_apps') return false;
-      const names = Object.entries(server.tools ?? {}).map(([key, tool]) => (tool.name || key).split(/__|\./).at(-1));
-      return names.includes('get_metadata') && names.includes('video_view');
-    }) ?? false;
+  async function needsLocalVideo(signal: AbortSignal) {
+    const cached = videoViewers.get(environment);
+    const check = cached ?? request('app/installed', { forceRefresh: true })
+      .then(installedVideoViewer, () => 'unknown' as const);
+    if (!cached) videoViewers.set(environment, check);
+    const viewer = await abortable(check, signal);
+    if (!cached && viewer === 'local') options.progress?.('Codex 未提供原生视频查看工具，当前流程使用本地 FFmpeg 抽帧。');
+    if (!cached && viewer === 'unknown') options.progress?.('未能确认 Codex 视频工具状态，保留原生配置并继续制作。');
+    return viewer === 'local';
   }
 
-  async function nativeVideo(signal: AbortSignal) {
-    try {
-      const result = await abortable(request('mcpServerStatus/list', {
-        serverName: 'codex_apps', connectorId: 'connector_openai_video_tool', detail: 'toolsAndAuthOnly',
-      }), AbortSignal.any([signal, AbortSignal.timeout(5000)]));
-      return hasVideoTools(result);
-    } catch {
-      signal.throwIfAborted();
-      return false;
-    } finally {
-      if (videoInventoryId !== undefined) pending.delete(videoInventoryId);
-    }
-  }
-
-  async function start(threadOptions: { config: Record<string, unknown>; dynamicTools: ReturnType<typeof dynamicTool>[] }) {
+  async function start(threadOptions: { config: Record<string, unknown>; dynamicTools: ReturnType<typeof dynamicTool>[] }, paths: ExecutionPaths) {
     const executable = appServerCommand(options.codexPathOverride);
-    const paths = await prepareWorkspace(current!.task, options.cwd ?? workflowsDirectory);
     await prepareCodexWorkspace(paths.workspace);
     const sessions = sessionStore(paths, options.logDirectory), root = sessions.root;
     const saved = await sessions.lookup(resumeThreadId);
@@ -388,6 +387,12 @@ export function createFunctionToolSession(options: AgentOptions, resumeThreadId?
     }
     current!.signal.throwIfAborted();
     const args = [...executable.args, ...configArgs, '-c', `model_catalog_json=${JSON.stringify(catalog)}`];
+    // app/installed reports whether ANY permitted tool is callable. Count
+    // only video_view here. thread/start applies the full production config.
+    const provideVideo = !current!.tools.has('video_view');
+    if (provideVideo && !resumeThreadId && !videoViewers.has(environment)) {
+      args.push('-c', 'apps.connector_openai_video_tool.tools.get_metadata.enabled=false');
+    }
     try { child = spawn(executable.command, args, { cwd, env, stdio: ['pipe', 'pipe', 'pipe'] }); }
     catch (error) { throw agentCallError(error, '无法启动 Codex App Server', 'localError'); }
     child.once('error', error => fail(agentCallError(error, '无法启动 Codex App Server', 'localError')));
@@ -411,10 +416,11 @@ export function createFunctionToolSession(options: AgentOptions, resumeThreadId?
     reader = (async () => {
       for await (const line of lines!) {
         const message = JSON.parse(line) as Message;
-        const recorded = accountReadId !== undefined && message.id === accountReadId
-          ? { id: message.id, result: { accountType: message.result?.account?.type ?? null } }
-          : videoInventoryId !== undefined && message.id === videoInventoryId
-            ? { id: message.id, result: { nativeVideo: hasVideoTools(message.result) } } : message;
+        // Server requests and client requests have independent ID sequences.
+        const recorded = message.method || message.id === undefined ? message
+          : message.id === accountReadId ? { id: message.id, result: { accountType: message.result?.account?.type ?? null } }
+          : message.id === videoInventoryId ? { id: message.id, result: { videoViewer: installedVideoViewer(message.result) } }
+          : message;
         const description = await current?.log.recordProtocol(recorded);
         if (description && current) options.progress?.(`[${current.task.name}] ${description}`);
         await dispatch(message);
@@ -427,9 +433,11 @@ export function createFunctionToolSession(options: AgentOptions, resumeThreadId?
     await send({ method: 'initialized', params: {} });
     if (subscriptionRequired) await requireChatGPTLogin(request, AbortSignal.any([current!.signal, transportEnded.signal]));
     const startup = AbortSignal.any([current!.signal, transportEnded.signal]);
-    if (!current!.tools.has('video_view') && !await nativeVideo(startup)) {
-      [localVideo] = workspaceTools([createVideoViewTool()], paths);
-      threadOptions.dynamicTools.push(dynamicTool(localVideo));
+    // Codex fixes dynamic tool declarations at thread/start. On resume, it
+    // dispatches a local video call only if that thread already declared it.
+    if (provideVideo && (resumeThreadId || await needsLocalVideo(startup))) {
+      localVideo = workspaceTool(createVideoViewTool(), paths);
+      if (!resumeThreadId) threadOptions.dynamicTools.push(dynamicTool(localVideo));
     }
     startup.throwIfAborted();
     const started = await request(resumeThreadId ? 'thread/resume' : 'thread/start',
@@ -458,9 +466,9 @@ export function createFunctionToolSession(options: AgentOptions, resumeThreadId?
       checkFailure();
       const paths = await prepareWorkspace(task, options.cwd ?? workflowsDirectory);
       const permittedImages = task.step ? agentImageGeneration(task.step) : task.imageGeneration === true;
-      const control = systemTurn(task, paths);
-      const tools = workspaceTools(control.tools.filter(tool => permittedImages || tool.name !== 'imagegen'), paths);
-      const byName = new Map(tools.map(tool => [tool.name, tool]));
+      const control = systemTurn(task, paths, permittedImages);
+      const { tools } = control;
+      const byName = toolsByName(tools);
       if (byName.size !== tools.length || tools.some(tool => !/^[a-zA-Z0-9_-]+$/.test(tool.name))) {
         throw new Error('function tool 名称无效或重复');
       }
@@ -515,7 +523,7 @@ export function createFunctionToolSession(options: AgentOptions, resumeThreadId?
       signal.addEventListener('abort', abort, { once: true });
       try {
         signal.throwIfAborted();
-        if (!threadId) await start(threadOptions);
+        if (!threadId) await start(threadOptions, paths);
         // The CLI keeps the thread's declarations. Each turn has a fresh handler map.
         if (localVideo) byName.set(localVideo.name, localVideo);
         checkFailure();

@@ -7,8 +7,8 @@ import { join } from 'node:path';
 import type { AgentDispatcher } from '../agents/dispatcher.ts';
 import { createBitmapTool } from '../tools/view_bitmap/index.ts';
 import { partKnowledge } from './group-prompts.ts';
-import { normalizeGroups, writeAtomic } from './groups.ts';
-import { readInitialGroups } from './part-steps.ts';
+import { writeAtomic } from './groups.ts';
+import { readInitialGroups, validateInitialGroups } from './part-steps.ts';
 import { partSteps } from '../step-paths.js';
 import { textResult, type FunctionTool } from '../harness/function-tools.ts';
 import type { InitialContext, InitialGrouping } from './layering-types.ts';
@@ -30,8 +30,7 @@ function decodeInitialGrouping(value: unknown): InitialGrouping {
     }
     return { id: item.name, name: item.name, ...(typeof item.note === 'string' ? { note: item.note } : {}) };
   });
-  normalizeGroups(groups);
-  return { groups };
+  return validateInitialGroups({ groups });
 }
 
 export async function recognizeInitialGroups(
@@ -52,7 +51,6 @@ export async function recognizeInitialGroups(
       signal.throwIfAborted();
       const result = decodeInitialGrouping(value);
       if (submitted) throw new Error('已有分组，不能覆盖；请继续现有进度');
-      normalizeGroups(result.groups);
       signal.throwIfAborted();
       await writeAtomic(path, JSON.stringify(result, null, 2) + '\n');
       submitted = true;
@@ -64,9 +62,13 @@ export async function recognizeInitialGroups(
       name: '首次分组识别', cwd: context.directory, outputDirectory: join(context.directory, partSteps.initial),
       prompt: knowledge.render('main', {}, { taskRoot: root }),
       tools: knowledge.tools('main', [createBitmapTool(context.directory, join(workspace, 'observations', 'initial-groups')), writeGroups]) },
-    check: async () => {
-      if (!submitted) throw missingSubmit('write_groups', '首次分组未通过 write_groups 保存');
+    validators: [async () => {
+      submitted = false;
       const stored = await readInitialGroups(context.directory);
+      submitted = !!stored;
+      return stored;
+    }],
+    check: (_, [stored]) => {
       if (!stored) throw missingSubmit('write_groups', '首次分组交付文件缺失');
       return stored;
     } });

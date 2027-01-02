@@ -1,4 +1,5 @@
 import { activeExecution, stepDraft } from '../workflow/executions.ts';
+import { existsSync } from 'node:fs';
 import { readFile, rm } from 'node:fs/promises';
 import { savedVideoBytes } from './video-inputs.ts';
 import { nineAxisAngleRounds } from '../shared/nine-axis.ts';
@@ -7,7 +8,7 @@ import { basename, dirname, join, relative, resolve, sep } from 'node:path';
 import sharp from 'sharp';
 import { getGlobalDispatcher } from 'undici';
 import { headOutlines, portraitCrop, type HeadOutlines, type Box } from '../shared/portrait.ts';
-import { kraContents } from '../shadow/delivery.ts';
+import { kraContents } from '../shared/kra-catalog.ts';
 import { readStep, type ChainStep } from '../shared/step-chain.ts';
 import { runStepBatch } from '../shared/step-dispatch.ts';
 import { taskDirectory } from '../shared/paths.ts';
@@ -16,7 +17,6 @@ import { writeAtomic } from '../shared/part/groups.ts';
 import { videoFrameBackground as background } from '../shared/tools/extract_video_frame/frame.ts';
 import type { VideoApi } from '../shared/harness/environment.ts';
 import { sha256 } from './internal.ts';
-import { exists } from './source.ts';
 export { ffmpegPath } from '../shared/ffmpeg.ts';
 export { extractVideoFrame, normalizeView, translateFrame } from '../shared/tools/extract_video_frame/frame.ts';
 
@@ -35,7 +35,7 @@ export async function resolveTurnInput(name: string, root: string): Promise<Turn
   const shadowed = (await readStep(join(task, 'shadow/step01_mask'))).status === 'completed';
   const source = { id: shadowed ? 'shadow/step01_mask' : 'character-assembly/step01', directory: task };
   return { document: join(task, 'character.kra'), color: join(task, 'character.png'), source,
-    parts: [join(task, headOutlines.face), ...(await Promise.all(optional.map(async path => await exists(path, { ignoreErrors: true }) ? path : ''))).filter(Boolean)] };
+    parts: [join(task, headOutlines.face), ...optional.filter(existsSync)] };
 }
 
 // The turn reference ends at the shoulders, half a face below the chin.
@@ -351,7 +351,7 @@ export type VideoPrompts = { turn: string } & Record<ViewY, string>;
 export async function produceLeftVideo(directory: string, loadInput: () => Promise<TurnInput>, generate: GenerateVideo, prompt: string,
   { signal, progress, model }: Run & { model?: string }) {
   const upperBody = join(directory, 'upper-body.png'), crop = join(directory, 'crop.json');
-  if (!await exists(crop, { ignoreErrors: true }) || !await exists(upperBody, { ignoreErrors: true })) {
+  if (!existsSync(crop) || !existsSync(upperBody)) {
     const input = await loadInput(), task = dirname(directory);
     const source = toTaskPath(task, input.document ?? input.color);
     const composite = input.document === undefined ? await readFile(input.color) : kraContents(await readFile(input.document)).merged;

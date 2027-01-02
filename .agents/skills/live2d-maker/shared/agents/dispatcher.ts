@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { AgentLog } from '../harness/agent-log.ts';
 import { AgentCallError, AgentRuntime, withAgentToolScope, retryDelays, interruptedTaskPrompt, recoverableAgentError, retryableAgentError, type AgentRetry, type RecoverableAgentError } from './runtime.ts';
 import { createFunctionToolSession } from '../codex/tool-agent.ts';
-import type { FunctionTool } from '../harness/function-tools.ts';
+import { toolSpec, type FunctionTool } from '../harness/function-tools.ts';
 import { isContourImageStep, type AgentStep, type AgentModel } from './models.ts';
 import { validateProviderModel } from './providers.ts';
 import { runCliTask } from './cli.ts';
@@ -146,7 +146,7 @@ export class AgentDispatcher {
           const paths = executionPaths(task, this.options.cwd ?? workflowsDirectory);
           const nextTransport = JSON.stringify({ paths,
             role: task.role, imageGeneration: task.imageGeneration ?? false,
-            tools: task.tools?.map(({ name, description, inputSchema }) => ({ name, description, inputSchema })) ?? [] });
+            tools: task.tools?.map(toolSpec) ?? [] });
           if (nextTransport !== transportKey) {
             await session?.close(); session = undefined;
             transportKey = nextTransport;

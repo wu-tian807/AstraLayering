@@ -3,7 +3,7 @@ import test, { type TestContext } from 'node:test';
 import { createVTubeMapper } from '../../.agents/skills/live2d-maker/shared/deformer/index.js';
 
 const { CameraFocus } = await import(new URL('../studio/camera-focus.js', import.meta.url).href);
-const { buildParameterCatalog } = await import(new URL('../parameter-catalog.js', import.meta.url).href);
+const { buildParameterCatalog } = await import(new URL('../studio/deformer/parameter-catalog.js', import.meta.url).href);
 const { activeParameterRange, blinkParameterValue, NineAxisFollow, nineAxisPresetEntries, pointerSignal, previewInputs } = await import(new URL('../studio/nine-axis-follow.js', import.meta.url).href);
 
 test('workflow half-body framing uses the Studio waist and headroom', async () => {
@@ -19,16 +19,22 @@ test('workflow half-body framing uses the Studio waist and headroom', async () =
 
 test('progress previews restrict mouse input to authored body axes or eyes, including legacy physics-driven axes', () => {
   const ids = ['ParamAngleX', 'ParamAngleY', 'ParamBodyAngleX', 'ParamBodyPosX', 'ParamEyeBallX', 'ParamEyeLOpen', 'ParamEyeROpen'];
-  const byId = new Map<string, {bindings: string[]; reason?: string; physicsInput?: string; driver?: string}>();
-  for (const id of ids) byId.set(id, {bindings: [id]});
-  byId.set('ParamBodyAngleY', {bindings: []});
-  byId.set('ParamBodyInputX', {bindings: []});
-  byId.set('ParamEyeBallY', {bindings: []});
-  const body = () => previewInputs('body-nine-axis', {byId});
-  assert.deepEqual([...body().keys()], ['ParamBodyAngleX']);
-  byId.set('ParamBodyAngleY', {bindings: ['body-y']});
-  byId.set('ParamBodyAngleZ', {bindings: ['body-z'], reason:'物理输出', driver:'ParamBodyInputZ'});
-  byId.set('ParamBodyInputZ', {bindings: [], physicsInput:'angle'});
+  const all = [...ids, 'ParamBodyAngleY', 'ParamBodyInputX', 'ParamEyeBallY', 'ParamBodyAngleZ', 'ParamBodyInputZ'];
+  const catalog = (withPhysics: boolean) => buildParameterCatalog({
+    parameters: {
+      version: 2, kind: 'parameters',
+      parameters: all.map(id => ({ id, min: -1, default: 0, max: 1, kind: 'ordinary' })),
+      objects: Object.fromEntries(ids.map(parameterId => [parameterId, { grid: {
+        source: 'poses', axes: [{ parameterId, keys: [-1, 0, 1] }], keyforms: { 0: 'low', 1: 'rest', 2: 'high' },
+      } }])),
+    },
+    physics: withPhysics ? { groups: [{ inputs: [{ param: 'ParamBodyInputZ', type: 'angle' }],
+      outputs: [{ param: 'ParamBodyAngleZ' }] }] } : undefined,
+  });
+  assert.deepEqual([...previewInputs('body-nine-axis', catalog(false)).keys()], ['ParamBodyAngleX']);
+  ids.push('ParamBodyAngleY', 'ParamBodyAngleZ');
+  const { byId } = catalog(true);
+  const body = () => previewInputs('body-nine-axis', { byId });
   assert.deepEqual([...body()], [
     ['ParamBodyAngleX', {control:'X',axis:'x'}],
     ['ParamBodyAngleY', {control:'Y',axis:'y'}],
@@ -40,7 +46,8 @@ test('progress previews restrict mouse input to authored body axes or eyes, incl
     ['ParamEyeROpen', {control:'blink',axis:null}],
   ]);
   const hostCatalog = buildParameterCatalog({
-    parameters: { parameters: [{ id: 'ParamAngleX', min: -30, max: 30, default: 0 }], bindings: [] },
+    parameters: { version: 2, kind: 'parameters', objects: {},
+      parameters: [{ kind: 'ordinary', id: 'ParamAngleX', min: -30, max: 30, default: 0 }] },
     vtube: {
       ParameterSettings: [],
       ModelPositionMovement: { Use: true, X: -2, Y: 0, Z: 0, SmoothingX: 20, SmoothingY: 0, SmoothingZ: 0 },
@@ -141,15 +148,15 @@ function followFixture(t: TestContext) {
     apply: (params: Record<string, number>) => { applied++; lastParams = params; },
   });
   t.after(() => input.dispose());
-  const configure = (ids: string[], outputs: string[] = [], locked: string[] = [], groups?: { inputs: { param: string; type?: string }[]; outputs: { param: string }[] }[]) => {
+  const configure = (ids: string[], outputs: string[] = [], groups?: { inputs: { param: string; type?: string }[]; outputs: { param: string }[] }[]) => {
     const parameters = ids.map(id => ({
-      id, min: -30, max: 30, default: 0,
+      id, kind: 'ordinary', min: -30, max: 30, default: 0,
       ...(id === 'ParamAngleY' ? { min: -15, max: 25, default: 5 } : {}),
     }));
     input.configure(buildParameterCatalog({
-      parameters: { parameters },
+      parameters: { version: 2, kind: 'parameters', parameters, objects: {} },
       physics: { groups: groups ?? [{ inputs: [], outputs: outputs.map(param => ({ param })) }] },
-    }, locked));
+    }));
   };
   const settle = () => {
     for (let i = 0; input.pending && i < 120; i++) input.tick(i * 1000 / 60);
@@ -175,7 +182,7 @@ test('flow preview follows actual model ranges without a tracking file and leave
   assert.deepEqual(f.settle(), { ParamAngleX: 0, ParamAngleY: 5 });
 });
 
-test('changing snapshots routes through physics-derived drivers when present and excludes locked inputs and solver outputs', t => {
+test('changing snapshots routes through physics-derived drivers and keeps ordinary pitch available', t => {
   const f = followFixture(t);
   f.configure(['ParamAngleX', 'ParamAngleY']);
   f.move(968, 32);
@@ -184,7 +191,6 @@ test('changing snapshots routes through physics-derived drivers when present and
     ['ParamAngleX', 'ParamAngleY', 'ParamHeadInputX', 'ParamBodyInputX',
       'ParamBodyAngleX', 'ParamBodyPosX', 'ParamBodyPosInputX', 'ParamEyeBallX', 'ParamEyeBallY'],
     [],
-    ['ParamAngleY'],
     [
       { inputs: [{ param: 'ParamHeadInputX', type: 'angle' }], outputs: [{ param: 'ParamAngleX' }] },
       { inputs: [{ param: 'ParamBodyInputX', type: 'angle' }], outputs: [{ param: 'ParamBodyAngleX' }] },
@@ -195,7 +201,7 @@ test('changing snapshots routes through physics-derived drivers when present and
   assert.equal(f.input.pending, false, 'discard the previous target on a snapshot change');
   f.move(32, 32);
   assert.deepEqual(f.settle(), {
-    ParamHeadInputX: -30, ParamBodyInputX: -30, ParamBodyPosInputX: -30,
+    ParamAngleY: 25, ParamHeadInputX: -30, ParamBodyInputX: -30, ParamBodyPosInputX: -30,
     ParamEyeBallY: 30,
   });
 });
@@ -285,7 +291,7 @@ test('mouse follow constrains parameters to primary outOfRange:disable spans wit
     { id: 'ParamAngleY', min: -25, max: 25, default: 0 },
   ];
   const singleAxisCatalog = buildParameterCatalog({
-    parameters: {
+    parameters: { version: 1, kind: 'parameters',
       parameters,
       bindings: [{
         id: 'HeadXY',
@@ -313,7 +319,7 @@ test('mouse follow constrains parameters to primary outOfRange:disable spans wit
 
   // Half-authored pitch (down only) follows negative Y and clamps positive Y at rest (0).
   const halfPitchCatalog = buildParameterCatalog({
-    parameters: {
+    parameters: { version: 1, kind: 'parameters',
       parameters,
       bindings: [
         {
@@ -346,7 +352,7 @@ test('mouse follow constrains parameters to primary outOfRange:disable spans wit
 
   // A narrower primary detail binding must not shrink a wider primary binding's active range.
   const multiPrimaryCatalog = buildParameterCatalog({
-    parameters: {
+    parameters: { version: 1, kind: 'parameters',
       parameters,
       bindings: [
         {
@@ -373,7 +379,7 @@ test('mouse follow constrains parameters to primary outOfRange:disable spans wit
 
 test('facial preview auto-blink stays inside primary outOfRange:disable spans', () => {
   const catalog = buildParameterCatalog({
-    parameters: {
+    parameters: { version: 1, kind: 'parameters',
       parameters: [
         { id: 'ParamEyeLOpen', min: 0, max: 1.5, default: 1 },
         { id: 'ParamEyeROpen', min: 0, max: 1.5, default: 1 },

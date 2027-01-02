@@ -669,7 +669,7 @@ test('身体失败不会启动五官和动画，续跑复用已有头部并从�
   Object.assign(manager.state, { from: 'nine-axis', to: 'default-motion', live: true });
   const files = ['character.kra', 'parameters.json', 'deformers.json', 'physics.json', 'shadows.json'];
   for (const file of files) await writeFile(join(f.directory, file), file === 'parameters.json'
-    ? JSON.stringify({ version: 1, kind: 'parameters', parameters: [], bindings: [] }) : '{}');
+    ? JSON.stringify({ version: 2, kind: 'parameters', parameters: [], objects: {} }) : '{}');
   await manager.seed('nine-axis', files, 'step07_jaw-line');
   const preparations: string[] = [];
   const runtime = {
@@ -697,7 +697,7 @@ test('已有独立五官交付时，默认动画仍须等待身体，身体中�
   Object.assign(manager.state, { from: 'body-nine-axis', to: 'default-motion', live: true });
   for (const [file, content] of Object.entries({
     'deformers.json': {},
-    'parameters.json': { version: 1, kind: 'parameters', parameters: [], bindings: [] },
+    'parameters.json': { version: 2, kind: 'parameters', parameters: [], objects: {} },
     'expressions.json': { version: 1, kind: 'expressions', expressions: [{ id: 'smile', source: 'smile' }] },
   })) await writeFile(join(f.directory, file), JSON.stringify(content));
   await mkdir(join(f.directory, 'expressions'));

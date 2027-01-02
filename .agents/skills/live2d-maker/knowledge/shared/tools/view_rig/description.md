@@ -1,10 +1,10 @@
 查看当前模型的实际渲染。revision 对应模型版本。独立姿势直接附图，savedPath 指向原尺寸 PNG。连续运动返回完整原速 MP4 的 videoPath、帧率 fps、帧数 frameCount 和时长 duration（秒）。时间键的 label 会随实际帧时间列在 labels 里。
 
-连续运动返回的 videoPath 指向完整原速视频，可交由可用的视频查看工具反复按需检查不同时段，无需重复渲染同一段运动。
+同一份 videoPath 可反复查看不同时段。
 
 用 frames 排列画面，每次选择一种输入。用当前快照已启用的参数或已映射的面捕信号驱动画面。
 
-- params 直接调节可控参数，适合尚无面捕映射的模型，也可单独观察某个输入的影响。物理输出和本轮锁定项由模型控制。
+- params 直接调节可控参数，适合尚无面捕映射的模型，也可单独观察某个输入的影响。
 - signals 输入面捕信号，按当前映射分别应用目标区间、方向、限幅和平滑。一个信号能同时带动多个目标。启用 ModelPositionMovement 时，预览也会显示整模平移和缩放，返回的 positionMovement 汇总移动范围。关心联动时，保留同一组 signals 与时间点，调整映射后可复看同一动作。
 
 单张或对照图省略 time。每格从默认值独立求稳，可以添加 label。例如 {"frames":[{"params":{}},{"params":{"ParamAngleX":12}}]}。
@@ -42,4 +42,4 @@ physics.sources 按物理组 groupId 和组内输出序号 outputIndex（从零�
 
 关键形决定参数变化在画面里的位移。可循最大变化的时间看换向前后，再结合各路输出判断停顿、折返和叠加关系。
 
-`only` 或 `hidden` 接受图层 UUID、组 UUID 和原画路径前缀（投影随投射与接收部件显隐）。`reference` 可直接给 PNG 路径，局部图用 `path` 和 `bounds` 标明画布位置。
+`only` 或 `hidden` 接受图层 UUID、组 UUID 和原画路径前缀（投影随投射与接收部件显隐）。`mode: "edge"` 可用 `reference` 叠加参考轮廓。整图直接给 PNG 路径，局部图用 `path` 和 `bounds` 标明画布位置。`mode: "wireframe"` 可用 `overlayNodes` 点名最多 16 个 Warp、旋转变形器或画层。Warp 线框使用对象自己的分割数。

@@ -1,4 +1,4 @@
-import type { StepSnapshot, Vec2 } from './types.js';
+import type { ObjectSnapshot, Vec2 } from './types.js';
 
 export interface FitFeature {
   id: string;
@@ -13,6 +13,7 @@ export interface FitOptions {
   pose: string;
   targetId: string;
   params?: Record<string, number>;
+  /** Only paint layers take a per-pose size. */
   cols?: number;
   rows?: number;
   smoothness?: number;
@@ -41,6 +42,6 @@ export interface FitResult extends FitErrors {
   features: FitFeatureErrors[];
   occludedWeightScale: number;
 }
-export function fitFormToTraces(snapshot: StepSnapshot, options: FitOptions): FitResult;
-export function projectTraces(snapshot: StepSnapshot, options: Pick<FitOptions, 'features' | 'params'>):
+export function fitFormToTraces(snapshot: ObjectSnapshot, options: FitOptions): FitResult;
+export function projectTraces(snapshot: ObjectSnapshot, options: Pick<FitOptions, 'features' | 'params'>):
   { id: string; from: Vec2; to: Vec2; occluded: boolean }[];

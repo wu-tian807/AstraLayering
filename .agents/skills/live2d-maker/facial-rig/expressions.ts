@@ -1,4 +1,5 @@
-import { loadStepSnapshot } from '../shared/deformer/snapshot.js';
+import { join } from 'node:path';
+import { hasFile } from '../shared/step-section.ts';
 import type { RigToolContext } from '../shared/tools/rig-context.ts';
 import { readFacialModel } from './preparation.ts';
 
@@ -15,7 +16,7 @@ export async function prepareFacialExpressions(
   options: FacialExpressionsOptions = {},
 ) {
   const kraPath = 'character.kra';
-  const base = await readFacialModel(taskRoot, options);
+  await readFacialModel(taskRoot, options);
 
   const context: RigToolContext = {
     taskRoot,
@@ -24,14 +25,7 @@ export async function prepareFacialExpressions(
     krita: options.krita,
   };
 
-  const loadCurrent = () => loadStepSnapshot(taskRoot, '.', base.layers, { canvas: base.canvas, includeLocalForms: true });
-
-  await loadCurrent();
-
-  return {
-    context,
-    async verify() {
-      await loadCurrent();
-    },
-  };
+  return { context, async verify() {
+    if (!await hasFile(join(taskRoot, 'expressions.json'))) throw Error('缺少 expressions.json');
+  } };
 }

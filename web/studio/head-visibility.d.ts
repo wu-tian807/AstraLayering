@@ -37,8 +37,6 @@ export declare class HeadVisibility {
   update(layers: readonly StudioLayerLike[], stepDir?: string | null, snapshot?: StepSnapshot | null, focusHead?: boolean): void;
   select(id: string | null): boolean;
   toggle(id: string): boolean;
-  locksParameter(id: string): boolean;
-  constrainPose(params: Record<string, number>): Record<string, number>;
   visibilityMap(baseline?: Map<string, boolean> | null): Map<string, boolean> | null;
   syncButtons(root: ParentNode | null, enabled: boolean, toggle: (id: string) => void): void;
 }
@@ -48,7 +46,7 @@ export declare function classifyHeadComponent(
   layer: StudioLayerLike,
   byId?: Map<string, StudioLayerLike> | null,
 ): HeadVisibilityComponent | null;
-export declare function analyzeHeadVisibility(layers?: readonly StudioLayerLike[], authoredHairIds?: ReadonlySet<string>): {
+export declare function analyzeHeadVisibility(layers?: readonly StudioLayerLike[], keyedLayerIds?: ReadonlySet<string>): {
   byComponent: Map<HeadVisibilityComponent, Set<string>>;
   presets: HeadVisibilityPresetState[];
 };

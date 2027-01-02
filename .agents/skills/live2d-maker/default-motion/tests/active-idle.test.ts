@@ -1,3 +1,4 @@
+import { validateModel } from '../../shared/deformer/model-validation.js';
 import type { ToolResult } from '../../shared/harness/function-tools.ts';
 import { mockRequest, seedModel } from '../../shared/tests/managed-task.ts';
 import assert from 'node:assert/strict';
@@ -11,7 +12,7 @@ import type { AgentTask } from '../../shared/agents/dispatcher.ts';
 import { defaultMotionBlendForm } from '../../shared/default-motion.ts';
 import { discoverRigSteps } from '../../shared/deformer/kra-catalog.ts';
 import { loadStepSnapshot, saveStepSnapshot } from '../../shared/deformer/snapshot.js';
-import type { StepSnapshot } from '../../shared/deformer/types.js';
+import type { ObjectSnapshot } from '../../shared/deformer/types.js';
 import { stepKnowledge } from '../../shared/knowledge.ts';
 import { createEditPhysicsTool } from '../../shared/tools/edit_physics/index.ts';
 import { createEditParameterTool, createInspectPhysicsTool } from '../../shared/tools/rig.ts';
@@ -31,7 +32,7 @@ function minimalKra(): Buffer {
   return Buffer.from(zipSync({ 'maindoc.xml': strToU8(xml) }));
 }
 
-function upstreamSnapshot(): StepSnapshot {
+function upstreamSnapshot(): ObjectSnapshot {
   return {
     canvas: [512, 512],
     layers: [
@@ -61,12 +62,12 @@ function upstreamSnapshot(): StepSnapshot {
       },
     },
     parameters: {
-      version: 1,
+      version: 2,
       kind: 'parameters',
-      bindings: [],
+      objects: {},
       parameters: [
-        { id: 'ParamAngleX', min: -30, max: 30, default: 0 },
-        { id: 'ParamHairPhys', min: -1, max: 1, default: 0 },
+        { id: 'ParamAngleX', kind: 'ordinary', min: -30, max: 30, default: 0 },
+        { id: 'ParamHairPhys', kind: 'ordinary', min: -1, max: 1, default: 0 },
       ],
     },
     physics: {
@@ -112,7 +113,7 @@ function upstreamSnapshot(): StepSnapshot {
 async function seedFixture(task: string, t: import('node:test').TestContext) {
   await mkdir(task, { recursive: true });
   await writeFile(join(task, 'character.kra'), minimalKra());
-  await writeFile(join(task, 'shadows.json'), JSON.stringify({ shadows: [] }));
+  await writeFile(join(task, 'shadows.json'), JSON.stringify({ version: 3, shadows: [] }));
   await saveStepSnapshot(task, '.', upstreamSnapshot(), { writeExpressions: true, writeMotions: true });
   const managed = await seedModel(t, task, 'facial-rig', 'step09_expressions');
   await writeFile(join(task, 'motion-plan.json'), JSON.stringify({
@@ -153,23 +154,22 @@ test('step02_active-idle enforces static blend/idle boundaries while keeping loc
   const validChild = structuredClone(base);
   validChild.deformers.deformers.push({ id: 'rot_zipper', kind: 'rotation', parent: 'body_root', pivot: [260, 320], baseAngle: 0 });
   validChild.deformers.parents!['22222222-2222-4222-8222-222222222222'] = 'rot_zipper';
-  assert.doesNotThrow(() => prepared.context.assertEdit?.(validChild));
+  assert.doesNotThrow(() => validateModel(validChild));
 
   // Creating a free-named form file for a new deformation application is allowed.
   const customForm = structuredClone(base);
-  customForm.parameters.bindings.push({
-    id: 'breath_chest',
-    source: 'breath-chest',
-    mode: 'blend',
-    axes: [{ parameterId: 'ParamBreath', keys: [0, 1] }],
+  customForm.parameters.objects.body_root = { grid: {
+    source: 'breath-chest', axes: [{ parameterId: 'ParamBreath', keys: [0, 1] }],
     keyforms: { 0: 'rest', 1: 'inhale' },
-  });
+  } };
+  customForm.forms.set('breath-chest', { version: 1, kind: 'form-group', id: 'breath-chest', poses: { inhale: {} } });
+  assert.doesNotThrow(() => validateModel(customForm));
   await prepared.verifyPhysicsRound();
   await prepared.verifyFinal();
 
   // Deletion is a current-model edit, including when one request mixes old and new groups.
   const tools = physicsTools([
-    createInspectPhysicsTool(prepared.context), createEditParameterTool(prepared.context), createEditPhysicsTool(prepared.context),
+    createInspectPhysicsTool(prepared.context), await createEditParameterTool(prepared.context), createEditPhysicsTool(prepared.context),
   ]);
   const { revision } = await tools.inspect();
   const added = await tools.addZipper(revision);

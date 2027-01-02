@@ -5,11 +5,11 @@ import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { crc32, inflateRawSync } from 'node:zlib';
-import { readRig } from '../.agents/skills/live2d-maker/shared/tools/rig-context.ts';
+import { loadStepSnapshot } from '../.agents/skills/live2d-maker/shared/deformer/snapshot.js';
 import { kraLayers } from '../.agents/skills/live2d-maker/shared/kra-catalog.ts';
 import { parseXml } from '../.agents/skills/live2d-maker/shared/xml.ts';
 import { selectedLayers } from '../.agents/skills/live2d-maker/shared/tools/rig-preview.ts';
-import { readShadowBindings } from '../.agents/skills/live2d-maker/shared/deformer/materials.ts';
+import { loadRigMaterials, readShadowBindings } from '../.agents/skills/live2d-maker/shared/deformer/materials.ts';
 import { createShadowVisibility } from '../.agents/skills/live2d-maker/shared/deformer/shadow-visibility.js';
 import { createPaintEvaluator } from '../.agents/skills/live2d-maker/shared/deformer/evaluate.js';
 import { paintStack } from '../.agents/skills/live2d-maker/shared/deformer/paint.js';
@@ -35,8 +35,9 @@ const refs = json(names[0]).FileReferences, moc = files[folder + refs.Moc];
 const textures = await Promise.all(refs.Textures.map(file =>
   sharp(files[folder + file]).ensureAlpha().extractChannel(3).raw().toBuffer({ resolveWithObject: true })));
 const vts = json(prefix + '.vtube.json'), physics = refs.Physics && json(folder + refs.Physics);
-const { kraPath, kraHash, snapshot } = await readRig({ taskRoot, stepDir: taskRoot, krita });
-const shadows = await readShadowBindings(taskRoot, taskRoot);
+const { kraPath, kraHash, layers: artwork, canvas } = await loadRigMaterials(taskRoot, taskRoot, { krita });
+const snapshot = await loadStepSnapshot(taskRoot, taskRoot, artwork, { canvas });
+const shadows = await readShadowBindings(taskRoot);
 const selected = new Set(selectedLayers(snapshot, undefined, undefined, shadows));
 const project = createShadowVisibility(snapshot.layers, shadows);
 const evaluator = createPaintEvaluator({ ...snapshot, physics: undefined });
@@ -57,7 +58,22 @@ function add(label, params, native = params) {
 }
 add('default', {});
 for (const [id, s] of specs) for (const value of [s.min, s.max]) add('endpoint/' + id + '/' + value, { [id]: value });
-for (const binding of snapshot.parameters.bindings) {
+// V2 owns tracks per object. Sample each distinct grid and delta once,
+// regardless of the number of meshes using the same keys.
+function sampleTracks(doc) {
+  if (doc.version === 1) return doc.bindings;
+  const tracks = new Map();
+  for (const [id, object] of Object.entries(doc.objects)) {
+    if (object.grid) tracks.set(JSON.stringify(object.grid.axes), { id, axes: object.grid.axes });
+    for (const [parameterId, blend] of Object.entries(object.blendShapes ?? {})) {
+      for (const { value } of blend.deltas) {
+        tracks.set(JSON.stringify([parameterId, value]), { id, axes: [{ parameterId, keys: [value] }] });
+      }
+    }
+  }
+  return tracks.values();
+}
+for (const binding of sampleTracks(snapshot.parameters)) {
   const combinations = binding.axes.reduce((list, axis) => list.flatMap(prev =>
     axis.keys.map(value => ({ ...prev, [axis.parameterId]: value }))), [{}]);
   for (const params of combinations) add('binding/' + binding.id + '/' + JSON.stringify(params), params);
@@ -165,7 +181,7 @@ function workbench(params) {
       } else visible.set(node.id, { alpha: alpha * node.opacity, clips, inherit: node.inherit });
     }
   }
-  visit(paintStack(snapshot.layers, meshes), 1, []);
+  visit(paintStack(snapshot.layers, meshes, snapshot.deformers.layerOverrides), 1, []);
   for (const [mask, anchor] of anchors) {
     meshes.set(mask.uuid, groupMaskDrawable(mask, anchor, meshes.get(anchor?.uuid), maskLayouts));
   }

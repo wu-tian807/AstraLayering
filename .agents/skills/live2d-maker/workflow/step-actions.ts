@@ -12,7 +12,7 @@ import { readExecution } from './executions.ts';
 import { recoverExecution } from './recovery.ts';
 import { historyReader } from './task-history.ts';
 import { requireCurrentLayout } from './layout.ts';
-import { acquireTaskLock, directoryFor, readRun, registeredSectionId, selectedSections, taskRoute, type TaskOptions } from './state.ts';
+import { acquireProductionLock, directoryFor, readRun, registeredSectionId, selectedSections, taskRoute, type TaskOptions } from './state.ts';
 
 export const stepActions = ['continue', 'resume', 'retry'] as const;
 export type StepAction = typeof stepActions[number];
@@ -74,7 +74,7 @@ export async function applyStepAction(options: Pick<TaskOptions, 'name' | 'dir'>
   if (whole ? options.action !== 'continue' : !validStepId(section, options.step)) throw new Error(`${section} 没有步骤 ${options.step}`);
   const directory = directoryFor(options);
   // The task lock keeps a running coordinator and a second recovery out.
-  const release = await acquireTaskLock(directory);
+  const release = await acquireProductionLock(directory);
   try {
     if (section.startsWith('clothing-')) {
       const decision = await readClothingDecision(directory, undefined);
@@ -98,7 +98,7 @@ async function actOnSection(directory: string, section: SectionId, action: StepA
 export async function applyTaskAction(options: Pick<TaskOptions, 'name' | 'dir' | 'from' | 'to' | 'live' | 'normalDepth' | 'clothingMode'> & { action: string; section?: SectionId }): Promise<string> {
   if (!(stepActions as readonly string[]).includes(options.action)) throw new Error('未知操作：' + options.action + '；可选：' + stepActions.join(', '));
   const action = options.action as StepAction, directory = directoryFor(options);
-  const release = await acquireTaskLock(directory);
+  const release = await acquireProductionLock(directory);
   try {
     const messages: string[] = [];
     const saved = options.section ? undefined : await readRun(directory);

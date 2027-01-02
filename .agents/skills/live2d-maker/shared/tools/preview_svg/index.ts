@@ -5,8 +5,7 @@ import sharp from 'sharp';
 import type { FunctionTool } from '../../harness/function-tools.ts';
 import { toolDefinition } from '../../harness/tool-config.ts';
 import { fromTaskPath, taskRootOf, toAgentPath, toTaskPathReal } from '../../task-paths.ts';
-import { updateSvgRoot } from '../../xml.ts';
-import { alphaThreshold, checkParentBounds, renderSvgAlpha, svgDocument, type Canvas } from '../svg-render.ts';
+import { alphaThreshold, checkParentBounds, cropSvg, regionAlpha, renderSvgAlpha, svgDocument, svgRegions, type Canvas } from '../svg-render.ts';
 
 export type SvgObservation = { source: string; mode: 'svg' | 'blend' | 'edge'; savedPath: string; reference?: string; referenceHash?: string };
 // review.json and tool results record observation paths task-relative.
@@ -102,23 +101,21 @@ export function createSvgPreviewTool(options: {
       signal.throwIfAborted();
       const document = await svgDocument(source, options.canvas);
       // 修改临时渲染的视口，在裁剪区域内直接放大矢量，不修改输入文件。
-      const vector = await sharp(Buffer.from(updateSvgRoot(document.text, {
-        width: String(outWidth), height: String(outHeight), viewBox: crop.join(' '),
-      }))).ensureAlpha().raw().toBuffer();
+      const frame = { crop: { left, top, width, height }, output: { width: outWidth, height: outHeight } };
+      const vector = await sharp(cropSvg(document.text, frame.crop, frame.output)).ensureAlpha().raw().toBuffer();
       let data: Buffer;
       if (mode === 'svg') {
         data = await sharp(vector, { raw: { width: outWidth, height: outHeight, channels: 4 } }).flatten({ background: 'white' }).png().toBuffer();
       } else {
         const overlay = Buffer.from(vector);
-        const partition = document.text.includes('data-part-partition="1"');
-        const isRegenerate = (offset: number) => partition && vector[offset + 3] >= 128
-          && vector[offset] >= 200 && vector[offset + 1] >= 130 && vector[offset + 2] <= 120;
+        const regions = svgRegions(document);
+        const regenerate = mode === 'edge' && regions.regenerate.length ? await regionAlpha(document, regions, 'regenerate', options.canvas, frame) : undefined;
         for (let i = 0; i < overlay.length; i += 4) {
           if (mode === 'blend') { overlay[i + 3] = Math.round(overlay[i + 3] * 0.5); continue; }
           const pixel = i / 4, x = pixel % outWidth, y = Math.floor(pixel / outWidth);
           const edge = vector[i + 3] >= 128 && (x === 0 || x === outWidth - 1 || y === 0 || y === outHeight - 1 ||
             vector[i - 1] < 128 || vector[i + 7] < 128 || vector[i - outWidth * 4 + 3] < 128 || vector[i + outWidth * 4 + 3] < 128);
-          if (edge && isRegenerate(i)) {
+          if (edge && regenerate && regenerate[pixel] >= alphaThreshold) {
             overlay[i] = 245; overlay[i + 1] = 145; overlay[i + 2] = 20; overlay[i + 3] = 255;
           } else {
             overlay[i] = 235; overlay[i + 1] = 35; overlay[i + 2] = 55; overlay[i + 3] = edge ? 255 : 0;
@@ -130,11 +127,11 @@ export function createSvgPreviewTool(options: {
           const region = await sharp(referenceBytes).autoOrient().extract({ left: rx, top: ry, width: rw, height: rh }).png().toBuffer();
           const [x, y] = alignment.translation;
           // 在临时预览内移动生成图；两个方向使用同一倍率，SVG 文件保持原样。
-          reference = await sharp(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${outWidth}" height="${outHeight}" viewBox="${crop.join(' ')}"><image x="${x}" y="${y}" width="${rw * alignment.scale}" height="${rh * alignment.scale}" href="data:image/png;base64,${region.toString('base64')}"/></svg>`))
+          reference = await sharp(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${outWidth}" height="${outHeight}" preserveAspectRatio="none" viewBox="${crop.join(' ')}"><image x="${x}" y="${y}" width="${rw * alignment.scale}" height="${rh * alignment.scale}" href="data:image/png;base64,${region.toString('base64')}"/></svg>`))
             .flatten({ background: 'white' }).png().toBuffer();
         } else {
           reference = await sharp(referenceBytes ?? await readFile(referencePath)).autoOrient().extract({ left, top, width, height })
-            .resize(outWidth, outHeight).png().toBuffer();
+            .resize(outWidth, outHeight, { fit: 'fill' }).png().toBuffer();
         }
         data = await sharp(reference).composite([{ input: overlay, raw: { width: outWidth, height: outHeight, channels: 4 } }])
           .flatten({ background: 'white' }).png().toBuffer();

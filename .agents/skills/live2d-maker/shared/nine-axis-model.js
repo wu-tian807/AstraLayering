@@ -605,37 +605,6 @@ export function rollEvaluatedPoints(doc, node, points, z) {
   return out;
 }
 
-// Reparenting retains each existing keyed shape in canvas space. It does not
-// invent grouping or silently reset an already authored child deformation.
-export function reparent(doc, ids, parent) {
-  const byId = new Map(nodes(doc).map(n => [n.id, n]));
-  if (parent && !doc.deformers.some(n => n.id === parent)) throw Error('父变形器不存在：' + parent);
-  if (new Set(ids).size !== ids.length || ids.some(id => !byId.has(id))) throw Error('改挂的部件或变形器编号无效');
-  for (const id of ids) if (parent && descendants(doc, id).has(parent)) throw Error(id + '：改挂会造成父子循环');
-  if (ids.some(id => ids.some(other => other !== id && descendants(doc, other).has(id)))) throw Error('一次改挂不能同时选中祖先和它的子级');
-  const forms = n => [['keyforms', n.keyforms], ['keyformsY', n.keyformsY ?? {}], ['keyformsXY', n.keyformsXY ?? {}]];
-  const before = ids.map(id => {
-    const n = byId.get(id), snapshots = [];
-    for (const [field, keys] of forms(n)) for (const key of Object.keys(keys)) {
-      const [x, y] = field === 'keyforms' ? [Number(key), 0] : field === 'keyformsY' ? [0, Number(key)] : key.split(',').map(Number);
-      snapshots.push({ field, key, x, y, points: keys[key].map(([px, py]) => parentPoint(doc, n, x, y, px, py)) });
-    }
-    return { n, snapshots };
-  });
-  for (const { n, snapshots } of before) {
-    if (parent) n.parent = parent; else delete n.parent;
-    for (const { field, key, x, y, points } of snapshots) n[field][key] = points.map(([px, py]) => parentPoint(doc, n, x, y, px, py, true));
-  }
-}
-export function checkWarpGeometry(node) {
-  const forms = [...Object.values(node.keyforms), ...Object.values(node.keyformsY ?? {}), ...Object.values(node.keyformsXY ?? {})];
-  for (const pts of forms) for (let j = 0; j < node.rows; j++) for (let i = 0; i < node.cols; i++) {
-    const a = pts[j * (node.cols + 1) + i], b = pts[j * (node.cols + 1) + i + 1], c = pts[(j + 1) * (node.cols + 1) + i], d = pts[(j + 1) * (node.cols + 1) + i + 1];
-    const cross = (A, B, C) => (B[0] - A[0]) * (C[1] - A[1]) - (B[1] - A[1]) * (C[0] - A[0]);
-    if (cross(a, b, c) <= 1e-6 || cross(b, d, c) <= 1e-6) throw Error(`${node.id}：第 ${j} 行第 ${i} 列网格折叠或面积为零`);
-  }
-}
-
 export function lattice(part) {
   const [x0, y0, x1, y1] = part.bbox, out = new Float32Array((part.cols + 1) * (part.rows + 1) * 2);
   for (let j = 0; j <= part.rows; j++) for (let i = 0; i <= part.cols; i++) {
@@ -671,31 +640,4 @@ export function meshIndices(cols, rows) {
 export function levelParts(doc, levelId) {
   const level = doc.levels.find(l => l.id === levelId) ?? doc.levels[0];
   return doc.parts.filter(p => level.includes.includes(p.level));
-}
-
-// Soft-selection drag: move the grabbed point fully and its neighbours by a
-// smooth falloff within `radius` canvas pixels, measured on the start form.
-export function dragKeyform(start, index, dx, dy, radius) {
-  const [gx, gy] = start[index];
-  return start.map(([x, y], i) => {
-    if (i === index) return [x + dx, y + dy];
-    if (!(radius > 0)) return [x, y];
-    const d = Math.hypot(x - gx, y - gy) / radius;
-    if (d >= 1) return [x, y];
-    const w = (1 - d * d) ** 2;
-    return [x + dx * w, y + dy * w];
-  });
-}
-
-// Tree for the deformer panel: level → group → parts, in top-first draw order.
-export function deformerTree(doc) {
-  const levels = new Map();
-  for (const p of [...doc.parts].reverse()) {
-    let level = levels.get(p.level);
-    if (!level) levels.set(p.level, level = { id: p.level, name: levelNames[p.level], groups: new Map() });
-    const g = p.group ?? p.id;
-    if (!level.groups.has(g)) level.groups.set(g, []);
-    level.groups.get(g).push(p);
-  }
-  return ['face', 'hair', 'accessory'].filter(l => levels.has(l)).map(l => ({ ...levels.get(l), groups: [...levels.get(l).groups].map(([id, parts]) => ({ id, parts })) }));
 }

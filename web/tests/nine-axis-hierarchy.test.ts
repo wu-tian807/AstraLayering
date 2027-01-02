@@ -1,6 +1,5 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { editNineAxis } from '../../.agents/skills/live2d-maker/shared/nine-axis-edit.js';
 import { evaluatePoints, keyformAt, validateHeadNineAxis, inverseWarpPoint, warpPoint } from '../../.agents/skills/live2d-maker/shared/nine-axis-model.js';
 
 const rest = [[0, 0], [10, 0], [0, 10], [10, 10]];
@@ -39,56 +38,28 @@ test('inverse retains successful affine results and rejects folded, singular and
   assert.throws(() => inverseWarpPoint(grid, affine, NaN, 6), Error);
 });
 
-test('artist creates arbitrary groups; parent transforms children, local edits leave siblings unchanged', () => {
-  const doc = editNineAxis(fixture(), [{ action: 'create_warp', id: 'chosen-by-artist', targets: ['a', 'b'], cols: 2, rows: 2 },
-    { action: 'transform', id: 'chosen-by-artist', x: -30, translate: [7, 3] }]);
-  assert.deepEqual([...evaluatePoints(doc, doc.parts[0], -30)].slice(0, 2), [7, 3]);
-  const corrected = editNineAxis(doc, [{ action: 'transform', id: 'a', x: -30, translate: [2, 0] }]);
-  assert.deepEqual([...evaluatePoints(corrected, corrected.parts[0], -30)].slice(0, 2), [9, 3]);
-  assert.deepEqual([...evaluatePoints(corrected, corrected.parts[1], -30)].slice(0, 2), [7, 3]);
-  assert.deepEqual(doc.parts[0].keyforms['-30'], rest, 'local edit does not mutate its input or parent');
-});
-
-test('nested parent composition and canvas-space drag resolve back into child coordinates', () => {
-  const doc = editNineAxis(fixture(), [{ action: 'create_warp', id: 'outer', targets: ['a', 'b'] },
-    { action: 'create_warp', id: 'inner', parent: 'outer', targets: ['a'] },
-    { action: 'transform', id: 'outer', x: -30, translate: [4, 2] },
-    { action: 'transform', id: 'inner', x: -30, translate: [3, 0] },
-    { action: 'drag', id: 'a', x: -30, row: 0, col: 0, delta: [1, 1], radius: 0 }]);
+test('legacy preview composes nested transforms within each branch and rejects cycles', () => {
+  const doc = fixture(), outer = part('outer'), inner = part('inner');
+  doc.deformers.push(outer, inner);
+  doc.parts[0].parent = inner.id;
+  doc.parts[1].parent = inner.parent = outer.id;
+  outer.keyforms['-30'] = rest.map(([x, y]) => [x + 4, y + 2]);
+  inner.keyforms['-30'] = rest.map(([x, y]) => [x + 3, y]);
+  doc.parts[0].keyforms['-30'][0] = [1, 1];
+  validateHeadNineAxis(doc);
   assert.deepEqual([...evaluatePoints(doc, doc.parts[0], -30)].slice(0, 2), [8, 3]);
   assert.deepEqual([...evaluatePoints(doc, doc.parts[1], -30)].slice(0, 2), [4, 2]);
+  outer.parent = inner.id;
+  assert.throws(() => validateHeadNineAxis(doc), Error);
 });
 
-test('reparent and remove preserve already authored keyforms rather than reset them', () => {
-  const doc = editNineAxis(fixture(), [{ action: 'create_warp', id: 'shared', targets: ['a', 'b'] }, { action: 'transform', id: 'shared', x: -30, translate: [6, 2] }]);
-  const before = [...evaluatePoints(doc, doc.parts[0], -30)];
-  const detached = editNineAxis(doc, [{ action: 'reparent', targets: ['a'], parent: null }]);
-  assert.deepEqual([...evaluatePoints(detached, detached.parts[0], -30)], before);
-  const removed = editNineAxis(doc, [{ action: 'remove_warp', id: 'shared' }]);
-  assert.equal(removed.deformers.length, 0);
-  assert.deepEqual([...evaluatePoints(removed, removed.parts[0], -30)], before);
-});
-
-test('cycles, folded grids, and moving or parenting the fixed neck are rejected atomically', () => {
-  const doc = editNineAxis(fixture(), [{ action: 'create_warp', id: 'shared', targets: ['a'] }]);
-  assert.throws(() => editNineAxis(doc, [{ action: 'reparent', targets: ['shared'], parent: 'shared' }]), Error);
-  assert.throws(() => editNineAxis(doc, [{ action: 'points', id: 'a', x: -30, points: [{ row: 0, col: 0, to: [30, 30] }] }]), Error);
-  const neck = fixture(); neck.parts.push(part('neck'));
-  assert.throws(() => editNineAxis(neck, [{ action: 'create_warp', id: 'head', targets: ['neck'] }]), Error);
-  assert.throws(() => editNineAxis(neck, [{ action: 'transform', id: 'neck', x: -30, translate: [1, 1] }]), Error);
-  assert.deepEqual(neck.deformers, []);
-});
-
-test('ellipse passes through all three keyed poses and intermediate edits preserve sampled pose', () => {
+test('ellipse passes through all three keyed poses and follows a curved path', () => {
   const doc = fixture(), p = doc.parts[0];
   p.keyforms['-30'] = rest.map(([x, y]) => [x - 5, y - 2]); p.keyforms['30'] = rest.map(([x, y]) => [x + 5, y - 2]);
-  const ellipse = editNineAxis(doc, [{ action: 'interpolation', id: 'a', x: 'ellipse' }]);
-  for (const x of [-30, 0, 30]) assert.deepEqual([...keyformAt(ellipse.parts[0], x)], p.keyforms[String(x)].flat());
-  const halfway = [...keyformAt(ellipse.parts[0], -15)];
+  p.parameterInterpolation = { x: 'ellipse' };
+  for (const x of [-30, 0, 30]) assert.deepEqual([...keyformAt(p, x)], p.keyforms[String(x)].flat());
+  const halfway = [...keyformAt(p, -15)];
   assert.ok(halfway[1] > -1, 'curved path avoids the straight chord');
-  const keyed = editNineAxis(ellipse, [{ action: 'transform', id: 'a', x: -15, translate: [0, 0] }]);
-  assert.equal(keyed.parts[0].parameterInterpolation?.x, 'linear');
-  assert.deepEqual([...keyformAt(keyed.parts[0], -15)], halfway);
   assert.throws(() => validateHeadNineAxis({ ...fixture(), version: 1 }), Error);
 });
 

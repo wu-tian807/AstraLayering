@@ -6,19 +6,17 @@ import { toolDefinition } from '../harness/tool-config.ts';
 import { textResult, type FunctionTool, type ToolResult } from '../harness/function-tools.ts';
 import { fromTaskPath, toTaskPath } from '../task-paths.ts';
 import { loadRigMaterials, sha256, type RigMaterialOptions } from '../deformer/materials.ts';
-import { POSE_AXES } from '../deformer/parameter-catalog.js';
-import { loadStepSnapshot, saveStepSnapshot } from '../deformer/snapshot.js';
-import { validateSnapshot } from '../deformer/mutate.js';
-import type { StepSnapshot } from '../deformer/types.js';
+import { gridEntries, POSE_AXES } from '../deformer/parameter-catalog.js';
+import { loadAuthoringSnapshot, saveStepSnapshot } from '../deformer/snapshot.js';
+import { validateModel } from '../deformer/model-validation.js';
+import { resolveGroup } from '../deformer/mutate.js';
+import type { ObjectSnapshot, StepSnapshot } from '../deformer/types.js';
 import { layerSemanticSegments } from '../layer-names.ts';
 
 export interface RigToolContext extends RigMaterialOptions {
   taskRoot: string;
   stepDir: string;
   previewDir?: string;
-  latticeJacobianFloors?: ReadonlyMap<string, number>;
-  assertEdit?: (snapshot: StepSnapshot) => void;
-  reviewEdit?: (current: Awaited<ReturnType<typeof readRig>>, next: StepSnapshot) => Promise<void>;
 }
 
 function canonical(value: unknown): string {
@@ -36,8 +34,8 @@ export function stepPath(context: Pick<RigToolContext, 'taskRoot' | 'stepDir'>) 
   return path;
 }
 
-function loadAuthoringSnapshot(context: RigToolContext, materials: Awaited<ReturnType<typeof loadRigMaterials>>) {
-  return loadStepSnapshot(context.taskRoot, context.stepDir, materials.layers, {
+function loadCurrentRig(context: RigToolContext, materials: Awaited<ReturnType<typeof loadRigMaterials>>) {
+  return loadAuthoringSnapshot(context.taskRoot, context.stepDir, materials.layers, {
     canvas: materials.canvas, allowEmpty: true, includeLocalForms: true,
   });
 }
@@ -54,7 +52,7 @@ function revisionOf(materials: Awaited<ReturnType<typeof loadRigMaterials>>, sna
 
 async function loadRig(context: RigToolContext) {
   const materials = await loadRigMaterials(context.taskRoot, stepPath(context), context);
-  const snapshot = await loadAuthoringSnapshot(context, materials);
+  const snapshot = await loadCurrentRig(context, materials);
   return { ...materials, snapshot, revision: revisionOf(materials, snapshot) };
 }
 
@@ -78,21 +76,23 @@ export function readRig(context: RigToolContext) {
 }
 
 export function editRig<T extends object>(context: RigToolContext, revision: string, signal: AbortSignal,
-  edit: (rig: Awaited<ReturnType<typeof readRig>>) => { snapshot: StepSnapshot; result: T } | Promise<{ snapshot: StepSnapshot; result: T }>) {
+  edit: (rig: Awaited<ReturnType<typeof readRig>>) => { snapshot: ObjectSnapshot; result: T } | Promise<{ snapshot: ObjectSnapshot; result: T }>,
+  { dryRun = false } = {}) {
   if (typeof revision !== 'string' || !revision) throw Error('An inspected rig revision is required');
   return withRigLock(context, async () => {
     signal.throwIfAborted();
     const rig = await loadRig(context);
     if (revision !== rig.revision) throw Error('Stale rig revision; call inspect_rig and retry');
     const { snapshot, result } = await edit(rig);
-    const checked = validateSnapshot(snapshot);
-    context.assertEdit?.(checked);
-    await context.reviewEdit?.(rig, checked);
     // Detect external artwork or snapshot saves before publishing.
     if ((await loadRig(context)).revision !== revision) throw Error('Stale rig revision; artwork or snapshot changed during the edit');
     signal.throwIfAborted();
-    await saveStepSnapshot(context.taskRoot, context.stepDir, checked, { beforeWrite: reserveOutputs });
-    const saved = await loadAuthoringSnapshot(context, rig);
+    if (dryRun) {
+      validateModel(snapshot);
+      return { ...result, revision, dryRun: true };
+    }
+    await saveStepSnapshot(context.taskRoot, context.stepDir, snapshot, { beforeWrite: reserveOutputs });
+    const saved = await loadCurrentRig(context, rig);
     return { ...result, revision: revisionOf(rig, saved) };
   });
 }
@@ -112,6 +112,13 @@ export function rigResultTool<T>(name: string, execute: (args: T, signal: AbortS
       return execute(value as T, signal);
     },
   };
+}
+
+// Reject misplaced fields even when a provider skips additionalProperties.
+export function checkFields(value: object, fields: object, label: string) {
+  for (const field of Object.keys(value)) {
+    if (!Object.hasOwn(fields, field)) throw Error(label + ' 不接受字段 ' + field);
+  }
 }
 
 export function operations<T>(value: T[]): T[] {
@@ -143,19 +150,22 @@ export function isNeckSegments(segments: readonly string[]): boolean {
   return segments.includes('neck') || segments.at(-1) === 'neck_base';
 }
 
+/** Named poses that actually contribute to these ordinary parameters. */
+export function* authoredPoses(snapshot: ObjectSnapshot, ids: readonly string[]) {
+  for (const [target, { grid }] of Object.entries(snapshot.parameters.objects)) {
+    if (!grid?.axes.some(a => ids.includes(a.parameterId))) continue;
+    const { poses } = resolveGroup(snapshot.forms, grid.source);
+    for (const name of Object.values(grid.keyforms)) {
+      const pose = poses[name];
+      if (pose && Object.hasOwn(pose, target)) yield name;
+    }
+  }
+}
+
 export function headAngleDrivenTargets(snapshot: StepSnapshot, parameterIds: ReadonlySet<string> = HEAD_ANGLE_PARAMS) {
   const targets = new Set<string>();
-  const sources = new Set(
-    snapshot.parameters.bindings
-      .filter(b => b.axes.some(a => parameterIds.has(a.parameterId)))
-      .map(b => b.source),
-  );
-  for (const source of sources) {
-    const group = snapshot.forms.get(source);
-    if (!group) continue;
-    for (const pose of Object.values(group.poses)) {
-      for (const targetId of Object.keys(pose)) targets.add(targetId);
-    }
+  for (const [target, grid] of gridEntries(snapshot)) {
+    if (grid.axes.some(a => parameterIds.has(a.parameterId))) targets.add(target);
   }
   const byId = new Map(snapshot.deformers.deformers.map(node => [node.id, node]));
   const rootOf = (deformerId: string | undefined) => {

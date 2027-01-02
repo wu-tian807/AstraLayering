@@ -1,17 +1,15 @@
 import { seedModel } from '../../.agents/skills/live2d-maker/shared/tests/managed-task.ts';
+import { initialAngleSnapshot, xyGrid } from '../../.agents/skills/live2d-maker/nine-axis/tests/head-fixture.ts';
+import { createFormGroup } from '../../.agents/skills/live2d-maker/shared/deformer/mutate.js';
+import { validateSnapshot } from '../../.agents/skills/live2d-maker/shared/deformer/validate.js';
 import test from 'node:test';
-import type { StepSnapshot } from '../../.agents/skills/live2d-maker/shared/deformer/types.js';
 import assert from 'node:assert/strict';
 import { mkdtemp, mkdir, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { strToU8, zipSync } from 'fflate';
 import sharp from 'sharp';
-import {
-analyzeHeadVisibility,
-classifyHeadComponent,
-HeadVisibility,
-} from '../studio/head-visibility.js';
+import { analyzeHeadVisibility, classifyHeadComponent, HeadVisibility } from '../studio/head-visibility.js';
 import { startWorkbench } from './workbench-server.ts';
 import { openPage } from './browser-page.ts';
 
@@ -84,31 +82,42 @@ test('head visibility matches top-level components and excludes the neck from ev
   }
 });
 
-test('hair preview unlocks Y when a bound pitch key has geometry, independent of pose names and key count', () => {
-  const layers = ['face', 'hair'].map(id => ({ id, name: id + '/part', uuid: id, visible: true }));
-  const controller = new HeadVisibility();
-  const poses = { turn: { hair: {} }, pitch: {} };
-  const snapshot: StepSnapshot = {
-    canvas: [32, 32],
-    layers: layers.map((layer, order) => ({ ...layer, order, parentUuid: null, nodeType: 'paintlayer',
-      effectiveVisible: true, opacity: 1, effectiveOpacity: 1, blendMode: 'normal', alphaInherit: false, alphaInheritedFrom: [] })),
-    parameters: { version: 1, kind: 'parameters',
-      bindings: [{ id: 'hairXY', source: 'hair-xy', mode: 'primary',
-        keyforms: { '0,0': 'rest', '0,1': 'pitch', '1,0': 'turn', '1,1': 'rest' },
-        axes: [{ parameterId: 'ParamAngleX', keys: [0, 30] }, { parameterId: 'ParamAngleY', keys: [0, 7.25] }] }],
-      parameters: ['ParamAngleX', 'ParamAngleY'].map(id => ({ id, min: -30, default: 0, max: 30 })) },
-    forms: new Map([['hair-xy', { version: 1, kind: 'form-group', id: 'hair-xy', poses }]]),
-    deformers: { version: 3, kind: 'deformer-tree', deformers: [] },
-  };
-  controller.update(layers, 'nine-axis/step03_hair', snapshot);
-  assert.equal(controller.locksParameter('ParamAngleY'), true);
-  controller.select('face');
-  assert.equal(controller.locksParameter('ParamAngleY'), false);
-  controller.select('face-hair');
-  poses.pitch = { hair: {} };
-  controller.update(layers, 'nine-axis/step03_hair', { ...snapshot });
-  assert.equal(controller.locksParameter('ParamAngleY'), false);
-  assert.equal(controller.constrainPose({ ParamAngleY: 20 }).ParamAngleY, 20);
+test('hair previews follow keyed artwork and its parents regardless of the form source name', () => {
+  const layers = ['face/base', 'hair/bangs', 'hair/back'].map((name, order) => ({
+    name, id: String(order), uuid: 'layer-' + order, nodeType: 'paintlayer', order, parentUuid: null,
+    visible: true, effectiveVisible: true, opacity: 1, effectiveOpacity: 1, blendMode: 'normal' as const,
+    alphaInherit: false, alphaInheritedFrom: [],
+  }));
+  for (const source of ['FrontHair', 'hair-x', 'hair-xy']) {
+    const snapshot = initialAngleSnapshot([32, 32], layers);
+    snapshot.forms.get('head-xy')!.poses.left[layers[0].uuid] = { opacity: 0.8 };
+    const visibility = new HeadVisibility();
+    visibility.update(layers, 'nine-axis/step02_angles', snapshot);
+    assert.ok(visibility.select('face-hair'));
+    assert.equal(visibility.visibilityMap()?.get('layer-2'), true);
+
+    const next = structuredClone(snapshot);
+    next.deformers.deformers.push({ id: 'fringe', kind: 'rotation', parent: null, pivot: [14, 12] });
+    next.deformers.parents = { 'layer-1': 'fringe' };
+    next.parameters.objects.fringe = { grid: xyGrid(source) };
+    const group = structuredClone(snapshot.forms.get('head-xy')!);
+    group.poses.left = { fringe: { rotation: { angle: 12 } } };
+    next.forms.set(source, createFormGroup(source, group.poses));
+    visibility.update(layers, 'nine-axis/step03_hair', validateSnapshot(next));
+    const shown = visibility.visibilityMap()!;
+    assert.equal(shown.get('layer-0'), true);
+    assert.equal(shown.get('layer-1'), true, source);
+    assert.equal(shown.get('layer-2'), false, source);
+
+    const wave = structuredClone(next);
+    wave.parameters.parameters.push({ id: 'HairWave', kind: 'blend_shape', min: 0, max: 1, default: 0 });
+    wave.parameters.objects['layer-2'] = { blendShapes: {
+      HairWave: { source: 'Tuft', deltas: [{ value: 1, pose: 'wave' }] },
+    } };
+    wave.forms.set('Tuft', createFormGroup('Tuft', { wave: { 'layer-2': { opacity: 0.8 } } }));
+    visibility.update(layers, 'nine-axis/step03_hair', validateSnapshot(wave));
+    assert.equal(visibility.visibilityMap()?.get('layer-2'), true, 'a layer driven only by a BlendShape is keyed');
+  }
 });
 
 test('head visibility supports nested groups and enables presets without a neck layer', () => {
@@ -385,11 +394,14 @@ test('workflow and Studio use the same automatic head visibility as new rig step
   await studioPage.locator('[data-param-filter="all"]').click();
   const pitch = studioPage.locator('[data-param-id="ParamAngleY"] input[type="range"]');
   const pitchAxes = studioPage.locator('[data-mouse-param="ParamAngleY"]');
-  assert.equal(await pitchAxes.count(), 0);
-  assert.equal(await pitch.isDisabled(), true, 'a hair combination supports the authored horizontal axis');
+  assert.equal(await pitchAxes.count(), 2);
+  assert.equal(await pitch.isEnabled(), true, 'hair visibility leaves the inherited pitch available');
+  await pitch.fill('12');
+  assert.equal(await pitch.inputValue(), '12');
   await studio.locator('[data-head-visibility="face"]').click();
   assert.equal(await pitchAxes.count(), 2);
   assert.equal(await pitch.isEnabled(), true, 'the inherited face still exposes the full angle table');
+  assert.equal(await pitch.inputValue(), '12', 'changing visible layers preserves pitch');
   await studioPage.waitForFunction(() => (window as any).studioDiagnostics().layerStates.some((layer: any) =>
     layer.name === 'neck' && !layer.visible));
 

@@ -1,11 +1,9 @@
 import '../../shared/tests/ignore-local-env.ts';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { createPointDeformer, deformPoints, evaluatePoints, inversePoint, keyformAt, lattice, nodes, parentPoint, reparent, validateHeadNineAxis, warpPoint, type HeadNineAxis, type Point } from '../../shared/nine-axis-model.js';
+import { createPointDeformer, deformPoints, evaluatePoints, inversePoint, keyformAt, lattice, nodes, parentPoint, validateHeadNineAxis, warpPoint, type HeadNineAxis, type Point } from '../../shared/nine-axis-model.js';
 
-import { scale, pts, grid, independentAxes, joint } from './axis-fixtures.ts';
-import { mirrorDocument } from '../legacy-head-geometry.ts';
-import { editNineAxis } from '../../shared/nine-axis-edit.js';
+import { pts, grid, independentAxes, joint } from './axis-fixtures.ts';
 const close = (a: ArrayLike<number>, b: ArrayLike<number>, epsilon = 1e-5) => {
   assert.equal(a.length, b.length);
   for (let i = 0; i < a.length; i++) assert.ok(Math.abs(a[i] - b[i]) < epsilon, `${i}: ${a[i]} vs ${b[i]}`);
@@ -69,19 +67,27 @@ test('one pose shares parent preparation without caching mutable author edits ac
   assert.deepEqual(after, deformPoints(doc, doc.parts[0], samples, -19, 12));
 });
 
+function cornerGroup(doc: HeadNineAxis, count: number) {
+  const group = grid('shared', [-50, -50, 150, 150]);
+  group.keyforms = Object.fromEntries([-30, 0, 30].map(k => [String(k), pts(group)]));
+  group.keyformsY = Object.fromEntries([-25, 0, 25].map(k => [String(k), pts(group)]));
+  group.keyformsXY = { '-30,25': pts(group) };
+  doc.deformers.push(group);
+  for (const part of doc.parts.slice(0, count)) part.parent = group.id;
+  return group;
+}
+
 test('whole-feature corner translation and scale act on the rendered image after independent axis warps', () => {
-  const imported = joint();
-  imported.parameters = [{ id: 'ParamAngleX', keys: [-30, 0, 30] }, { id: 'ParamAngleY', keys: [-25, 0, 25] }];
-  const doc = editNineAxis(imported, [{ action: 'create_warp', id: 'feature-group',
-    targets: imported.parts.slice(0, 3).map(p => p.id), cols: 3, rows: 3 }]);
-  for (const operation of [{ translate: [10, 0] }, { scale: [1.07, .93], origin: [50, 50] }]) {
-    const edited = editNineAxis(doc, [{ action: 'transform', id: 'feature-group', x: -30, y: 25, ...operation }]);
+  const doc = joint();
+  doc.parameters = [{ id: 'ParamAngleX', keys: [-30, 0, 30] }, { id: 'ParamAngleY', keys: [-25, 0, 25] }];
+  cornerGroup(doc, 3);
+  for (const [sx, sy, dx, dy] of [[1, 1, 10, 0], [1.07, .93, 0, 0]]) {
+    const edited = structuredClone(doc), g = edited.deformers[0];
+    g.keyformsXY!['-30,25'] = pts(g, (x, y) => [50 + (x - 50) * sx + dx, 50 + (y - 50) * sy + dy]);
     for (const part of doc.parts.slice(0, 3)) {
       const before = evaluatePoints(doc, part, -30, 25, 5);
       const after = evaluatePoints(edited, edited.parts.find(p => p.id === part.id)!, -30, 25, 5);
-      const expected = Array.from(before, (value, i) => operation.translate
-        ? value + operation.translate[i % 2]
-        : 50 + (value - 50) * operation.scale![i % 2]);
+      const expected = Array.from(before, (v, i) => i % 2 ? 50 + (v - 50) * sy + dy : 50 + (v - 50) * sx + dx);
       close(after, expected, .0001);
     }
     assert.deepEqual(edited.axisSources, doc.axisSources);
@@ -130,10 +136,6 @@ test('root leaf enters exact source pose before canvas parents; inverse undoes p
   close(evaluatePoints(doc, p, -30, 25).slice(0, 2), expected);
   // Group handles are canvas coordinates; leaves enter source T before them.
   close(parentPoint(doc, g, -30, 25, 20, 30), warpPoint(outer, keyformAt(outer, -30, 25), 20, 30));
-  const before = evaluatePoints(doc, p, -30, 25, 3);
-  reparent(doc, [p.id], undefined);
-  // Reparent promises keyed control-point preservation, not nonlinear baking.
-  close(evaluatePoints(doc, p, -30, 25), Array.from(before).filter((_, i) => { const vertex = Math.floor(i / 2); return vertex % 10 % 3 === 0 && Math.floor(vertex / 10) % 3 === 0; }), .0001);
   assert.equal(JSON.stringify(doc.axisSources), originals);
 });
 
@@ -171,27 +173,6 @@ test('one generic inverse rejects folded axis sums as well as folded Warps', () 
   assert.throws(() => inversePoint((x, y) => [-x, y], 0, 0), Error);
 });
 
-test('existing mirrorDocument mirrors the complete part mapping into right root correction without rewriting sources', () => {
-  const doc = joint(), p = doc.parts[1];
-  p.keyformsXY!['-30,25'] = pts(p, (x, y) => [x + 1.1, y + x * .003]);
-  const originalSources = JSON.stringify(doc.axisSources), original = JSON.stringify(doc);
-  const mirrored = mirrorDocument(doc, doc.axis!, 'keyformsXY');
-  validateHeadNineAxis(mirrored);
-  assert.equal(JSON.stringify(doc), original, 'source author remains read-only during compilation');
-  assert.equal(JSON.stringify(mirrored.axisSources), originalSources);
-  for (const n of mirrored.parts) {
-    const pairId = n.id.replace(/left|right/g, side => side === 'left' ? 'right' : 'left');
-    const pair = doc.parts.find(p => p.id === pairId) ?? doc.parts.find(p => p.id === n.id)!;
-    for (const [i, [px, py]] of n.keyforms['0'].entries()) {
-      let expected = parentPoint(doc, pair, -30, 25, ...warpPoint(pair, keyformAt(pair, -30, 25), 2 * doc.axis! - px, py));
-      expected = [2 * doc.axis! - expected[0], expected[1]];
-      const actual = parentPoint(mirrored, n, 30, 25, ...n.keyformsXY!['30,25'][i] as Point);
-      close(actual, expected, .001);
-    }
-    for (const [x, y] of [[-30, 0], [30, 0], [0, 25], [0, -25], [-17.3, 0]]) close(evaluatePoints(mirrored, n, x, y, 3), evaluatePoints(doc, doc.parts.find(p => p.id === n.id)!, x, y, 3));
-  }
-});
-
 test('new root-only artwork follows its own parent chain once without borrowing or repeating a source mapping', () => {
   const doc = joint(), g = grid('new-root-group');
   g.keyforms = Object.fromEntries([-30, 0, 30].map(k => [String(k), pts(g)]));
@@ -207,13 +188,10 @@ test('new root-only artwork follows its own parent chain once without borrowing 
 });
 
 test('pose evaluator matches scalar warps across inherited axes and shares one prepared parent between parts', () => {
-  const source = joint();
-  source.parameters = [{ id: 'ParamAngleX', keys: [-30, 0, 30] }, { id: 'ParamAngleY', keys: [-25, 0, 25] }];
-  const targets = source.parts.slice(0, 2).map(part => part.id);
-  const doc = editNineAxis(source, [
-    { action: 'create_warp', id: 'shared', targets, cols: 3, rows: 3 },
-    { action: 'transform', id: 'shared', x: -30, y: 25, translate: [3, 2] },
-  ]);
+  const doc = joint();
+  doc.parameters = [{ id: 'ParamAngleX', keys: [-30, 0, 30] }, { id: 'ParamAngleY', keys: [-25, 0, 25] }];
+  const g = cornerGroup(doc, 2);
+  g.keyformsXY!['-30,25'] = pts(g, (x, y) => [x + 3, y + 2]);
   const samples = Float32Array.of(-13, -4, 6, 18, 40.7, 52.3, 119, 115);
   for (const [x, y] of [[-30, 25], [18, -12.5], [0, 14], [0, 0]]) {
     const deform = createPointDeformer(doc, x, y);

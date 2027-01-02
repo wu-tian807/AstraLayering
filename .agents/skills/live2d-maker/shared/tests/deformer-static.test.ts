@@ -11,7 +11,7 @@ import {
 } from '../deformer/validate.js';
 import type {
   Bbox, DeformerTreeDocument, EvaluatedDrawable, FormGroupDocument, GlueDef, NodePoseForm, ParameterBinding,
-  ParameterDocument, PhysicsDocument, PhysicsGroupDef, Vec2, VTubeParameterSetting,
+  LegacyParameters, PhysicsDocument, PhysicsGroupDef, Vec2, VTubeParameterSetting,
 } from '../deformer/types.js';
 
 const unitBox: Bbox = [0, 0, 1, 1];
@@ -207,12 +207,13 @@ test('distinct interior roots are ambiguous, including folds within one bilinear
   }
 });
 
-test('relative Jacobian catches a folded fourth corner and enforces the threshold', () => {
+test('relative Jacobian catches a folded fourth corner and only enforces explicit thresholds', () => {
   const rest = buildRestLattice(unitBox, 1, 1);
   assert.equal(gridMinJacobian(rest, rest, 1, 1), 1);
   const scaled = lattice(1, 1, (u, v) => [.5*u, .5*v]);
   assert.equal(gridMinJacobian(rest, scaled, 1, 1), .25);
-  assert.equal(checkGridSafety(rest, scaled, 1, 1), false);
+  assert.equal(checkGridSafety(rest, scaled, 1, 1), true);
+  assert.equal(checkGridSafety(rest, scaled, 1, 1, .3), false);
   assert.equal(checkGridSafety(rest, scaled, 1, 1, .25), true);
   const folded = rest.slice();
   folded.set([.3, .3], 6);
@@ -331,7 +332,7 @@ test('Glue resolves endpoints, intensity and hidden buffers through map interfac
 
 const tree: DeformerTreeDocument = {
   version: 3, kind: 'deformer-tree', axis: 90,
-  deformers: [{ id: 'grid', kind: 'warp', parent: null, bbox: [5, -12, 18, 62], quad: false },
+  deformers: [{ id: 'grid', kind: 'warp', divisions: [1, 1], parent: null, bbox: [5, -12, 18, 62], quad: false },
     { id: 'dial', kind: 'rotation', parent: 'grid', pivot: [3, 2], baseAngle: 45 }],
   parents: { a: 'dial' }, layerOverrides: { a: {
     clip: { by: ['b'], invert: true }, blendMode: 'add', doubleSided: false, textureRepeat: true, mirror: 'b',
@@ -410,15 +411,54 @@ test('forms validate both point encodings and all pose channels', () => {
     { rotation: { scale: Infinity } }, { rotation: { origin: [0,NaN] } }, { rotation: { reflectX: 1 } },
     { rotation: { angle: '30' } }, { rotation: { translate: [1] } },
   ]) invalid(() => validateFormGroup({ ...g, poses: { move: { a: { ...fullPose, ...patch } } } }));
-  invalid(() => validateFormGroup({ ...g, poses: { move: { a: { points: corners } } } }), 'GRID');
+  validateFormGroup(group('warp', { a: { points: corners } }));
 });
 
 const paramId = '自定义 Δ';
-const params: ParameterDocument = { version: 1, kind: 'parameters', parameters: [paramId, 'Y', 'Z'].map(id =>
+const params: LegacyParameters = { version: 1, kind: 'parameters', parameters: [paramId, 'Y', 'Z'].map(id =>
   ({ id, min: -2, max: 2, default: 0, repeat: true })), bindings: [] };
 function binding(id: string, source: string): Extract<ParameterBinding, { mode: 'primary' }> {
   return { id, source, mode: 'primary', axes: [{ parameterId: paramId, keys: [0, 1] }], keyforms: { 0: 'rest', 1: 'move' } };
 }
+test('v2 on disk has disjoint ordinary grids and single-driver deltas, independent of parameter names', () => {
+  const grid = { source: 'jaw', axes: [{ parameterId: paramId, keys: [-2, 0, 2] }],
+    keyforms: { 0: 'left', 1: 'rest', 2: 'right' } };
+  const limit = { parameterId: 'Z', keys: [-2, 0, 2], weights: [0, 1, 0] };
+  const shape = { source: 'jaw', constraints: [limit],
+    deltas: [{ value: -1, pose: 'frown' }, { value: 2, pose: 'smile' }] };
+  const file = { kind: 'parameters', version: 2,
+    parameters: params.parameters.map(p => ({ ...p, kind: p.id === paramId ? 'ordinary' : 'blend_shape', repeat: false })),
+    objects: { mouth: { grid, blendShapes: { Y: shape } } } };
+  const checked = validateParameters(file);
+  assert.equal(checked.version, 2);
+  assert.deepEqual(checked.objects.mouth.blendShapes!.Y, shape);
+  assert.deepEqual(validateParameters(JSON.parse(JSON.stringify(checked))), checked);
+  invalid(() => validateParameters({ ...file, bindings: [] }), 'UNKNOWN_FIELD');
+  invalid(() => validateParameters({ ...file, grids: [], blendShapes: [] }), 'UNKNOWN_FIELD');
+  for (const patch of [{ id: 'table' }, { constraints: [limit] }, { mode: 'primary' }, { baseKeyIndex: 1 }]) {
+    invalid(() => validateParameters({ ...file, objects: { mouth: { grid: { ...grid, ...patch } } } }), 'UNKNOWN_FIELD');
+  }
+  const modified = (patch: object, driver = 'Y') =>
+    validateParameters({ ...file, objects: { mouth: { grid, blendShapes: { [driver]: { ...shape, ...patch } } } } });
+  for (const patch of [{ axes: grid.axes }, { mode: 'blend' }, { baseKeyIndex: 1 }, { keyforms: {} }]) {
+    invalid(() => modified(patch), 'UNKNOWN_FIELD');
+  }
+  invalid(() => modified({ id: 'old' }), 'UNKNOWN_FIELD');
+  invalid(() => modified({ parameterId: paramId }), 'UNKNOWN_FIELD');
+  invalid(() => modified({}, paramId), 'PARAMETER_KIND');
+  invalid(() => modified({ constraints: [{ ...limit, parameterId: 'Y' }] }), 'CONSTRAINT');
+  invalid(() => modified({ constraints: [{ ...limit, weights: [0, 1.5, 0] }] }), 'CONSTRAINT');
+  invalid(() => modified({ constraints: [limit, limit] }), 'DUPLICATE');
+  invalid(() => modified({ deltas: [{ value: 0, pose: 'neutral' }] }), 'DEFAULT');
+  invalid(() => modified({ deltas: shape.deltas.toReversed() }), 'ORDER');
+  for (const deltas of [[], shape.deltas.slice(0, 1), shape.deltas.slice(1)]) {
+    const oneSide = modified({ deltas });
+    assert.equal(oneSide.version, 2);
+    assert.deepEqual(oneSide.objects.mouth.blendShapes!.Y.deltas, deltas);
+    assert.deepEqual(validateParameters(oneSide), oneSide);
+  }
+});
+
 test('parameter normalization validates intervals including finite span and preserves input', () => {
   const b = binding('drive', 'face');
   const result = validateParameters({ ...params, bindings: [b] });
@@ -544,7 +584,7 @@ test('pose channels match the target kind for primary and blend bindings', () =>
 });
 
 test('blend constraints and base key are exclusive to blend bindings', () => {
-  const b = { ...binding('blend', 'g'), mode: 'blend', baseKeyIndex: 1,
+  const b = { ...binding('blend', 'g'), mode: 'blend' as const, baseKeyIndex: 1,
     constraints: [{ parameterId: 'Y', keys: [-1,0,1], weights: [1.25, .5, 0] }] };
   const validate = (patch: object) => validateParameters({ ...params, bindings: [{ ...b, ...patch }] });
   assert.deepEqual(validate({}).bindings[0].constraints, b.constraints);

@@ -11,7 +11,12 @@ import { tmpdir } from 'node:os';
 import sharp from 'sharp';
 import { zipSync, strToU8 } from 'fflate';
 import { runWorkflow as executeWorkflow } from '../run.ts';
-import { managedTask } from '../../shared/tests/managed-task.ts';
+import { managedTask, seedModel } from '../../shared/tests/managed-task.ts';
+import { modelValidator } from '../../shared/agents/model-validation.ts';
+import { readRig } from '../../shared/tools/rig-context.ts';
+import { createEditShadowsTool } from '../../shared/tools/edit_shadows/index.ts';
+import { saveStepSnapshot } from '../../shared/deformer/snapshot.js';
+import { readCubismSources } from '../../cubism-export/sources.ts';
 import { mockRaster } from '../../shared/tests/raster-delivery.ts';
 import { loadWorkflowEnvironment } from '../../shared/harness/environment.ts';
 import { fakeCodexCli } from '../../shared/tests/fake-codex.ts';
@@ -251,4 +256,49 @@ test('mask artwork can be inspected from the saved KRA without a model or mappin
     return result;
   } });
   assert.equal((await f.managed.execution('shadow/step01_mask')).state, 'completed');
+});
+
+test('工具与外部写入的跨裁切组接收层在建模验收和直接导出时同判', async t => {
+  const f = await fixture(t);
+  const scope = { taskRoot: f.task, stepDir: '.' };
+  await mkdir(join(f.task, 'layers'));
+  for (const name of ['face', 'caster', 'shadow']) await writeFile(join(f.task, 'layers', name + '.png'), f.color);
+  await saveStepSnapshot(f.task, '.', (await readRig(scope)).snapshot);
+  const tool = createEditShadowsTool(f.task), shadow = 'shadow', casters = ['caster'];
+  const edit = (receivers: string[]) => tool.execute({ operations: [{ op: 'create_shadow', shadow, casters, receivers }] },
+    new AbortController().signal);
+  const reason = /受影图层不属于实际裁切底层/;
+  await assert.rejects(edit(['face', 'caster']), reason);
+  const path = join(f.task, 'shadows.json');
+  await assert.rejects(readFile(path), { code: 'ENOENT' });
+  await writeFile(path, JSON.stringify({ version: 3, shadows: [
+    { shadowLayerUuid: shadow, casterLayerUuids: casters, receiverLayerUuids: ['face', 'caster'] },
+  ] }));
+  await assert.rejects(modelValidator(scope)(), reason);
+  const state = (await seedModel(t, f.task)).state;
+  await assert.rejects(readCubismSources(f.task, state), reason);
+  await writeFile(path, JSON.stringify({ version: 3, shadows: [] }));
+  await edit(['face']);
+  await modelValidator(scope)();
+  await f.managed.seed('nine-axis', ['character.kra', 'parameters.json', 'deformers.json', 'shadows.json'], 'step03_hair');
+  assert.equal((await readCubismSources(f.task, f.managed.state)).shadows.length, 1);
+});
+
+test('阴影等待提交时被改坏不能发布，恢复只补交合法结果', async t => {
+  const f = await fixture(t), key = 'shadow/step01_mask';
+  const commit = t.mock.method(f.managed.history, 'commit', async () => { throw Error('before commit'); });
+  await assert.rejects(runWorkflow(f.options, { ...f.deps, agent: f.deliver }), /before commit/);
+  commit.mock.restore();
+  const prior = await f.managed.execution(key);
+  assert.equal(prior.state, 'saving');
+  const path = join(f.task, 'shadows.json'), saved = await readFile(path, 'utf8');
+  const data = JSON.parse(saved);
+  data.shadows[0].clipBaseLayerUuid = 'caster';
+  await writeFile(path, JSON.stringify(data));
+  const resume = () => runWorkflow(f.options, { ...f.deps, agent: async () => assert.fail('不得派发新的绘制任务') });
+  await assert.rejects(resume(), /裁切底层/);
+  assert.equal(await f.managed.history.find(prior.executionId, prior.dir), undefined);
+  await writeFile(path, saved);
+  await resume();
+  assert.equal((await f.managed.execution(key)).state, 'completed');
 });

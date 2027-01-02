@@ -3,9 +3,9 @@ import { partPath } from '../part/artifact-facts.ts';
 import { join } from 'node:path';
 import { toolDefinition } from '../harness/tool-config.ts';
 import { textResult, type FunctionTool } from '../harness/function-tools.ts';
-import { normalizeGroups, walkGroups, writeAtomic } from '../part/groups.ts';
+import { normalizeGroups, validateGroupTree, walkGroups, writeAtomic } from '../part/groups.ts';
 import type { GroupInput } from '../part/layering-types.ts';
-import { validateOcclusionDocument, type OcclusionPlan } from '../part/occlusion-plan.ts';
+import { checkOcclusionCoverage, validateOcclusionDocument, type OcclusionPlan } from '../part/occlusion-plan.ts';
 import { depthPreviewPath, publishDepthPreview } from '../part/depth-preview.ts';
 import type { PartLayeringInput } from './input.ts';
 import { fromTaskPath, taskRootOf } from '../task-paths.ts';
@@ -22,38 +22,26 @@ function fields(value: Record<string, unknown>, allowed: readonly string[], path
 // Fields a saved document carries beyond these are ignored on read.
 const known = (value: Record<string, unknown>, allowed: readonly string[]) =>
   Object.fromEntries(Object.entries(value).filter(([key]) => allowed.includes(key)));
-const documentFields = ['version', 'groups'], nodeFields = ['id', 'name', 'note', 'kind', 'metadata', 'hiddenInReference', 'groups'];
+const documentFields = ['version', 'groups'], nodeFields = ['id', 'name', 'note', 'kind', 'metadata', 'hiddenInReference', 'outOfParent', 'splitReason', 'groups'];
 
 // Agent edits are checked strictly; a saved groups.json is read with unknown fields ignored.
 export function validateStructureGroups(value: unknown, strict = true): StructureGroups {
-  let document = object(value, 'groups');
+  let document = structuredClone(object(value, 'groups'));
   if (strict) fields(document, documentFields, 'groups'); else document = known(document, documentFields);
-  if (document.version !== undefined && document.version !== 1) throw new Error('groups.version：必须为 1');
   if (!Array.isArray(document.groups) || !document.groups.length) throw new Error('groups.groups：必须为非空数组');
-  const ids = new Set<string>();
   function visit(values: unknown[], path: string) {
     values.forEach((value, index) => {
       const location = `${path}[${index}]`;
       let node = object(value, location);
       if (strict) fields(node, nodeFields, location); else values[index] = node = known(node, nodeFields);
-      if (typeof node.id !== 'string' || !/^[\p{L}\p{N}_-]+(?:\/[\p{L}\p{N}_-]+)*$/u.test(node.id)) {
-        throw new Error(`${location}.id：必须为安全的部件 ID`);
-      }
-      if (ids.has(node.id)) throw new Error(`${location}.id：重复 ID ${node.id}`);
-      ids.add(node.id);
-      if (node.kind !== undefined && !['group', 'part'].includes(String(node.kind))) throw new Error(`${location}.kind：必须为 group 或 part`);
-      for (const field of ['name', 'note']) {
-        if (node[field] !== undefined && typeof node[field] !== 'string') throw new Error(`${location}.${field}：必须为字符串`);
-      }
-      if (node.metadata !== undefined) object(node.metadata, `${location}.metadata`);
+      if (typeof node.id !== 'string') throw new Error(`${location}.id：必须为安全的部件 ID`);
       if (!Array.isArray(node.groups)) throw new Error(`${location}.groups：必须为数组`);
-      if (node.kind === 'part' && node.groups.length) throw new Error(`${location}.groups：part 不能包含子节点`);
       visit(node.groups, `${location}.groups`);
     });
   }
   visit(document.groups, 'groups.groups');
-  normalizeGroups(document.groups); // Share the part section's node/type contract.
-  return structuredClone(document) as StructureGroups;
+  validateGroupTree({ version: document.version, groups: document.groups });
+  return document as StructureGroups;
 }
 
 async function readStructureFile(path: string): Promise<string> {
@@ -68,12 +56,7 @@ async function readPlan(input: PartLayeringInput): Promise<Record<string, unknow
   return object(JSON.parse(await readStructureFile(partPath(input.directory, 'occlusion'))), 'occlusion');
 }
 async function checkReferences(input: PartLayeringInput, groups: StructureGroups, plan: OcclusionPlan) {
-  const leaves = walkGroups(normalizeGroups(groups.groups)).filter(({ group }) => !group.groups.length);
-  const ids = new Set(leaves.map(({ group }) => group.id));
-  for (const [index, row] of plan.layers.entries()) {
-    if (!ids.delete(row.id)) throw new Error(`occlusion.layers[${index}].id：${row.id} 不是当前终止部件`);
-  }
-  if (ids.size) throw new Error(`occlusion.layers：缺少终止部件 ${[...ids].join('、')}；分组拆分或合并时请在 edit_groups 中一并提供 layers`);
+  const leaves = checkOcclusionCoverage(plan, normalizeGroups(groups.groups));
   for (const { group } of leaves) {
     const path = join(input.parts, `${group.id}.svg`);
     await readStructureFile(path).catch(error => {

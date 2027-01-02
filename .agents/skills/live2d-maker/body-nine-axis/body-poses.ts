@@ -1,8 +1,8 @@
-import { POSE_AXES } from '../shared/deformer/parameter-catalog.js';
+import { appendParameters, POSE_AXES } from '../shared/deformer/parameter-catalog.js';
 import { standardParameter } from '../shared/deformer/parameter-defaults.ts';
 import { bodyZposStep, bodyXposStep, bodyTiltStep, bodyTurnStep, bodyVerticalStep } from '../shared/body-nine-axis.ts';
-import { resolveGroup } from '../shared/deformer/mutate.js';
-import type { StepSnapshot } from '../shared/deformer/types.js';
+import { authoredPoses } from '../shared/tools/rig-context.ts';
+import type { ObjectSnapshot } from '../shared/deformer/types.js';
 
 export const drivers = { x: POSE_AXES.body.X.id, y: POSE_AXES.body.Y.id, angle: POSE_AXES.body.Z.id };
 export const bodyAxes = {
@@ -11,27 +11,13 @@ export const bodyAxes = {
   [bodyXposStep]: POSE_AXES.position.PosX.id,
 } as const;
 
-export function seedBodyPose(base: StepSnapshot, id: keyof typeof bodyAxes): StepSnapshot {
-  const parameters = [...base.parameters.parameters];
-  const driver = bodyAxes[id];
-  if (!parameters.some(p => p.id === driver)) parameters.push(standardParameter(driver, parameters)!);
-  return { ...base, parameters: { ...base.parameters, parameters } };
+export function seedBodyPose(base: ObjectSnapshot, id: keyof typeof bodyAxes): ObjectSnapshot {
+  const driver = bodyAxes[id], specs = base.parameters.parameters;
+  const parameters = appendParameters(base.parameters, specs.some(p => p.id === driver) ? [] : [standardParameter(driver, specs)!]);
+  return { ...base, parameters };
 }
 
-export function isBodyPosePopulated(snapshot: StepSnapshot, id: keyof typeof bodyAxes): boolean {
+export function isBodyPosePopulated(snapshot: ObjectSnapshot, id: keyof typeof bodyAxes): boolean {
   const driver = bodyAxes[id];
-  const local = snapshot.parameters.bindings.filter(b => b.axes.some(a => a.parameterId === driver));
-  return local.some(b => {
-    const poses = resolveGroup(snapshot.forms, b.source).poses;
-    return Object.values(b.keyforms).some(name => Object.keys(poses[name] ?? {}).length > 0);
-  });
-}
-
-export function finishBodyPose(snapshot: StepSnapshot, id: keyof typeof bodyAxes) {
-  if (isBodyPosePopulated(snapshot, id)) return snapshot;
-  const driver = bodyAxes[id];
-  const bindings = snapshot.parameters.bindings.filter(b => !b.axes.some(a => a.parameterId === driver));
-  return bindings.length === snapshot.parameters.bindings.length
-    ? snapshot
-    : { ...snapshot, parameters: { ...snapshot.parameters, bindings } };
+  return !authoredPoses(snapshot, [driver]).next().done;
 }

@@ -58,6 +58,6 @@ export function workspacePrompt(prompt: string, paths: ExecutionPaths): string {
   return prompt.includes(conventions) ? prompt : `${prompt}\n\n${conventions}${hint}`;
 }
 
-export function workspaceTools(tools: readonly FunctionTool[], paths: ExecutionPaths): FunctionTool[] {
-  return tools.map(tool => ({ ...tool, execute: (args, signal) => tool.execute(args, signal, paths) }));
+export function workspaceTool(tool: FunctionTool, paths: ExecutionPaths): FunctionTool {
+  return { ...tool, execute: (args, signal) => tool.execute(args, signal, paths) };
 }

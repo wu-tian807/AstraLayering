@@ -10,8 +10,8 @@ import { assertRegularKraFile, companionPngPath, kraFileNames, kraTaskPaths } fr
 import { sectionDependencies, sectionIds, workflowGraph } from '../workflow-graph.ts';
 import { shadowArtifacts } from '../shadow.ts';
 import { studioArtifacts } from '../studio-artifacts.ts';
-import { modelVersion } from '../../nine-axis/source.ts';
 import { sectionDependencies as runnerDependencies } from '../../workflow/runner.ts';
+import { resolveStepKraPath } from '../deformer/materials.ts';
 import { linkFile } from './link-fixture.ts';
 
 const testKra = async (color: string) => zipSync({
@@ -41,25 +41,16 @@ test('workflowGraph is the single source of truth shared with workflow runner', 
   assert.deepEqual(body.dependsOn, [{ id: 'nine-axis' }]);
 });
 
-test('assertRegularKraFile and modelVersion accept regular KRA files and reject invalid paths', async t => {
+test('assertRegularKraFile accepts regular KRA files and rejects invalid paths', async t => {
   const root = await mkdtemp(join(tmpdir(), 'kra-symlink-check-'));
   t.after(() => rm(root, { recursive: true, force: true }));
   const kraPath = join(root, kraTaskPaths.characterShadowed);
-  const model: Parameters<typeof modelVersion>[1] = {
-    version: 2,
-    kind: 'head-nine-axis',
-    canvas: [16, 16],
-    source: { document: kraTaskPaths.characterShadowed },
-    levels: [],
-    deformers: [],
-    parts: [],
-  };
   await assert.rejects(assertRegularKraFile(kraPath, root), { code: 'ENOENT' });
   await mkdir(join(root, 'shadow/step01_mask'), { recursive: true });
   await writeFile(kraPath, await testKra('#445566'));
   assert.equal((await assertRegularKraFile(kraPath, root)).isFile(), true);
-  assert.match(await modelVersion(root, model, 'v1'), /^v1\|character\.kra:/);
 
+  assert.equal(await resolveStepKraPath(root, '.'), kraPath);
   await t.test('reject a symbolic link to an external KRA', async t => {
     const outside = await mkdtemp(join(tmpdir(), 'kra-symlink-outside-'));
     t.after(() => rm(outside, { recursive: true, force: true }));
@@ -68,6 +59,6 @@ test('assertRegularKraFile and modelVersion accept regular KRA files and reject 
     await rm(kraPath);
     if (!await linkFile(t, externalKra, kraPath)) return;
     await assert.rejects(assertRegularKraFile(kraPath, root), /符号链接/);
-    await assert.rejects(modelVersion(root, model, 'v1'), /符号链接/);
+    await assert.rejects(resolveStepKraPath(root, '.'), /符号链接/);
   });
 });

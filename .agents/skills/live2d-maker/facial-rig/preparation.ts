@@ -1,15 +1,12 @@
 import { modelSteps } from '../workflow/model-files.ts';
-import { loadRigMaterials } from '../shared/deformer/materials.ts';
+import { loadRigMaterials, parseKraCatalog } from '../shared/deformer/materials.ts';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { parseKraCatalog } from '../shared/deformer/materials.ts';
-import { loadStepSnapshot } from '../shared/deformer/snapshot.js';
-import type { Bbox, DeformerTreeDocument, KraLayerSnapshot } from '../shared/deformer/types.js';
-import { facialSpecialSpecs, type FacialSpecialKind } from '../shared/facial-rig.ts';
+import { kraTaskPaths } from '../shared/kra-paths.ts';
+import { loadAuthoringSnapshot } from '../shared/deformer/snapshot.js';
+import type { Bbox, DeformerTreeDocument, KraLayerSnapshot, ObjectSnapshot } from '../shared/deformer/types.js';
 import { safeTaskPath } from '../shared/task-paths.ts';
 import { writeAtomic } from '../shared/write-atomic.ts';
-
-export const facialArtworkKraName = 'character.kra';
 
 /** 按名称归类后的五官候选图层，供 agent 确认实际 UUID。 */
 export type FacialLayerCandidate = {
@@ -27,11 +24,9 @@ export type FacialLayerCandidate = {
   mesh?: [number, number];
 };
 
-/** 归类出的特殊表情图案（脸红、眼泪、汗滴、生气、黑脸、特殊眼符号等），默认在 step01 隐藏。 */
-export type FacialSpecialCandidate = FacialLayerCandidate & {
-  kind: FacialSpecialKind;
-  parameterId: string;
-};
+/** 画稿候选只记录图案类别。step02_clean-overlays 在 Krita 中处理默认显隐。 */
+type FacialSpecialKind = 'blush' | 'tear' | 'sweat' | 'anger' | 'gloom' | 'specialEye' | 'tongueOut' | 'symbol';
+type FacialSpecialCandidate = FacialLayerCandidate & { kind: FacialSpecialKind };
 
 /** 缺失的基础五官部件记录（用于原画缺少常规瞳孔/高光/眉/唇/口腔时的兜底补绘）。 */
 export type FacialMissingPart = {
@@ -153,7 +148,7 @@ export function facialCandidates(layers: readonly KraLayerSnapshot[],
     // 先分流特殊表情图案（如星星眼、泪目、脸红、汗滴），避免混入常规眼/眉/嘴候选。
     const specialKind = specialOverlayKind(path, layer.name);
     if (specialKind) {
-      groups.special.push({ ...candidate, kind: specialKind, parameterId: facialSpecialSpecs[specialKind].parameterId });
+      groups.special.push({ ...candidate, kind: specialKind });
       continue;
     }
     // 先判断眉毛：eyebrow 同时包含 eye 与 brow，必须避免归入眼部。
@@ -236,7 +231,6 @@ export function auditFacialParts(groups: FacialPartsManifest['groups']): FacialP
   return { complete: missing.length === 0, missing, upperEye };
 }
 
-/** 读取 run.json 的分节完成状态；缺失或损坏时返回空对象。 */
 export async function discoverFacialUpstream(root: string): Promise<string> {
   const upstream = (await modelSteps(root, true)).find(entry => /^(body-)?nine-axis\//.test(entry.step));
   if (!upstream) throw Error('未找到正式九轴模型，请先完成九轴。');
@@ -244,26 +238,16 @@ export async function discoverFacialUpstream(root: string): Promise<string> {
 }
 
 export async function readFacialModel(root: string, options?: { injectedAgents?: boolean; materialBounds?: boolean; krita?: string }) {
-  const path = await safeTaskPath(root, facialArtworkKraName);
+  const path = await safeTaskPath(root, kraTaskPaths.characterAssembled);
   const { canvas, layers } = !options || options.injectedAgents && !options.materialBounds
     ? parseKraCatalog(await readFile(path))
     : await loadRigMaterials(root, '.', { kraPath: path, krita: options.krita });
-  return loadStepSnapshot(root, '.', layers, { canvas, includeLocalForms: true });
+  return loadAuthoringSnapshot(root, '.', layers, { canvas, includeLocalForms: true });
 }
 
-export async function readFacialSnapshot(taskRoot: string, _step: string, _document?: string) {
-  return { snapshot: await readFacialModel(taskRoot), document: facialArtworkKraName };
-}
-
-export async function prepareFacialArtwork(root: string, step: string, upstream: string) {
-  const snapshot = await readFacialModel(root);
+export async function writeFacialManifest(root: string, upstream: string, snapshot: ObjectSnapshot) {
   const groups = facialCandidates(snapshot.layers, snapshot.deformers);
   const manifest: FacialPartsManifest = { version: 1, step: upstream, canvas: snapshot.canvas, groups, audit: auditFacialParts(groups) };
   await writeAtomic(join(root, 'facial_parts_manifest.json'), JSON.stringify(manifest, null, 2) + '\n');
-  const source = { step, document: facialArtworkKraName, shadows: 'shadows.json' };
-  return { snapshot, source, manifest };
-}
-
-export async function finalizeFacialArtwork(root: string, step: string, upstream = step) {
-  return prepareFacialArtwork(root, step, upstream);
+  return manifest;
 }
