@@ -7,6 +7,7 @@ import { strToU8, zipSync } from 'fflate';
 import { contourKra } from '../../shared/tests/contour-fixture.ts';
 import { kraTaskPaths } from '../../shared/kra-paths.ts';
 import { parseKraCatalog } from '../../shared/deformer/materials.ts';
+import { resolvePaintLayers } from '../../shared/deformer/paint.js';
 import { saveStepSnapshot } from '../../shared/deformer/snapshot.js';
 import type { KraLayerSnapshot } from '../../shared/deformer/types.js';
 import { initialAngleSnapshot } from '../../nine-axis/tests/head-fixture.ts';
@@ -51,6 +52,39 @@ function layer(uuid: string, name: string, order: number, parentUuid: string | n
   };
 }
 
+test('开口审计沿用合成范围，只报告实际生效且已测全空的组蒙版', () => {
+  const group = { ...layer('g', 'mouth', 1), nodeType: 'grouplayer' };
+  const child = { ...layer('inner', 'nested', 2, 'g'), nodeType: 'grouplayer' };
+  const mask = { ...layer('m', '裁切', 3, 'g'), nodeType: 'transparencymask' };
+  const audit = (changes: Partial<KraLayerSnapshot>, parent = {}, nested = {}) => {
+    const layers = resolvePaintLayers([
+      { ...group, ...parent }, { ...child, ...nested }, { ...mask, ...changes },
+      layer('paint', 'mouth_interior', 4, 'inner'), layer('teeth', 'teeth', 5, 'inner'),
+      { ...layer('hidden', 'tongue', 6, 'inner'), visible: false },
+      { ...layer('eye', 'sclera', 7), maskBounds: null },
+      { ...mask, uuid: 'direct', parentUuid: 'eye', maskBounds: null },
+    ]);
+    return auditFacialParts(facialCandidates(layers), layers).emptyMasks;
+  };
+  assert.deepEqual(audit({ maskBounds: null }), [{ uuid: 'm', name: '裁切', affected: ['paint', 'teeth'] }]);
+  assert.deepEqual(audit({}), []);
+  assert.deepEqual(audit({ maskBounds: [4, 5, 5, 6] }), []);
+  assert.deepEqual(audit({ maskBounds: null, visible: false }), []);
+  assert.deepEqual(audit({ maskBounds: null }, { passThrough: true }), []);
+  assert.deepEqual(audit({ maskBounds: null }, { visible: false }), []);
+  assert.deepEqual(audit({ maskBounds: null }, {}, { opacity: 0 }), []);
+});
+
+test('全空组蒙版只列出受影响的五官候选，保留同组其他画层', () => {
+  const layers = resolvePaintLayers([
+    { ...layer('g', '细节', 1), nodeType: 'grouplayer' },
+    layer('white', 'sclera', 2, 'g'), layer('tuft', 'hair', 3, 'g'),
+    { ...layer('m', '裁切', 4, 'g'), nodeType: 'transparencymask', maskBounds: null },
+  ]);
+  assert.deepEqual(auditFacialParts(facialCandidates(layers), layers).emptyMasks,
+    [{ uuid: 'm', name: '裁切', affected: ['white'] }]);
+});
+
 test('step01 识别特殊表情图案，同时不误伤常驻底妆腮红和头饰', () => {
   const layers: KraLayerSnapshot[] = [
     layer('face-base', 'face/face_base', 1),
@@ -82,7 +116,7 @@ test('step01 识别特殊表情图案，同时不误伤常驻底妆腮红和头�
     ['blush-r', 'blush'],
     ['sweat', 'sweat'],
   ]);
-  const audit = auditFacialParts(groups);
+  const audit = auditFacialParts(groups, layers);
   assert.equal(audit.complete, true);
   assert.deepEqual(audit.upperEye, {
     left: { eyelid: true, lashes: true, crease: true },
@@ -117,7 +151,7 @@ test('step01 审计能发现星星眼替代常规虹膜/高光时的基础部件
   assert.deepEqual(groups.special.map(item => [item.uuid, item.kind]), [['eye-l-star', 'specialEye']]);
   assert.equal(groups.eye.some(item => item.uuid === 'eye-l-star'), false);
 
-  const audit = auditFacialParts(groups);
+  const audit = auditFacialParts(groups, layers);
   assert.equal(audit.complete, false);
   assert.deepEqual(audit.missing, [
     { region: 'eye', side: 'left', part: 'iris', replacedBySpecial: true },
