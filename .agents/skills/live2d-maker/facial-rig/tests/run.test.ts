@@ -109,6 +109,33 @@ test('五官专用工具不进入共享目录，眼部三轮独立装配', () =>
   assert.ok(mouth.files('main').length > 0);
 });
 
+test('画稿 Agent 开始前即可发现启用的全空口腔蒙版，补绘后刷新清单', async t => {
+  const root = await realpath(await mkdtemp(join(tmpdir(), 'facial-aperture-')));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const task = join(root, 'demo');
+  const { runWorkflow } = await prepareUpstream(task, t);
+  const kra = join(task, 'character.kra');
+  const xml = strFromU8(unzipSync(await readFile(kra))['maindoc.xml']).replace(
+    /<layer uuid="\{mouth-in\}"[^>]+\/>/,
+    '<layer uuid="{cavity}" name="mouth" nodetype="grouplayer"><layers>$&' +
+    '<layer uuid="{cut}" name="开口" nodetype="transparencymask" visible="1"/></layers></layer>');
+  await writeFile(kra, zipSync({ 'maindoc.xml': strToU8(xml) }));
+  await fixtureTextures(task);
+  const texture = join(task, 'layers/cut.png');
+  await sharp({ create: { width: 24, height: 20, channels: 4, background: '#0000' } }).png().toFile(texture);
+  const audit = async () => JSON.parse(await readFile(join(task, 'facial_parts_manifest.json'), 'utf8')).audit;
+  await runWorkflow({ name: 'demo', dir: root, step: 'step01_artwork' }, { agents: {
+    async run() {
+      const before = await audit();
+      assert.deepEqual(before.missing, []);
+      assert.deepEqual(before.emptyMasks, [{ uuid: 'cut', name: '开口', affected: ['mouth-in'] }]);
+      await sharp({ create: { width: 24, height: 20, channels: 4, background: '#fff' } }).png().toFile(texture);
+      return { text: '补好开口', harness: 'codex', threadId: 'aperture' } as AgentResult;
+    },
+  } });
+  assert.deepEqual((await audit()).emptyMasks, []);
+});
+
 test('step01_artwork 与 step02_clean-overlays 自动传递累计表且不新增五官参数，step03_mouth 直接承接并制作自选嘴形', async t => {
   const root = await realpath(await mkdtemp(join(tmpdir(), 'facial-rig-run-')));
   t.after(() => rm(root, { recursive: true, force: true }));

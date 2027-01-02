@@ -38,11 +38,7 @@
             "type": "string"
           },
           "hiddenInReference": {
-            "description": "该部件在画布内真实存在但因遮挡或闭合在参考图中完全不可见时为 true（默认 false），跳过描边直接补全。",
-            "type": "boolean"
-          },
-          "outOfParent": {
-            "description": "连续实体确实跨出父组边界时为 true（默认 false），须在 note 中记录位置和依据。",
+            "description": "画布内需要制作、因遮挡或闭合而在参考图中完全不可见的部件填 true。局部可见时填 false，省略默认为 false。",
             "type": "boolean"
           }
         }

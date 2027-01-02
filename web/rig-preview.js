@@ -241,7 +241,7 @@ export class RigPreview {
       this.configureInputs();
 
       if (this.renderer) {
-        this.renderer.setTextures(data.canvas, new Map(decoded), data.layers);
+        this.renderer.setTextures(data.canvas, new Map(decoded), data.layers, data.textureLayout);
         handedOff = true;
       }
       this.wantMaskGeometry = Object.values(deformers.layerOverrides ?? {}).some(o => o.clip) || data.layers.some(l => l.nodeType === 'transparencymask');

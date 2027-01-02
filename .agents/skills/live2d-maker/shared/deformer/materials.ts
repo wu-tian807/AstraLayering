@@ -196,13 +196,18 @@ export async function loadRigMaterials(taskRoot: string, directory: string, opti
     bbox: boundsByUuid.get(layer.uuid) ?? layer.bbox,
   }));
 
+  // A masked paint projection can be entirely transparent even when Krita
+  // reports non-empty node bounds. Keep its lattice but skip its atlas slot.
+  const projected = new Set(layers.filter(l => l.visible && l.nodeType.endsWith('mask') && l.nodeType !== 'selectionmask')
+    .map(l => l.parentUuid));
   for (const layer of layers) {
-    if (layer.nodeType !== 'transparencymask' || !layer.bbox) continue;
+    const maskedPaint = layer.nodeType === 'paintlayer' && projected.has(layer.uuid);
+    if (!layer.bbox || (layer.nodeType !== 'transparencymask' && !maskedPaint)) continue;
     const file = textures.get(layer.uuid);
-    const box = file && await maskExtent(await readFile(file));
-    if (!box) continue;
+    if (!file) continue;
+    const box = await maskExtent(await readFile(file));
     const [x, y] = layer.bbox;
-    layer.maskBounds = [x + box[0], y + box[1], x + box[2], y + box[3]];
+    layer.maskBounds = box && [x + box[0], y + box[1], x + box[2], y + box[3]];
   }
   await assertCurrentArtwork();
   return { kraPath: kraAbs, kraHash, canvas, layers, textures, raw };

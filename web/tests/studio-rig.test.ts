@@ -19,7 +19,8 @@ import { buildParameterCatalog } from '../../.agents/skills/live2d-maker/shared/
 import { fixtureTracking } from '../../.agents/skills/live2d-maker/shared/tests/tracking-fixture.ts';
 import { readCubismSources } from '../../.agents/skills/live2d-maker/cubism-export/sources.ts';
 import { contourKra, exportContourLayer } from '../../.agents/skills/live2d-maker/shared/tests/contour-fixture.ts';
-import { readShadowBindings } from '../../.agents/skills/live2d-maker/shared/deformer/materials.ts';
+import { createShadowVisibility } from '../../.agents/skills/live2d-maker/shared/deformer/shadow-visibility.js';
+import { loadRigMaterials, readShadowBindings } from '../../.agents/skills/live2d-maker/shared/deformer/materials.ts';
 import { RigMaterials, parseKraCatalog, discoverRigSteps } from '../rig-materials.ts';
 import { applyBaseLayersToSnapshot } from '../studio/layer-model.js';
 import { createPaintEvaluator, evaluateRig } from '../../.agents/skills/live2d-maker/shared/deformer/index.js';
@@ -1125,6 +1126,42 @@ test('Studio and view_rig paint the same mapped pose through a translucent KRA g
   }
 });
 
+test('an enabled empty KRA group mask suppresses its paint and linked projections only while active', async t => {
+  const { paintStack } = await import('../../.agents/skills/live2d-maker/shared/deformer/paint.js');
+  const root = await realpath(await mkdtemp(join(tmpdir(), 'studio-coverage-')));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const xml = `<DOC><IMAGE width="8" height="8"><layers>
+    <layer uuid="{shade}" nodetype="paintlayer"/>
+    <layer uuid="{g}" nodetype="grouplayer"><masks>
+      <mask uuid="{mask}" nodetype="transparencymask"/>
+    </masks><layers><layer uuid="{base}" nodetype="paintlayer"/></layers></layer>
+  </layers></IMAGE></DOC>`;
+  const kra = zipSync({ 'maindoc.xml': strToU8(xml) });
+  await writeFile(join(root, 'character.kra'), kra);
+  await mkdir(join(root, 'layers'));
+  for (const id of ['mask', 'base', 'shade']) {
+    await writeFile(join(root, 'layers', id + '.png'), await pngBytes(id === 'mask' ? '#00000000' : '#fff', 8, 8));
+  }
+  const { layers } = await loadRigMaterials(root, '.');
+  const initial = parseKraCatalog(kra).layers;
+  assert.equal(initial.find(l => l.uuid === 'mask')!.maskBounds, undefined);
+  assert.equal(layers.find(l => l.uuid === 'mask')!.maskBounds, null);
+  const document = { shadows: [{ shadowLayerUuid: 'shade', receiverLayerUuids: ['g'] }] };
+  const frame = createPaintEvaluator({ layers, canvas: [8,8],
+    deformers: { version: 3, kind: 'deformer-tree', deformers: [] },
+    parameters: { version: 2, kind: 'parameters', parameters: [], objects: {} }, forms: new Map() }).evaluate();
+  const draw = (base: typeof layers) => {
+    const visible = createShadowVisibility(base, document).apply(frame);
+    return paintStack(base, new Map(visible.drawables.map(d => [d.id,d])), {}).length;
+  };
+  assert.equal(draw(layers), 0);
+  assert.equal(draw(initial), 2);
+  for (const edit of [{ id: 'mask', visible: false }, { id: 'g', passThrough: true }]) {
+    const updated = applyBaseLayersToSnapshot(layers, [edit as any]);
+    assert.equal(draw(updated), 2);
+  }
+});
+
 test('KRA masks, pass-through and isolated opacity reach the paint stack in sibling order', async t => {
   const { paintStack } = await import('../../.agents/skills/live2d-maker/shared/deformer/paint.js');
   const xml = `<DOC><IMAGE width="8" height="8"><layers>
@@ -1139,6 +1176,11 @@ test('KRA masks, pass-through and isolated opacity reach the paint stack in sibl
   const kra = zipSync({ 'maindoc.xml': strToU8(xml), 'mergedimage.png': await pngBytes('#000',8,8) });
   const layers = parseKraCatalog(kra).layers;
   const base = applyBaseLayersToSnapshot(layers, [{id:'top',depth:1,opacity:255} as any]);
+  for (const state of [layers, base]) {
+    assert.deepEqual(state.find(l => l.uuid === 'ink')!.alphaInheritedFrom, ['bottom', 'top']);
+  }
+  const isolated = applyBaseLayersToSnapshot(layers, [{id:'pass', passThrough:false} as any]);
+  assert.deepEqual(isolated.find(l => l.uuid === 'ink')!.alphaInheritedFrom, []);
   const frame = createPaintEvaluator({layers:base,canvas:[8,8],
     deformers:{version:3,kind:'deformer-tree',deformers:[]},
     parameters:{version:1,kind:'parameters',parameters:[],bindings:[]},forms:new Map()}).evaluate();

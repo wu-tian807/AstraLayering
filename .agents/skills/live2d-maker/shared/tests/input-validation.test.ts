@@ -38,11 +38,11 @@ test('SVG 预览拒绝数组模式，不产生与请求不符的图片或观察�
 test('直属拆分拒绝无效结构，只生成当前父组的子 ID', () => {
   const valid = [
     { name: 'front', kind: 'part', note: 'front', hiddenInReference: false },
-    { name: 'back', kind: 'part', note: 'back', outOfParent: true },
+    { name: 'back', kind: 'part', note: 'back', hiddenInReference: true },
   ];
   for (const children of [
     ['not-an-object'], valid.slice(0, 1), [valid[0], valid[0]], [{ ...valid[0], name: '../other' }],
-    [{ ...valid[0], kind: ['part'] }], [{ ...valid[0], outOfParent: 'yes' }],
+    [{ ...valid[0], kind: ['part'] }, valid[1]], [{ ...valid[0], outOfParent: true }, valid[1]],
   ]) assert.throws(() => decodeChildren('coat', { children, note: 'fixture' }));
   assert.throws(() => decodeChildren('coat', { children: valid, note: ['fixture'] }));
   assert.deepEqual(decodeChildren('coat', { children: valid, note: 'fixture' }).groups.map(group => group.id),

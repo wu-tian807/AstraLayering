@@ -78,7 +78,7 @@ export function layerInputs(task: AgentTask) {
   const referenceMatch = task.prompt.match(/(?:[A-Za-z]:\\|\/)[^\r\n]*?(?:base-subject|clothing)\.png/);
   const groups: {
     id: string; draft: string; extraction: string; completedSvg: string;
-    hiddenInReference: boolean; outOfParent: boolean; submitted: boolean; todo: boolean;
+    hiddenInReference: boolean; submitted: boolean; todo: boolean;
   }[] = [];
   for (const line of task.prompt.split(/\r?\n/)) {
     const header = /^- ([a-z][a-z0-9_]*(?:\/[a-z][a-z0-9_]*)*) \(([^)]+)\)$/.exec(line);
@@ -87,7 +87,6 @@ export function layerInputs(task: AgentTask) {
       groups.push({
         id: header[1], draft: '', extraction: '', completedSvg: '',
         hiddenInReference: flags.includes('hiddenInReference'),
-        outOfParent: flags.includes('outOfParent'),
         submitted: flags.includes('submitted'),
         todo: flags.includes('todo'),
       });

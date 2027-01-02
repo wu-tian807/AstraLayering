@@ -384,7 +384,7 @@ export class RigPanel {
       this.configureExpressions();
       this.wantMaskGeometry = Object.values(deformers.layerOverrides ?? {}).some(o => o.clip)
         || snapshot.layers.some(layer => layer.nodeType === 'transparencymask');
-      this.renderer.setTextures(snapshot.canvas, new Map(decoded), snapshot.layers);
+      this.renderer.setTextures(snapshot.canvas, new Map(decoded), snapshot.layers, data.textureLayout);
       handedOff = true;
 
       this.setVTubeSource(null);

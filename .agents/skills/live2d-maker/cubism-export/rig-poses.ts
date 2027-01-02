@@ -4,6 +4,7 @@ import { createRigEvaluator, localAppearance, localPlan, topologicalOrder, type 
 import { rigGeometry } from '../shared/deformer/mutate.js';
 import type { Bbox, Color, EvaluatedDrawable, ObjectSnapshot, StepSnapshot, Vec2 } from '../shared/deformer/types.js';
 import { buildParameterCatalog, FACE_PARAM_GROUPS, PARAMETER_GROUPS } from '../shared/deformer/parameter-catalog.js';
+import { rigPaintSources } from '../shared/deformer/material-layout.ts';
 import { groupMaskGeometry } from '../shared/deformer/uv-grid.js';
 import type { Mesh } from './ir-builder.ts';
 import type { Bounds, Triangle } from './mesh-trim.ts';
@@ -93,7 +94,8 @@ export function prepareRigPoses(source: StepSnapshot, diagnostics: Diagnostic[],
   const definitions = new Map(snapshot.deformers.deformers.map(node => [node.id, node]));
   const tracksByNode = new Map<string, Set<ParameterCurve>>();
   const geometryTracks = new Map<string, Set<ParameterCurve>>();
-  const visibilityNodes = new Set<string>();
+  const paint = rigPaintSources(snapshot, plan.tracks);
+  const { maskSources, visibilityNodes } = paint;
   const appearanceAxes = new Map<string, Set<string>>();
   for (const [id, tracks] of plan.tracks) {
     const local = new Set<ParameterCurve>(), geometry = new Set<ParameterCurve>(), paint = new Set<string>();
@@ -101,7 +103,6 @@ export function prepareRigPoses(source: StepSnapshot, diagnostics: Diagnostic[],
       const control = plan.curves[curve];
       local.add(control);
       if (channels.has('geometry') || channels.has('glueIntensity')) geometry.add(control);
-      if (channels.has('visible')) visibilityNodes.add(id);
       if (channels.has('visible') || channels.has('color') || channels.has('drawOrder') || channels.has('opacity')) {
         for (const a of control.axes) paint.add(a.parameterId);
       }
@@ -125,8 +126,6 @@ export function prepareRigPoses(source: StepSnapshot, diagnostics: Diagnostic[],
       glueByMesh.get(id)!.push(glue);
     }
   }
-  const maskSources = new Set(Object.values(snapshot.deformers.layerOverrides ?? {}).flatMap(override => override.clip?.by ?? []));
-  const animatedVisibility = new Set(snapshot.layers.filter(layer => visibilityNodes.has(layer.uuid)).map(layer => layer.uuid));
   if (mode === 'fit') diagnostics.push({ severity: 'loss', code: 'RIG_V3_FIT_UNSUPPORTED',
     message: '当前变形器树不支持 Warp 拟合，请使用 hybrid 或 bake 导出。' });
   if (Object.values(snapshot.deformers.layerOverrides ?? {}).some(override => override.textureRepeat)) {
@@ -475,5 +474,5 @@ export function prepareRigPoses(source: StepSnapshot, diagnostics: Diagnostic[],
         morph.multiplyDeltas || morph.screenDeltas || morph.positions.some(points => points.some(([x, y]) => x !== 0 || y !== 0)));
     }
   }
-  return { parameters, parameterGroups: parameterGroups(snapshot), deformers, layers, maskSources, animatedVisibility, bake, physics: rigPhysics(snapshot.physics, parameters) };
+  return { parameters, parameterGroups: parameterGroups(snapshot), deformers, layers, paint, bake, physics: rigPhysics(snapshot.physics, parameters) };
 }

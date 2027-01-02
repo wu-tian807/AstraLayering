@@ -130,10 +130,36 @@ test('RigRenderer WebGL2 renders Cubism drawables with clip, inverted clip, opac
     };
     const groupPixels=[readPixel(8),readPixel(24)];
 
+    // The atlas and an independent tile start in the same 16px sampling
+    // block. A slanted edge reveals half-texel errors after minification.
+    const sample = async (packed: boolean) => {
+      const draw = new OffscreenCanvas(packed ? 128 : w, packed ? 128 : h);
+      const ctx = draw.getContext('2d')!;
+      if (packed) ctx.translate(43, 41);
+      ctx.fillStyle = '#f48';
+      ctx.beginPath();
+      ctx.moveTo(0, 0); ctx.lineTo(w, 3); ctx.lineTo(9, h); ctx.fill();
+      const layout = packed ? {} : { semi: { x: 11, y: 9, width: 64, height: 48 } };
+      view.setTextures([w, h], new Map([['semi', draw.transferToImageBitmap()]]), [], layout);
+      const frame = evaluateRig(semiSnap, {});
+      const mesh = frame.drawables[0];
+      if (packed) mesh.uvs = Float32Array.from(mesh.uvs, (v: number, i: number) =>
+        (i % 2 ? 41 + v * h : 43 + v * w) / 128);
+      view.renderer.setSize(w / 2, h / 2, false);
+      view.renderFrame(frame, { x0: 0, y0: 0, width: w, height: h });
+      const gl = view.renderer.getContext(), pixels = new Uint8Array(w * h);
+      gl.readPixels(0, 0, w / 2, h / 2, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+      return pixels;
+    };
+    const atlas = await sample(true), tile = await sample(false);
+    const alpha = atlas.filter((_, i) => i % 4 === 3);
+    const maxError = Math.max(...atlas.map((v, i) => Math.abs(v - tile[i])));
     view.dispose();
-    return { stepHold, stepOff, groupPixels, semiPixel: [...semiPixel] };
+    return { stepHold, stepOff, groupPixels, semiPixel: [...semiPixel], maxError, coverage: Math.max(...alpha) };
   });
 
+  assert.ok(result.coverage > 200);
+  assert.ok(result.maxError <= 2, 'preview and atlas differ by ' + result.maxError);
   assert.deepEqual(result.groupPixels[1], [0,0,0,0]);
   for (const [i, expected] of [64,64,0,128].entries()) assert.ok(Math.abs(result.groupPixels[0][i]-expected)<=2);
   assert.deepEqual(result.stepHold.left, [255, 0, 0, 255]);

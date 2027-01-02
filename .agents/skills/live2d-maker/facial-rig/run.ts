@@ -154,11 +154,11 @@ async function runFacialSection(task: string, root: string, sectionDir: string, 
         if (artwork) {
           const [role, title] = artwork;
           const edit = id !== 'step02_clean-overlays';
-          const initial = await readFacialModel(task);
-          await writeFacialManifest(task, parent, initial);
-          const original = new Set(initial.layers.map(layer => layer.uuid));
           await withArtwork({ root, task, directory: sectionDir, environment, progress, role, injected: !!dependencies.agents,
             krita: rigOptions.krita, signal: options.signal }, async (instance, exporter) => {
+            const initial = await readFacialModel(task, { exporter });
+            await writeFacialManifest(task, parent, initial);
+            const original = new Set(initial.layers.map(layer => layer.uuid));
             const context = { taskRoot: task, stepDir: task, previewDir: output, exporter };
             await turn(context, role, title, [createKritaTool(instance, task), bitmap(),
               ...id === 'step05_eye-detail' ? [createUpscaleImageTool()] : [],

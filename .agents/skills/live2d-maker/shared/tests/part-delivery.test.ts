@@ -52,7 +52,7 @@ for (const [name, fixture] of [['人物', character], ['服装', clothing]] as c
     await seedGeometry(directory, 'top', shape('top', 20, 80));
     const child = 'top/front', other = 'top/ribbon';
     await saveSvgChildren(directory, 'top', [
-      { id: child, kind: 'part' }, { id: other, kind: 'part', outOfParent: true },
+      { id: child, kind: 'part' }, { id: other, kind: 'part' },
     ], 'split');
     const path = artifactPath(directory, child, 'completion'), ribbon = artifactPath(directory, other, 'completion');
     const bad = shape(child), good = shape(child, 30, 70);
@@ -61,25 +61,36 @@ for (const [name, fixture] of [['人物', character], ['服装', clothing]] as c
       runs++;
       if (runs === 1) {
         session = task.assignment!.sessionId;
-        draft = layerInputs(task).groups.find(g => g.id === child)!.draft;
-        await submitDraft(task, directory, other);
-        await writeAtomic(draft, bad);
-        await assert.rejects(callTool(task, 'submit_part_svg', { groupId: child }), /超出父轮廓/);
+        const entries = layerInputs(task).groups;
+        draft = entries.find(g => g.id === child)!.draft;
+        const otherDraft = entries.find(g => g.id === other)!.draft;
+        await writeAtomic(otherDraft, shape(other));
+        await callTool(task, 'submit_part_svg', { groupId: other, outOfParent: true });
+        assert.equal(await readFile(otherDraft, 'utf8'), shape(other));
+        assert.match(await readFile(ribbon, 'utf8'), /<svg [^>]*data-out-of-parent="true"/);
+        const stale = bad.replace('<svg ', "<svg data-out-of-parent='true' ");
+        await writeAtomic(draft, stale);
+        await assert.rejects(callTool(task, 'submit_part_svg', { groupId: child, outOfParent: 'true' }), /outOfParent/);
+        await assert.rejects(callTool(task, 'submit_part_svg', { groupId: child }), /超出父轮廓.+outsideBox/);
+        await assert.rejects(callTool(task, 'submit_part_svg', { groupId: child, outOfParent: false }), /超出父轮廓/);
+        assert.equal(await readFile(draft, 'utf8'), stale);
         await assert.rejects(readFile(path), { code: 'ENOENT' });
-        await writeAtomic(draft, good);
-        await callTool(task, 'submit_part_svg', { groupId: child });
+        await callTool(task, 'submit_part_svg', { groupId: child, outOfParent: true });
+        assert.equal((await reconcileLayer(directory, child, canvas)).complete, true);
         await writeAtomic(path, bad);
         await assert.rejects(reconcileLayer(directory, child, canvas), /超出父轮廓/);
       } else {
         assert.equal(task.assignment!.sessionId, session);
         assert.match(task.prompt, /top\/front/);
         await assert.rejects(callTool(task, 'submit_part_svg', { groupId: other }));
+        await writeAtomic(draft, good);
         await callTool(task, 'submit_part_svg', { groupId: child });
       }
       return fakeResult;
     }, outline);
     assert.equal(runs, 2);
     assert.equal(await readFile(path, 'utf8'), good);
+    assert.ok(result.groups[0].groups.every(g => !('outOfParent' in g)));
     assert.ok(result.groups[0].groups.every(g => g.steps.outline.status === 'completed'));
     assert.equal((await reconcileLayer(directory, other, canvas)).complete, true);
     const sibling = await readFile(ribbon);
@@ -87,6 +98,26 @@ for (const [name, fixture] of [['人物', character], ['服装', clothing]] as c
     assert.deepEqual(await readFile(ribbon), sibling);
     const step = await (await managedTask(f.references.directory)).execution(f.profile.id + '/step09_outline/depth02');
     assert.equal(step.units[0].repairsUsed, 1);
+  });
+
+  test(name + '的越界声明仅认当前正式 SVG 的根属性，原分组字段和父件声明均不授权', async t => {
+    const { directory } = await fixture(t);
+    const id = 'top/front', path = artifactPath(directory, id, 'completion');
+    const group = { id, outOfParent: true };
+    const marked = (svg: string) => svg.replace('<svg ', "<svg data-out-of-parent='true' ");
+    await writeAtomic(artifactPath(directory, 'top', 'completion'), marked(shape('top', 20, 80)));
+    const bad = shape(id);
+    for (const svg of [bad, bad.replace('<g ', '<g data-out-of-parent="true" '),
+      '<!-- data-out-of-parent="true" -->' + bad, bad.replace('<svg ', '<svg data-out-of-parent="false" ')]) {
+      await writeAtomic(path, svg);
+      await assert.rejects(readOutline(directory, group, canvas), /超出父轮廓/);
+    }
+    await writeAtomic(path, marked(bad));
+    assert.equal(await readOutline(directory, { id }, canvas), path);
+    await writeAtomic(path, marked(shape('top/wrong')));
+    await assert.rejects(readOutline(directory, group, canvas), /data-group-path/);
+    await writeAtomic(path, marked(bad.replace('<path ', '<path data-region="preserve" ')));
+    await assert.rejects(readOutline(directory, { id, hiddenInReference: true }, canvas), /完全遮挡/);
   });
 }
 
@@ -130,7 +161,7 @@ test('分组与遮挡提交后以正式文件为准，同一会话可补交并�
       if (attempt === 1) {
         await submitSplit(task, f.directory, 'neck', []);
         const raw = await readJson(groups);
-        raw.groups[0].outOfParent = 'true';
+        raw.groups[0].hiddenInReference = 'true';
         await writeAtomic(groups, JSON.stringify(raw));
       }
     } else if (step.endsWith('_occlusion')) {

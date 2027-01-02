@@ -54,6 +54,15 @@ test('人物和衣服的逐层步骤使用共享工具目录和当前参数', ()
     directReason: { type: 'string', maxLength: 2000 },
   });
   assert.deepEqual(catalog.get('update_group_note').inputSchema.required, ['groupId', 'oldText', 'newText']);
+  const submit = catalog.get('submit_part_svg').inputSchema;
+  assert.deepEqual(submit.required, ['groupId']);
+  assert.deepEqual(stripDescriptions(submit.properties), {
+    groupId: { type: 'string', minLength: 1 }, outOfParent: { type: 'boolean' }, reuseExtraction: { type: 'boolean' },
+  });
+  for (const tool of ['submit_layer_groups', 'edit_groups']) {
+    const schema = stripDescriptions(catalog.get(tool).inputSchema);
+    assert.ok(!JSON.stringify(schema).includes('"outOfParent"'), tool);
+  }
 });
 
 async function fixture(t: TestContext, section: typeof character | typeof clothing = character) {
@@ -147,15 +156,20 @@ test('分组工具保留 metadata 和未调整节点，旧记录中的 subject �
   }
 });
 
-test('raster 结构写回保留可选显隐标签，错误类型返回当前 agent 且原文件保持完整', async t => {
-  const f = await fixture(t);
-  const group = { id: 'fixture', kind: 'part', hiddenInReference: true, outOfParent: true, splitReason: '终止', groups: [] };
-  await f.tool('edit_groups').execute({ groups: [group] }, signal);
-  assert.deepEqual((await f.json('groups.json')).groups, [group]);
-  await validateRasterStructure(f.input);
-  const before = await f.snapshot();
-  for (const field of ['hiddenInReference', 'outOfParent']) {
-    await assert.rejects(f.tool('edit_groups').execute({ groups: [{ ...group, [field]: 'true' }] }, signal), Error);
+test('绘制分组只保留显隐信息，不接受越界开关，也不修改 SVG', async t => {
+  for (const section of [character, clothing]) {
+    const f = await fixture(t, section);
+    const group = { id: 'fixture', kind: 'part', hiddenInReference: true, splitReason: '终止', groups: [] };
+    const svg = '<svg xmlns="http://www.w3.org/2000/svg" data-out-of-parent="true"/>';
+    await writeFile(join(f.input.parts, 'fixture.svg'), svg);
+    const edit = (node: object) => f.tool('edit_groups').execute({ groups: [node] }, signal);
+    await edit(group);
+    assert.deepEqual((await f.json('groups.json')).groups, [group]);
+    await validateRasterStructure(f.input);
+    const before = await f.snapshot();
+    assert.equal(before[2], svg);
+    await assert.rejects(edit({ ...group, hiddenInReference: 'true' }), /hiddenInReference/);
+    await assert.rejects(edit({ ...group, outOfParent: true }), /outOfParent/);
     assert.deepEqual(await f.snapshot(), before);
   }
 });

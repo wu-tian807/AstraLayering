@@ -8,6 +8,7 @@ import type { validatePhysics } from '../shared/physics.js';
 import { kraLayers, kraXml, savedLayerVisible } from '../shared/kra-catalog.ts';
 import { validateProjectionLayers } from '../shared/projection-validation.ts';
 import { parseXml } from '../shared/xml.ts';
+import { supportedPaint } from '../shared/deformer/material-layout.ts';
 import { parseRigCatalog } from '../shared/deformer/kra-catalog.ts';
 import { validateModelData } from '../shared/deformer/model-validation.js';
 import { loadStepSnapshot } from '../shared/deformer/snapshot.js';
@@ -16,7 +17,6 @@ export type Shadow = { id?: string; shadowLayerUuid: string; clipBaseLayerUuid?:
   casterLayerUuids: string[]; receiverLayerUuids: string[]; follow?: string; blendMode?: string };
 export const uuidKey = (value?: string) => value?.replace(/[{}]/g, '').toLowerCase() ?? '';
 export { inheritsAlpha } from '../shared/kra-catalog.ts';
-export const supportedPaint = new Set(['paintlayer', 'shapelayer', 'filelayer', 'clonelayer', 'generatorlayer']);
 export const supportedBlend = (blend?: string) => !blend || ['normal', 'over', 'multiply', 'add', 'linear_dodge'].includes(blend);
 
 export async function readCubismSources(root: string, run: TaskRun) {

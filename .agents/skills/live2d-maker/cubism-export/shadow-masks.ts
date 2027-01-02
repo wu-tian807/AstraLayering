@@ -1,18 +1,13 @@
 import { randomUUID } from 'node:crypto';
-import { createShadowVisibility } from '../shared/deformer/shadow-visibility.js';
-import type { Vec2, KraLayerSnapshot } from '../shared/deformer/types.js';
-import type { Mesh } from './ir-builder.ts';
+import type { Vec2 } from '../shared/deformer/types.js';
+import { hideMesh, type Mesh, type Projection } from './ir-builder.ts';
 import type { Deformer } from './poses.ts';
 import type { Parameter } from './physics-bake.ts';
-import type { Diagnostic, Shadow } from './sources.ts';
+import type { Diagnostic } from './sources.ts';
 
 type Model = { meshes: Mesh[]; deformers: Deformer[]; parameters: Parameter[] };
 type Gate = { parameter: string; keys: number[]; on: boolean[] };
 const gateKey = ({ parameter, keys, on }: Gate) => JSON.stringify([parameter, keys, on]);
-const runtime = (uuid: string) => 'ArtMesh_' + uuid.replaceAll('-', '');
-
-export const canAppear = (mesh: Mesh) => mesh.opacity > 0 || mesh.forms.some(f => (f.opacity ?? 0) > 0)
-  || mesh.morphs.some(m => m.opacityDeltas?.some(d => d > 0));
 
 // Factor out switches that suppress a complete slice of the opacity grid.
 // A geometry axis, or a zero at just one corner of a joint grid, isn't a switch.
@@ -143,28 +138,10 @@ function wrap(model: Model, mesh: Mesh, alternatives: Gate[][], maskOnly = false
   return true;
 }
 
-export function lowerShadowMasks(model: Model, layers: KraLayerSnapshot[], shadows: Shadow[], diagnostics: Diagnostic[],
-  inherited = new Map<string, string[]>()) {
-  if (!shadows.length) return;
-  const { relations } = createShadowVisibility(layers, { shadows });
-  const byRuntime = new Map(model.meshes.map(m => [m.runtimeId, m]));
+export function lowerShadowMasks(model: Model, projections: Projection[],
+  diagnostics: Diagnostic[], inherited = new Map<string, string[]>()) {
   const masks = new Map<string, string>();
-  const endpoints = (ids: string[] | null) => (ids ?? []).flatMap(id => byRuntime.get(runtime(id)) ?? []);
-  for (const link of relations) {
-    const shadow = byRuntime.get(runtime(link.id));
-    if (!shadow) continue;
-    const targets = endpoints(link.receiver);
-    const receivers = targets.filter(canAppear);
-    const casters = endpoints(link.caster).filter(canAppear);
-    const absent = new Set(targets.filter(m => !canAppear(m)).map(m => m.id));
-    const clippedBefore = shadow.clipBy.length;
-    shadow.clipBy = shadow.clipBy.filter(id => !absent.has(id));
-    if ((clippedBefore && !shadow.clipBy.length && !shadow.invertMask) || (link.caster && !casters.length) || (link.receiver && !receivers.length)) {
-      shadow.opacity = 0;
-      for (const form of shadow.forms) form.opacity = 0;
-      for (const morph of shadow.morphs) delete morph.opacityDeltas;
-      continue;
-    }
+  for (const { shadow, receivers, casters } of projections) {
     const warned = new Set<string>();
     const warn = (mesh: Mesh) => {
       if (warned.has(mesh.id)) return;
@@ -211,8 +188,7 @@ export function lowerShadowMasks(model: Model, layers: KraLayerSnapshot[], shado
         const mask = structuredClone(receiver);
         Object.assign(mask, { id, runtimeId: 'ArtMesh_' + id.replaceAll('-', ''), name: receiver.name + ' · 投影裁切',
           clipBy: [], invertMask: false, opacity: 0 });
-        for (const f of mask.forms) f.opacity = 0;
-        for (const m of mask.morphs) delete m.opacityDeltas;
+        hideMesh(mask);
         for (const gate of gates) if (!wrap(model, mask, [[gate]], true)) warn(receiver);
         model.meshes.push(mask);
         masks.set(receiver.id, id);

@@ -1,5 +1,6 @@
 import { modelSteps } from '../workflow/model-files.ts';
-import { loadRigMaterials, parseKraCatalog } from '../shared/deformer/materials.ts';
+import { loadRigMaterials, parseKraCatalog, type RigLayerExporter } from '../shared/deformer/materials.ts';
+import { paintHierarchy } from '../shared/deformer/paint.js';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { kraTaskPaths } from '../shared/kra-paths.ts';
@@ -46,8 +47,10 @@ export type UpperEyeStructure = {
 
 /** step01 对基础五官部件完整性的检查摘要。 */
 export type FacialPartsAudit = {
+  /** 仅表示基础部件齐全。开口是否可用由画稿审计结合实际遮挡判断。 */
   complete: boolean;
   missing: FacialMissingPart[];
+  emptyMasks: { uuid: string; name: string; affected: string[] }[];
   upperEye: {
     left: UpperEyeStructure;
     right: UpperEyeStructure;
@@ -176,12 +179,34 @@ const mouthRolePatterns = {
   mouth_interior: /mouth[ _-]?interior|oral[ _-]?cavity|口腔/i,
 };
 
+// The paint stack determines which group masks apply. A masked paint layer's
+// empty projection alone cannot tell us whether its mask or its artwork is empty.
+function emptyOpeningMasks(groups: FacialPartsManifest['groups'], layers: readonly KraLayerSnapshot[]) {
+  const { siblings, groups: masked } = paintHierarchy(layers);
+  const candidates = new Set([...groups.eye, ...groups.mouth].map(layer => layer.uuid));
+  const affectedBy = (parent: string): string[] => (siblings.get(parent) ?? []).flatMap(layer => {
+    if (!layer.effectiveVisible || !layer.effectiveOpacity) return [];
+    if (layer.nodeType === 'grouplayer') return affectedBy(layer.uuid);
+    return candidates.has(layer.uuid) ? [layer.uuid] : [];
+  });
+  const emptyMasks: FacialPartsAudit['emptyMasks'] = [];
+  for (const [id, group] of masked) {
+    if (!group.empty) continue;
+    const affected = affectedBy(id);
+    if (!affected.length) continue;
+    for (const { uuid, name, maskBounds } of group.masks) {
+      if (maskBounds === null) emptyMasks.push({ uuid, name, affected });
+    }
+  }
+  return emptyMasks;
+}
+
 /**
  * 对照 part-layering 眼/脸/嘴先验，检查基础五官部件是否齐全。
  * 上眼记录「睫毛底（upper_eyelid）+ 睫毛（upper_eyelashes）+ 眼睑（eyelid_crease）」三层结构；
  * 若原画用星星眼等特殊图案代替了常规虹膜/高光，会在此明确标出，便于触发补绘兜底。
  */
-export function auditFacialParts(groups: FacialPartsManifest['groups']): FacialPartsAudit {
+export function auditFacialParts(groups: FacialPartsManifest['groups'], layers: readonly KraLayerSnapshot[]): FacialPartsAudit {
   const missing: FacialMissingPart[] = [];
   const upperEye: FacialPartsAudit['upperEye'] = {
     left: { eyelid: false, lashes: false, crease: false },
@@ -228,7 +253,7 @@ export function auditFacialParts(groups: FacialPartsManifest['groups']): FacialP
     missing.push({ region: 'mouth', part: 'mouth_interior' });
   }
 
-  return { complete: missing.length === 0, missing, upperEye };
+  return { complete: missing.length === 0, missing, upperEye, emptyMasks: emptyOpeningMasks(groups, layers) };
 }
 
 export async function discoverFacialUpstream(root: string): Promise<string> {
@@ -237,17 +262,20 @@ export async function discoverFacialUpstream(root: string): Promise<string> {
   return upstream.step;
 }
 
-export async function readFacialModel(root: string, options?: { injectedAgents?: boolean; materialBounds?: boolean; krita?: string }) {
+export async function readFacialModel(root: string, options?: {
+  injectedAgents?: boolean; materialBounds?: boolean; krita?: string; exporter?: RigLayerExporter;
+}) {
   const path = await safeTaskPath(root, kraTaskPaths.characterAssembled);
   const { canvas, layers } = !options || options.injectedAgents && !options.materialBounds
     ? parseKraCatalog(await readFile(path))
-    : await loadRigMaterials(root, '.', { kraPath: path, krita: options.krita });
+    : await loadRigMaterials(root, '.', { kraPath: path, krita: options.krita, exporter: options.exporter });
   return loadAuthoringSnapshot(root, '.', layers, { canvas, includeLocalForms: true });
 }
 
 export async function writeFacialManifest(root: string, upstream: string, snapshot: ObjectSnapshot) {
   const groups = facialCandidates(snapshot.layers, snapshot.deformers);
-  const manifest: FacialPartsManifest = { version: 1, step: upstream, canvas: snapshot.canvas, groups, audit: auditFacialParts(groups) };
+  const manifest: FacialPartsManifest = { version: 1, step: upstream, canvas: snapshot.canvas, groups,
+    audit: auditFacialParts(groups, snapshot.layers) };
   await writeAtomic(join(root, 'facial_parts_manifest.json'), JSON.stringify(manifest, null, 2) + '\n');
   return manifest;
 }

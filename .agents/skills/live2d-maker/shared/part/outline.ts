@@ -6,10 +6,10 @@ import type { GroupSeed } from './layering-types.ts';
 
 // Only properties of the delivered SVG and optional PNG belong here. Proof of
 // which extraction was traced and how it was registered stays with that operation.
-export async function validateOutline(directory: string, group: GroupSeed, canvas: Canvas, file: string, png?: Buffer) {
+export async function validateOutline(directory: string, group: GroupSeed, canvas: Canvas, file: string | Buffer, png?: Buffer) {
   const parent = parentGroupId(group.id);
   const document = await validateSvgDocument(file, group.id, canvas,
-    parent && !group.outOfParent ? artifactPath(directory, parent, 'completion') : undefined);
+    parent ? artifactPath(directory, parent, 'completion') : undefined);
   const regions = svgRegions(document);
   if (group.hiddenInReference && regions.preserve.length) throw Error('完全遮挡部件应全部标为待补全。');
   if (png) {

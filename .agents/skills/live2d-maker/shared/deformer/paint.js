@@ -1,14 +1,43 @@
 export const blendNames = ['normal', 'multiply', 'add', 'screen', 'overlay', 'darken', 'lighten'];
 
-// Reconstruct sibling scopes from the KRA inventory. A pass-through group
-// contributes paint to its parent's buffer; an isolated group is one source.
-export function paintHierarchy(layers) {
+function orderedSiblings(layers) {
   const siblings = new Map();
   for (const layer of layers) {
     if (!siblings.has(layer.parentUuid)) siblings.set(layer.parentUuid, []);
     siblings.get(layer.parentUuid).push(layer);
   }
   for (const list of siblings.values()) list.sort((a, b) => a.order - b.order);
+  return siblings;
+}
+
+// A pass-through group paints into the current buffer. An isolated group
+// starts with an empty buffer and contributes only its non-inheriting bases.
+// Keep hidden candidates here: a keyform may reveal them later.
+export function resolvePaintLayers(layers) {
+  const resolved = layers.map(layer => ({ ...layer, alphaInheritedFrom: [] }));
+  const siblings = orderedSiblings(resolved);
+  function visit(parent, visible, opacity, below, inherit = false) {
+    for (const layer of siblings.get(parent) ?? []) {
+      layer.effectiveVisible = visible && layer.visible;
+      layer.effectiveOpacity = opacity * layer.opacity;
+      const atop = inherit || layer.alphaInherit;
+      if (atop) layer.alphaInheritedFrom = [...below];
+      if (layer.nodeType === 'grouplayer') {
+        const pass = layer.passThrough;
+        const children = pass ? below : [];
+        visit(layer.uuid, layer.effectiveVisible, layer.effectiveOpacity, children, pass && atop);
+        if (!pass && !atop) below.push(...children);
+      } else if (layer.nodeType === 'paintlayer' && !atop) {
+        below.push(layer.uuid);
+      }
+    }
+  }
+  visit(null, true, 1, []);
+  return resolved;
+}
+
+export function paintHierarchy(layers) {
+  const siblings = orderedSiblings(layers);
   function bottomPaint(parent) {
     for (const l of siblings.get(parent) ?? []) {
       if (l.nodeType === 'paintlayer') return l;
@@ -22,7 +51,9 @@ export function paintHierarchy(layers) {
   for (const layer of layers) {
     if (layer.nodeType !== 'grouplayer' || layer.passThrough || !layer.visible) continue;
     const masks = (siblings.get(layer.uuid) ?? []).filter(m => m.nodeType === 'transparencymask' && m.visible);
-    if (masks.length) groups.set(layer.uuid, { masks, anchor: bottomPaint(layer.uuid) ?? null });
+    if (masks.length) groups.set(layer.uuid, {
+      masks, anchor: bottomPaint(layer.uuid) ?? null, empty: masks.some(m => m.maskBounds === null),
+    });
   }
   return { siblings, groups };
 }
@@ -34,7 +65,7 @@ export function paintStack(layers, byId, overrides) {
     for (const l of siblings.get(parent) ?? []) {
       const alpha = inherit || l.alphaInherit;
       if (l.nodeType === 'grouplayer') {
-        if (!l.visible || !l.opacity) continue;
+        if (!l.visible || !l.opacity || groups.get(l.uuid)?.empty) continue;
         if (l.passThrough) {
           nodes.push(...visit(l.uuid, opacity * l.opacity, alpha));
           continue;

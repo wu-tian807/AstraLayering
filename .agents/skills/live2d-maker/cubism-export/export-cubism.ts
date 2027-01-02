@@ -68,7 +68,7 @@ const mergeDiagnostics = (source: Diagnostic[], codec: (Diagnostic & { object_id
 async function inspect(root: string, run: TaskRun, options: CubismOptions) {
   const sources = await readCubismSources(root, run);
   const draft = await buildCubismIR(sources, options.deformerMode, Boolean(options.keepNativeRanges));
-  if (options.format === 'moc3') await adaptMoc3V5(draft, sources);
+  if (options.format === 'moc3') await adaptMoc3V5(draft);
   // Inspect the actual runtime sidecars too. The binary codec never sees these.
   if (options.format === 'moc3') runtimeSidecars(options.name, draft, {}, draft.diagnostics);
   const result = draft.diagnostics.some(item => item.severity === 'blocker') ? undefined : await processModel('inspect', options, draft);
@@ -228,7 +228,7 @@ async function encode(root: string, run: TaskRun, options: CubismOptions): Promi
     if (!upstream.ok) throw new CubismPolicyError(upstream);
     const layers = ir.model.assets.length;
     if (options.format === 'moc3') {
-      await adaptMoc3V5(ir, sources);
+      await adaptMoc3V5(ir);
       const compatible = reportFor(ir.diagnostics, ir.model);
       if (!compatible.ok) throw new CubismPolicyError(compatible);
     }

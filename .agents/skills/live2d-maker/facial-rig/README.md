@@ -2,7 +2,9 @@
 
 `--live` 接续[身体九轴](../body-nine-axis/README.md)的头身面捕映射，制作五官参数、眼部物理、面捕映射与基础表情。Step09 交付后进入[默认动画](../default-motion/README.md)。独立运行也可从[头部九轴](../nine-axis/README.md)接续。素材来自最新 KRA，绑定沿用原生图层 UUID 与上游累计快照。默认姿态还原原画。五官随父级继承头部透视。共同决定局部形状的轴可以放在同一张普通表中，独立增量使用 BlendShape。
 
-优先使用包含头部的已完成身体模型，或从头部模型接续。在任务根原地更新 `character.kra`、`shadows.json`、模型表与关键形。`facial_parts_manifest.json` 记录当前候选图层。
+优先使用包含头部的已完成身体模型，或从头部模型接续。在任务根原地更新 `character.kra`、`shadows.json`、模型表与关键形。
+
+画稿步骤开始和验收时按当前 KRA 刷新 `facial_parts_manifest.json`。`audit.complete` 表示基础部件是否齐全。`audit.emptyMasks` 列出正在遮住眼内或口内候选画层的全透明组蒙版，`affected` 对应候选画层的 UUID。只报告实际读到的空蒙版，由 Agent 判断是否影响开合。
 
 ## 参数
 
