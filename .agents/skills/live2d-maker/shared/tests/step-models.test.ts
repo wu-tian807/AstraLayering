@@ -336,7 +336,7 @@ test('Claude and agv replace MCP tools, schemas and handlers while keeping the s
     ['claude-opus-5-5-xhigh', 'claude-opus-5-5'], ['claude-haiku-5-5-low', 'claude-haiku-5-5'], ['gemini-4-argon-high', 'gemini-4-argon']]) {
     const model = parseAgentModel(id, 'test'), options = { cwd, logDirectory: join(cwd, 'agents') };
     const calls: string[] = [];
-    const task = { name: 'fixture', cwd, prompt: '完整任务提示词' };
+    const task = { name: 'fixture', cwd, resumeContext: 'fixture-base', prompt: 'fixture-batch' };
     const turn = (version: string) => ({ ...task, tools: ['fixture_echo', 'fixture_' + version].map(name => ({
       name, description: version, inputSchema: { type: 'object', properties: { [version]: { type: 'string' } } },
       async execute() { calls.push(version + '/' + name); return { success: true, contentItems: [] }; },
@@ -354,7 +354,8 @@ test('Claude and agv replace MCP tools, schemas and handlers while keeping the s
     assert.equal(a.cwd, b.cwd); assert.equal(a.cwd, join(cwd, 'workspace')); assert.equal(a.data, b.data);
     assert.notEqual(first.logDirectory, second.logDirectory);
     for (const path of [a.data, a.agvData]) assert.ok(path.startsWith(join(cwd, 'agents')));
-    assert.ok(a.input.message.content[0].text.startsWith(task.prompt));
+    assert.deepEqual(a.input.message.content[0].text.match(/fixture-[\w-]+/g), [task.resumeContext, task.prompt]);
+    assert.deepEqual(b.input.message.content[0].text.match(/fixture-[\w-]+/g), [task.prompt]);
     assert.equal(a.args[a.args.indexOf('--effort') + 1], model.effort);
     assert.equal(a.args[a.args.indexOf('--model') + 1], wireModel);
     assert.equal(b.args[b.args.indexOf('--model') + 1], wireModel);

@@ -8,6 +8,7 @@ import { join } from 'node:path';
 import { createFunctionToolSession } from '../codex/tool-agent.ts';
 import { AgentDispatcher } from '../agents/dispatcher.ts';
 import { AgentRuntime, AgentCallError, recoverableAgentError, retryableAgentError } from '../agents/runtime.ts';
+import { checkedTurn, missingSubmit } from '../harness/checked-turn.ts';
 import { loadWorkflowEnvironment } from '../harness/environment.ts';
 import { nodeExecutables } from '../../part-layering/tests/node-executables.ts';
 import { fakeDebug } from './fake-codex.ts';
@@ -67,7 +68,7 @@ for await(const line of createInterface({input:process.stdin})) {
   }
   // A replaced session is a new process, so count this test's turns from the capture.
   const allStarts=((await readFile(capture,'utf8')).match(/"method":"turn.start"/g)||[]).length;
-  if(mode==='overflow'||mode==='overflow-always'||(mode==='overflow-work'&&allStarts<=2)) {
+  if(mode==='overflow'||mode==='overflow-always'||(mode==='overflow-work'&&allStarts<=2)||(mode==='overflow-repair'&&allStarts===2)) {
    emit({id:m.id,result:{turn:{id:'our-turn',status:'inProgress'}}});
    if(mode!=='overflow')emit({method:'item/completed',params:{threadId,turnId:'our-turn',item:{type:'commandExecution',status:'completed'}}});
    emit({method:'turn/completed',params:{threadId,turn:{id:'our-turn',status:'failed',error:{message:'context window exceeded',codexErrorInfo:'contextWindowExceeded'}}}});continue;
@@ -213,6 +214,36 @@ test('a repeated conflict replaces the session once without backoff or deleting 
     assert.equal(messages.filter(m => m.method === 'thread/resume').length, 1);
     assert.equal(messages.filter(m => m.method === 'thread/start').length, 1);
     assert.equal(messages.filter(m => m.method === 'turn/start').length, 3);
+  } finally { await session.close(); }
+});
+
+test('replacing a thread during repair restores the active turn once and keeps later repairs short', async t => {
+  const f = await fixture(t, 'overflow-repair');
+  const session = new AgentDispatcher(f.options).createSession('old-thread');
+  const task = { name: 'repair', resumeContext: 'fixture-base', prompt: 'fixture-batch', outputSchema: schema };
+  let checks = 0;
+  try {
+    await checkedTurn({ agents: session, task, check() {
+      if (++checks <= 2) throw missingSubmit('submit_x', 'missing', 'fixture-issue-' + checks);
+    } });
+    const turns = (await f.messages()).filter(m => m.method === 'turn/start');
+    assert.deepEqual(turns.map(m => m.params.threadId), ['old-thread', 'old-thread', 'new-thread', 'new-thread']);
+    const inputs = turns.map(m => m.params.input[0].text.match(/fixture-[\w-]+/g));
+    assert.deepEqual(inputs, [
+      ['fixture-batch'], ['fixture-issue-1'],
+      ['fixture-base', 'fixture-batch', 'fixture-issue-1'], ['fixture-issue-2'],
+    ]);
+  } finally { await session.close(); }
+});
+
+test('repeated replacement of a fresh session reuses its complete input', async t => {
+  const f = await fixture(t, 'overflow-work');
+  const session = new AgentDispatcher(f.options).createSession();
+  try {
+    await session.run({ name: 'replace', resumeContext: 'fixture-base', prompt: 'fixture-batch', outputSchema: schema });
+    const inputs = (await f.messages()).filter(m => m.method === 'turn/start').map(m => m.params.input[0].text);
+    assert.equal(inputs.length, 3);
+    for (const input of inputs) assert.deepEqual(input.match(/fixture-[\w-]+/g), ['fixture-base', 'fixture-batch']);
   } finally { await session.close(); }
 });
 

@@ -128,7 +128,6 @@ export async function runCliTask(task: AgentTask, model: AgentModel, settings: W
   await task.onRequest?.(basename(log.directory));
   control.bind(log.directory);
   let mcpServer: Awaited<ReturnType<typeof createMcpBridge>> | undefined;
-  const requestedSession = resumed;
   let bridge: Awaited<ReturnType<typeof genaiGateway>>;
   let threadId = resumed, text = '', final: any, stderr = '';
   let processExitCode: number | null | undefined;
@@ -302,7 +301,7 @@ export async function runCliTask(task: AgentTask, model: AgentModel, settings: W
     };
     // A CLI can reject --resume and exit without reading stdin. Finish disk I/O
     // before spawn so stdout cannot close before its reader is attached.
-    const prompt = !resumed && requestedSession && (task.recoveryPrompt || task.resumeContext) ? freshPrompt(task) : task.prompt;
+    const prompt = resumed ? task.prompt : freshPrompt(task);
     const input: any[] = [{ type: 'text', text: workspacePrompt(prompt, paths) }];
     await log.sent(paths.root, input[0].text);
     options.progress?.(`开始：${task.name}；${model.harness} / ${model.model} / ${model.effort}；记录：${log.directory}`);

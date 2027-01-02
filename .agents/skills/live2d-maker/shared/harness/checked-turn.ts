@@ -2,6 +2,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { runtimePrompt, type KnowledgeValues } from '../knowledge.ts';
 import { agentOutcomeError } from './diagnostics.ts';
+import { freshPrompt } from './fresh-prompt.ts';
 import { registerWork, type AgentWork } from '../agents/work.ts';
 import { findBlocker } from '../agents/system-tools.ts';
 import type { AgentResult, AgentSession, AgentTask, AgentDispatcher } from '../agents/dispatcher.ts';
@@ -86,8 +87,7 @@ export async function checkedTurn<T, Data extends unknown[] = []>(turn: CheckedT
           await writeFile(join(directory, 'problems.txt'), problems);
           await writeFile(join(directory, 'prompt.txt'), repair);
         }
-        response = await run({ ...task, prompt: repair, recoveryPrompt: undefined,
-          resumeContext: task.resumeContext ?? task.recoveryPrompt ?? task.prompt }, round);
+        response = await run({ ...task, prompt: repair, recoveryPrompt: undefined, resumeContext: freshPrompt(task) }, round);
       }
     }
   } catch (error) {

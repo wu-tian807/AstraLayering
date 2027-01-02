@@ -151,7 +151,7 @@ export class AgentDispatcher {
             await session?.close(); session = undefined;
             transportKey = nextTransport;
           }
-          let fresh = false, refreshDynamic = true;
+          let refreshDynamic = true;
           const replace = this.replacement(task);
           return await this.invoke(task, signal, async () => {
             const auth = await codexAuthenticationSource(functionOptions().env ?? process.env);
@@ -162,8 +162,7 @@ export class AgentDispatcher {
             authenticationRevision = auth.revision;
             session ||= createFunctionToolSession(functionOptions(), id);
             try {
-              const prompt = interrupted ? interruptedTaskPrompt()
-                : fresh ? freshPrompt(task) : task.prompt;
+              const prompt = interrupted ? interruptedTaskPrompt() : id ? task.prompt : freshPrompt(task);
               const check = task.checkResult;
               const result = await session!.run({ ...task, prompt, checkResult: check && savedImages.size
                 ? (text, images) => check(text, [...new Set([...savedImages, ...images.map(image => image.savedPath)])].map(savedPath => ({ savedPath })))
@@ -189,7 +188,7 @@ export class AgentDispatcher {
             if (await replace(error, failure.threadId || id)) {
               await session!.close();
               session = createFunctionToolSession(functionOptions(), undefined);
-              id = undefined; interrupted = false; fresh = true;
+              id = undefined; interrupted = false;
               return true;
             }
             return false;
@@ -256,8 +255,7 @@ export class AgentDispatcher {
               return result;
             };
           }
-          let task = image ? { ...original, imageGeneration: false, tools: [...original.tools || [], image] } : original;
-          if (!id && (original.recoveryPrompt || original.resumeContext)) task = { ...task, prompt: freshPrompt(original) };
+          const task = image ? { ...original, imageGeneration: false, tools: [...original.tools || [], image] } : original;
           const signals = [closing.signal, externalSignal, this.options.signal].filter((signal): signal is AbortSignal => !!signal);
           const signal = taskSignal(task, signals);
           let result: AgentResult;
@@ -281,7 +279,6 @@ export class AgentDispatcher {
               }, async error => {
                 if (!await replace(error, id)) return false;
                 id = undefined; interrupted = false;
-                if (original.recoveryPrompt || original.resumeContext) task = { ...task, prompt: freshPrompt(original) };
                 return true;
               });
             }

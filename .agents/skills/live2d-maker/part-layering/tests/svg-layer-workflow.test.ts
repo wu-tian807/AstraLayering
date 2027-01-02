@@ -9,6 +9,7 @@ import sharp from 'sharp';
 import type { AgentDispatcher, AgentTask } from '../../shared/agents/dispatcher.ts';
 import { readRoleSession } from '../../shared/tests/isolated.ts';
 import { loadWorkflowEnvironment } from '../../shared/harness/environment.ts';
+import { freshPrompt } from '../../shared/harness/fresh-prompt.ts';
 import { toolDefinition } from '../../shared/harness/tool-config.ts';
 import { stepKnowledge } from '../../shared/knowledge.ts';
 import { artifactPath } from '../../shared/part/artifact-facts.ts';
@@ -111,13 +112,6 @@ test('逐层角色复用会话和已付费提取，补形与擦除交付遮挡�
     google_image_base_url: 'https://fixture.invalid/v1beta', google_image_api_key: 'fixture' }, f.directory);
   const outline = stepKnowledge('part-layering', 'step09_outline');
   const shoulderBoard = outline.reference('shoulder/arm-body-joint.png');
-  const assertResumeContext = (task: AgentTask, depth: string) => {
-    const [initial] = outline.rounds('main');
-    assert.equal(task.resumeContext, outline.render('main', {
-      width: '100', height: '100', layer_depth: depth, layer_todo: '', layer_groups: '',
-    }, { taskRoot: dirname(f.directory), round: initial }));
-    assert.ok(!task.resumeContext?.includes(shoulderBoard));
-  };
   let sessions = 0, interrupt = true;
   const turns: [string, string][] = [];
   const bake = async (task: AgentTask, id: string, paths: unknown, hidden = false) => {
@@ -154,8 +148,11 @@ test('逐层角色复用会话和已付费提取，补形与擦除交付遮挡�
             interrupt = false;
             throw new Error('fixture interrupted');
           }
-          assertResumeContext(task, '01');
-          assert.equal(task.prompt.split(shoulderBoard).length - 1, 1);
+          const recovered = freshPrompt(task);
+          assert.ok(task.resumeContext && recovered.endsWith(task.prompt));
+          assert.equal(recovered.split(f.references.baseSubject).length - 1, 1);
+          assert.equal(recovered.split(shoulderBoard).length - 1, 1);
+          assert.deepEqual(layerInputs({ ...task, prompt: recovered }), layerInputs(task));
           await call(task, 'trace_part_alpha', { groupId: 'body' });
           assert.equal(fetchMock.mock.callCount(), 1);
           const revised = await generate(task, 'body', expectedGuidance[1]);
