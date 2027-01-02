@@ -110,8 +110,9 @@ function task(context: SvgLayerContext, stage: 'outline' | 'children', depth: nu
     assignment: context.roleSession.assignment, step: partStep(context.profile.id, stage), cwd: context.directory, outputDirectory,
     name: layerTaskName(stage, depth, batchId),
     prompt: knowledge.render('main', baseValues, { taskRoot, round, groups: pendingIds }),
-    ...(continued && { resumeContext: knowledge.render('main', { ...baseValues, layer_todo: '', layer_groups: '' },
-      { taskRoot, round: rounds[0] }) }),
+    // The current round already supplies the matching priors and the filled-in layer sheet.
+    ...(continued && { resumeContext: knowledge.render('main', baseValues, { taskRoot,
+      round: { ...rounds[0], prompts: rounds[0].prompts.filter(file => !round.prompts.includes(file)) } }) }),
     tools: knowledge.tools('main', tools),
   };
 }
