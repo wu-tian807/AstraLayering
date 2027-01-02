@@ -60,10 +60,6 @@
           "type": "boolean",
           "description": "完全被遮挡、没有可直接保留区域的部件为 true。局部可见时为 false。"
         },
-        "outOfParent": {
-          "type": "boolean",
-          "description": "部件的完整形体确实超出父轮廓时为 true。"
-        },
         "splitReason": {
           "type": "string",
           "description": "已有的拆分或终止依据。"

@@ -88,8 +88,8 @@ preparation 完成后，总控同时推进人物线（本管线逐层制作 → 
 
 | 数据 | 提交和轮末共用的规则 |
 | --- | --- |
-| [分组树](../shared/part/groups.ts) | `validateGroupTree` 检查 ID 唯一、直属路径、节点类型和布尔标记。首次分组只含非空的一层 snake_case 组。直属拆分不允许用父组包装唯一一个 `part`。 |
-| [轮廓与可选 PNG](../shared/part/outline.ts) | `validateOutline` 检查 SVG 的画布、当前组绑定和可见矢量形体。子件限于父轮廓内，明确登记 `outOfParent=true` 时可越界。`hiddenInReference=true` 的节点全为补全，不能含保留路径或附带 PNG。正式 PNG 须有透明通道，SVG 中不能有可见补全区。 |
+| [分组树](../shared/part/groups.ts) | `validateGroupTree` 检查 ID 唯一、直属路径、节点类型和 `hiddenInReference` 的布尔值。首次分组只含非空的一层 snake_case 组。直属拆分不允许用父组包装唯一一个 `part`。 |
+| [轮廓与可选 PNG](../shared/part/outline.ts) | `validateOutline` 检查 SVG 的画布、当前组绑定和可见矢量形体。默认检查子件是否在直属父轮廓内。确需伸出时，描边 Agent 可在首次提交时传 `outOfParent=true`。提交、轮末和恢复只认当前 SVG 根元素上的 `data-out-of-parent="true"`，分组树中的旧标记不生效，也不迁移。`hiddenInReference=true` 的节点全为补全，不能含保留路径或附带 PNG。正式 PNG 须有透明通道，SVG 中不能有可见补全区。 |
 | [遮挡表](../shared/part/occlusion-plan.ts) | `validateOcclusionPlan` 检查表结构、全部终止节点的覆盖和当前输入指纹。 |
 
 轮廓返修只重新开放缺失或损坏的待办节点，保留同批合格稿。中断后继续沿用原会话，恢复由新会话接手未完成的节点及其草稿和提取记录。已交付层的轮廓缺失或损坏时，按提示重试相应步骤。未完成的遮挡规划可复用有效深度表，过期或损坏时重新规划。

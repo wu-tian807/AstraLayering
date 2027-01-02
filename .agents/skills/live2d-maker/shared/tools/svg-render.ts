@@ -4,10 +4,17 @@ import { editXmlAttributes, svgSource, updateSvgRoot } from '../xml.ts';
 
 export type Canvas = { width: number; height: number };
 type SvgCrop = Canvas & { left: number; top: number };
+type SvgInput = string | Buffer;
 export const alphaThreshold = 128;
 
-export async function svgDocument(path: string, canvas: Canvas) {
-  const bytes = await readFile(path);
+const outsideAttribute = 'data-out-of-parent';
+export function submittedSvg(draft: string, outOfParent: boolean) {
+  return Buffer.from(updateSvgRoot(draft, { [outsideAttribute]: outOfParent ? 'true' : null }));
+}
+
+export async function svgDocument(input: SvgInput, canvas: Canvas) {
+  const bytes = typeof input === 'string' ? await readFile(input) : input;
+  const path = typeof input === 'string' ? input : 'SVG';
   const text = bytes.toString('utf8');
   const parsed = svgSource(text), root = parsed.root;
   const viewBox = root.element.getAttribute('viewBox')?.trim().split(/[\s,]+/).map(Number);
@@ -20,7 +27,7 @@ export async function svgDocument(path: string, canvas: Canvas) {
   return { bytes, text, root, elements: parsed.elements };
 }
 
-export async function renderSvgAlpha(path: string, canvas: Canvas, scale = 1): Promise<Buffer> {
+export async function renderSvgAlpha(path: SvgInput, canvas: Canvas, scale = 1): Promise<Buffer> {
   const document = await svgDocument(path, canvas);
   const width = canvas.width * scale, height = canvas.height * scale;
   const bytes = scale === 1 ? document.bytes : Buffer.from(updateSvgRoot(document.text, { width: String(width), height: String(height) }));
@@ -63,14 +70,14 @@ export function regionAlpha(document: Awaited<ReturnType<typeof svgDocument>>, r
   return svgAlpha(frame ? cropSvg(source, frame.crop, frame.output) : Buffer.from(source), size, region);
 }
 
-async function svgAlpha(bytes: Buffer, { width, height }: Canvas, path: string): Promise<Buffer> {
+async function svgAlpha(bytes: Buffer, { width, height }: Canvas, path: SvgInput): Promise<Buffer> {
   const { data, info } = await sharp(bytes)
     .ensureAlpha().extractChannel('alpha').raw().toBuffer({ resolveWithObject: true });
-  if (info.width !== width || info.height !== height) throw new Error(`范围检查渲染尺寸不符：${path}`);
+  if (info.width !== width || info.height !== height) throw new Error(`范围检查渲染尺寸不符：${typeof path === 'string' ? path : 'SVG'}`);
   return data;
 }
 
-async function renderBoundsCrop(path: string, canvas: Canvas, crop: SvgCrop, scale: number): Promise<Buffer> {
+async function renderBoundsCrop(path: SvgInput, canvas: Canvas, crop: SvgCrop, scale: number): Promise<Buffer> {
   const { text, root } = await svgDocument(path, canvas);
   // Give the original SVG its full viewport so percentages and internal viewBoxes keep their meaning.
   const source = editXmlAttributes(text, root, { x: null, y: null, width: String(canvas.width), height: String(canvas.height) });
@@ -97,7 +104,7 @@ function boundsCrop(mask: Buffer, canvas: Canvas): SvgCrop | undefined {
 }
 
 // Compare alpha coverage on the same sample grid before applying the threshold.
-export async function checkParentBounds(path: string, parent: string, canvas: Canvas, childMask?: Buffer) {
+export async function checkParentBounds(path: SvgInput, parent: string, canvas: Canvas, childMask?: Buffer) {
   const longest = Math.max(canvas.width, canvas.height);
   const scale = longest <= 1536 ? 4 : longest <= 2560 ? 2 : 1;
   const child = childMask ?? await renderSvgAlpha(path, canvas);
@@ -129,7 +136,7 @@ export async function checkParentBounds(path: string, parent: string, canvas: Ca
     outsideBox: outsideSamples ? [left / scale, top / scale, (right - left + 1) / scale, (bottom - top + 1) / scale] : null };
 }
 
-export async function validateSvgDocument(path: string, id: string, canvas: Canvas, parent?: string, allowEmpty = false) {
+export async function validateSvgDocument(path: SvgInput, id: string, canvas: Canvas, parent?: string, allowEmpty = false) {
   const document = await svgDocument(path, canvas);
   if (document.elements.some(({ element }) => ['image', 'script', 'foreignObject'].includes(element.localName ?? ''))) throw new Error('组 SVG 必须是可编辑矢量，不嵌入位图或脚本');
   const bindings = document.elements.filter(({ element }) => element.hasAttribute('data-group-path'))
@@ -141,7 +148,7 @@ export async function validateSvgDocument(path: string, id: string, canvas: Canv
   }
   const childMask = await svgAlpha(document.bytes, canvas, path);
   if (!allowEmpty && !childMask.some(value => value >= alphaThreshold)) throw new Error('组 SVG 没有可见填色区域');
-  if (parent) {
+  if (parent && document.root.element.getAttribute(outsideAttribute) !== 'true') {
     const bounds = await checkParentBounds(path, parent, canvas, childMask);
     if (bounds.status !== 'pass') throw new Error(`子组超出父轮廓：${JSON.stringify(bounds)}`);
   }

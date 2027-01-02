@@ -40,7 +40,7 @@ pnpm raster-layering --check-krita --krita /绝对路径/krita
 
 ### 人物与衣服绘制的验收
 
-[结构编辑工具](../shared/raster/structure-tools.ts) 在保存前检查分组树、终止部件与深度表的一一对应，以及每件的非空 SVG 引用。修改分组时保留 `hiddenInReference`、`outOfParent` 和原拆分依据。终止 ID 改变时一并提供完整深度表。校验失败保留原文件，错误返回当前画师。
+[结构编辑工具](../shared/raster/structure-tools.ts) 在保存前检查分组树、终止部件与深度表的一一对应，以及每件的非空 SVG 引用。修改分组时保留 `hiddenInReference` 和原拆分依据。形体修正直接画入 KRA，分组编辑不改 SVG。终止 ID 改变时一并提供完整深度表。校验失败保留原文件，错误返回当前画师。
 
 画师和返修会话由 [checkedTurn](../shared/harness/checked-turn.ts) 核对必交文件。原地精修时还须保存新的 KRA 内容。缺件等可修复问题在同一工作单元最多返修两次，工具报错不扣次数。视觉审阅另按下方轮次进行。
 

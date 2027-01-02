@@ -120,11 +120,11 @@ test('逐层角色复用会话和已付费提取，补形与擦除交付遮挡�
   };
   let sessions = 0, interrupt = true;
   const turns: [string, string][] = [];
-  const bake = async (task: AgentTask, id: string, paths: unknown, hidden = false) => {
+  const bake = async (task: AgentTask, id: string, paths: unknown, options: { hidden?: boolean; outOfParent?: boolean } = {}) => {
     await call(task, 'edit_part_svg', { groupId: id, ...(paths as object), preview: 'svg' });
-    await call(task, 'edit_part_svg', { groupId: id, preview: hidden ? 'blend' : 'edge' });
+    await call(task, 'edit_part_svg', { groupId: id, preview: options.hidden ? 'blend' : 'edge' });
     if (id === 'body') await assert.rejects(call(task, 'submit_part_svg', { groupId: id, reuseExtraction: true }), /形体不同/);
-    await call(task, 'submit_part_svg', { groupId: id });
+    await call(task, 'submit_part_svg', { groupId: id, outOfParent: options.outOfParent });
   };
   const agents: Pick<AgentDispatcher, 'createSession'> = {
     createSession(saved, options) {
@@ -146,7 +146,7 @@ test('逐层角色复用会话和已付费提取，补形与擦除交付遮挡�
             { name: 'torso', kind: 'part', note: 'base' },
             { name: 'seam', kind: 'part', note: 'short straight seam' },
             { name: 'lining', kind: 'part', note: 'extends beyond the parent under covering material',
-              hiddenInReference: true, outOfParent: true },
+              hiddenInReference: true },
           ] });
         } else if (task.name === '分层SVG制作-depth01') {
           if (interrupt) {
@@ -174,7 +174,7 @@ test('逐层角色复用会话和已付费提取，补形与擦除交付遮挡�
           await bake(task, 'body/torso', { erase: [box(32, 30, 2, 2)] });
           await bake(task, 'body/seam', {
             preserve: [box(54, 57, 6, 2)], regenerate: [box(60, 57, 3, 2)] });
-          await bake(task, 'body/lining', { regenerate: [box(75, 42, 12, 20)] }, true);
+          await bake(task, 'body/lining', { regenerate: [box(75, 42, 12, 20)] }, { hidden: true, outOfParent: true });
         }
         return { images: [], text: '', threadId: id };
       } };

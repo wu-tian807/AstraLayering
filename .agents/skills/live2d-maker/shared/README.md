@@ -44,7 +44,7 @@ await checkedTurn({
 工具检查入参、版本、操作可行性及本次操作特有的证据，再用数据层规则校验候选。轮末从正式路径重读数据，覆盖 Shell 脚本和原生编辑器直接写入的结果。相同数据和输入应得到相同结论。规则由业务显式选用，独立于 `outputs` 和 `optionalOutputs`。程序不拦截 CLI 调用、不监听文件变化，也不按 Git 差异判定合法性。
 
 - **模型**　[工具保存](deformer/snapshot.js)和[轮末验收](agents/model-validation.ts)共用 [validateModel](deformer/model-validation.js)。[loadRigMaterials](deformer/materials.ts) 提供同一份 KRA 画布和实际图层边界。模型规则只依赖数据及格式，与步骤、角色、目录无关。
-- **分件**　人物和服装共用 [validateOutline](part/outline.ts)。提交、轮末和恢复均核对 SVG、父轮廓边界及 `outOfParent`、`hiddenInReference` 和可选透明 PNG 的一致性。`reuseExtraction` 的追踪哈希和配准记录由[提交工具](part/svg-layer-agents.ts)核对。首轮分组、直属拆分和遮挡分别重读正式分组树或深度表。未完成批次可以只补交问题节点。
+- **分件**　人物和服装共用 [validateOutline](part/outline.ts)。分组树记录 `hiddenInReference`。提交、轮末和恢复均检查正式轮廓、父级边界和可选透明 PNG。只有当前 SVG 根元素的 `data-out-of-parent="true"` 可放宽父级边界。`reuseExtraction` 的追踪哈希和配准记录由[提交工具](part/svg-layer-agents.ts)核对。首轮分组、直属拆分和遮挡分别重读正式分组树或深度表。未完成批次可以只补交问题节点。
 - **阴影**　`edit_shadows`、阴影交付和带投影表的建模轮次共用 [validateProjectionLayers](projection-validation.ts)，核对原生图层引用、透明度继承和受影裁切底层。阴影交付还用 `validateMaskStructure` 核对原部件和既有蒙版。
 
 `validators` 保留已标记的 `CheckFailure`，其余异常按 `invalid-output` 反馈。`check` 可抛出 `CheckFailure` 或用 `asCheck` 标记可修复的问题，其他异常直接上抛。每个工作单元的两类检查共享最多两次自动返修，工具错误不占次数。步骤检查最终交付完整性，不再开启返修循环。遇到未提交的 `saving` 时，用 `validateSaved` 复查本步适用的数据规则，详见[提交与恢复](../workflow/README.md#git-与完成状态)。
@@ -131,7 +131,7 @@ Claude 使用一次性 `--print --resume` 且禁用定时唤醒工具；AGV 使�
 
 人物和服装的 step01 绘制与返修可用 [edit_groups](../knowledge/shared/tools/edit_groups/description.md) 修改分组，用 [edit_occlusion](../knowledge/shared/tools/edit_occlusion/description.md) 修改深度。两条线的 step02 也都提供 `edit_occlusion`。step01 审阅者可用框选工具标注问题。各角色使用的工具见[绘制流程](raster/part-section.ts)和相应步骤的 `agent.json`。
 
-[结构工具](raster/structure-tools.ts)保存前核对分组树、全部终止节点的深度覆盖和 SVG 引用。写回时保留 `outOfParent`、`hiddenInReference` 等字段。终止部件 ID 改变时同时提交完整深度表。版本、方向和上游 `sourceHash` 由程序管理。校验失败会保留原文件并向当前 Agent 返回原因。
+[结构工具](raster/structure-tools.ts)保存前核对分组树、全部终止节点的深度覆盖和 SVG 引用。写回时保留 `hiddenInReference` 与拆分依据，分组工具不改 SVG。终止部件 ID 改变时同时提交完整深度表。版本、方向和上游 `sourceHash` 由程序管理。校验失败会保留原文件并向当前 Agent 返回原因。
 
 两条绘制线在 step01、step02 结束时通过 `deliveryWarnings` 记录额外的“结构检查提示”。这些提示保留步骤完成状态和原有视觉审阅轮数。需要 Krita 的步骤中，绘制、审阅与返修 Agent 均有 `krita` 工具。各 CLI 沿用共用函数工具通道和原有会话恢复能力。Codex 使用 `danger-full-access`，Claude 和 agy 使用 `--dangerously-skip-permissions`。
 

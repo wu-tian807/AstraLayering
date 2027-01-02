@@ -29,7 +29,6 @@ export type GroupSeed = {
   note?: string;
   metadata?: Record<string, unknown>;
   hiddenInReference?: boolean;
-  outOfParent?: boolean;
   splitReason?: string;
 };
 export type GroupInput = GroupSeed & { groups?: GroupInput[]; steps?: Partial<GroupProgress> };

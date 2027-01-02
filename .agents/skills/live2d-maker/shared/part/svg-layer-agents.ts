@@ -28,7 +28,7 @@ import {
   type EdgeFit, type ImageAlignment,
 } from './layer-geometry.ts';
 import { readOutline, validateOutline } from './outline.ts';
-import type { Canvas } from '../tools/svg-render.ts';
+import { submittedSvg, type Canvas } from '../tools/svg-render.ts';
 import { createSvgPreviewTool } from '../tools/preview_svg/index.ts';
 import { createReadSvgTool } from '../tools/read_svg/index.ts';
 
@@ -67,7 +67,6 @@ function formatLayerGroups(context: SvgLayerContext, entries: LayerEntry[], pend
       group.kind ?? 'group',
       ...(drawing ? status : []),
       ...(group.hiddenInReference ? ['hiddenInReference'] : []),
-      ...(group.outOfParent ? ['outOfParent'] : []),
     ];
     const lines = [`- ${group.id} (${flags.join(', ')})`];
     if (group.note) lines.push(`  - note: ${group.note}`);
@@ -124,14 +123,13 @@ export function decodeChildren(parentId: string, value: unknown): ChildrenAnalys
   const groups: GroupSeed[] = raw.children.map((item: unknown) => {
     if (!item || typeof item !== 'object' || Array.isArray(item)) throw new Error('子节点必须是对象');
     const child = item as Record<string, unknown>;
-    if (Object.keys(child).some(key => !['name', 'kind', 'note', 'hiddenInReference', 'outOfParent'].includes(key)) ||
+    if (Object.keys(child).some(key => !['name', 'kind', 'note', 'hiddenInReference'].includes(key)) ||
         typeof child.name !== 'string' || !/^[a-z][a-z0-9_]*$/.test(child.name) ||
         (child.kind !== 'group' && child.kind !== 'part') || typeof child.note !== 'string' || !child.note.trim()) {
       throw new Error('子节点须包含 snake_case name、group/part kind 和具体范围及独立性 note，不提交子树或进度');
     }
     return { id: `${parentId}/${child.name}`, name: child.name, kind: child.kind, note: child.note,
-      ...(child.hiddenInReference !== undefined ? { hiddenInReference: child.hiddenInReference as boolean } : {}),
-      ...(child.outOfParent !== undefined ? { outOfParent: child.outOfParent as boolean } : {}) };
+      ...(child.hiddenInReference !== undefined ? { hiddenInReference: child.hiddenInReference as boolean } : {}) };
   });
   normalizeGroups(groups);
   const issue = childSplitIssue(groups);
@@ -354,7 +352,8 @@ export async function drawSvgLayer(context: SvgLayerContext, layer: LayerEntry[]
   const groupNote = knownTool('update_group_note', grouped(['oldText', 'newText'], (entry, _paths, { oldText, newText }, signal) =>
       groupNoteTool({ group: entry.group, store: context.store })
         .execute({ oldText, newText }, signal)));
-  const submit = knownTool('submit_part_svg', grouped(['reuseExtraction'], async ({ group }, paths, { reuseExtraction }, signal) => {
+  const submit = knownTool('submit_part_svg', grouped(['reuseExtraction', 'outOfParent'], async ({ group }, paths, { reuseExtraction, outOfParent = false }, signal) => {
+    if (typeof outOfParent !== 'boolean') throw new Error('outOfParent 须为布尔值。');
     if (reuseExtraction !== undefined && typeof reuseExtraction !== 'boolean') throw new Error('reuseExtraction 须为布尔值。');
     let approved: Buffer | undefined;
     if (reuseExtraction) {
@@ -383,7 +382,8 @@ export async function drawSvgLayer(context: SvgLayerContext, layer: LayerEntry[]
       const trimmed = source.preserve.some((value, i) => value >= 128 && edited.preserve[i] < 128);
       approved = trimmed ? await maskAlignedPng(aligned, edited.preserve, context.canvas) : aligned;
     }
-    const bytes = await validateOutline(context.directory, group, context.canvas, paths.draft, approved);
+    const candidate = submittedSvg(await readFile(paths.draft, 'utf8'), outOfParent);
+    const bytes = await validateOutline(context.directory, group, context.canvas, candidate, approved);
     signal.throwIfAborted();
     // Publish the required SVG last so recovery sees the final PNG decision.
     if (approved) await writeAtomic(paths.publishedImage, approved);
